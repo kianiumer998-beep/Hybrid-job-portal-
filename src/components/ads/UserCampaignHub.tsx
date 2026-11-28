@@ -13,6 +13,7 @@ import {
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
   calculateCampaignCost,
   resolveCampaignDuration,
+  getAllowedDurationPresetsForPlacement,
   getPlacementDisplayName,
   getPageDisplayName,
   formatTimeRemaining,
@@ -71,6 +72,7 @@ interface UserCampaignHubProps {
   initialSubTab?: 'my-campaigns' | 'create' | 'wallet';
   initialPlacement?: AdPlacement;
   initialDurationPresetId?: string;
+  navigationNonce?: number;
   openDepositModal?: boolean;
   onDepositModalClose?: () => void;
   onDepositWallet: (depositData: {
@@ -104,6 +106,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   initialSubTab = 'my-campaigns',
   initialPlacement,
   initialDurationPresetId,
+  navigationNonce,
   openDepositModal = false,
   onDepositModalClose,
   onDepositWallet,
@@ -122,7 +125,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     if (initialSubTab) {
       setActiveSubTab(initialSubTab);
     }
-  }, [initialSubTab]);
+  }, [initialSubTab, navigationNonce]);
 
   useEffect(() => {
     if (openDepositModal) {
@@ -159,17 +162,30 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   useEffect(() => {
     if (!initialPlacement) return;
     const enabledPlacement = campaignConfig.placementOptions.find((option) => option.id === initialPlacement && option.isEnabled);
-    if (enabledPlacement) setFormPlacement(initialPlacement);
-  }, [initialPlacement, campaignConfig.placementOptions]);
+    if (!enabledPlacement) return;
+    setFormPlacement(initialPlacement);
+    if (initialPlacement === 'popup-modal') setFormType('popup');
+    else if (initialPlacement === 'toast-float') setFormType('notification');
+    else if (initialPlacement === 'sms-broadcast') setFormType('sms');
+    else if (initialPlacement === 'sidebar') setFormType('text');
+    else setFormType('banner');
+
+    if (Array.isArray(enabledPlacement.allowedPageIds) && enabledPlacement.allowedPageIds.length > 0) {
+      setFormTargetPages([enabledPlacement.allowedPageIds[0] as AdTargetPage]);
+    }
+  }, [initialPlacement, navigationNonce, campaignConfig.placementOptions]);
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['alerts']);
   
   // Duration State
   const [selectedDurationId, setSelectedDurationId] = useState<string>('fullday-24h');
   useEffect(() => {
     if (!initialDurationPresetId) return;
-    const preset = campaignConfig.durationPresets.find((item) => item.id === initialDurationPresetId && item.isEnabled);
+    const targetPlacementId = initialPlacement || formPlacement;
+    const placementOpt = campaignConfig.placementOptions.find((opt) => opt.id === targetPlacementId);
+    const allowedPresets = getAllowedDurationPresetsForPlacement(campaignConfig.durationPresets, placementOpt);
+    const preset = allowedPresets.find((item) => item.id === initialDurationPresetId);
     if (preset) setSelectedDurationId(preset.id);
-  }, [initialDurationPresetId, campaignConfig.durationPresets]);
+  }, [initialDurationPresetId, initialPlacement, navigationNonce, campaignConfig.durationPresets, campaignConfig.placementOptions]);
   const [customDurationUnit, setCustomDurationUnit] = useState<AdDurationUnit>('days');
   const [customDurationValue, setCustomDurationValue] = useState<number>(1);
   
@@ -467,9 +483,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
   const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
-  const availableDurationPresets = campaignConfig.durationPresets.filter((preset) =>
-    preset.isEnabled === true &&
-    (selectedPlacementOpt?.allowedDurationIds === undefined || selectedPlacementOpt.allowedDurationIds.includes(preset.id))
+  const availableDurationPresets = getAllowedDurationPresetsForPlacement(
+    campaignConfig.durationPresets,
+    selectedPlacementOpt
   );
   const hasAvailableDuration = availableDurationPresets.length > 0 || campaignConfig.formRules.allowCustomDateRange === true;
 
@@ -477,7 +493,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     if (selectedDurationId === 'custom' && campaignConfig.formRules.allowCustomDateRange) return;
     if (availableDurationPresets.some((preset) => preset.id === selectedDurationId)) return;
     setSelectedDurationId(availableDurationPresets[0]?.id || (campaignConfig.formRules.allowCustomDateRange ? 'custom' : ''));
-  }, [formPlacement, selectedDurationId, campaignConfig.formRules.allowCustomDateRange, campaignConfig.durationPresets]);
+  }, [formPlacement, selectedDurationId, campaignConfig.formRules.allowCustomDateRange, campaignConfig.durationPresets, selectedPlacementOpt?.minDurationHours, selectedPlacementOpt?.allowedDurationIds]);
   const isPlacementFree = !!selectedPlacementOpt?.isFreeOverride;
   const placementSlotLimit = Number(selectedPlacementOpt?.maxConcurrentSlots || 0);
   const hasPlacementSlotLimit = Number.isInteger(placementSlotLimit) && placementSlotLimit > 0;

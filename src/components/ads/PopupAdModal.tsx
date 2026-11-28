@@ -107,8 +107,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
         submittedByUserName: 'Platform Promotion',
         headline: 'Your Ad Here',
         bodyText: 'Feature your brand, recruitment campaign or commercial offer in the website’s first-visit popup placement.',
-        badgeText: 'Premium Popup Advertisement',
-        ctaText: 'Explore Popup Ad Plans',
+        badgeText: 'Popup Placement',
+        ctaText: 'Your Ad Here',
         ctaUrl: '',
         theme: 'amber',
         dismissable: true,
@@ -345,13 +345,35 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       </p>
                     </div>
 
-                    <div className="pt-4 mt-2 border-t border-slate-800 flex items-center justify-between gap-2">
-                      <button
-                        onClick={() => handleCloseCurrent(ad.id)}
-                        className="text-xs font-semibold text-slate-400 hover:text-white px-2 py-1 cursor-pointer"
-                      >
-                        Skip
-                      </button>
+                    <div className="pt-4 mt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleCloseCurrent(ad.id)}
+                          className="text-xs font-semibold text-slate-400 hover:text-white px-2 py-1 cursor-pointer"
+                        >
+                          Skip
+                        </button>
+                        {ad.id !== 'demo-your-ad-here-popup' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setIsOpen(false);
+                              onAdClick({
+                                ...ad,
+                                id: 'demo-your-ad-here-popup',
+                                title: 'Your Ad Here — First-Visit Popup',
+                                placement: 'popup-modal',
+                                ctaUrl: ''
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-amber-200 hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
+                          >
+                            <span>Your Ad Here</span>
+                            <ArrowRight className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
 
                       {showPopupEachCardCta || (idx === 0 && showPopupCategoryCta) ? <button type="button" onClick={handleOpportunityClick} className="px-3 py-2 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button> : null}
                       <button
@@ -485,17 +507,43 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
           {/* Action Buttons */}
           <div className="pt-3 flex flex-col-reverse sm:flex-row items-center justify-between gap-3">
-            <button
-              onClick={() => handleCloseCurrent(activePopup.id)}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer text-center"
-            >
-              {isMultiQueue && currentStep < totalSteps ? 'Close (Show Next)' : 'Maybe Later'}
-            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+              <button
+                onClick={() => handleCloseCurrent(activePopup.id)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer text-center"
+              >
+                {isMultiQueue && currentStep < totalSteps ? 'Close (Show Next)' : 'Maybe Later'}
+              </button>
+              {activePopup.id !== 'demo-your-ad-here-popup' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsOpen(false);
+                    onAdClick({
+                      ...activePopup,
+                      id: 'demo-your-ad-here-popup',
+                      title: 'Your Ad Here — First-Visit Popup',
+                      placement: 'popup-modal',
+                      ctaUrl: ''
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-1 text-[9px] sm:text-[10px] font-black text-amber-200 hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
+                >
+                  <span>Your Ad Here</span>
+                  <ArrowRight className="w-2.5 h-2.5" />
+                </button>
+              )}
+            </div>
 
               {activePopup.id !== 'demo-your-ad-here-popup' && (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) && <button type="button" onClick={handleOpportunityClick} className="mb-2 px-3 py-1.5 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button>}
             <button
               onClick={() => handleAction(activePopup)}
-              className={`w-full sm:w-auto px-7 py-3 rounded-xl font-black text-xs shadow-xl flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 ${style.button}`}
+              className={`w-full sm:w-auto ${
+                activePopup.id === 'demo-your-ad-here-popup'
+                  ? 'px-4 py-2 rounded-full text-xs border border-amber-300/70'
+                  : 'px-7 py-3 rounded-xl text-xs'
+              } font-black shadow-xl flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 ${style.button}`}
             >
               <span>{activePopup.ctaText || 'Learn More'}</span>
               {activePopup.ctaUrl?.startsWith('http') ? (

@@ -857,6 +857,11 @@ export class PricingRepository {
           const minHours = Number(option.minDurationHours);
           if (!Number.isInteger(minHours) || minHours < 1 || minHours > 2160) throw new Error(`Placement ${option.id} minDurationHours must be an integer between 1 and 2160.`);
         }
+        if (option.allowedDurationIds !== undefined) {
+          if (!Array.isArray(option.allowedDurationIds) || option.allowedDurationIds.some((id: unknown) => typeof id !== 'string' || !id.trim())) {
+            throw new Error(`Placement ${option.id} allowedDurationIds must be an array of valid duration package ids.`);
+          }
+        }
         if (option.percentageUpliftPercent !== undefined) validateNonNegativeNumber(option.percentageUpliftPercent, `campaignPlacement.${option.id}.percentageUpliftPercent`, 1000);
         if (option.multiplier !== undefined) validateNonNegativeNumber(option.multiplier, `campaignPlacement.${option.id}.multiplier`, 100);
         if (option.isEnabled !== undefined && typeof option.isEnabled !== 'boolean') throw new Error(`Placement ${option.id} isEnabled must be a boolean.`);
@@ -1732,6 +1737,11 @@ export class PricingRepository {
         : 1;
 
     const resolvedDuration = resolveCampaignDuration(presetId, rawUnit, rawValue, campaignConfig);
+    if (presetId && Array.isArray(placementOption?.allowedDurationIds) && !placementOption.allowedDurationIds.includes(presetId)) {
+      const allowlistError: any = new Error('The selected duration package is not enabled for this ad placement.');
+      allowlistError.statusCode = 400;
+      throw allowlistError;
+    }
     const resolvedDurationHours =
       resolvedDuration.unit === 'hours' ? resolvedDuration.value :
       resolvedDuration.unit === 'days' ? resolvedDuration.value * 24 :

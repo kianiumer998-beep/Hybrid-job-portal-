@@ -1117,6 +1117,32 @@ export function resolveCampaignDuration(
   };
 }
 
+export function getDurationPresetHours(preset: { unit: AdDurationUnit; value: number }): number {
+  const val = Math.max(1, Number(preset?.value) || 1);
+  if (preset?.unit === 'hours') return val;
+  if (preset?.unit === 'days') return val * 24;
+  if (preset?.unit === 'weeks') return val * 7 * 24;
+  if (preset?.unit === 'months') return val * 30 * 24;
+  return val * 24;
+}
+
+export function getAllowedDurationPresetsForPlacement(
+  durationPresets: CampaignDurationPreset[] | undefined | null,
+  placementOpt?: Partial<CampaignPlacementOption> | null
+): CampaignDurationPreset[] {
+  const presets = Array.isArray(durationPresets) ? durationPresets : [];
+  const allowedIds = Array.isArray(placementOpt?.allowedDurationIds)
+    ? placementOpt.allowedDurationIds.map((id) => String(id))
+    : null;
+  const minHours = Math.max(1, Math.floor(Number(placementOpt?.minDurationHours) || 1));
+
+  return presets.filter((preset) => {
+    if (!preset || preset.isEnabled !== true) return false;
+    if (allowedIds !== null && !allowedIds.includes(String(preset.id))) return false;
+    return getDurationPresetHours(preset) >= minHours;
+  });
+}
+
 /**
  * Robust Dynamic Pricing Calculator Function
  */

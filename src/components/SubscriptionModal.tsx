@@ -25,6 +25,13 @@ import {
 } from 'lucide-react';
 import { Subscriber, UserAccount } from '../types/job';
 import { PublicPaymentMethodConfig, PublicPaymentSettings } from '../types/adminPayment';
+import {
+  AdPlacement,
+  DEFAULT_AD_PRICING_CONFIG,
+  calculateCampaignCost,
+  getAllowedDurationPresetsForPlacement,
+  getPlacementDisplayName
+} from '../types/ad';
 import { api } from '../services/api';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 
@@ -36,6 +43,8 @@ interface SubscriptionModalProps {
   initialCategory?: CommercialCategoryId;
   initialFeatureId?: string;
   initialPlacement?: string;
+  initialPackageId?: string;
+  initialOpenCheckout?: boolean;
   currentUser?: UserAccount | null;
   whatsappEnabledGlobal?: boolean;
   onDepositWallet?: (depositData: {
@@ -51,6 +60,7 @@ interface SubscriptionModalProps {
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onWalletPurchaseSuccess?: () => Promise<void> | void;
   onNavigateToCampaigns?: (placement?: string, durationPresetId?: string) => void;
+  onRequestLoginForPackage?: (packageId: string, category: CommercialCategoryId, placement?: string) => void;
   onNavigateToPostJob?: () => void;
   onNavigateToCv?: () => void;
 }
@@ -95,14 +105,9 @@ function getPackageCategories(pkg: any): Set<CommercialCategoryId> {
     ? pkg.featureIds.map((id: any) => String(id))
     : [];
   const corpus = getPackageTextCorpus(pkg);
-  const explicitPlacementIds = [
-    ...(Array.isArray(pkg?.placementIds) ? pkg.placementIds : []),
-    ...(Array.isArray(pkg?.allowedPlacements) ? pkg.allowedPlacements : []),
-    ...(Array.isArray(pkg?.campaignCredits) ? pkg.campaignCredits.map((item: any) => item?.placement) : [])
-  ].filter(Boolean);
 
   if (
-    featureIds.includes('campaign_credits') || explicitPlacementIds.length > 0 ||
+    featureIds.includes('campaign_credits') ||
     /\b(campaign|banner|advert|promo|announcement|popup|toast)\b/i.test(corpus)
   ) {
     cats.add('ads_campaigns');
@@ -110,7 +115,6 @@ function getPackageCategories(pkg: any): Set<CommercialCategoryId> {
 
   if (
     featureIds.some((id) => id.endsWith('_job_posting') || id === 'candidate_premium_membership') ||
-    Boolean(pkg?.jobTierId || pkg?.placementTier || (Array.isArray(pkg?.jobTierIds) && pkg.jobTierIds.length > 0)) ||
     /\b(job post|job posting|candidate premium|membership|urgent|featured|pinned|vip.*post|future.*job|advance intake)\b/i.test(corpus)
   ) {
     cats.add('job_posting');
@@ -140,35 +144,32 @@ function getPackageCategories(pkg: any): Set<CommercialCategoryId> {
   return cats;
 }
 
-function matchesAdSubOption(pkg: any, subOption: AdSubOption, exactPlacement?: string): boolean {
-  const featureIds: string[] = Array.isArray(pkg?.featureIds) ? pkg.featureIds.map(String) : [];
-  const labels: string[] = [...(Array.isArray(pkg?.featureLabels) ? pkg.featureLabels : []), ...(Array.isArray(pkg?.features) ? pkg.features : [])].map(String);
-  const explicitPlacements = [
-    ...(Array.isArray(pkg?.placementIds) ? pkg.placementIds : []),
-    ...(Array.isArray(pkg?.allowedPlacements) ? pkg.allowedPlacements : []),
-    ...(Array.isArray(pkg?.campaignCredits) ? pkg.campaignCredits.map((item: any) => item?.placement) : []),
-    ...(Array.isArray(pkg?.featureOverrides?.campaign_credits?.campaignCredits) ? pkg.featureOverrides.campaign_credits.campaignCredits.map((item: any) => item?.placement) : []),
-    ...labels.map((label) => label.split('·')[0]?.trim())
-  ].filter(Boolean).map(String);
-  if (exactPlacement) return explicitPlacements.includes(exactPlacement);
+function matchesAdSubOption(pkg: any, subOption: AdSubOption): boolean {
   if (subOption === 'all') return true;
-  if (subOption === 'banners') return explicitPlacements.some((id) => ['top-header', 'promo-discount-banner'].includes(id));
-  if (subOption === 'advertisements') return explicitPlacements.some((id) => ['sidebar', 'dynamic-announcement-card'].includes(id));
-  return featureIds.includes('campaign_credits') && explicitPlacements.some((id) => ['feed-inline', 'popup-modal', 'toast-float', 'sms-broadcast'].includes(id));
+  const corpus = getPackageTextCorpus(pkg);
+  if (subOption === 'banners') {
+    return /\b(banner|top-header|promo-discount-banner|header)\b/i.test(corpus) || corpus.includes('campaign');
+  }
+  if (subOption === 'advertisements') {
+    return /\b(advert|sidebar|dynamic-announcement-card|display)\b/i.test(corpus) || corpus.includes('campaign');
+  }
+  return /\b(campaign|feed-inline|popup|toast|sms-broadcast|credit)\b/i.test(corpus);
 }
-function matchesJobTierPackage(pkg: any, tier: string): boolean {
-  const featureIds: string[] = Array.isArray(pkg?.featureIds) ? pkg.featureIds.map(String) : [];
-  const tierFeatureIds: Record<string, string[]> = {
-    vip: ['vip_job_posting', 'vip_bundle', 'vip_ultimate_placement'],
-    pinned: ['pinned_job_posting', 'pinned_top_placement', 'featured_top_job_posting'],
-    featured: ['featured_job_posting'],
-    urgent: ['urgent_job_posting'],
-    future: ['future_job_posting', 'advance_intake_job_posting']
-  };
-  return pkg?.jobTierId === tier ||
-    pkg?.placementTier === tier ||
-    (Array.isArray(pkg?.jobTierIds) && pkg.jobTierIds.includes(tier)) ||
-    (tierFeatureIds[tier] || []).some((id) => featureIds.includes(id));
+
+function packageIncludesPlacement(pkg: any, placementId: string, catalog: any[]): boolean {
+  if (!pkg || !placementId) return false;
+  const featureIds: string[] = Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [];
+  if (!featureIds.includes('campaign_credits')) return false;
+  const directCredits = Array.isArray(pkg.campaignCredits)
+    ? pkg.campaignCredits
+    : Array.isArray(pkg?.featureOverrides?.campaign_credits?.campaignCredits)
+    ? pkg.featureOverrides.campaign_credits.campaignCredits
+    : null;
+  const catalogCredits = catalog.find((item: any) => item?.id === 'campaign_credits')?.campaignCredits;
+  const effectiveCredits = Array.isArray(directCredits) ? directCredits : (Array.isArray(catalogCredits) ? catalogCredits : []);
+  return effectiveCredits.some(
+    (credit: any) => String(credit?.placement || '') === String(placementId) && Number(credit?.quantity || 0) > 0
+  );
 }
 
 function matchesAlertSubOption(pkg: any, subOption: AlertSubOption): boolean {
@@ -189,15 +190,18 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   initialCategory,
   initialFeatureId,
   initialPlacement,
+  initialPackageId,
+  initialOpenCheckout,
   currentUser,
   whatsappEnabledGlobal = false,
   onDepositWallet,
   onWalletPurchaseSuccess,
   onNavigateToCampaigns,
+  onRequestLoginForPackage,
   onNavigateToPostJob,
   onNavigateToCv
 }) => {
-  const [stage, setStage] = useState<ModalStage>(initialCategory ? 'plans' : 'categories');
+  const [stage, setStage] = useState<ModalStage>(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
   const [selectedCategory, setSelectedCategory] = useState<CommercialCategoryId>(initialCategory || 'mega_packages');
   const [adSubOption, setAdSubOption] = useState<AdSubOption>(initialPlacement ? (AD_PLACEMENT_GROUP_MAP[initialPlacement] || 'all') : 'all');
   const [alertSubOption, setAlertSubOption] = useState<AlertSubOption>(
@@ -241,7 +245,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setStage(initialCategory ? 'plans' : 'categories');
+    setStage(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
     setSelectedCategory(initialCategory || 'mega_packages');
     setAdSubOption(initialPlacement ? (AD_PLACEMENT_GROUP_MAP[initialPlacement] || 'all') : 'all');
     setAlertSubOption(
@@ -295,6 +299,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   : [])
               ],
               features: [],
+              campaignCredits: Array.isArray(feature.campaignCredits) ? feature.campaignCredits : undefined,
               isIndividualFeature: true,
               enabled: true
             }))
@@ -303,32 +308,26 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
           const availablePackages = [...enabledPkgs, ...individualFeatures];
           setPackages(availablePackages);
-          setSelectedPackageId('');
           if (availablePackages.length > 0) {
             let targetPkg = availablePackages[0];
-            if (initialPlacement) {
-              const exactPlacementPackages = availablePackages.filter((pkg: any) => matchesAdSubOption(pkg, 'all', initialPlacement));
-              targetPkg = exactPlacementPackages[0] || null;
-            } else if (initialFeatureId?.startsWith('job_tier:')) {
-              const tier = initialFeatureId.slice('job_tier:'.length);
-              const exactTierPackages = availablePackages.filter((pkg: any) => matchesJobTierPackage(pkg, tier));
-              targetPkg = exactTierPackages[0] || null;
-            }
-            if (!initialPlacement && initialFeatureId && !initialFeatureId.startsWith('job_tier:')) {
+            if (initialPackageId) {
+              const foundById = availablePackages.find((p: any) => String(p.id) === String(initialPackageId));
+              if (foundById) targetPkg = foundById;
+            } else if (initialFeatureId) {
               const found = availablePackages.find((p: any) => {
                 const featureIds = Array.isArray(p.featureIds) ? p.featureIds.map(String) : [];
                 return featureIds.includes(initialFeatureId) ||
                   (initialFeatureId === 'premium_job_posting' && featureIds.includes('candidate_premium_membership'));
               });
               if (found) targetPkg = found;
-            } else if (!initialPlacement && !initialFeatureId?.startsWith('job_tier:') && initialCategory) {
+            } else if (initialCategory) {
               const foundCat = availablePackages.find((p: any) => {
                 const cats = getPackageCategories(p);
                 return cats.has(initialCategory);
               });
               if (foundCat) targetPkg = foundCat;
             }
-            setSelectedPackageId(targetPkg?.id || '');
+            setSelectedPackageId(targetPkg.id);
           }
         }
       })
@@ -420,29 +419,46 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     const durationPresets = Array.isArray(pricingData?.campaignCustomizationConfig?.durationPresets)
       ? pricingData.campaignCustomizationConfig.durationPresets
       : [];
+    const adPricing = pricingData?.adPricingConfig || DEFAULT_AD_PRICING_CONFIG;
 
     return baseOptions
       .filter((opt: any) => opt && opt.isEnabled === true)
       .map((opt: any) => {
-        const allowedIds = Array.isArray(opt.allowedDurationIds) ? opt.allowedDurationIds : null;
-        const durationOptions = durationPresets
-          .filter((preset: any) =>
-            preset &&
-            preset.isEnabled === true &&
-            (!allowedIds || allowedIds.includes(preset.id))
-          )
-          .map((preset: any) => ({
+        const allowedPresets = getAllowedDurationPresetsForPlacement(durationPresets, opt);
+        const defaultTargetPages =
+          Array.isArray(opt.allowedPageIds) && opt.allowedPageIds.length > 0
+            ? opt.allowedPageIds
+            : ['jobs'];
+
+        const durationOptions = allowedPresets.map((preset: any) => {
+          const calc = calculateCampaignCost(
+            adPricing,
+            preset.unit,
+            Number(preset.value || 1),
+            opt.id as AdPlacement,
+            defaultTargetPages,
+            0,
+            {
+              campaignConfig: pricingData?.campaignCustomizationConfig,
+              durationPresetId: preset.id
+            }
+          );
+
+          return {
             id: String(preset.id),
             label: String(preset.label || preset.id),
             subLabel: String(preset.subLabel || ''),
             badge: String(preset.badge || ''),
             unit: String(preset.unit),
-            value: Number(preset.value || 1)
-          }));
+            value: Number(preset.value || 1),
+            pricePkr: calc.totalCostPkr,
+            isFreeOverride: Boolean(calc.isFreeOverride)
+          };
+        });
 
         return {
           id: String(opt.id),
-          name: String(opt.name || opt.id),
+          name: String(opt.name || getPlacementDisplayName(opt.id as AdPlacement)),
           description: String(opt.description || ''),
           badge: String(opt.badge || ''),
           group: AD_PLACEMENT_GROUP_MAP[String(opt.id)] || 'advertisements',
@@ -472,19 +488,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       },
       {
         id: 'featured',
-        name: 'Featured Placement',
-        enabled: jp.enableFeatured !== false,
-        feePkr: Number(jp.featuredFeePkr || 0),
-        days: Number(jp.featuredDurationDays || 30),
-        desc: jp.featuredDescription || 'Highlighted featured placement'
-      },
-      {
-        id: 'pinned',
-        name: 'Pinned Top #1 Placement',
+        name: 'Featured Top Job Post',
         enabled: jp.enableFeaturedTop !== false,
         feePkr: Number(jp.featuredTopFeePkr || 0),
-        days: Number(jp.featuredTopDurationDays || 30),
-        desc: jp.featuredTopDescription || 'Pinned at the top of search results'
+        days: Number(jp.featuredTopDurationDays || 21),
+        desc: jp.featuredDescription || jp.featuredTopDescription || 'Pinned near top search results'
       },
       {
         id: 'future',
@@ -503,8 +511,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         desc: jp.vipBundleDescription || 'Maximum visibility & alerts boost'
       }
     ];
-    return tiers.filter((t) => t.enabled && (!initialFeatureId?.startsWith('job_tier:') || t.id === initialFeatureId.slice('job_tier:'.length)));
-  }, [pricingData, initialFeatureId]);
+    return tiers.filter((t) => t.enabled);
+  }, [pricingData]);
 
   const filteredCategoryPackages = useMemo(() => {
     const list = packagesWithCategories
@@ -512,11 +520,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       .map((item) => item.pkg);
 
     if (selectedCategory === 'ads_campaigns') {
-      return list.filter((pkg) => matchesAdSubOption(pkg, adSubOption, initialPlacement));
-    }
-    if (selectedCategory === 'job_posting' && initialFeatureId?.startsWith('job_tier:')) {
-      const tier = initialFeatureId.slice('job_tier:'.length);
-      return list.filter((pkg: any) => matchesJobTierPackage(pkg, tier));
+      if (initialPlacement) {
+        const catalog = Array.isArray(pricingData?.subscriptionFeatureCatalog) ? pricingData.subscriptionFeatureCatalog : [];
+        return list.filter((pkg) => packageIncludesPlacement(pkg, initialPlacement, catalog));
+      }
+      return list.filter((pkg) => matchesAdSubOption(pkg, adSubOption));
     }
     if (selectedCategory === 'alerts_early_access') {
       return list.filter((pkg) => matchesAlertSubOption(pkg, alertSubOption));
@@ -530,21 +538,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       });
     }
     return list;
-  }, [packagesWithCategories, selectedCategory, adSubOption, alertSubOption, initialPlacement, initialFeatureId]);
+  }, [packagesWithCategories, selectedCategory, adSubOption, alertSubOption, initialPlacement, pricingData?.subscriptionFeatureCatalog]);
 
   const selectedPlacementInfo = useMemo(
     () => enabledAdPlacements.find((placement) => placement.id === initialPlacement) || null,
     [enabledAdPlacements, initialPlacement]
   );
   useEffect(() => {
-    setSelectedCampaignDurationPresetId(undefined);
-  }, [initialPlacement, isOpen]);
+    setSelectedCampaignDurationPresetId(selectedPlacementInfo?.durationOptions?.[0]?.id);
+  }, [initialPlacement, isOpen, selectedPlacementInfo?.durationOptions]);
 
   const filteredPlacementsForAdSubOption = useMemo(() => {
-    if (initialPlacement) return enabledAdPlacements.filter((placement) => placement.id === initialPlacement);
     if (adSubOption === 'all') return enabledAdPlacements;
     return enabledAdPlacements.filter((p) => p.group === adSubOption);
-  }, [enabledAdPlacements, adSubOption, initialPlacement]);
+  }, [enabledAdPlacements, adSubOption]);
 
   if (!isOpen) return null;
 
@@ -1418,8 +1425,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
-              {/* Sub-Option Filter inside Ads, Banners & Campaigns */}
-              {selectedCategory === 'ads_campaigns' && (
+              {/* Sub-Option Filter inside Ads, Banners & Campaigns (hidden when locked to a specific placement) */}
+              {selectedCategory === 'ads_campaigns' && !initialPlacement && (
                 <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
                   {(
                     [
@@ -1504,7 +1511,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-white">
-                        {adSubOption === 'all'
+                        {selectedPlacementInfo
+                          ? selectedPlacementInfo.name
+                          : initialPlacement
+                          ? getPlacementDisplayName(initialPlacement as AdPlacement)
+                          : adSubOption === 'all'
                           ? 'Direct Commercial Placements'
                           : adSubOption === 'campaign_ads'
                           ? 'Campaign Ads Placements'
@@ -1513,7 +1524,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                           : 'Advertisement Display Placements'}
                       </div>
                       <p className="text-[10px] text-slate-400">
-                        Pay-per-duration rates configured by Admin for custom campaigns.
+                        {initialPlacement
+                          ? 'Only admin-enabled packages for this specific placement are shown.'
+                          : 'Pay-per-duration rates configured by Admin for custom campaigns.'}
                       </p>
                     </div>
                     {onNavigateToCampaigns && selectedPlacementInfo?.durationOptions.length ? (
@@ -1526,17 +1539,17 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shrink-0 cursor-pointer"
                       >
-                        Continue with Package →
+                        {currentUser?.id ? 'Continue with Package →' : 'Sign In & Continue →'}
                       </button>
-                    ) : (
+                    ) : initialPlacement ? (
                       <span className="rounded-lg border border-amber-500/30 px-3 py-1.5 text-[10px] font-bold text-amber-200 shrink-0">
                         No Package
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
-                  {selectedPlacementInfo && (
-                    <div className="mb-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3">
+                  {selectedPlacementInfo ? (
+                    <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="text-[10px] font-black uppercase tracking-wide text-amber-300">Selected Ad Placement</div>
@@ -1549,55 +1562,76 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                           {selectedPlacementInfo.description && (
                             <p className="mt-1 text-[10px] leading-snug text-slate-300">{selectedPlacementInfo.description}</p>
                           )}
-                          <p className="mt-1.5 text-[10px] text-slate-300">Only packages enabled by the administrator are listed. The final amount is calculated in campaign setup using the selected package, placement and target pages.</p>
                         </div>
                       </div>
                       {selectedPlacementInfo.durationOptions.length > 0 ? (
                         <div className="mt-3 space-y-1.5">
                           <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Admin-enabled packages</div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            {selectedPlacementInfo.durationOptions.map((duration: any) => (
-                              <button
-                                type="button"
-                                key={duration.id}
-                                onClick={() => setSelectedCampaignDurationPresetId(duration.id)}
-                                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition ${selectedCampaignDurationPresetId === duration.id ? 'border-emerald-400/70 bg-emerald-500/10' : 'border-transparent bg-slate-950/70 hover:border-slate-700'}`}
-                              >
-                                <span className="min-w-0">
-                                  <span className="block text-[10px] text-slate-300">{duration.label}</span>
-                                  {duration.subLabel && <span className="block text-[9px] text-slate-500">{duration.subLabel}</span>}
-                                  {duration.badge && <span className="mt-0.5 inline-block rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-bold text-emerald-300">{duration.badge}</span>}
-                                </span>
-                                <span className="shrink-0 text-right">
-                                  <span className="block text-[10px] font-bold text-emerald-300">{selectedCampaignDurationPresetId === duration.id ? 'Selected' : 'Select package'}</span>
-                                </span>
-                              </button>
-                            ))}
+                            {selectedPlacementInfo.durationOptions.map((duration: any) => {
+                              const isChosen = selectedCampaignDurationPresetId === duration.id;
+                              return (
+                                <button
+                                  type="button"
+                                  key={duration.id}
+                                  onClick={() => setSelectedCampaignDurationPresetId(duration.id)}
+                                  className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
+                                    isChosen
+                                      ? 'border-emerald-400/70 bg-emerald-500/10'
+                                      : 'border-slate-800/80 bg-slate-950/70 hover:border-slate-700'
+                                  }`}
+                                >
+                                  <span className="min-w-0">
+                                    <span className="block text-[11px] font-bold text-white">{duration.label}</span>
+                                    {duration.subLabel && <span className="block text-[9px] text-slate-400">{duration.subLabel}</span>}
+                                    {duration.badge && (
+                                      <span className="mt-0.5 inline-block rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-bold text-emerald-300">
+                                        {duration.badge}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="shrink-0 text-right font-mono tabular-nums">
+                                    <span className="block text-[11px] font-black text-emerald-300">
+                                      {duration.isFreeOverride || duration.pricePkr === 0
+                                        ? 'Free'
+                                        : `PKR ${Number(duration.pricePkr || 0).toLocaleString()}`}
+                                    </span>
+                                    <span className="block text-[9px] font-semibold text-slate-400">
+                                      {isChosen ? 'Selected' : 'Select'}
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       ) : (
                         <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-200">
-                          No package is currently configured for this ad placement. Please check back later.
+                          No packages are currently enabled by the administrator for this ad placement.
                         </p>
                       )}
                     </div>
-                  )}
-
-                  <div className="divide-y divide-slate-800/80">
-                    {filteredPlacementsForAdSubOption.map((pl) => (
-                      <div key={pl.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-200 truncate">{pl.name}</div>
-                          {pl.description && (
-                            <div className="text-[10px] text-slate-400 truncate">{pl.description}</div>
-                          )}
+                  ) : initialPlacement ? (
+                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-[11px] text-amber-200">
+                      This ad placement is currently disabled or has no active packages configured by the administrator.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-800/80">
+                      {filteredPlacementsForAdSubOption.map((pl) => (
+                        <div key={pl.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-200 truncate">{pl.name}</div>
+                            {pl.description && (
+                              <div className="text-[10px] text-slate-400 truncate">{pl.description}</div>
+                            )}
+                          </div>
+                          <span className="font-mono font-bold text-emerald-400 text-[10px] tabular-nums shrink-0 text-right">
+                            {pl.durationOptions.length ? `${pl.durationOptions.length} admin package${pl.durationOptions.length === 1 ? '' : 's'}` : 'No package configured'}
+                          </span>
                         </div>
-                        <span className="font-mono font-bold text-emerald-400 text-[10px] tabular-nums shrink-0 text-right">
-                          {pl.durationOptions.length ? `${pl.durationOptions.length} admin package${pl.durationOptions.length === 1 ? '' : 's'}` : 'No package configured'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1660,8 +1694,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               )}
 
-              {/* Empty Plans Fallback with Direct Link to Mega Packages */}
-              {filteredCategoryPackages.length === 0 && (
+              {/* Empty Plans Fallback with Direct Link to Mega Packages (hidden when a specific placement already displays its packages) */}
+              {filteredCategoryPackages.length === 0 && !(selectedCategory === 'ads_campaigns' && initialPlacement) && (
                 <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
                   <span className="text-slate-300">
                     No standalone subscription plans are currently listed under this filter.
@@ -1831,6 +1865,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               ) : (
                 <form onSubmit={handleGuestSubmit} className="space-y-3.5">
+                  {onRequestLoginForPackage && activePackage && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-amber-200">
+                        Have an account? Sign in to pay with Wallet and manage your plan directly.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRequestLoginForPackage(activePackage.id, selectedCategory, initialPlacement)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer"
+                      >
+                        Sign In &amp; Resume →
+                      </button>
+                    </div>
+                  )}
                   {isLoadingSettings ? (
                     <div className="py-6 text-center text-slate-400 space-y-2">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto text-emerald-400" />

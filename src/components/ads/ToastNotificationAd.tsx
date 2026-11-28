@@ -4,18 +4,15 @@ import {
   AdTargetPage,
   PlacementRotationConfig,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  isAdCurrentlyRunning,
-  AdOpportunityDisplayConfig
+  isAdCurrentlyRunning
 } from '../../types/ad';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ArrowRight, Zap, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface ToastNotificationAdProps {
-  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   ads: Advertisement[];
   currentPage: AdTargetPage;
   isEnabled?: boolean;
-  showAdOpportunity?: boolean;
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   rotationSettings?: PlacementRotationConfig;
@@ -25,11 +22,9 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
   ads,
   currentPage,
   isEnabled = true,
-  showAdOpportunity = true,
   onAdClick,
   onNavigateTab,
-  rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  adOpportunityDisplay
+  rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG
 }) => {
   const [dismissedToastIds, setDismissedToastIds] = useState<string[]>([]);
   const [isReady, setIsReady] = useState(false);
@@ -72,33 +67,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
     return () => window.clearInterval(timer);
   }, [isReady, orderedCandidates.length, isAutoRotate, isPaused, intervalMs]);
 
-  const toastRule = adOpportunityDisplay?.adPlacements?.['toast-float'];
-  const showToastCta = showAdOpportunity && toastRule?.enabled !== false && (toastRule?.displayMode === 'whole_category' || toastRule?.displayMode === 'placement_level' || toastRule?.displayMode === 'each_card' || (toastRule?.displayMode === 'manual' && (toastRule.showOnCategory || toastRule.showOnPlacement || toastRule.showOnEachCard)));
-  const opportunityAd: Advertisement = { id: 'demo-your-ad-here-toast', title: 'Your Ad Here — Floating Toast Placement', type: 'banner', placement: 'toast-float', targetPages: ['all'], status: 'active', approvalStatus: 'Approved', submittedByUserId: 'system-demo', submittedByUserName: 'Platform Promotion', headline: 'Your Ad Here', bodyText: 'Promote your campaign in the floating notification placement.', badgeText: 'Advertise Here', ctaText: 'Choose Ad Package', ctaUrl: '', theme: 'amber', dismissable: false, impressions: 0, clicks: 0, createdAt: new Date().toISOString(), durationUnit: 'days', durationValue: 1 };
-  if (!isEnabled) return null;
-  if (orderedCandidates.length === 0) {
-    if (!showToastCta) return null;
-    return (
-      <button
-        type="button"
-        onClick={() => onAdClick({
-          id: 'demo-your-ad-here', title: 'Your Ad Here — Floating Toast Placement',
-          type: 'banner', placement: 'toast-float', targetPages: ['all'], status: 'active',
-          approvalStatus: 'Approved', submittedByUserId: 'system-demo',
-          submittedByUserName: 'Platform Promotion', headline: 'Your Ad Here',
-          bodyText: 'Promote your campaign in the floating notification placement.',
-          badgeText: 'Advertise Here', ctaText: 'Choose Ad Package', ctaUrl: '',
-          theme: 'amber', dismissable: false, impressions: 0, clicks: 0,
-          createdAt: new Date().toISOString(), durationUnit: 'days', durationValue: 1
-        } as Advertisement)}
-        className="fixed bottom-5 right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-slate-950/95 px-3 py-2 text-[10px] font-black text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.18)] backdrop-blur transition hover:border-amber-300 hover:bg-amber-400/10"
-        aria-label="Advertise in floating notification placement"
-      >
-        <Zap className="h-3 w-3 text-amber-300" /> Your Ad Here <ArrowRight className="h-3 w-3" />
-      </button>
-    );
-  }
-  if (!isReady) return null;
+  if (!isEnabled || orderedCandidates.length === 0 || !isReady) return null;
 
   const safeIndex = currentIndex % orderedCandidates.length;
   const visibleAd = orderedCandidates[safeIndex];
@@ -168,7 +137,6 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
             </p>
           )}
 
-          {showToastCta && <button type="button" onClick={(e) => { e.stopPropagation(); onAdClick(opportunityAd); }} className="mt-2 inline-flex rounded-full border border-amber-300/60 bg-slate-950/90 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here →</button>}
           <div className="mt-2.5 flex items-center justify-between gap-2">
             {visibleAd.ctaText ? (
               <div className="flex items-center space-x-1 text-xs font-bold text-emerald-400 group-hover:underline">

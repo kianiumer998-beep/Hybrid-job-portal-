@@ -27,6 +27,7 @@ import {
   PlacementSequenceMode,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
   calculateCampaignCost,
+  getDurationPresetHours,
   getPlacementDisplayName,
   getPageDisplayName,
   formatTimeRemaining,
@@ -2151,6 +2152,66 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 className="w-14 px-1.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-center text-white font-black text-xs focus:ring-1 focus:ring-teal-500"
                               />
                             </div>
+                          </div>
+                        </div>
+
+                        {/* Row 3b: Per-Placement Allowed Duration Packages */}
+                        <div className="pt-2 border-t border-slate-800/70 bg-slate-950/45 px-3 py-2 rounded-xl space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-slate-300">
+                              Allowed Duration Packages (Filtered by Min {placement.minDurationHours ?? 1}h)
+                            </span>
+                            {Array.isArray(placement.allowedDurationIds) && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdatePlacementRate(typedKey, { allowedDurationIds: undefined })}
+                                className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer"
+                              >
+                                Allow All Eligible
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(editableCampaignConfig.durationPresets || [])
+                              .filter((p) => p && p.isEnabled === true)
+                              .map((preset) => {
+                                const presetHours = getDurationPresetHours(preset);
+                                const meetsMin = presetHours >= Math.max(1, Math.floor(Number(placement.minDurationHours) || 1));
+                                const currentAllowed = Array.isArray(placement.allowedDurationIds)
+                                  ? placement.allowedDurationIds
+                                  : (editableCampaignConfig.durationPresets || []).filter((d) => d.isEnabled).map((d) => d.id);
+                                const isChecked = currentAllowed.includes(preset.id);
+                                const isActiveForUsers = isChecked && meetsMin;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const baseList = Array.isArray(placement.allowedDurationIds)
+                                        ? placement.allowedDurationIds
+                                        : (editableCampaignConfig.durationPresets || []).filter((d) => d.isEnabled).map((d) => d.id);
+                                      const nextList = baseList.includes(preset.id)
+                                        ? baseList.filter((id) => id !== preset.id)
+                                        : [...baseList, preset.id];
+                                      handleUpdatePlacementRate(typedKey, { allowedDurationIds: nextList });
+                                    }}
+                                    title={
+                                      !meetsMin
+                                        ? `Hidden for users because Min Duration is ${placement.minDurationHours ?? 1}h (${preset.label} = ${presetHours}h)`
+                                        : `${preset.label}`
+                                    }
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                                      isActiveForUsers
+                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                                        : isChecked && !meetsMin
+                                        ? 'bg-amber-500/10 text-amber-300/60 border-amber-500/20 line-through'
+                                        : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
+                                    }`}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                );
+                              })}
                           </div>
                         </div>
 

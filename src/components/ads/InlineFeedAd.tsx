@@ -93,7 +93,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     <div
       onClick={handleAction}
       style={containerStyle}
-      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
+      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} ${onPaidAdCta ? 'pb-10 sm:pb-11' : ''} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
     >
       {onPaidAdCta && (
         <button
@@ -111,10 +111,12 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               ctaUrl: ''
             });
           }}
-          className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-slate-950/95 px-2 py-1 text-[9px] sm:text-[10px] font-extrabold text-amber-200 shadow-lg transition hover:bg-amber-400/20"
+          className="absolute bottom-2 right-2.5 z-20 inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.18)] backdrop-blur-sm transition hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
           aria-label="Explore inline job feed advertisement rates"
         >
-          Your Ad Here <ArrowRight className="h-3 w-3" />
+          <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+          <span>Your Ad Here</span>
+          <ArrowRight className="h-2.5 w-2.5" />
         </button>
       )}
 

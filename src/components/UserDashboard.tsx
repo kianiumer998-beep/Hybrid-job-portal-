@@ -81,6 +81,7 @@ interface UserDashboardProps {
   dashboardMenuOpen?: boolean;
   onDashboardMenuClose?: () => void;
   onDashboardMenuOpen?: () => void;
+  navigationNonce?: number;
 }
 
 type PaymentStatusPresentation = { label: string; className: string };
@@ -169,17 +170,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onNavigateGlobalTab,
   dashboardMenuOpen,
   onDashboardMenuClose,
-  onDashboardMenuOpen
+  onDashboardMenuOpen,
+  navigationNonce
 }) => {
   const initialRouteId = typeof window !== 'undefined' ? getUserDashboardRouteId(window.location.pathname) : null;
   const initialRoute = initialRouteId ? USER_DASHBOARD_ROUTES[initialRouteId] : null;
-  const [activeTab, setActiveTab] = useState<'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns'>(initialRoute?.tab || initialTab);
+  const [activeTab, setActiveTab] = useState<'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns'>(
+    navigationNonce ? initialTab : (initialRoute?.tab || initialTab)
+  );
   const [overviewSubView, setOverviewSubView] = useState<'metrics' | 'recommendations' | 'history'>('metrics');
   const [appSubTab, setAppSubTab] = useState<'submitted' | 'saved' | 'alerts' | 'documents'>('submitted');
-  const [campaignSubTab, setCampaignSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>('my-campaigns');
+  const [campaignSubTab, setCampaignSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>(
+    initialCampaignSubTab || 'my-campaigns'
+  );
   useEffect(() => {
     if (initialCampaignSubTab) setCampaignSubTab(initialCampaignSubTab);
-  }, [initialCampaignSubTab]);
+  }, [initialCampaignSubTab, navigationNonce]);
   const [accountSubTab, setAccountSubTab] = useState<'profile' | 'security'>(() =>
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
   );
@@ -510,6 +516,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [docTitle, setDocTitle] = useState('');
   const [docType, setDocType] = useState('CV');
   const [docUploading, setDocUploading] = useState(false);
+
+  useEffect(() => {
+    if (!navigationNonce) return;
+    if (initialTab) setActiveTab(initialTab);
+    if (initialCampaignSubTab) setCampaignSubTab(initialCampaignSubTab);
+    if (initialTab === 'campaigns') {
+      setActiveNavId(initialCampaignSubTab === 'create' ? 'ads-create' : 'ads-list');
+    } else {
+      setActiveNavId(null);
+    }
+  }, [navigationNonce, initialTab, initialCampaignSubTab]);
 
   useEffect(() => {
     if (initialTab && !getUserDashboardRouteId(window.location.pathname)) {
@@ -4451,6 +4468,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           initialSubTab={campaignSubTab}
           initialPlacement={initialCampaignPlacement}
           initialDurationPresetId={initialCampaignDurationPresetId}
+          navigationNonce={navigationNonce}
           openDepositModal={openDepositModalTrigger}
           onDepositModalClose={() => setOpenDepositModalTrigger(false)}
           onSubmitCampaign={(newAd, cost) => {

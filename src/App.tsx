@@ -1136,6 +1136,8 @@ export default function App() {
       setSubscriptionInitialCategory('ads_campaigns');
       setSubscriptionInitialFeatureId('campaign_credits');
       setSubscriptionInitialPlacement(placement);
+      setSubscriptionInitialPackageId(undefined);
+      setSubscriptionInitialOpenCheckout(false);
       setSubscriptionModalOpen(true);
       return;
     }
@@ -1722,6 +1724,8 @@ export default function App() {
   const [subscriptionInitialCategory, setSubscriptionInitialCategory] = useState<any | undefined>(undefined);
   const [subscriptionInitialFeatureId, setSubscriptionInitialFeatureId] = useState<string | undefined>(undefined);
   const [subscriptionInitialPlacement, setSubscriptionInitialPlacement] = useState<string | undefined>(undefined);
+  const [subscriptionInitialPackageId, setSubscriptionInitialPackageId] = useState<string | undefined>(undefined);
+  const [subscriptionInitialOpenCheckout, setSubscriptionInitialOpenCheckout] = useState<boolean>(false);
   const [premiumUpgradeModalOpen, setPremiumUpgradeModalOpen] = useState<boolean>(false);
   const [selectedGate, setSelectedGate] = useState<any>(null);
   const [selectedJobTitleForSub, setSelectedJobTitleForSub] = useState<string>('');
@@ -1752,12 +1756,24 @@ export default function App() {
   const [userDashboardInitialCampaignSubTab, setUserDashboardInitialCampaignSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>('my-campaigns');
   const [userDashboardInitialCampaignPlacement, setUserDashboardInitialCampaignPlacement] = useState<import('./types/ad').AdPlacement | undefined>(undefined);
   const [userDashboardInitialCampaignDurationPresetId, setUserDashboardInitialCampaignDurationPresetId] = useState<string | undefined>(undefined);
+  const [dashboardNavigationNonce, setDashboardNavigationNonce] = useState<number>(0);
+  const [pendingPostLoginAction, setPendingPostLoginAction] = useState<
+    | { type: 'campaign'; placement?: import('./types/ad').AdPlacement; durationPresetId?: string }
+    | { type: 'post-job' }
+    | { type: 'subscription_checkout'; packageId: string; category: string; placement?: string; jobTitle?: string }
+    | null
+  >(null);
 
   const handlePostJobClick = () => {
-    setUserDashboardInitialTab('post-job');
     if (currentUser) {
+      setUserDashboardInitialTab('post-job');
+      setDashboardNavigationNonce((n) => n + 1);
+      if (window.location.pathname.startsWith('/user/dashboard')) {
+        window.history.replaceState({}, '', '/user/dashboard/jobs-post');
+      }
       setActiveTab('dashboard');
     } else {
+      setPendingPostLoginAction({ type: 'post-job' });
       setAuthModalOpen(true);
     }
   };
@@ -3127,7 +3143,39 @@ export default function App() {
   const handleLoginSuccess = (account: UserAccount) => {
     const sanitized = sanitizeBackendUser(account);
     setCurrentUser(sanitized);
-    setActiveTab('dashboard');
+
+    const pending = pendingPostLoginAction;
+    setPendingPostLoginAction(null);
+
+    if (pending?.type === 'campaign') {
+      setUserDashboardInitialTab('campaigns');
+      setUserDashboardInitialCampaignSubTab('create');
+      setUserDashboardInitialCampaignPlacement(pending.placement);
+      setUserDashboardInitialCampaignDurationPresetId(pending.durationPresetId);
+      setDashboardNavigationNonce((n) => n + 1);
+      if (window.location.pathname.startsWith('/user/dashboard')) {
+        window.history.replaceState({}, '', '/user/dashboard/ads-create');
+      }
+      setActiveTab('dashboard');
+    } else if (pending?.type === 'post-job') {
+      setUserDashboardInitialTab('post-job');
+      setDashboardNavigationNonce((n) => n + 1);
+      if (window.location.pathname.startsWith('/user/dashboard')) {
+        window.history.replaceState({}, '', '/user/dashboard/jobs-post');
+      }
+      setActiveTab('dashboard');
+    } else if (pending?.type === 'subscription_checkout') {
+      setSelectedJobTitleForSub(pending.jobTitle || '');
+      setSubscriptionInitialCategory(pending.category);
+      setSubscriptionInitialFeatureId(undefined);
+      setSubscriptionInitialPlacement(pending.placement);
+      setSubscriptionInitialPackageId(pending.packageId);
+      setSubscriptionInitialOpenCheckout(true);
+      setSubscriptionModalOpen(true);
+    } else {
+      setActiveTab('dashboard');
+    }
+
     setUsers(prev => {
       const idx = prev.findIndex(u => u.id === sanitized.id || u.email === sanitized.email);
       if (idx >= 0) {
@@ -4613,6 +4661,8 @@ export default function App() {
                             setSubscriptionInitialCategory('ads_campaigns');
                             setSubscriptionInitialFeatureId('campaign_credits');
                             setSubscriptionInitialPlacement('promo-discount-banner');
+                            setSubscriptionInitialPackageId(undefined);
+                            setSubscriptionInitialOpenCheckout(false);
                             setSubscriptionModalOpen(true);
                           }}
                         />
@@ -4702,7 +4752,7 @@ export default function App() {
                           ad.placement === 'sidebar' &&
                           (ad.targetPages.includes('all') || ad.targetPages.includes(activeTab))
                       );
-                      const showAsideColumn = landingDesignSystem.activeDesignId === 'design-4' || sidebarEnabled || hasSidebarAds;
+                      const showAsideColumn = landingDesignSystem.activeDesignId === 'design-4' || hasSidebarAds;
                       return (
                         <div key="section-jobs-feed" id="jobs-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
                           {/* Filters Bar */}
@@ -4761,10 +4811,12 @@ export default function App() {
                                 urgent: 'Urgent Hiring Placement',
                                 future: 'Future Job / Advance Intake Placement'
                               };
-                              setSelectedJobTitleForSub(`Your Jobs Here — ${tierNames[tierId] || 'Paid Job Placement'}`);
+                              setSelectedJobTitleForSub(`Your Job Here — ${tierNames[tierId] || 'Paid Job Placement'}`);
                               setSubscriptionInitialCategory('job_posting');
                               setSubscriptionInitialFeatureId(`job_tier:${tierId}`);
                               setSubscriptionInitialPlacement(undefined);
+                              setSubscriptionInitialPackageId(undefined);
+                              setSubscriptionInitialOpenCheckout(false);
                               setSubscriptionModalOpen(true);
                             }}
                           />
@@ -4833,6 +4885,7 @@ export default function App() {
                 initialCampaignSubTab={userDashboardInitialCampaignSubTab}
                 initialCampaignPlacement={userDashboardInitialCampaignPlacement}
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
+                navigationNonce={dashboardNavigationNonce}
                 userAds={advertisements.filter(a => a.submittedByUserId === currentUser.id)}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
@@ -5030,7 +5083,10 @@ export default function App() {
 
       <AuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingPostLoginAction(null);
+        }}
         onLoginSuccess={handleLoginSuccess}
         customFormFields={customFormFields}
         existingUsers={users}
@@ -5045,6 +5101,9 @@ export default function App() {
         onUpgrade={() => {
           setSubscriptionInitialCategory('job_posting');
           setSubscriptionInitialFeatureId('premium_job_posting');
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           setSelectedJobTitleForSub(selectedJob?.title || '');
           setSubscriptionModalOpen(true);
         }}
@@ -5070,6 +5129,9 @@ export default function App() {
           const isEarlyAccess = selectedGate?.title?.toLowerCase().includes('early access');
           setSubscriptionInitialCategory(isEarlyAccess ? 'alerts_early_access' : 'job_posting');
           setSubscriptionInitialFeatureId(isEarlyAccess ? 'early_access' : 'premium_job_posting');
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           setPremiumUpgradeModalOpen(false);
           setSubscriptionModalOpen(true);
         }}
@@ -5077,33 +5139,73 @@ export default function App() {
 
       <SubscriptionModal
         isOpen={subscriptionModalOpen}
-        onClose={() => { setSubscriptionModalOpen(false); setSubscriptionInitialPlacement(undefined); }}
+        onClose={() => {
+          setSubscriptionModalOpen(false);
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
+        }}
         onSubscribeSuccess={handleSubscribeSuccess}
         initialSelectedJobTitle={selectedJobTitleForSub}
         initialCategory={subscriptionInitialCategory}
         initialFeatureId={subscriptionInitialFeatureId}
         initialPlacement={subscriptionInitialPlacement}
+        initialPackageId={subscriptionInitialPackageId}
+        initialOpenCheckout={subscriptionInitialOpenCheckout}
         currentUser={currentUser}
         whatsappEnabledGlobal={channelAvailability.whatsapp}
         onDepositWallet={handleDepositFunds}
         onNavigateToCampaigns={(placement, durationPresetId) => {
+          const targetPlacement = (placement || subscriptionInitialPlacement) as import('./types/ad').AdPlacement | undefined;
           setSubscriptionModalOpen(false);
-          setUserDashboardInitialTab('campaigns');
-          setUserDashboardInitialCampaignSubTab('create');
-          setUserDashboardInitialCampaignPlacement((placement || subscriptionInitialPlacement) as import('./types/ad').AdPlacement | undefined);
-          setUserDashboardInitialCampaignDurationPresetId(durationPresetId);
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           if (currentUser) {
+            setUserDashboardInitialTab('campaigns');
+            setUserDashboardInitialCampaignSubTab('create');
+            setUserDashboardInitialCampaignPlacement(targetPlacement);
+            setUserDashboardInitialCampaignDurationPresetId(durationPresetId);
+            setDashboardNavigationNonce((n) => n + 1);
+            if (window.location.pathname.startsWith('/user/dashboard')) {
+              window.history.replaceState({}, '', '/user/dashboard/ads-create');
+            }
             setActiveTab('dashboard');
           } else {
+            setPendingPostLoginAction({
+              type: 'campaign',
+              placement: targetPlacement,
+              durationPresetId
+            });
             setAuthModalOpen(true);
           }
         }}
+        onRequestLoginForPackage={(packageId, category, placement) => {
+          setSubscriptionModalOpen(false);
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
+          setPendingPostLoginAction({
+            type: 'subscription_checkout',
+            packageId,
+            category,
+            placement,
+            jobTitle: selectedJobTitleForSub
+          });
+          setAuthModalOpen(true);
+        }}
         onNavigateToPostJob={() => {
           setSubscriptionModalOpen(false);
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           handlePostJobClick();
         }}
         onNavigateToCv={() => {
           setSubscriptionModalOpen(false);
+          setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           setActiveTab('cv');
         }}
         onWalletPurchaseSuccess={async () => {
@@ -5147,6 +5249,9 @@ export default function App() {
             setIsSubscribed(false);
             setSubscriptionInitialCategory('cv_career');
             setSubscriptionInitialFeatureId('cv_builder');
+            setSubscriptionInitialPlacement(undefined);
+            setSubscriptionInitialPackageId(undefined);
+            setSubscriptionInitialOpenCheckout(false);
             setSelectedJobTitleForSub('ATS Un-Watermarked CV Export');
             setSubscriptionModalOpen(true);
           }

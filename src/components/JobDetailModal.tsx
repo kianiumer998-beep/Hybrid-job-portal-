@@ -247,11 +247,44 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Professional job metadata and application timeline */}
+          <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
+            <h3 className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">Job Details & Application Timeline</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              {[
+                ['Employment type', job.employmentType], ['Department', job.department],
+                ['Experience level', job.experienceLevel], ['Work arrangement', job.jobType],
+                ['Vacancies', job.totalVacancies], ['Advertised positions', job.advertisedPositions?.join(', ')],
+                ['Posted', job.createdAt || job.postedAt], ['Applications open', job.applicationStartDate],
+                ['Application deadline', job.deadlineDate], ['Listing expiry', job.expiryDate],
+                ['Age limit', job.ageLimit], ['Qualification summary', job.qualificationSummary],
+                ['Domicile', job.domicile], ['Future intake', job.futureIntakeDate]
+              ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
+                <div key={label} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 min-w-0">
+                  <div className="text-[9px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
+                  <div className="text-slate-200 break-words">{String(value)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Description */}
           <div>
             <h3 className="text-sm sm:text-base font-bold text-white mb-1">Job Description</h3>
             <p className="text-xs sm:text-sm leading-relaxed text-slate-300 whitespace-pre-line">{job.description}</p>
           </div>
+
+          {/* Responsibilities */}
+          {((job.responsibilities && job.responsibilities.length > 0) || (job.responsibilitiesList && job.responsibilitiesList.length > 0)) && (
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">Key Responsibilities</h3>
+              <ul className="space-y-2">
+                {(job.responsibilities && job.responsibilities.length > 0 ? job.responsibilities : job.responsibilitiesList || []).map((responsibility, idx) => (
+                  <li key={idx} className="flex items-start space-x-2"><CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" /><span>{responsibility}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Key Tags */}
           {job.tags && job.tags.length > 0 && (
@@ -732,4 +765,3 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
     </div>
   );
 };
-

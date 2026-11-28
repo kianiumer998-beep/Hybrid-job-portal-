@@ -526,7 +526,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     if (approved.submittedByUserId) {
       try {
         const eventId = `notif-job-approved-${approved.id}`;
-        await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing "${approved.title}" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status } }, 'System - Job Moderation');
+        await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing \"${approved.title}\" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status } }, 'System - Job Moderation');
       } catch (notificationError) { console.error(`[Job Approval Notification] Failed to notify submitter for ${approved.id}:`, notificationError); }
     }
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
@@ -2504,3 +2504,445 @@ jobRouter.post('/:id/redeem-subscription-slot', requireAuth, async (req: any, re
     const tier = String(req.body?.tier || '').trim().toLowerCase();
     const tierMap: Record<string, { featureId: string; priorityTier: string; flags: Record<string, boolean> }> = {
       urgent: { featureId: 'urgent_job_posting', priorityTier: 'urgent', flags: { urgent: true } },
+      featured: { featureId: 'featured_job_posting', priorityTier: 'featured', flags: { featured: true } },
+      pinned: { featureId: 'pinned_job_posting', priorityTier: 'featured_top', flags: { featured: true, isPinnedTop: true } },
+      vip: { featureId: 'vip_job_posting', priorityTier: 'vip_bundle', flags: { urgent: true, featured: true, isPinnedTop: true, vipBundle: true } },
+      future: { featureId: 'future_job_posting', priorityTier: 'future_job', flags: { futureJob: true } },
+      premium: { featureId: 'premium_job_posting', priorityTier: 'vip_bundle', flags: { urgent: true, featured: true, isPinnedTop: true, vipBundle: true } }
+    };
+    const selected = tierMap[tier];
+    if (!userId || !selected) return res.status(400).json({ success: false, message: 'Select a valid urgent, featured, pinned, vip, future or premium posting slot.' });
+
+    const job = await JobRepository.getPendingById(String(req.params.id));
+    if (!job || job.status !== 'Pending') return res.status(404).json({ success: false, message: 'Only your own pending job can use a subscription posting slot.' });
+    const ownerId = job.submittedByUserId || job.postedByUserId || job.userId;
+    if (!ownerId || String(ownerId) !== userId) return res.status(403).json({ success: false, message: 'You can only redeem a posting slot for your own job.' });
+    if (job.subscriptionSlotFeatureId) return res.status(409).json({ success: false, message: 'A subscription posting slot has already been applied to this job.' });
+
+    const user = await UserRepository.consumeSubscriptionFeatureSlotAsync(userId, selected.featureId, String(job.id));
+    if (!user) return res.status(409).json({ success: false, message: 'No active subscription posting slot is available for this feature.' });
+    const entitlement = user.subscriptionEntitlements?.[selected.featureId] || {};
+    const slotDays = Number.isInteger(Number(entitlement.slotDurationDays)) && Number(entitlement.slotDurationDays) > 0 ? Math.min(3650, Number(entitlement.slotDurationDays)) : 30;
+    const entitlementExpiry = Date.parse(String(entitlement.expiresAt || ''));
+    const priorityExpiresAt = new Date(Math.min(Date.now() + slotDays * 24 * 60 * 60 * 1000, Number.isFinite(entitlementExpiry) ? entitlementExpiry : Date.now())).toISOString();
+    const updates = {
+      priorityTier: selected.priorityTier,
+      ...selected.flags,
+      subscriptionSlotFeatureId: selected.featureId,
+      subscriptionSlotUsedAt: new Date().toISOString(),
+      subscriptionSlotExpiresAt: priorityExpiresAt,
+      subscriptionSlotTransactionSource: String(entitlement.sourcePackageId || 'subscription')
+    };
+    let updated: any = null;
+    try {
+      updated = await JobRepository.update(String(job.id), updates);
+    } catch (updateError) {
+      let verifiedJob: any = null;
+      try {
+        verifiedJob = await JobRepository.getPendingById(String(job.id));
+      } catch {
+        // The write outcome is uncertain; keep the slot reserved rather than risk issuing a duplicate credit.
+        throw new Error('Posting-slot update outcome is uncertain. Your slot remains reserved while the job record is checked.');
+      }
+      if (verifiedJob?.subscriptionSlotFeatureId === selected.featureId) {
+        updated = verifiedJob;
+      } else {
+        await UserRepository.restoreSubscriptionFeatureSlotAsync(userId, selected.featureId, String(job.id));
+        throw updateError;
+      }
+    }
+    if (!updated) {
+      await UserRepository.restoreSubscriptionFeatureSlotAsync(userId, selected.featureId, String(job.id));
+      return res.status(500).json({ success: false, message: 'The posting slot could not be applied. Its credit was restored where possible.' });
+    }
+    try {
+      await NotificationRepository.createAsync({
+        userId,
+        title: 'Subscription Posting Slot Applied',
+        message: `Your ${tier} posting slot has been applied to "${String(job.title || 'your job')}". It remains active until ${priorityExpiresAt} or subscription expiry, whichever comes first.`,
+        type: 'success',
+        channel: 'in-app',
+        eventId: `subscription-slot-applied:${userId}:${String(job.id)}:${selected.featureId}`,
+        metadata: { jobId: String(job.id), featureId: selected.featureId, priorityExpiresAt }
+      });
+    } catch (notificationError: any) {
+      console.error('[Subscription Posting Slot] Applied but notification could not be saved:', notificationError?.message || notificationError);
+    }
+    return res.json({
+      success: true,
+      job: updated,
+      remainingSlots: Number(user.subscriptionEntitlements?.[selected.featureId]?.remainingSlots || 0),
+      priorityExpiresAt,
+      message: 'Subscription posting slot applied. Your job remains pending admin review.'
+    });
+  } catch (error: any) {
+    console.error('[Subscription Posting Slot] Redemption failed:', error?.message || error);
+    return res.status(500).json({ success: false, message: error?.message || 'Could not redeem subscription posting slot.' });
+  }
+});
+
+// 17. Update Job
+jobRouter.put('/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const updated = await JobRepository.update(req.params.id, req.body);
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Job not found.' });
+    }
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Job Updated',
+      target: `${updated.title} (${updated.id})`,
+      status: 'Success'
+    }, 'PUT /api/jobs/:id');
+    res.json({
+      success: true,
+      job: updated,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in PUT /api/jobs/:id:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error updating job' });
+  }
+});
+
+// 18. Delete Job
+jobRouter.delete('/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existing = (await JobRepository.getJobsByIds([id]))[0];
+
+    const deleted = await JobRepository.delete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Job not found.' });
+    }
+
+    let notificationSent = false;
+    if (existing) {
+      const isScraped = isScrapedJob(existing);
+      const st = deriveJobSourceType(existing);
+      if (!isScraped && st === 'user_posted' && existing.submittedByUserId) {
+        try {
+          const recipientUserId = String(existing.submittedByUserId);
+          const recipient = await UserRepository.getByIdAsync(recipientUserId);
+          if (recipient) {
+            const body = `Your job posting "${existing.title}" has been removed by administration.`;
+            const stableEventId = `notif-job-delete-${id}`;
+
+            await NotificationRepository.createAsync({
+              userId: recipientUserId,
+              title: 'Job Posting Removed',
+              message: body,
+              type: 'alert',
+              channel: 'in-app',
+              eventId: stableEventId,
+              idempotencyKey: stableEventId,
+              metadata: { jobId: id, jobTitle: existing.title }
+            }, 'System - Job Moderation');
+            notificationSent = true;
+          }
+        } catch (notifErr) {
+          console.error(`Failed to dispatch deletion notification for job ${id}:`, notifErr);
+        }
+      }
+    }
+
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Job Deleted',
+      target: `Job ID ${id} (${existing ? (isScrapedJob(existing) ? 'scraped' : deriveJobSourceType(existing)) : 'unknown'})`,
+      status: 'Success',
+      metadata: { jobId: id, notificationSent }
+    }, 'DELETE /api/jobs/:id');
+    res.json({
+      success: true,
+      message: 'Job deleted successfully.',
+      notificationSent,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in DELETE /api/jobs/:id:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error deleting job' });
+  }
+});
+
+// 19. Restore Expired Job to Live (Admin Only) - Preserves original deadlineDate
+jobRouter.post('/restore-expired/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const restored = await JobRepository.restoreJobToLive(req.params.id);
+    if (!restored) {
+      return res.status(404).json({ success: false, message: 'Job not found.' });
+    }
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Expired Job Restored to Live',
+      target: `${restored.title} (${restored.id})`,
+      status: 'Success'
+    }, 'POST /api/jobs/restore-expired/:id');
+    res.json({
+      success: true,
+      job: restored,
+      message: 'Job restored to live status successfully. Original deadline preserved.',
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/jobs/restore-expired/:id:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error restoring expired job' });
+  }
+});
+
+// 20. Bulk Restore Expired Jobs to Live (Admin Only) - Preserves original deadlineDate
+jobRouter.post('/bulk-restore-expired', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'Array of job IDs required' });
+    }
+    const count = await JobRepository.bulkRestoreJobs(ids);
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Bulk Expired Jobs Restored to Live',
+      target: `${count} Jobs`,
+      status: 'Success'
+    }, 'POST /api/jobs/bulk-restore-expired');
+    res.json({
+      success: true,
+      count,
+      message: `${count} expired jobs restored to live successfully.`,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/jobs/bulk-restore-expired:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error bulk restoring expired jobs' });
+  }
+});
+
+// 21. Permanently Delete Job (Admin Only)
+jobRouter.delete('/permanent/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existing = (await JobRepository.getJobsByIds([id]))[0];
+
+    const deleted = await JobRepository.deleteJobPermanently(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Job not found in live or pending queues.' });
+    }
+
+    let notificationSent = false;
+    if (existing) {
+      const isScraped = isScrapedJob(existing);
+      const st = deriveJobSourceType(existing);
+      if (!isScraped && st === 'user_posted' && existing.submittedByUserId) {
+        try {
+          const recipientUserId = String(existing.submittedByUserId);
+          const recipient = await UserRepository.getByIdAsync(recipientUserId);
+          if (recipient) {
+            const body = `Your job posting "${existing.title}" has been permanently removed by administration.`;
+            const stableEventId = `notif-job-perm-delete-${id}`;
+
+            await NotificationRepository.createAsync({
+              userId: recipientUserId,
+              title: 'Job Posting Removed',
+              message: body,
+              type: 'alert',
+              channel: 'in-app',
+              eventId: stableEventId,
+              idempotencyKey: stableEventId,
+              metadata: { jobId: id, jobTitle: existing.title }
+            }, 'System - Job Moderation');
+            notificationSent = true;
+          }
+        } catch (notifErr) {
+          console.error(`Failed to dispatch deletion notification for job ${id}:`, notifErr);
+        }
+      }
+    }
+
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Job Permanently Deleted',
+      target: `Job ID ${id} (${existing ? (isScrapedJob(existing) ? 'scraped' : deriveJobSourceType(existing)) : 'unknown'})`,
+      status: 'Success',
+      metadata: { jobId: id, notificationSent }
+    }, 'DELETE /api/jobs/permanent/:id');
+    res.json({
+      success: true,
+      message: 'Job permanently deleted from system.',
+      notificationSent,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in DELETE /api/jobs/permanent/:id:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error deleting job permanently' });
+  }
+});
+
+// 22. Bulk Update Job Locations (Admin Only)
+jobRouter.post('/bulk-update-location', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { jobIds, locationData } = req.body;
+    if (!Array.isArray(jobIds) || jobIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'Array of job IDs required' });
+    }
+    const result = await JobRepository.bulkUpdateLocation(jobIds, locationData || {});
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Bulk Job Location Updated',
+      target: `${result.successCount} Jobs`,
+      status: 'Success'
+    }, 'POST /api/jobs/bulk-update-location');
+    res.json({
+      success: true,
+      ...result,
+      message: `Updated location for ${result.successCount} jobs.`,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/jobs/bulk-update-location:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error bulk updating job location' });
+  }
+});
+
+// 23. Bulk Mark Pending Records as Non-Job (Admin Only)
+jobRouter.post('/bulk-mark-non-job', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { ids, reason } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'Array of job IDs required' });
+    }
+    const result = await JobRepository.bulkMarkNonJob(ids, reason || 'Marked as Non-Job by administrator');
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Bulk Jobs Marked as Non-Job',
+      target: `${result.successCount} Jobs marked as Non-Job`,
+      status: 'Success'
+    }, 'POST /api/jobs/bulk-mark-non-job');
+    res.json({
+      success: true,
+      ...result,
+      message: `${result.successCount} records retained as Non-Job.`,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/jobs/bulk-mark-non-job:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error marking records as non-job' });
+  }
+});
+
+// 24. Convert Non-Job/Needs-Review record to Standard Job (Admin Only)
+jobRouter.post('/convert-to-job', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const { id } = req.body;
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'Job ID is required' });
+    }
+    const success = await JobRepository.convertToJob(id);
+    if (!success) {
+      return res.status(404).json({ success: false, message: 'Job not found in pending queue.' });
+    }
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: (req as any).user?.name || 'Administrator',
+      role: 'Admin',
+      action: 'Record Converted to Job',
+      target: `Job ID ${id}`,
+      status: 'Success'
+    }, 'POST /api/jobs/convert-to-job');
+    res.json({
+      success: true,
+      message: 'Record converted to standard Job successfully.',
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/jobs/convert-to-job:', err);
+    res.status(500).json({ success: false, message: err.message || 'Error converting record to job' });
+  }
+});
+
+// 17. Admin Universal Job List (Live + Pending) for Central Visibility Management
+jobRouter.get('/admin/all', requireAdminPermission('jobs.manage'), async (req, res) => {
+  try {
+    const livePage = Math.max(1, parseInt(String(req.query.livePage || req.query.page || '1'), 10));
+    const pendingPage = Math.max(1, parseInt(String(req.query.pendingPage || req.query.page || '1'), 10));
+    const rawLimit = parseInt(String(req.query.limit || '100'), 10) || 100;
+    const limit = Math.min(500, Math.max(1, rawLimit));
+
+    const status = String(req.query.status || 'All');
+    const source = String(req.query.source || 'All');
+    const owner = String(req.query.owner || '');
+    const scraper = String(req.query.scraper || '');
+    const search = String(req.query.search || '');
+    const visibility = String(req.query.visibility || 'All');
+
+    let liveJobs: any[] = [];
+    let liveTotal = 0;
+    let liveHasMore = false;
+
+    let pendingJobs: any[] = [];
+    let pendingTotal = 0;
+    let pendingHasMore = false;
+
+    if (status === 'All' || status === 'Approved' || status === 'Expired') {
+      const liveRes = await JobRepository.getAll({
+        page: livePage,
+        limit,
+        status: status !== 'All' ? status : undefined,
+        includeExpired: status === 'All' || status === 'Expired',
+        sourceType: source !== 'All' ? source : undefined,
+        submittedByUserId: owner || undefined,
+        scraperSourceId: scraper || undefined,
+        search: search || undefined,
+        visibility: visibility !== 'All' ? visibility : undefined
+      });
+      liveJobs = liveRes.jobs || [];
+      liveTotal = liveRes.total || 0;
+      liveHasMore = (livePage * limit) < liveTotal;
+    }
+
+    if (status === 'All' || status === 'Pending') {
+      const pendingRes = await JobRepository.getPending({
+        page: pendingPage,
+        limit,
+        sourceType: source !== 'All' ? source : undefined,
+        submittedByUserId: owner || undefined,
+        scraperSourceId: scraper || undefined,
+        search: search || undefined,
+        visibility: visibility !== 'All' ? visibility : undefined
+      });
+      pendingJobs = Array.isArray(pendingRes) ? pendingRes : ((pendingRes as any).pendingJobs || []);
+      pendingTotal = (pendingRes as any).total ?? pendingJobs.length;
+      pendingHasMore = (pendingPage * limit) < pendingTotal;
+    }
+
+    const combined = [
+      ...liveJobs.map((j: any) => ({ ...j, _isAdminView: true })),
+      ...pendingJobs.map((j: any) => ({ ...j, _isAdminView: true, status: j.status || 'Pending' }))
+    ];
+
+    const hasMore = liveHasMore || pendingHasMore;
+
+    res.json({
+      success: true,
+      jobs: combined,
+      count: combined.length,
+      liveTotal,
+      pendingTotal,
+      total: liveTotal + pendingTotal,
+      livePage,
+      pendingPage,
+      liveHasMore,
+      pendingHasMore,
+      hasMore,
+      limit
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/jobs/admin/all:', err);
+    res.status(500).json({ success: false, message: 'Failed to fetch universal job list for administration.' });
+  }
+});
+

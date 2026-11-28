@@ -17,6 +17,7 @@ import { AuthModal } from './components/AuthModal';
 import { UserDashboard } from './components/UserDashboard';
 import { UserGlobalQuickActions } from './components/UserGlobalQuickActions';
 import { Footer } from './components/Footer';
+import { LandingBottomShowcase } from './components/LandingBottomShowcase';
 import { CountrySelectionModal } from './components/CountrySelectionModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import { PremiumUpgradeModal } from './components/PremiumUpgradeModal';
@@ -75,10 +76,13 @@ import {
   DEFAULT_LANDING_PAGE_CONFIG, 
   DEFAULT_CATEGORY_POSTING_FEES,
   normalizeLandingDesignSystem,
+  normalizeLandingBottomShowcase,
+  normalizeFooterAlertsCard,
   LandingDesignSystem,
   CountryOption, 
   SUPPORTED_COUNTRIES 
 } from './types/landing';
+import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
 
 const ADMIN_ROLES = [
@@ -830,6 +834,9 @@ export default function App() {
     if (Array.isArray(pricingData.subscriptionPackages)) {
       setSubscriptionPackages(pricingData.subscriptionPackages.filter((p: any) => p.enabled));
     }
+    if (Array.isArray(pricingData.subscriptionFeatureCatalog)) {
+      setSubscriptionFeatureCatalog(pricingData.subscriptionFeatureCatalog);
+    }
   }, []);
 
   const loadBackendPricingConfig = useCallback(async () => {
@@ -1455,8 +1462,9 @@ export default function App() {
   const [liveJobsTotal, setLiveJobsTotal] = useState<number | null>(null);
   const [priorityJobs, setPriorityJobs] = useState<Job[]>([]); // STEP 66-B.1
 
-  // Subscription Packages State (Authoritative Backend /api/pricing)
+  // Subscription Packages & Feature Catalog State (Authoritative Backend /api/pricing)
   const [subscriptionPackages, setSubscriptionPackages] = useState<any[]>([]);
+  const [subscriptionFeatureCatalog, setSubscriptionFeatureCatalog] = useState<any[]>([]);
 
   // Pending Jobs Queue for Admin Verification (Single Backend Source of Truth via /api/jobs/queue/pending)
   const [pendingJobs, setPendingJobs] = useState<Job[]>([]);
@@ -1756,24 +1764,31 @@ export default function App() {
   const [userDashboardInitialCampaignSubTab, setUserDashboardInitialCampaignSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>('my-campaigns');
   const [userDashboardInitialCampaignPlacement, setUserDashboardInitialCampaignPlacement] = useState<import('./types/ad').AdPlacement | undefined>(undefined);
   const [userDashboardInitialCampaignDurationPresetId, setUserDashboardInitialCampaignDurationPresetId] = useState<string | undefined>(undefined);
+  const [userDashboardInitialJobTier, setUserDashboardInitialJobTier] = useState<
+    'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle' | undefined
+  >(undefined);
   const [dashboardNavigationNonce, setDashboardNavigationNonce] = useState<number>(0);
   const [pendingPostLoginAction, setPendingPostLoginAction] = useState<
     | { type: 'campaign'; placement?: import('./types/ad').AdPlacement; durationPresetId?: string }
-    | { type: 'post-job' }
+    | { type: 'post-job'; priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle' }
     | { type: 'subscription_checkout'; packageId: string; category: string; placement?: string; jobTitle?: string }
     | null
   >(null);
 
-  const handlePostJobClick = () => {
+  const handlePostJobClick = (
+    priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'
+  ) => {
+    const resolvedTier = typeof priorityTier === 'string' ? priorityTier : undefined;
     if (currentUser) {
       setUserDashboardInitialTab('post-job');
+      setUserDashboardInitialJobTier(resolvedTier);
       setDashboardNavigationNonce((n) => n + 1);
       if (window.location.pathname.startsWith('/user/dashboard')) {
         window.history.replaceState({}, '', '/user/dashboard/jobs-post');
       }
       setActiveTab('dashboard');
     } else {
-      setPendingPostLoginAction({ type: 'post-job' });
+      setPendingPostLoginAction({ type: 'post-job', priorityTier: resolvedTier });
       setAuthModalOpen(true);
     }
   };
@@ -3159,6 +3174,7 @@ export default function App() {
       setActiveTab('dashboard');
     } else if (pending?.type === 'post-job') {
       setUserDashboardInitialTab('post-job');
+      setUserDashboardInitialJobTier(pending.priorityTier);
       setDashboardNavigationNonce((n) => n + 1);
       if (window.location.pathname.startsWith('/user/dashboard')) {
         window.history.replaceState({}, '', '/user/dashboard/jobs-post');
@@ -4358,6 +4374,69 @@ export default function App() {
     [currentUser, userJobs]
   );
 
+  const bottomShowcaseConfig = useMemo(
+    () => normalizeLandingBottomShowcase(landingConfig?.bottomShowcase),
+    [landingConfig?.bottomShowcase]
+  );
+
+  const activatedCommercialItems = useMemo(
+    () =>
+      buildActivatedCommercialCatalog({
+        subscriptionPackages,
+        subscriptionFeatureCatalog,
+        campaignConfig,
+        pricingConfig,
+        jobPostingPricing
+      }),
+    [subscriptionPackages, subscriptionFeatureCatalog, campaignConfig, pricingConfig, jobPostingPricing]
+  );
+
+  const bottomShowcaseItems = useMemo(() => {
+    if (!bottomShowcaseConfig.enabled || bottomShowcaseConfig.enabledItemIds.length === 0) {
+      return [];
+    }
+    const allowedSet = new Set(bottomShowcaseConfig.enabledItemIds);
+    return activatedCommercialItems.filter((item) => allowedSet.has(item.key));
+  }, [bottomShowcaseConfig, activatedCommercialItems]);
+
+  const footerSubscribeCtaLabel = useMemo(() => {
+    const alertOrPlanPrices = activatedCommercialItems
+      .filter((item) => (item.kind === 'package' || item.kind === 'feature') && Number.isFinite(item.pricePkr) && item.pricePkr > 0)
+      .map((item) => Number(item.pricePkr));
+    if (alertOrPlanPrices.length > 0) {
+      const minPrice = Math.min(...alertOrPlanPrices);
+      return `Subscribe & Plans (From PKR ${minPrice.toLocaleString()})`;
+    }
+    return 'Explore Plans & Subscribe';
+  }, [activatedCommercialItems]);
+
+  const handleBuyBottomShowcaseItem = useCallback(
+    (item: ActivatedCommercialItem) => {
+      if (item.kind === 'job_tier' && item.priorityTier) {
+        handlePostJobClick(item.priorityTier);
+        return;
+      }
+      if (item.kind === 'placement' && item.placementId) {
+        setSelectedJobTitleForSub(`${item.title} Ad Campaign`);
+        setSubscriptionInitialCategory('ads_campaigns');
+        setSubscriptionInitialFeatureId('campaign_credits');
+        setSubscriptionInitialPlacement(item.placementId);
+        setSubscriptionInitialPackageId(undefined);
+        setSubscriptionInitialOpenCheckout(false);
+        setSubscriptionModalOpen(true);
+        return;
+      }
+      setSelectedJobTitleForSub(item.title);
+      setSubscriptionInitialCategory(item.categoryId);
+      setSubscriptionInitialFeatureId(item.featureId);
+      setSubscriptionInitialPlacement(undefined);
+      setSubscriptionInitialPackageId(item.packageId);
+      setSubscriptionInitialOpenCheckout(true);
+      setSubscriptionModalOpen(true);
+    },
+    [handlePostJobClick]
+  );
+
   return (
     <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-slate-950 ${activeTab === 'jobs' && (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? 'pb-20 md:pb-0' : ''}`}>
       
@@ -4885,6 +4964,7 @@ export default function App() {
                 initialCampaignSubTab={userDashboardInitialCampaignSubTab}
                 initialCampaignPlacement={userDashboardInitialCampaignPlacement}
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
+                initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
                 userAds={advertisements.filter(a => a.submittedByUserId === currentUser.id)}
                 allAds={advertisements}
@@ -4933,6 +5013,8 @@ export default function App() {
                   setSubscriptionInitialCategory(undefined);
                   setSubscriptionInitialFeatureId(undefined);
                   setSubscriptionInitialPlacement(undefined);
+                  setSubscriptionInitialPackageId(undefined);
+                  setSubscriptionInitialOpenCheckout(false);
                   setSubscriptionModalOpen(true);
                 }}
                 onNavigateGlobalTab={navigateGlobalTab}
@@ -5065,6 +5147,8 @@ export default function App() {
           setSubscriptionInitialCategory(undefined);
           setSubscriptionInitialFeatureId(undefined);
           setSubscriptionInitialPlacement(undefined);
+          setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialOpenCheckout(false);
           setSubscriptionModalOpen(true);
         }}
         onOpenLegalModal={(tab) => {
@@ -5072,6 +5156,30 @@ export default function App() {
           setLegalModalOpen(true);
         }}
         whatsappEnabled={channelAvailability.whatsapp}
+        subscribeCtaLabel={footerSubscribeCtaLabel}
+        alertsCardConfig={normalizeFooterAlertsCard(landingConfig?.footerAlertsCard)}
+        bottomShowcaseSlot={
+          !showAdminView &&
+          activeTab === 'jobs' &&
+          bottomShowcaseConfig.enabled &&
+          bottomShowcaseItems.length > 0 ? (
+            <LandingBottomShowcase
+              heading={bottomShowcaseConfig.heading}
+              subtitle={bottomShowcaseConfig.subtitle}
+              items={bottomShowcaseItems}
+              onBuyItem={handleBuyBottomShowcaseItem}
+              onViewAllPlans={() => {
+                setSelectedJobTitleForSub('');
+                setSubscriptionInitialCategory(undefined);
+                setSubscriptionInitialFeatureId(undefined);
+                setSubscriptionInitialPlacement(undefined);
+                setSubscriptionInitialPackageId(undefined);
+                setSubscriptionInitialOpenCheckout(false);
+                setSubscriptionModalOpen(true);
+              }}
+            />
+          ) : undefined
+        }
       />
 
       {/* MODALS */}
@@ -5194,12 +5302,12 @@ export default function App() {
           });
           setAuthModalOpen(true);
         }}
-        onNavigateToPostJob={() => {
+        onNavigateToPostJob={(priorityTier) => {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
           setSubscriptionInitialOpenCheckout(false);
-          handlePostJobClick();
+          handlePostJobClick(priorityTier);
         }}
         onNavigateToCv={() => {
           setSubscriptionModalOpen(false);

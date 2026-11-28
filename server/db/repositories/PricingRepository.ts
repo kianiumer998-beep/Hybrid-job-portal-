@@ -16,7 +16,9 @@ import {
   DEFAULT_CATEGORY_POSTING_FEES,
   DEFAULT_LANDING_PAGE_CONFIG,
   createDefaultLandingDesignSystem,
-  normalizeLandingDesignSystem
+  normalizeLandingDesignSystem,
+  normalizeLandingBottomShowcase,
+  normalizeFooterAlertsCard
 } from '../../../src/types/landing';
 import {
   DEFAULT_JOB_POSTING_PRICING_CONFIG,
@@ -456,7 +458,13 @@ function deepMergePricing(base: any, incoming: any): any {
         }
       },
       categoryPostingFees: syncedCategories,
-      exemptUserEmails: syncedExemptEmails
+      exemptUserEmails: syncedExemptEmails,
+      bottomShowcase: normalizeLandingBottomShowcase(
+        srcLanding.bottomShowcase ?? baseLanding.bottomShowcase ?? DEFAULT_LANDING_PAGE_CONFIG.bottomShowcase
+      ),
+      footerAlertsCard: normalizeFooterAlertsCard(
+        srcLanding.footerAlertsCard ?? baseLanding.footerAlertsCard ?? DEFAULT_LANDING_PAGE_CONFIG.footerAlertsCard
+      )
     },
     subscriptionFeatureCatalog: normalizeSubscriptionFeatureCatalog(
       SUBSCRIPTION_FEATURES.map((feature: any) => {
@@ -961,6 +969,51 @@ export class PricingRepository {
         if (cat.feePkr !== undefined) validateNonNegativeNumber(cat.feePkr, `landingPageConfig.categoryPostingFees.${cat.categoryId || 'unknown'}.feePkr`);
         if (cat.discountPercent !== undefined) validateNonNegativeNumber(cat.discountPercent, `landingPageConfig.categoryPostingFees.${cat.categoryId || 'unknown'}.discountPercent`, 100);
       }
+    }
+
+    if (updates.landingPageConfig?.bottomShowcase !== undefined) {
+      const bs = updates.landingPageConfig.bottomShowcase;
+      if (!bs || typeof bs !== 'object' || Array.isArray(bs)) {
+        throw new Error('landingPageConfig.bottomShowcase must be an object.');
+      }
+      if (bs.enabled !== undefined && typeof bs.enabled !== 'boolean') {
+        throw new Error('landingPageConfig.bottomShowcase.enabled must be a boolean.');
+      }
+      if (bs.heading !== undefined && (typeof bs.heading !== 'string' || bs.heading.trim().length > 140)) {
+        throw new Error('landingPageConfig.bottomShowcase.heading must be 140 characters or fewer.');
+      }
+      if (bs.subtitle !== undefined && (typeof bs.subtitle !== 'string' || bs.subtitle.trim().length > 300)) {
+        throw new Error('landingPageConfig.bottomShowcase.subtitle must be 300 characters or fewer.');
+      }
+      if (bs.enabledItemIds !== undefined) {
+        if (!Array.isArray(bs.enabledItemIds) || bs.enabledItemIds.length > 120 || bs.enabledItemIds.some((id: unknown) => typeof id !== 'string' || !id.trim() || id.length > 120)) {
+          throw new Error('landingPageConfig.bottomShowcase.enabledItemIds must contain up to 120 valid item keys.');
+        }
+      }
+      updates.landingPageConfig.bottomShowcase = normalizeLandingBottomShowcase(bs);
+    }
+
+    if (updates.landingPageConfig?.footerAlertsCard !== undefined) {
+      const fa = updates.landingPageConfig.footerAlertsCard;
+      if (!fa || typeof fa !== 'object' || Array.isArray(fa)) {
+        throw new Error('landingPageConfig.footerAlertsCard must be an object.');
+      }
+      if (fa.enabled !== undefined && typeof fa.enabled !== 'boolean') {
+        throw new Error('landingPageConfig.footerAlertsCard.enabled must be a boolean.');
+      }
+      if (fa.heading !== undefined && (typeof fa.heading !== 'string' || fa.heading.trim().length > 120)) {
+        throw new Error('landingPageConfig.footerAlertsCard.heading must be 120 characters or fewer.');
+      }
+      if (fa.description !== undefined && (typeof fa.description !== 'string' || fa.description.trim().length > 260)) {
+        throw new Error('landingPageConfig.footerAlertsCard.description must be 260 characters or fewer.');
+      }
+      if (fa.whatsappDescription !== undefined && (typeof fa.whatsappDescription !== 'string' || fa.whatsappDescription.trim().length > 260)) {
+        throw new Error('landingPageConfig.footerAlertsCard.whatsappDescription must be 260 characters or fewer.');
+      }
+      if (fa.buttonText !== undefined && (typeof fa.buttonText !== 'string' || fa.buttonText.length > 100)) {
+        throw new Error('landingPageConfig.footerAlertsCard.buttonText must be 100 characters or fewer.');
+      }
+      updates.landingPageConfig.footerAlertsCard = normalizeFooterAlertsCard(fa);
     }
 
     if (updates.earlyAccess !== undefined) {

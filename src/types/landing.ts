@@ -147,6 +147,91 @@ export const getJobCardAccentColor = (value: unknown): JobCardAccentColor =>
     ? value
     : 'emerald';
 
+export interface FooterAlertsCardConfig {
+  enabled: boolean;
+  heading: string;
+  description: string;
+  whatsappDescription: string;
+  buttonText: string;
+}
+
+export const DEFAULT_FOOTER_ALERTS_CARD_CONFIG: FooterAlertsCardConfig = {
+  enabled: true,
+  heading: 'Get Instant Job Alerts',
+  description: 'Join 12,000+ jobseekers receiving daily job digests.',
+  whatsappDescription: 'Join 12,000+ jobseekers receiving daily WhatsApp job digests.',
+  buttonText: ''
+};
+
+export function normalizeFooterAlertsCard(value: unknown): FooterAlertsCardConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ...DEFAULT_FOOTER_ALERTS_CARD_CONFIG };
+  }
+  const raw = value as Partial<FooterAlertsCardConfig>;
+  return {
+    enabled: raw.enabled !== false,
+    heading:
+      typeof raw.heading === 'string' && raw.heading.trim()
+        ? raw.heading.trim().slice(0, 120)
+        : DEFAULT_FOOTER_ALERTS_CARD_CONFIG.heading,
+    description:
+      typeof raw.description === 'string' && raw.description.trim()
+        ? raw.description.trim().slice(0, 260)
+        : DEFAULT_FOOTER_ALERTS_CARD_CONFIG.description,
+    whatsappDescription:
+      typeof raw.whatsappDescription === 'string' && raw.whatsappDescription.trim()
+        ? raw.whatsappDescription.trim().slice(0, 260)
+        : DEFAULT_FOOTER_ALERTS_CARD_CONFIG.whatsappDescription,
+    buttonText:
+      typeof raw.buttonText === 'string'
+        ? raw.buttonText.trim().slice(0, 100)
+        : DEFAULT_FOOTER_ALERTS_CARD_CONFIG.buttonText
+  };
+}
+
+export interface LandingBottomShowcaseConfig {
+  enabled: boolean;
+  heading: string;
+  subtitle: string;
+  enabledItemIds: string[];
+}
+
+export const DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG: LandingBottomShowcaseConfig = {
+  enabled: false,
+  heading: 'Active Plans, Alerts & Advertising Packages',
+  subtitle: 'Select any currently active package, alert channel, job tier, or ad placement to go straight to checkout.',
+  enabledItemIds: []
+};
+
+export function normalizeLandingBottomShowcase(value: unknown): LandingBottomShowcaseConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ...DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG, enabledItemIds: [] };
+  }
+  const raw = value as Partial<LandingBottomShowcaseConfig>;
+  const enabledItemIds = Array.isArray(raw.enabledItemIds)
+    ? Array.from(
+        new Set(
+          raw.enabledItemIds
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim().slice(0, 120))
+            .filter(Boolean)
+        )
+      ).slice(0, 120)
+    : [];
+  return {
+    enabled: raw.enabled === true,
+    heading:
+      typeof raw.heading === 'string' && raw.heading.trim()
+        ? raw.heading.trim().slice(0, 140)
+        : DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG.heading,
+    subtitle:
+      typeof raw.subtitle === 'string' && raw.subtitle.trim()
+        ? raw.subtitle.trim().slice(0, 300)
+        : DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG.subtitle,
+    enabledItemIds
+  };
+}
+
 export interface LandingPageConfig {
   hero: LandingHeroConfig;
   sections: LandingSectionOrder[];
@@ -165,6 +250,10 @@ export interface LandingPageConfig {
   showLandingPromoCardDesktop?: boolean;
   /** Independently control the discount promotion card on mobile. */
   showLandingPromoCardMobile?: boolean;
+  /** Admin-controlled bottom showcase displaying currently active plans/packages with direct checkout. */
+  bottomShowcase?: LandingBottomShowcaseConfig;
+  /** Admin-editable Footer Col 4 Subscribe/Job Alerts card. */
+  footerAlertsCard?: FooterAlertsCardConfig;
 }
 
 export const DEFAULT_CATEGORY_POSTING_FEES: CategoryPostingFee[] = [
@@ -253,6 +342,8 @@ export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig = {
   exemptUserEmails: [],
   mobileFilterColumns: 2,
   showPostsPerPageSelector: true,
+  bottomShowcase: { ...DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG, enabledItemIds: [] },
+  footerAlertsCard: { ...DEFAULT_FOOTER_ALERTS_CARD_CONFIG },
   jobCardDesign: {
     layout: 'default',
     theme: {
@@ -501,6 +592,12 @@ export function normalizeLandingDesignSystem(
         hero,
         sections: sections.length ? sections : fallback.config.sections,
         customCards,
+        bottomShowcase: normalizeLandingBottomShowcase(
+          config.bottomShowcase ?? fallback.config.bottomShowcase
+        ),
+        footerAlertsCard: normalizeFooterAlertsCard(
+          config.footerAlertsCard ?? fallback.config.footerAlertsCard
+        ),
         jobCardDesign: {
           ...fallback.config.jobCardDesign,
           ...(config.jobCardDesign || {}),

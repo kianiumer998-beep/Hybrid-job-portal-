@@ -26,7 +26,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Job, HomepagePrioritySlotConfig } from '../types/job';
-import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, isAdCurrentlyRunning } from '../types/ad';
+import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../types/ad';
 import { getRotatedItems } from '../utils/adRotation';
 import { sanitizeJobTitle, sanitizeJobCompanyName, sanitizeJobTags } from '../utils/jobSanitizer';
 import { InlineFeedAd } from './ads/InlineFeedAd';
@@ -121,6 +121,7 @@ interface JobListingsProps {
   homepagePrioritySlotConfig?: HomepagePrioritySlotConfig;
   isLoading?: boolean;
   showAdOpportunity?: boolean;
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onJobsCta?: (tierId: 'vip' | 'pinned' | 'featured' | 'urgent' | 'future') => void;
   onPaidAdCta?: (ad: Advertisement) => void;
 }
@@ -148,6 +149,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
   homepagePrioritySlotConfig,
   isLoading = false,
   showAdOpportunity = true,
+  adOpportunityDisplay,
   onJobsCta,
   onPaidAdCta
 }) => {
@@ -272,6 +274,21 @@ export const JobListings: React.FC<JobListingsProps> = ({
   const feedAdSlotLimit = Number.isInteger(configuredFeedAdLimit) ? Math.max(0, Math.min(10, configuredFeedAdLimit)) : 3;
   const activeFeedAdCount = ads.filter((ad) => ad.placement === 'feed-inline' && isAdCurrentlyRunning(ad)).length;
   const hasAvailableFeedAdSlot = activeFeedAdCount < feedAdSlotLimit;
+  const feedInlineRule = adOpportunityDisplay?.adPlacements?.['feed-inline'];
+  const showFeedInlineOpportunity = showAdOpportunity && feedInlineRule?.enabled !== false && (
+    !feedInlineRule ||
+    feedInlineRule.displayMode === 'whole_category' ||
+    feedInlineRule.displayMode === 'placement_level' ||
+    (feedInlineRule.displayMode === 'manual' && (feedInlineRule.showOnCategory || feedInlineRule.showOnPlacement))
+  );
+  const jobTierRule = availablePaidJobTier ? adOpportunityDisplay?.jobTiers?.[availablePaidJobTier] : undefined;
+  const showJobOpportunityCta = Boolean(availablePaidJobTier && onJobsCta) && jobTierRule?.enabled !== false && (
+    !jobTierRule ||
+    jobTierRule.displayMode === 'whole_category' ||
+    jobTierRule.displayMode === 'placement_level' ||
+    jobTierRule.displayMode === 'each_card' ||
+    (jobTierRule.displayMode === 'manual' && (jobTierRule.showOnCategory || jobTierRule.showOnPlacement || jobTierRule.showOnEachCard))
+  );
 
   const totalStandardJobs = standardJobs.length;
   const totalPages = Math.max(1, Math.ceil(totalStandardJobs / postsPerPage));
@@ -804,7 +821,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 {priorityList.length} Top Slots
               </span>
             </div>
-            {availablePaidJobTier && onJobsCta && (
+            {showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
               <button
                 type="button"
                 onClick={() => onJobsCta(availablePaidJobTier)}
@@ -841,9 +858,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
         )}
       </div>
 
-      {((showAdOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0) || (priorityList.length === 0 && availablePaidJobTier && onJobsCta)) && (
+      {((showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0) || (priorityList.length === 0 && showJobOpportunityCta && availablePaidJobTier && onJobsCta)) && (
         <div className="flex flex-wrap items-center justify-end gap-2 -mt-1 mb-3">
-          {showAdOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0 && (
+          {showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0 && (
             <button
               type="button"
               onClick={() => onAdClick?.({
@@ -877,7 +894,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
               <ArrowRight className="h-2.5 w-2.5" />
             </button>
           )}
-          {priorityList.length === 0 && availablePaidJobTier && onJobsCta && (
+          {priorityList.length === 0 && showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
             <button
               type="button"
               onClick={() => onJobsCta(availablePaidJobTier)}

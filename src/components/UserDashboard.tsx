@@ -82,6 +82,7 @@ interface UserDashboardProps {
   onDashboardMenuClose?: () => void;
   onDashboardMenuOpen?: () => void;
   navigationNonce?: number;
+  initialJobPriorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
 }
 
 type PaymentStatusPresentation = { label: string; className: string };
@@ -171,7 +172,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   dashboardMenuOpen,
   onDashboardMenuClose,
   onDashboardMenuOpen,
-  navigationNonce
+  navigationNonce,
+  initialJobPriorityTier
 }) => {
   const initialRouteId = typeof window !== 'undefined' ? getUserDashboardRouteId(window.location.pathname) : null;
   const initialRoute = initialRouteId ? USER_DASHBOARD_ROUTES[initialRouteId] : null;
@@ -521,12 +523,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     if (!navigationNonce) return;
     if (initialTab) setActiveTab(initialTab);
     if (initialCampaignSubTab) setCampaignSubTab(initialCampaignSubTab);
+    if (initialTab === 'post-job' && initialJobPriorityTier) {
+      setPriorityTier(initialJobPriorityTier);
+    }
     if (initialTab === 'campaigns') {
       setActiveNavId(initialCampaignSubTab === 'create' ? 'ads-create' : 'ads-list');
+    } else if (initialTab === 'post-job') {
+      setActiveNavId('jobs-post');
     } else {
       setActiveNavId(null);
     }
-  }, [navigationNonce, initialTab, initialCampaignSubTab]);
+  }, [navigationNonce, initialTab, initialCampaignSubTab, initialJobPriorityTier]);
 
   useEffect(() => {
     if (initialTab && !getUserDashboardRouteId(window.location.pathname)) {
@@ -640,7 +647,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [requirementsInput, setRequirementsInput] = useState('');
 
   // Priority & Placement Boost Options
-  const [priorityTier, setPriorityTier] = useState<'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'>('standard');
+  const [priorityTier, setPriorityTier] = useState<'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'>(
+    initialJobPriorityTier || 'standard'
+  );
   const [futureIntakeDate, setFutureIntakeDate] = useState('2026-11-01');
 
   // Extended Government Sector Form Fields (With Manual Entry Support)

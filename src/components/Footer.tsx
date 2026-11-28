@@ -1,19 +1,28 @@
 import React, { useState, useRef } from 'react';
 import { Briefcase, ShieldCheck, Heart, Sparkles, MessageSquare, Mail, Phone, Lock, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { FooterAlertsCardConfig, normalizeFooterAlertsCard } from '../types/landing';
 
 interface FooterProps {
   onTriggerAdminClickTrick: () => void;
   onOpenSubscriptionModal: () => void;
   onOpenLegalModal?: (tab: 'disclaimer' | 'privacy' | 'terms' | 'contact') => void;
   whatsappEnabled?: boolean;
+  subscribeCtaLabel?: string;
+  bottomShowcaseSlot?: React.ReactNode;
+  alertsCardConfig?: FooterAlertsCardConfig;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onTriggerAdminClickTrick,
   onOpenSubscriptionModal,
   onOpenLegalModal,
-  whatsappEnabled = false
+  whatsappEnabled = false,
+  subscribeCtaLabel,
+  bottomShowcaseSlot,
+  alertsCardConfig
 }) => {
+  const alertsCard = normalizeFooterAlertsCard(alertsCardConfig);
+  const showAlertsCard = alertsCard.enabled !== false;
   const [clickCount, setClickCount] = useState<number>(0);
   const clickTimeoutRef = useRef<any>(null);
 
@@ -38,8 +47,13 @@ export const Footer: React.FC<FooterProps> = ({
   return (
     <footer className="bg-slate-950 border-t border-slate-800 text-slate-400 text-xs py-12 relative z-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {bottomShowcaseSlot && (
+          <div className="pb-8 border-b border-slate-800/80">
+            {bottomShowcaseSlot}
+          </div>
+        )}
         
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+        <div className={`grid grid-cols-1 ${showAlertsCard ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-8`}>
           
           {/* Col 1: Brand Info */}
           <div className="space-y-3 md:col-span-1">
@@ -111,22 +125,24 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 4: Newsletter */}
-          <div className="space-y-3">
-            <h4 className="font-bold text-white uppercase tracking-wider text-[11px]">Get Instant Job Alerts</h4>
-            <p className="text-slate-400 text-xs">
-              {whatsappEnabled === true
-                ? 'Join 12,000+ jobseekers receiving daily WhatsApp job digests.'
-                : 'Join 12,000+ jobseekers receiving daily job digests.'}
-            </p>
-            <button
-              onClick={onOpenSubscriptionModal}
-              className="w-full py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all"
-            >
-              {whatsappEnabled === true ? <MessageSquare className="w-3.5 h-3.5" /> : <Mail className="w-3.5 h-3.5" />}
-              <span>Subscribe to Alerts (PKR 300)</span>
-            </button>
-          </div>
+          {/* Col 4: Newsletter / Alerts Subscribe Card (Admin Toggleable & Editable) */}
+          {showAlertsCard && (
+            <div className="space-y-3">
+              <h4 className="font-bold text-white uppercase tracking-wider text-[11px]">
+                {alertsCard.heading}
+              </h4>
+              <p className="text-slate-400 text-xs">
+                {whatsappEnabled === true ? alertsCard.whatsappDescription : alertsCard.description}
+              </p>
+              <button
+                onClick={onOpenSubscriptionModal}
+                className="w-full py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer"
+              >
+                {whatsappEnabled === true ? <MessageSquare className="w-3.5 h-3.5" /> : <Mail className="w-3.5 h-3.5" />}
+                <span>{alertsCard.buttonText || subscribeCtaLabel || 'Explore Plans & Subscribe'}</span>
+              </button>
+            </div>
+          )}
 
         </div>
 

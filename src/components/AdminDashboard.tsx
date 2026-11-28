@@ -4297,6 +4297,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onUpdateCampaignConfig={onUpdateCampaignConfig || (() => {})}
           onSaveCombinedConfig={onSaveLandingAndCampaignConfig}
           jobs={jobs || []}
+          adPricingConfig={pricingConfig}
+          jobPostingPricing={jobPostingPricing}
         />
       )}
 

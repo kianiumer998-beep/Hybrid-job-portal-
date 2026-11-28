@@ -5,7 +5,8 @@ import {
   PlacementRotationConfig,
   PromoDiscountBanner,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  isAdCurrentlyRunning
+  isAdCurrentlyRunning,
+  AdOpportunityDisplayConfig
 } from '../../types/ad';
 import { CustomLandingCard } from '../../types/landing';
 import { getRotatedItems, getVisibleWindow, getNextStepSize } from '../../utils/adRotation';
@@ -17,6 +18,7 @@ interface RotatingPaidPromoAdsProps {
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
   showAdOpportunity?: boolean;
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onPaidAdCta: (ad: Advertisement) => void;
   onPromoBannerCta: (banner: PromoDiscountBanner) => void;
 }
@@ -27,9 +29,21 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 1,
   showAdOpportunity = true,
+  adOpportunityDisplay,
   onPaidAdCta,
   onPromoBannerCta
 }) => {
+  const promoRule = adOpportunityDisplay?.adPlacements?.['promo-discount-banner'];
+  const promoRuleEnabled = showAdOpportunity && promoRule?.enabled !== false;
+  const showPromoCategoryCta = promoRuleEnabled && (
+    !promoRule ||
+    promoRule.displayMode === 'whole_category' ||
+    promoRule.displayMode === 'placement_level' ||
+    (promoRule.displayMode === 'manual' && (promoRule.showOnCategory || promoRule.showOnPlacement))
+  );
+  const showPromoEachCardCta = promoRuleEnabled && Boolean(
+    promoRule && (promoRule.displayMode === 'each_card' || (promoRule.displayMode === 'manual' && promoRule.showOnEachCard))
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -59,7 +73,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   );
 
   if (activeBanners.length === 0 && visiblePaidAds.length === 0) {
-    if (!showAdOpportunity) return null;
+    if (!showPromoCategoryCta && !showPromoEachCardCta) return null;
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-end">
         <button type="button" onClick={() => onPromoBannerCta({
@@ -80,7 +94,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {showAdOpportunity && (
+      {showPromoCategoryCta && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -163,12 +177,29 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                 <h4 className="text-sm sm:text-base font-black tracking-tight">{ad.headline}</h4>
                 <p className="text-xs text-white/90 max-w-2xl">{ad.bodyText}</p>
               </div>
-              <button
-                onClick={() => onPaidAdCta(ad)}
-                className="px-5 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
-              >
-                {ad.ctaText || 'Claim Offer'} →
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {showPromoEachCardCta && (
+                  <button
+                    type="button"
+                    onClick={() => onPromoBannerCta({
+                      id: 'promo-ad-opportunity',
+                      title: 'Your Ad Here — Promotional Banner',
+                      description: 'Promote your campaign in the promotional banner placement.',
+                      discountPercent: 0,
+                      ctaText: 'Choose Ad Package'
+                    } as PromoDiscountBanner)}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-slate-950/90 px-2 py-1 text-[9px] font-black text-amber-200 cursor-pointer"
+                  >
+                    <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
+                  </button>
+                )}
+                <button
+                  onClick={() => onPaidAdCta(ad)}
+                  className="px-5 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
+                >
+                  {ad.ctaText || 'Claim Offer'} →
+                </button>
+              </div>
             </div>
           ))}
 
@@ -210,6 +241,7 @@ interface RotatingAnnouncementCardsSectionProps {
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
   showAdOpportunity?: boolean;
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onPaidAdCta: (ad: Advertisement) => void;
   onAdDestination: (url: string) => void;
 }
@@ -223,9 +255,21 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 2,
   showAdOpportunity = true,
+  adOpportunityDisplay,
   onPaidAdCta,
   onAdDestination
 }) => {
+  const annRule = adOpportunityDisplay?.adPlacements?.['dynamic-announcement-card'];
+  const annRuleEnabled = showAdOpportunity && annRule?.enabled !== false;
+  const showAnnCategoryCta = annRuleEnabled && (
+    !annRule ||
+    annRule.displayMode === 'whole_category' ||
+    annRule.displayMode === 'placement_level' ||
+    (annRule.displayMode === 'manual' && (annRule.showOnCategory || annRule.showOnPlacement))
+  );
+  const showAnnEachCardCta = annRuleEnabled && Boolean(
+    annRule && (annRule.displayMode === 'each_card' || (annRule.displayMode === 'manual' && annRule.showOnEachCard))
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -257,7 +301,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   const effectiveShowPromoDesktop =
     showPromoDesktop && (activeCards.length + visiblePaidAds.length) % 2 === 1 && Boolean(activePromo);
 
-  if (activeCards.length === 0 && visiblePaidAds.length === 0 && !showPromoMobile && !effectiveShowPromoDesktop && !showAdOpportunity) {
+  if (activeCards.length === 0 && visiblePaidAds.length === 0 && !showPromoMobile && !effectiveShowPromoDesktop && !showAnnCategoryCta && !showAnnEachCardCta) {
     return null;
   }
 
@@ -267,7 +311,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {showAdOpportunity && (
+      {(showAnnCategoryCta || (showAnnEachCardCta && visiblePaidAds.length === 0)) && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -354,12 +398,45 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
               <h4 className="text-base sm:text-lg font-black leading-snug">{ad.headline}</h4>
               <p className="text-xs text-slate-300 leading-snug">{ad.bodyText}</p>
             </div>
-            <button
-              onClick={() => onPaidAdCta(ad)}
-              className="self-start px-3.5 py-2 rounded-lg bg-white text-slate-950 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer shadow-md"
-            >
-              {ad.ctaText || 'Learn More'} →
-            </button>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={() => onPaidAdCta(ad)}
+                className="self-start px-3.5 py-2 rounded-lg bg-white text-slate-950 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer shadow-md"
+              >
+                {ad.ctaText || 'Learn More'} →
+              </button>
+              {showAnnEachCardCta && (
+                <button
+                  type="button"
+                  onClick={() => onPaidAdCta({
+                    id: 'demo-your-ad-here-announcement',
+                    title: 'Your Ad Here — Announcement Card',
+                    type: 'banner',
+                    placement: 'dynamic-announcement-card',
+                    targetPages: ['jobs'],
+                    status: 'active',
+                    approvalStatus: 'Approved',
+                    submittedByUserId: 'system-demo',
+                    submittedByUserName: 'Platform Promotion',
+                    headline: 'Your Ad Here',
+                    bodyText: 'Promote your company or campaign in a featured announcement card.',
+                    badgeText: 'Advertise Here',
+                    ctaText: 'Explore Ad Plans',
+                    ctaUrl: '',
+                    theme: 'amber',
+                    dismissable: false,
+                    impressions: 0,
+                    clicks: 0,
+                    createdAt: new Date().toISOString(),
+                    durationUnit: 'days',
+                    durationValue: 1
+                  } as Advertisement)}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
+                >
+                  <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
+                </button>
+              )}
+            </div>
           </div>
         ))}
 
@@ -427,7 +504,10 @@ interface RotatingSidebarAdsProps {
   isEnabled?: boolean;
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
+  showAdOpportunity?: boolean;
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onAdClick: (ad: Advertisement) => void;
+  onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
 }
 
@@ -437,9 +517,23 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   isEnabled = true,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 1,
+  showAdOpportunity = true,
+  adOpportunityDisplay,
   onAdClick,
+  onPaidAdCta,
   onNavigateTab
 }) => {
+  const sidebarRule = adOpportunityDisplay?.adPlacements?.['sidebar'];
+  const sidebarRuleEnabled = showAdOpportunity && sidebarRule?.enabled !== false;
+  const showSidebarCategoryCta = sidebarRuleEnabled && (
+    !sidebarRule ||
+    sidebarRule.displayMode === 'whole_category' ||
+    sidebarRule.displayMode === 'placement_level' ||
+    (sidebarRule.displayMode === 'manual' && (sidebarRule.showOnCategory || sidebarRule.showOnPlacement))
+  );
+  const showSidebarEachCardCta = sidebarRuleEnabled && Boolean(
+    sidebarRule && (sidebarRule.displayMode === 'each_card' || (sidebarRule.displayMode === 'manual' && sidebarRule.showOnEachCard))
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -500,11 +594,11 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {visibleAds.length < sidebarSlotLimit && (
+      {showSidebarCategoryCta && visibleAds.length < sidebarSlotLimit && (
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => onAdClick({
+            onClick={() => (onPaidAdCta || onAdClick)({
               id: 'demo-your-ad-here',
               title: 'Your Ad Here — Sidebar Advertisement',
               type: 'banner',
@@ -605,6 +699,40 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+            )}
+            {showSidebarEachCardCta && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  (onPaidAdCta || onAdClick)({
+                    id: 'demo-your-ad-here',
+                    title: 'Your Ad Here — Sidebar Advertisement',
+                    type: 'banner',
+                    placement: 'sidebar',
+                    targetPages: ['all'],
+                    status: 'active',
+                    approvalStatus: 'Approved',
+                    submittedByUserId: 'system-demo',
+                    submittedByUserName: 'Platform Promotion',
+                    headline: 'Your Ad Here',
+                    bodyText: 'Promote your business in the sidebar placement.',
+                    badgeText: 'Advertise Here',
+                    ctaText: 'Choose Ad Package',
+                    ctaUrl: '',
+                    theme: 'amber',
+                    dismissable: false,
+                    impressions: 0,
+                    clicks: 0,
+                    createdAt: new Date().toISOString(),
+                    durationUnit: 'days',
+                    durationValue: 1
+                  } as Advertisement);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
+              >
+                <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
+              </button>
             )}
           </div>
         </div>

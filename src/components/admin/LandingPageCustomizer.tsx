@@ -1,7 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { 
   LandingPageConfig, 
   DEFAULT_LANDING_PAGE_CONFIG, 
+  DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG,
+  LandingBottomShowcaseConfig,
+  normalizeLandingBottomShowcase,
+  FooterAlertsCardConfig,
+  DEFAULT_FOOTER_ALERTS_CARD_CONFIG,
+  normalizeFooterAlertsCard,
   CustomLandingCard, 
   LandingSectionOrder,
   LandingSectionId,
@@ -11,7 +17,10 @@ import {
   JOB_CARD_ACCENT_STYLES,
   getJobCardAccentColor
 } from '../../types/landing';
-import { CampaignCustomizationConfig, DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG, PromoDiscountBanner } from '../../types/ad';
+import { AdPricingConfig, CampaignCustomizationConfig, DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG, PromoDiscountBanner } from '../../types/ad';
+import { JobPostingPricingConfig } from '../../types/job';
+import { api } from '../../services/api';
+import { buildActivatedCommercialCatalog } from '../../utils/commercialCatalog';
 import { 
   Layout, 
   Edit3, 
@@ -31,7 +40,9 @@ import {
   Megaphone,
   Briefcase,
   Type,
-  Palette
+  Palette,
+  ShoppingBag,
+  RefreshCw
 } from 'lucide-react';
 
 interface LandingPageCustomizerProps {
@@ -43,6 +54,8 @@ interface LandingPageCustomizerProps {
   designSystem?: LandingDesignSystem;
   onSelectDesign?: (designId: LandingDesignSystem['activeDesignId']) => Promise<any>;
   jobs?: any[];
+  adPricingConfig?: AdPricingConfig;
+  jobPostingPricing?: JobPostingPricingConfig;
 }
 
 const mergeJobCardDesign = (value?: Partial<JobCardDesignConfig>): JobCardDesignConfig => ({
@@ -68,9 +81,11 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
   onSaveCombinedConfig,
   designSystem,
   onSelectDesign,
-  jobs = []
+  jobs = [],
+  adPricingConfig,
+  jobPostingPricing
 }) => {
-  const [activeTab, setActiveTab] = useState<'hero' | 'sections' | 'custom-cards' | 'design' | 'promos' | 'preview'>('sections');
+  const [activeTab, setActiveTab] = useState<'hero' | 'sections' | 'bottom-showcase' | 'custom-cards' | 'design' | 'promos' | 'preview'>('sections');
   const [heroForm, setHeroForm] = useState(config.hero);
   const [sections, setSections] = useState<LandingSectionOrder[]>(config.sections || DEFAULT_LANDING_PAGE_CONFIG.sections);
   const [customCards, setCustomCards] = useState<CustomLandingCard[]>(config.customCards || DEFAULT_LANDING_PAGE_CONFIG.customCards);
@@ -82,11 +97,60 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
   );
   const [showLandingPromoCardDesktop, setShowLandingPromoCardDesktop] = useState(config.showLandingPromoCardDesktop === true);
   const [showLandingPromoCardMobile, setShowLandingPromoCardMobile] = useState(config.showLandingPromoCardMobile === true);
+  const [bottomShowcaseForm, setBottomShowcaseForm] = useState<LandingBottomShowcaseConfig>(() =>
+    normalizeLandingBottomShowcase(config.bottomShowcase)
+  );
+  const [footerAlertsCardForm, setFooterAlertsCardForm] = useState<FooterAlertsCardConfig>(() =>
+    normalizeFooterAlertsCard(config.footerAlertsCard)
+  );
+  const [authoritativePricingSnapshot, setAuthoritativePricingSnapshot] = useState<any | null>(null);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
   const [promoBanners, setPromoBanners] = useState<PromoDiscountBanner[]>(campaignConfig.promoBanners || []);
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [activeDesignId, setActiveDesignId] = useState<LandingDesignSystem['activeDesignId']>(designSystem?.activeDesignId || 'legacy');
   const [isSwitchingDesign, setIsSwitchingDesign] = useState(false);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+
+  const loadAuthoritativeCommercialCatalog = async () => {
+    setIsSyncingCatalog(true);
+    try {
+      const res = await api.pricing.get();
+      if (res && res.success && res.pricing) {
+        setAuthoritativePricingSnapshot(res.pricing);
+      }
+    } catch {
+      // keep fallback props
+    } finally {
+      setIsSyncingCatalog(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAuthoritativeCommercialCatalog();
+  }, []);
+
+  const activatedCatalogItems = useMemo(() => {
+    const pricingObj = authoritativePricingSnapshot || {};
+    return buildActivatedCommercialCatalog({
+      subscriptionPackages: Array.isArray(pricingObj.subscriptionPackages) ? pricingObj.subscriptionPackages : [],
+      subscriptionFeatureCatalog: Array.isArray(pricingObj.subscriptionFeatureCatalog) ? pricingObj.subscriptionFeatureCatalog : [],
+      campaignConfig: pricingObj.campaignCustomizationConfig || campaignConfig,
+      pricingConfig: pricingObj.adPricingConfig || adPricingConfig,
+      jobPostingPricing: pricingObj.jobPosting || jobPostingPricing
+    });
+  }, [authoritativePricingSnapshot, campaignConfig, adPricingConfig, jobPostingPricing]);
+
+  const toggleBottomItem = (itemKey: string) => {
+    setBottomShowcaseForm((prev) => {
+      const exists = prev.enabledItemIds.includes(itemKey);
+      return {
+        ...prev,
+        enabledItemIds: exists
+          ? prev.enabledItemIds.filter((id) => id !== itemKey)
+          : [...prev.enabledItemIds, itemKey]
+      };
+    });
+  };
 
   // Keep editor fields aligned with the authoritative selected design after a
   // successful design switch or a server-side config refresh. Local edits are
@@ -101,6 +165,8 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
     setShowPostsPerPageSelector(config.showPostsPerPageSelector !== false);
     setShowLandingPromoCardDesktop(config.showLandingPromoCardDesktop === true);
     setShowLandingPromoCardMobile(config.showLandingPromoCardMobile === true);
+    setBottomShowcaseForm(normalizeLandingBottomShowcase(config.bottomShowcase));
+    setFooterAlertsCardForm(normalizeFooterAlertsCard(config.footerAlertsCard));
   }, [config]);
 
   useEffect(() => {
@@ -131,6 +197,8 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
       setShowPostsPerPageSelector(selected.config.showPostsPerPageSelector !== false);
       setShowLandingPromoCardDesktop(selected.config.showLandingPromoCardDesktop === true);
       setShowLandingPromoCardMobile(selected.config.showLandingPromoCardMobile === true);
+      setBottomShowcaseForm(normalizeLandingBottomShowcase(selected.config.bottomShowcase));
+      setFooterAlertsCardForm(normalizeFooterAlertsCard(selected.config.footerAlertsCard));
       setSaveToast('Selected design is now published.');
       setTimeout(() => setSaveToast(null), 3500);
     } catch (error: any) {
@@ -244,7 +312,9 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
       mobileFilterColumns,
       showPostsPerPageSelector,
       showLandingPromoCardDesktop,
-      showLandingPromoCardMobile
+      showLandingPromoCardMobile,
+      bottomShowcase: normalizeLandingBottomShowcase(bottomShowcaseForm),
+      footerAlertsCard: normalizeFooterAlertsCard(footerAlertsCardForm)
     };
 
     const normalizedStandardJobsPerPage = normalizeStandardJobsPerPage(
@@ -296,13 +366,17 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
     const previousShowPostsPerPageSelector = showPostsPerPageSelector;
     const previousShowLandingPromoCardDesktop = showLandingPromoCardDesktop;
     const previousShowLandingPromoCardMobile = showLandingPromoCardMobile;
+    const previousBottomShowcase = bottomShowcaseForm;
+    const previousFooterAlertsCard = footerAlertsCardForm;
 
     const selectedDesignDefaults = createDefaultLandingDesignSystem(DEFAULT_LANDING_PAGE_CONFIG).designs.find((design) => design.id === activeDesignId)?.config || DEFAULT_LANDING_PAGE_CONFIG;
     const newLandingConfig: LandingPageConfig = {
       ...selectedDesignDefaults,
       categoryPostingFees: config.categoryPostingFees || DEFAULT_LANDING_PAGE_CONFIG.categoryPostingFees,
       exemptUserIds: config.exemptUserIds || DEFAULT_LANDING_PAGE_CONFIG.exemptUserIds,
-      exemptUserEmails: config.exemptUserEmails || DEFAULT_LANDING_PAGE_CONFIG.exemptUserEmails
+      exemptUserEmails: config.exemptUserEmails || DEFAULT_LANDING_PAGE_CONFIG.exemptUserEmails,
+      bottomShowcase: normalizeLandingBottomShowcase(selectedDesignDefaults.bottomShowcase || DEFAULT_LANDING_BOTTOM_SHOWCASE_CONFIG),
+      footerAlertsCard: normalizeFooterAlertsCard(selectedDesignDefaults.footerAlertsCard || DEFAULT_FOOTER_ALERTS_CARD_CONFIG)
     };
 
     setHeroForm(newLandingConfig.hero);
@@ -313,6 +387,8 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
     setShowPostsPerPageSelector(newLandingConfig.showPostsPerPageSelector !== false);
     setShowLandingPromoCardDesktop(newLandingConfig.showLandingPromoCardDesktop === true);
     setShowLandingPromoCardMobile(newLandingConfig.showLandingPromoCardMobile === true);
+    setBottomShowcaseForm(normalizeLandingBottomShowcase(newLandingConfig.bottomShowcase));
+    setFooterAlertsCardForm(normalizeFooterAlertsCard(newLandingConfig.footerAlertsCard));
 
     try {
       setSaveToast('⏳ Resetting and saving default configuration to database...');
@@ -334,6 +410,8 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
       setShowPostsPerPageSelector(previousShowPostsPerPageSelector);
       setShowLandingPromoCardDesktop(previousShowLandingPromoCardDesktop);
       setShowLandingPromoCardMobile(previousShowLandingPromoCardMobile);
+      setBottomShowcaseForm(previousBottomShowcase);
+      setFooterAlertsCardForm(previousFooterAlertsCard);
       setSaveToast(null);
       alert('❌ Failed to reset landing page configuration. The database could not be updated. Changes have been rolled back.');
     }
@@ -415,6 +493,7 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
       <div className="flex items-center space-x-2 border-b border-slate-800 pb-2 overflow-x-auto">
         {[
           { id: 'sections', label: '🔢 Section Sequence & Ordering', icon: Layers },
+          { id: 'bottom-showcase', label: `🛒 Bottom Plans & Subscribe (${activatedCatalogItems.filter((item) => bottomShowcaseForm.enabledItemIds.includes(item.key)).length})`, icon: ShoppingBag },
           { id: 'hero', label: '✍️ Hero Text & CTA Buttons', icon: Type },
           { id: 'custom-cards', label: `🎴 Dynamic Announcement Cards (${customCards.length})`, icon: Layout },
           { id: 'design', label: '🎨 Job Card Designer (Layout & Theme)', icon: Palette },
@@ -520,6 +599,33 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
             <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3"><span className="text-xs font-bold text-slate-200">Show promotion card on mobile</span><input type="checkbox" checked={showLandingPromoCardMobile} onChange={(event) => setShowLandingPromoCardMobile(event.target.checked)} className="h-5 w-5 accent-rose-500" /></label>
           </div>
 
+          <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-black text-white">Bottom Landing Page Activated Plans &amp; Subscribe Bar</h4>
+                <p className="text-xs text-slate-400">
+                  Display selected active packages, single features, ad placements, and job posting tiers directly above the bottom Subscribe / Legal footer with 1-click checkout.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('bottom-showcase')}
+                className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-black text-emerald-300 shrink-0 cursor-pointer"
+              >
+                Choose Active Items ({activatedCatalogItems.filter((item) => bottomShowcaseForm.enabledItemIds.includes(item.key)).length}) →
+              </button>
+            </div>
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3 cursor-pointer">
+              <span className="text-xs font-bold text-slate-200">Enable activated plans &amp; direct-buy showcase at bottom of landing page</span>
+              <input
+                type="checkbox"
+                checked={bottomShowcaseForm.enabled}
+                onChange={(event) => setBottomShowcaseForm((prev) => ({ ...prev, enabled: event.target.checked }))}
+                className="h-5 w-5 accent-emerald-500"
+              />
+            </label>
+          </div>
+
           <div className="space-y-3">
             {sections.map((section, index) => (
               <div
@@ -587,6 +693,260 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* TAB: BOTTOM LANDING ACTIVATED PLANS & SUBSCRIBE SHOWCASE */}
+      {activeTab === 'bottom-showcase' && (
+        <div className="space-y-5">
+          {/* Footer Col 4 Subscribe / Alerts Card Editor */}
+          <div className="p-5 rounded-2xl bg-slate-900 border border-indigo-500/30 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-black text-white">Footer Subscribe / Instant Job Alerts Card</h3>
+                <p className="text-xs text-slate-400">
+                  Enable or disable the bottom-right Footer Subscribe card and customize its heading, description, and CTA button wording.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer shrink-0">
+                <span className="text-xs font-bold text-slate-200">
+                  {footerAlertsCardForm.enabled ? 'Enabled on Footer' : 'Disabled'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={footerAlertsCardForm.enabled}
+                  onChange={(e) => setFooterAlertsCardForm((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  className="h-4 w-4 accent-emerald-500"
+                />
+              </label>
+            </div>
+
+            {footerAlertsCardForm.enabled && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300">Card Heading</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={footerAlertsCardForm.heading}
+                    onChange={(e) => setFooterAlertsCardForm((prev) => ({ ...prev, heading: e.target.value }))}
+                    placeholder="Get Instant Job Alerts"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300">Button Wording (leave empty for live dynamic price)</label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={footerAlertsCardForm.buttonText}
+                    onChange={(e) => setFooterAlertsCardForm((prev) => ({ ...prev, buttonText: e.target.value }))}
+                    placeholder="Leave blank for auto pricing or type custom CTA..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300">Card Description (Standard)</label>
+                  <input
+                    type="text"
+                    maxLength={260}
+                    value={footerAlertsCardForm.description}
+                    onChange={(e) => setFooterAlertsCardForm((prev) => ({ ...prev, description: e.target.value }))}
+                    placeholder="Join 12,000+ jobseekers receiving daily job digests."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300">Card Description (When WhatsApp Alerts Active)</label>
+                  <input
+                    type="text"
+                    maxLength={260}
+                    value={footerAlertsCardForm.whatsappDescription}
+                    onChange={(e) => setFooterAlertsCardForm((prev) => ({ ...prev, whatsappDescription: e.target.value }))}
+                    placeholder="Join 12,000+ jobseekers receiving daily WhatsApp job digests."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="p-5 rounded-2xl bg-slate-900 border border-emerald-500/30 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-emerald-400" />
+                  <span>Bottom Landing Page Subscribe &amp; Activated Plans Showcase</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Control whether currently activated packages, single features, ad placements, and job tiers are shown above the bottom Subscribe / Privacy Policy footer. Clicking any shown card opens checkout directly. Globally disabled items never render.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadAuthoritativeCommercialCatalog()}
+                disabled={isSyncingCatalog}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingCatalog ? 'animate-spin' : ''}`} />
+                <span>Sync Active Items</span>
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3.5 cursor-pointer">
+              <div>
+                <div className="text-xs font-black text-white">Enable Bottom Activated Plans Showcase</div>
+                <div className="text-[11px] text-slate-400">
+                  Shows the selected active cards directly above the Footer subscribe &amp; legal section on the landing page. Remember to click Publish Landing Page above to save.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={bottomShowcaseForm.enabled}
+                onChange={(e) => setBottomShowcaseForm((prev) => ({ ...prev, enabled: e.target.checked }))}
+                className="h-5 w-5 accent-emerald-500 shrink-0"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-300">Section Heading</label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={bottomShowcaseForm.heading}
+                  onChange={(e) => setBottomShowcaseForm((prev) => ({ ...prev, heading: e.target.value }))}
+                  placeholder="Active Plans, Alerts & Advertising Packages"
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-300">Section Subtitle</label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={bottomShowcaseForm.subtitle}
+                  onChange={(e) => setBottomShowcaseForm((prev) => ({ ...prev, subtitle: e.target.value }))}
+                  placeholder="Select any active plan, job boost, alert channel, or ad placement to purchase immediately."
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <div className="text-xs font-bold text-emerald-300 font-mono tabular-nums">
+                {activatedCatalogItems.filter((item) => bottomShowcaseForm.enabledItemIds.includes(item.key)).length} of {activatedCatalogItems.length} activated items selected for bottom landing display
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBottomShowcaseForm((prev) => ({
+                      ...prev,
+                      enabledItemIds: activatedCatalogItems.map((item) => item.key)
+                    }))
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-bold text-emerald-300 cursor-pointer"
+                >
+                  Select All Active
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBottomShowcaseForm((prev) => ({
+                      ...prev,
+                      enabledItemIds: activatedCatalogItems
+                        .filter((item) => item.kind === 'package' || item.kind === 'feature')
+                        .map((item) => item.key)
+                    }))
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[11px] font-bold text-indigo-300 cursor-pointer"
+                >
+                  Only Packages &amp; Alerts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBottomShowcaseForm((prev) => ({ ...prev, enabledItemIds: [] }))}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {activatedCatalogItems.length === 0 ? (
+            <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
+              No active packages, features, ad placements, or paid job tiers were found. Enable plans in Subscription Studio or Pricing Controller first, then click Sync Active Items.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {(
+                [
+                  { kind: 'package', label: 'Activated Subscription Packages', accent: 'text-emerald-400' },
+                  { kind: 'feature', label: 'Activated Single Features & Alerts', accent: 'text-teal-400' },
+                  { kind: 'placement', label: 'Activated Ad & Banner Placements', accent: 'text-amber-400' },
+                  { kind: 'job_tier', label: 'Activated Job Posting Tiers', accent: 'text-sky-400' }
+                ] as const
+              ).map((group) => {
+                const groupItems = activatedCatalogItems.filter((item) => item.kind === group.kind);
+                if (groupItems.length === 0) return null;
+                return (
+                  <div key={group.kind} className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className={`text-xs font-black uppercase tracking-wider ${group.accent}`}>
+                        {group.label} ({groupItems.length})
+                      </h4>
+                      <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                        {groupItems.filter((i) => bottomShowcaseForm.enabledItemIds.includes(i.key)).length} selected
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {groupItems.map((item) => {
+                        const checked = bottomShowcaseForm.enabledItemIds.includes(item.key);
+                        return (
+                          <label
+                            key={item.key}
+                            className={`rounded-xl border p-3 flex items-start justify-between gap-3 cursor-pointer transition-all ${
+                              checked
+                                ? 'border-emerald-400/70 bg-emerald-500/10'
+                                : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-black text-white truncate">{item.title}</span>
+                                {item.badge && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-bold text-slate-300">
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-400 line-clamp-1">{item.subtitle}</div>
+                              <div className="text-[11px] font-mono font-bold text-emerald-400 tabular-nums">
+                                {item.isFree
+                                  ? item.hasMultiplePlans
+                                    ? 'From Free'
+                                    : 'Free'
+                                  : `${item.hasMultiplePlans ? 'From ' : ''}PKR ${Number(item.pricePkr || 0).toLocaleString()}`}
+                                {item.durationLabel ? ` · ${item.durationLabel}` : ''}
+                              </div>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleBottomItem(item.key)}
+                              className="h-4 w-4 mt-0.5 accent-emerald-500 shrink-0"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -1287,6 +1647,27 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                 </section>
               )}
               {sections.find((section) => section.id === 'jobs-feed')?.isEnabled !== false && <div className="border-t border-slate-800 px-4 py-5 text-center text-xs text-slate-500">Live jobs and eligible paid campaigns render from their existing production data sources.</div>}
+              {bottomShowcaseForm.enabled && (() => {
+                const selectedPreviewItems = activatedCatalogItems.filter((item) =>
+                  bottomShowcaseForm.enabledItemIds.includes(item.key)
+                );
+                if (selectedPreviewItems.length === 0) return null;
+                return (
+                  <div className="border-t border-slate-800 bg-slate-950/90 p-4 space-y-2.5">
+                    <div className="text-xs font-black text-white">{bottomShowcaseForm.heading}</div>
+                    <div className={`grid gap-2 ${previewMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-3'}`}>
+                      {selectedPreviewItems.slice(0, 6).map((item) => (
+                        <div key={item.key} className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-white truncate">{item.title}</span>
+                          <span className="text-[10px] font-mono font-bold text-emerald-400 shrink-0">
+                            {item.isFree ? 'Free' : `PKR ${Number(item.pricePkr || 0).toLocaleString()}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

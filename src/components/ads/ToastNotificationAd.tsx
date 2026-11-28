@@ -4,7 +4,8 @@ import {
   AdTargetPage,
   PlacementRotationConfig,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  isAdCurrentlyRunning
+  isAdCurrentlyRunning,
+  AdOpportunityDisplayConfig
 } from '../../types/ad';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ArrowRight, Zap, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -13,6 +14,8 @@ interface ToastNotificationAdProps {
   ads: Advertisement[];
   currentPage: AdTargetPage;
   isEnabled?: boolean;
+  showAdOpportunity?: boolean;
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   rotationSettings?: PlacementRotationConfig;
@@ -22,10 +25,20 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
   ads,
   currentPage,
   isEnabled = true,
+  showAdOpportunity = true,
+  adOpportunityDisplay,
   onAdClick,
   onNavigateTab,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG
 }) => {
+  const toastRule = adOpportunityDisplay?.adPlacements?.['toast-float'];
+  const showToastOpportunityCta = showAdOpportunity && toastRule?.enabled !== false && (
+    !toastRule ||
+    toastRule.displayMode === 'each_card' ||
+    toastRule.displayMode === 'placement_level' ||
+    toastRule.displayMode === 'whole_category' ||
+    (toastRule.displayMode === 'manual' && (toastRule.showOnEachCard || toastRule.showOnPlacement || toastRule.showOnCategory))
+  );
   const [dismissedToastIds, setDismissedToastIds] = useState<string[]>([]);
   const [isReady, setIsReady] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -144,6 +157,41 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
                 <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
               </div>
             ) : <span />}
+
+            {showToastOpportunityCta && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAdClick({
+                    id: 'demo-your-ad-here-toast',
+                    title: 'Your Ad Here — Floating Notification',
+                    type: 'notification',
+                    placement: 'toast-float',
+                    targetPages: ['all'],
+                    status: 'active',
+                    approvalStatus: 'Approved',
+                    submittedByUserId: 'system-demo',
+                    submittedByUserName: 'Platform Promotion',
+                    headline: 'Your Ad Here',
+                    bodyText: 'Reach candidates with floating alert ads.',
+                    badgeText: 'Advertise Here',
+                    ctaText: 'Choose Ad Package',
+                    ctaUrl: '',
+                    theme: 'amber',
+                    dismissable: true,
+                    impressions: 0,
+                    clicks: 0,
+                    createdAt: new Date().toISOString(),
+                    durationUnit: 'days',
+                    durationValue: 1
+                  } as Advertisement);
+                }}
+                className="px-2 py-0.5 rounded-full border border-amber-400/60 bg-amber-400/15 text-[9px] font-black text-amber-200 hover:bg-amber-400/25 cursor-pointer shrink-0"
+              >
+                Your Ad Here →
+              </button>
+            )}
 
             {orderedCandidates.length > 1 && (
               <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>

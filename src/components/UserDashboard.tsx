@@ -4102,7 +4102,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             <div className="space-y-3">
               {displayUserJobs.map((j) => {
                 const jobId = String(j.id);
-                const postingFeeTx = userTransactions.find((tx) => /job posting/i.test(String(tx.type || '')) && (String((tx as any).jobIdRef || '') === jobId || (!(tx as any).jobIdRef && String(tx.jobTitleRef || '') === String(j.title || '')));
+                const postingFeeTx = userTransactions.find((tx) => /job posting/i.test(String(tx.type || '')) && (String((tx as any).jobIdRef || '') === jobId || (!(tx as any).jobIdRef && String(tx.jobTitleRef || '') === String(j.title || ''))));
                 const isExpanded = Boolean(expandedJobApps[jobId]);
                 const isLoadingApps = Boolean(jobApplicationsLoading[jobId]);
                 const appsError = jobApplicationsError[jobId];

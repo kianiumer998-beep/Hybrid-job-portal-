@@ -265,8 +265,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
     if (visibleAds.length === 0) return null;
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto animate-fadeIn">
-        <div className="relative w-full max-w-5xl my-auto space-y-4">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto animate-fadeIn">
+        <div className="relative w-full max-w-5xl my-auto space-y-2 sm:space-y-4">
           
           {/* Top Info Bar */}
           <div className="flex items-center justify-between px-2 text-xs text-slate-400">
@@ -288,7 +288,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
           </div>
 
           {/* Dual Grid / Stack */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-6">
             {visibleAds.map((ad, idx) => {
               const style = themeColors[ad.theme] || themeColors.amber;
 
@@ -311,7 +311,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
                   {/* Image */}
                   {ad.imageUrl && (
-                    <div className="relative w-full h-40 sm:h-44 overflow-hidden bg-slate-950">
+                    <div className="relative w-full h-28 sm:h-44 overflow-hidden bg-slate-950">
                       <img
                         src={ad.imageUrl}
                         alt={ad.title}
@@ -330,17 +330,17 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   )}
 
                   {/* Content */}
-                  <div className="p-5 sm:p-6 space-y-3 text-left flex-1 flex flex-col justify-between">
+                  <div className="p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 flex flex-col justify-between">
                     <div className="space-y-2">
                       {!ad.imageUrl && ad.badgeText && (
                         <span className={`text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
                           {ad.badgeText}
                         </span>
                       )}
-                      <h4 className="text-lg font-black text-white leading-tight">
+                      <h4 className="text-base sm:text-lg font-black text-white leading-tight">
                         {ad.headline}
                       </h4>
-                      <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                      <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-3 leading-relaxed">
                         {ad.bodyText}
                       </p>
                     </div>
@@ -412,7 +412,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
         {/* Header Banner Image */}
         {activePopup.imageUrl && (
-          <div className="relative w-full h-52 sm:h-60 overflow-hidden bg-slate-950">
+          <div className="relative w-full h-32 sm:h-60 overflow-hidden bg-slate-950">
             <img
               src={activePopup.imageUrl}
               alt={activePopup.title}

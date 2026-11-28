@@ -63,9 +63,17 @@ function applySubscriptionPostingSlotExpiry(job: any, now = Date.now()): any {
   };
 }
 
-export function parseDeadlineTimestamp(deadlineStr?: string): number | null {
-  if (!deadlineStr || typeof deadlineStr !== 'string') return null;
+export function parseDeadlineTimestamp(deadlineStr?: string | Date | number): number | null {
+  if (deadlineStr instanceof Date) {
+    const timestamp = deadlineStr.getTime();
+    return Number.isFinite(timestamp) ? timestamp : null;
+  }
+  if (typeof deadlineStr === 'number') {
+    return Number.isFinite(deadlineStr) ? deadlineStr : null;
+  }
+  if (typeof deadlineStr !== 'string') return null;
   const clean = deadlineStr.trim();
+  if (!clean) return null;
   if (!clean) return null;
 
   // Normalize ordinal suffixes (e.g. "22nd September 2026" -> "22 September 2026")
@@ -122,11 +130,18 @@ export function checkJobExpired(job: any, offsetDays: number = 1): boolean {
   if (job.restoredAt && job.isExpired === false && (job.status === 'Approved' || !job.status)) {
     return false;
   }
-  const deadlineStr = job.deadlineDate || job.deadline || job.closingDeadline;
-  if (!deadlineStr) return false;
-
-  const deadlineTime = parseDeadlineTimestamp(deadlineStr);
-  if (!deadlineTime) return false;
+  // Job records from older imports use different deadline keys. Try each valid
+  // value instead of letting an empty or malformed preferred field mask the others.
+  const deadlineCandidates = [job.deadlineDate, job.deadline, job.closingDeadline];
+  let deadlineTime: number | null = null;
+  for (const candidate of deadlineCandidates) {
+    const parsed = parseDeadlineTimestamp(candidate);
+    if (parsed !== null) {
+      deadlineTime = parsed;
+      break;
+    }
+  }
+  if (deadlineTime === null) return false;
 
   // Portal expiry = deadline + (offsetDays * 24h)
   // Offset is ONLY for removing from LIVE portal, never modifies source deadline

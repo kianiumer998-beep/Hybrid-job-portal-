@@ -752,7 +752,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 const isRunning = isAdCurrentlyRunning(ad);
                 const isPending = ad.status === 'pending_approval' || ad.approvalStatus === 'Pending';
                 const isRejected = ad.status === 'rejected' || ad.approvalStatus === 'Rejected';
-                const isCompleted = ad.status === 'completed';
+                const isCompleted = ad.status === 'completed' || Boolean(ad.scheduledEndAt && new Date(ad.scheduledEndAt.replace(' ', 'T')).getTime() < Date.now());
 
                 return (
                   <div
@@ -884,10 +884,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                               setCampaignDraftSeed(`${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`);
                               setActiveSubTab('create');
                             }}
-                            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl transition-all cursor-pointer"
-                            title="Duplicate as new campaign draft"
+                            className="px-2 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+                            aria-label={isCompleted ? 'Renew / relaunch as a new campaign' : 'Duplicate as new campaign draft'}
+                            title={isCompleted ? 'Relaunch as a new campaign; new approval and payment apply' : 'Duplicate as new campaign draft'}
                           >
                             <Copy className="w-3.5 h-3.5" />
+                            <span className="text-[10px] font-bold whitespace-nowrap">{isCompleted ? 'Relaunch' : 'Duplicate'}</span>
                           </button>
 
                           <button
@@ -945,7 +947,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           <span>CTR: <strong className="text-white">{(ad.impressions || 0) > 0 ? (((ad.clicks || 0) / ad.impressions) * 100).toFixed(2) : '0.00'}%</strong></span>
                         </div>
                         <div className="flex items-center space-x-2 text-slate-400 col-span-3 sm:col-span-1 justify-end">
-                          <span className="text-[11px] text-slate-500">Starts: {ad.scheduledStartAt || 'Immediate'}</span>
+                          <span className="text-[11px] text-slate-500">Starts: {ad.scheduledStartAt || (isPending ? 'After admin approval' : 'Immediate')}</span>
                         </div>
                       </div>
                     )}
@@ -1688,8 +1690,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 ['Campaign type', detailsAd.type],
                 ['Placement', getPlacementDisplayName(detailsAd.placement)],
                 ['Duration', detailsAd.durationDisplay || (detailsAd.durationValue ? `${detailsAd.durationValue} ${detailsAd.durationUnit || ''}` : 'Not provided')],
-                ['Start date/time', detailsAd.scheduledStartAt],
-                ['End date/time', detailsAd.scheduledEndAt],
+                ['Start date/time', detailsAd.scheduledStartAt || (detailsAd.status === 'pending_approval' || detailsAd.approvalStatus === 'Pending' ? 'After admin approval' : 'Not recorded')],
+                ['End date/time', detailsAd.scheduledEndAt || (detailsAd.status === 'pending_approval' || detailsAd.approvalStatus === 'Pending' ? 'Set when campaign is approved' : 'Not recorded')],
+                ['Renewal / relaunch', 'Completed campaigns can be relaunched as a new campaign; automatic extension is not enabled.'],
                 ['Campaign cost', typeof detailsAd.campaignCostPkr === 'number' ? `PKR ${detailsAd.campaignCostPkr.toLocaleString()}` : 'Not provided'],
                 ['Wallet transaction', detailsAd.walletTxId],
                 ['Created', detailsAd.createdAt],

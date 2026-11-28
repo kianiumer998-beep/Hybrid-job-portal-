@@ -138,11 +138,11 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const isExternal = job.applicationType === 'external' || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal'));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">
-      <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden my-auto animate-in fade-in zoom-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">
+      <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[85vh] overflow-hidden my-auto animate-in fade-in zoom-in duration-200">
         
         {/* Sticky Modal Header */}
-        <div className="sticky top-0 z-20 shrink-0 p-4 sm:p-6 bg-slate-950 border-b border-slate-800 flex items-start justify-between gap-4">
+        <div className="sticky top-0 z-20 shrink-0 p-3 sm:p-5 bg-slate-950 border-b border-slate-800 flex items-start justify-between gap-2.5 sm:gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
@@ -162,8 +162,8 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                 </span>
               )}
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white truncate">{job.title}</h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-400 mt-1">
+            <h2 className="text-lg sm:text-2xl font-black text-white leading-tight line-clamp-2">{job.title}</h2>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-sm text-slate-400 mt-1">
               <span className="text-slate-200 font-bold">{job.company}</span>
               <span>•</span>
               <span className="text-emerald-400 font-bold">{job.salary}</span>
@@ -224,8 +224,8 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           )}
 
           {/* Detailed Location Breakdown */}
-          <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
-            <h4 className="text-xs uppercase font-bold text-slate-400 tracking-wider">Exact Location Details</h4>
+          <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1.5">
+            <h4 className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">Location</h4>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-emerald-400">
                 Region: {job.region}
@@ -251,14 +251,14 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
           {/* Description */}
           <div>
-            <h3 className="text-base font-bold text-white mb-2">Job Description</h3>
-            <p className="leading-relaxed text-slate-300 whitespace-pre-line">{job.description}</p>
+            <h3 className="text-sm sm:text-base font-bold text-white mb-1">Job Description</h3>
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-300 whitespace-pre-line">{job.description}</p>
           </div>
 
           {/* Key Tags */}
           {job.tags && job.tags.length > 0 && (
             <div>
-              <h3 className="text-base font-bold text-white mb-2">Required Skills & Stack</h3>
+              <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">Required Skills & Stack</h3>
               <div className="flex flex-wrap gap-2">
                 {job.tags.map((tag, idx) => (
                   <span
@@ -275,7 +275,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           {/* Requirements */}
           {job.requirements && job.requirements.length > 0 && (
             <div>
-              <h3 className="text-base font-bold text-white mb-2">Requirements & Qualifications</h3>
+              <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">Requirements & Qualifications</h3>
               <ul className="space-y-2">
                 {job.requirements.map((req, idx) => (
                   <li key={idx} className="flex items-start space-x-2">
@@ -290,7 +290,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           {/* Benefits */}
           {job.benefits && job.benefits.length > 0 && (
             <div>
-              <h3 className="text-base font-bold text-white mb-2">Perks & Compensation</h3>
+              <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">Perks & Compensation</h3>
               <ul className="space-y-2">
                 {job.benefits.map((ben, idx) => (
                   <li key={idx} className="flex items-start space-x-2">
@@ -563,7 +563,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
         </div>
 
         {/* Sticky Modal Footer Actions */}
-        <div className="sticky bottom-0 z-20 shrink-0 p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 max-w-full overflow-hidden">
+        <div className="sticky bottom-0 z-20 shrink-0 p-2.5 sm:p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 sm:gap-3 max-w-full overflow-hidden">
           
           <div className="flex items-center gap-2 max-w-full">
             <button

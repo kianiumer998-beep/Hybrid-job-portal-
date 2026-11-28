@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { AdRepository, AuditRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
+import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
 
 export const adRouter = Router();
@@ -580,7 +580,13 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const timestamp = now.toISOString().replace('T', ' ').substring(0, 16);
     let updates: Record<string, any>;
     if (action === 'approve') {
-      const endDate = new Date(now);
+      const requestedStart = existingAd.scheduledStartAt
+        ? new Date(existingAd.scheduledStartAt.replace(' ', 'T'))
+        : now;
+      const startDate = Number.isFinite(requestedStart.getTime()) && requestedStart.getTime() > now.getTime()
+        ? requestedStart
+        : now;
+      const endDate = new Date(startDate);
       const duration = Math.max(1, Number(existingAd.durationValue || 1));
       if (existingAd.durationUnit === 'hours') endDate.setHours(endDate.getHours() + duration);
       else if (existingAd.durationUnit === 'weeks') endDate.setDate(endDate.getDate() + duration * 7);
@@ -593,8 +599,8 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         escrowStatus: hasWalletPayment && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',
-        scheduledStartAt: existingAd.scheduledStartAt || now.toISOString().slice(0, 10),
-        scheduledEndAt: existingAd.scheduledEndAt || endDate.toISOString().slice(0, 10),
+        scheduledStartAt: startDate.toISOString(),
+        scheduledEndAt: existingAd.scheduledEndAt || endDate.toISOString(),
         rejectionReason: undefined
       };
     } else {
@@ -626,6 +632,23 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         subscriptionCreditRedemption: { ...redemption, creditRestoredAt: new Date().toISOString() }
       }) || updated;
     }
+    if (updated.submittedByUserId) {
+      try {
+        const isApproved = action === 'approve';
+        const eventAt = isApproved ? updated.approvedAt || updated.updatedAt || timestamp : updated.rejectedAt || updated.updatedAt || timestamp;
+        const eventId = `notif-campaign-review-${updated.id}-${action}-${eventAt}`;
+        await NotificationRepository.createAsync({
+          userId: String(updated.submittedByUserId),
+          title: isApproved ? 'Campaign Approved' : 'Campaign Rejected',
+          message: isApproved
+            ? `Your campaign "${updated.title}" has been approved. It is scheduled from ${updated.scheduledStartAt || 'now'} until ${updated.scheduledEndAt || 'the configured end date'}.`
+            : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}`,
+          type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
+          metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
+        }, 'System - Campaign Review');
+      } catch (notificationError) { console.error('[Campaign Review Notification] Failed to notify advertiser:', notificationError); }
+    }
+
     return res.json({
       success: true,
       advertisement: updated,

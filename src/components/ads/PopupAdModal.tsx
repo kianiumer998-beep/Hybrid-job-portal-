@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Advertisement, AdTargetPage, PopupDisplaySettings, PopupAppearanceSettings, DEFAULT_POPUP_APPEARANCE, PlacementRotationConfig, isAdCurrentlyRunning } from '../../types/ad';
+import { Advertisement, AdTargetPage, PopupDisplaySettings, PopupAppearanceSettings, DEFAULT_POPUP_APPEARANCE, PlacementRotationConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../../types/ad';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ExternalLink, ArrowRight, ShieldCheck, CheckCircle2, Layers, ChevronRight } from 'lucide-react';
 
 interface PopupAdModalProps {
+  adOpportunityDisplay?: AdOpportunityDisplayConfig;
   ads: Advertisement[];
   currentPage: AdTargetPage;
   popupSettings?: PopupDisplaySettings;
   isEnabled?: boolean;
+  showAdOpportunity?: boolean;
   popupAppearance?: PopupAppearanceSettings;
   rotationSettings?: PlacementRotationConfig;
   onAdClick: (ad: Advertisement) => void;
@@ -27,11 +29,18 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   currentPage,
   popupSettings = DEFAULT_POPUP_SETTINGS,
   isEnabled = true,
+  showAdOpportunity = true,
   popupAppearance = DEFAULT_POPUP_APPEARANCE,
   rotationSettings,
   onAdClick,
-  onNavigateTab
+  onNavigateTab,
+  adOpportunityDisplay
 }) => {
+  const popupRule = adOpportunityDisplay?.adPlacements?.['popup-modal'];
+  const showPopupCategoryCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'whole_category' || popupRule?.displayMode === 'placement_level' || (popupRule?.displayMode === 'manual' && (popupRule.showOnCategory || popupRule.showOnPlacement)));
+  const showPopupEachCardCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'each_card' || (popupRule?.displayMode === 'manual' && popupRule.showOnEachCard));
+  const showPopupCta = showPopupCategoryCta || showPopupEachCardCta;
+  const opportunityAd: Advertisement = { id: 'demo-your-ad-here-popup-cta', title: 'Your Ad Here — Popup Advertisement', type: 'popup', placement: 'popup-modal', targetPages: ['all'], status: 'active', approvalStatus: 'Approved', submittedByUserId: 'system-demo', submittedByUserName: 'Platform Promotion', headline: 'Your Ad Here', bodyText: 'Feature your brand or recruitment campaign in the popup placement.', badgeText: 'Premium Popup Advertisement', ctaText: 'Explore Popup Ad Plans', ctaUrl: '', theme: 'amber', dismissable: true, impressions: 0, clicks: 0, createdAt: new Date().toISOString(), durationUnit: 'days', durationValue: 1 };
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [popupQueue, setPopupQueue] = useState<Advertisement[]>([]);
   const [currentQueueIndex, setCurrentQueueIndex] = useState<number>(0);
@@ -85,7 +94,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       }, initialDelayMs);
 
       return () => clearTimeout(timer);
-    } else if (isEnabled && !dismissedSessionIds.includes('demo-your-ad-here-popup')) {
+    } else if (isEnabled && showPopupCta && !dismissedSessionIds.includes('demo-your-ad-here-popup')) {
       const opportunityAd: Advertisement = {
         id: 'demo-your-ad-here-popup',
         title: 'Your Ad Here — First-Visit Popup',
@@ -120,7 +129,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       setPopupQueue([]);
       setCurrentQueueIndex(0);
     }
-  }, [ads, currentPage, dismissedSessionIds, popupSettings, isEnabled, popupAppearance?.initialDisplayDelaySeconds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
+  }, [ads, currentPage, dismissedSessionIds, popupSettings, isEnabled, showPopupCta, popupAppearance?.initialDisplayDelaySeconds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
 
   // Optional timed auto-rotation through open popup queue
   useEffect(() => {
@@ -181,6 +190,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
     // Default 'single' mode
     setIsOpen(false);
   };
+
+  const handleOpportunityClick = () => onAdClick(opportunityAd);
 
   const handleAction = (ad: Advertisement) => {
     onAdClick(ad);
@@ -254,8 +265,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
     if (visibleAds.length === 0) return null;
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto animate-fadeIn">
-        <div className="relative w-full max-w-5xl my-auto space-y-4">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-y-auto animate-fadeIn">
+        <div className="relative w-full max-w-5xl my-auto space-y-2 sm:space-y-4">
           
           {/* Top Info Bar */}
           <div className="flex items-center justify-between px-2 text-xs text-slate-400">
@@ -277,7 +288,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
           </div>
 
           {/* Dual Grid / Stack */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-6">
             {visibleAds.map((ad, idx) => {
               const style = themeColors[ad.theme] || themeColors.amber;
 
@@ -300,7 +311,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
                   {/* Image */}
                   {ad.imageUrl && (
-                    <div className="relative w-full h-40 sm:h-44 overflow-hidden bg-slate-950">
+                    <div className="relative w-full h-28 sm:h-44 overflow-hidden bg-slate-950">
                       <img
                         src={ad.imageUrl}
                         alt={ad.title}
@@ -319,17 +330,17 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   )}
 
                   {/* Content */}
-                  <div className="p-5 sm:p-6 space-y-3 text-left flex-1 flex flex-col justify-between">
+                  <div className="p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 flex flex-col justify-between">
                     <div className="space-y-2">
                       {!ad.imageUrl && ad.badgeText && (
                         <span className={`text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
                           {ad.badgeText}
                         </span>
                       )}
-                      <h4 className="text-lg font-black text-white leading-tight">
+                      <h4 className="text-base sm:text-lg font-black text-white leading-tight">
                         {ad.headline}
                       </h4>
-                      <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-slate-300 line-clamp-3 leading-relaxed">
                         {ad.bodyText}
                       </p>
                     </div>
@@ -342,6 +353,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                         Skip
                       </button>
 
+                      {showPopupEachCardCta || (idx === 0 && showPopupCategoryCta) ? <button type="button" onClick={handleOpportunityClick} className="px-3 py-2 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button> : null}
                       <button
                         onClick={() => handleAction(ad)}
                         className={`px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer ${style.button}`}
@@ -400,7 +412,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
         {/* Header Banner Image */}
         {activePopup.imageUrl && (
-          <div className="relative w-full h-52 sm:h-60 overflow-hidden bg-slate-950">
+          <div className="relative w-full h-32 sm:h-60 overflow-hidden bg-slate-950">
             <img
               src={activePopup.imageUrl}
               alt={activePopup.title}
@@ -480,6 +492,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               {isMultiQueue && currentStep < totalSteps ? 'Close (Show Next)' : 'Maybe Later'}
             </button>
 
+              {activePopup.id !== 'demo-your-ad-here-popup' && (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) && <button type="button" onClick={handleOpportunityClick} className="mb-2 px-3 py-1.5 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button>}
             <button
               onClick={() => handleAction(activePopup)}
               className={`w-full sm:w-auto px-7 py-3 rounded-xl font-black text-xs shadow-xl flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 ${style.button}`}
@@ -499,3 +512,4 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
     </div>
   );
 };
+

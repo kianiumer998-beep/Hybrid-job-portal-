@@ -6980,7 +6980,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             return true;
           };
           if (!matchesAdminDateFilter((job as any).expiryDate, jobsExpiryFilter)) return false;
-          if (!matchesAdminDateFilter((job as any).deadlineDate, jobsDeadlineFilter)) return false;
+          // Older imported jobs may store the application deadline under either legacy field.
+          // Use the first valid value so an empty/malformed preferred field cannot hide a valid fallback.
+          const deadlineCandidates = [(job as any).deadlineDate, (job as any).deadline, (job as any).closingDeadline];
+          const adminDeadlineValue = deadlineCandidates.find(value =>
+            value !== undefined && value !== null && String(value).trim() !== '' &&
+            Number.isFinite(new Date(value as any).getTime())
+          );
+          if (!matchesAdminDateFilter(adminDeadlineValue, jobsDeadlineFilter)) return false;
 
           if (showJobsDuplicatesOnly) {
             const isDup = liveJobClusters.some(c => c.items.some(it => it.id === job.id));
@@ -7209,6 +7216,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ))}
                   </select>
 
+                  <select
+                    value={jobsStatusFilter}
+                    onChange={(e) => setJobsStatusFilter(e.target.value)}
+                    aria-label="Filter live jobs by status"
+                    className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white font-medium cursor-pointer"
+                  >
+                    <option value="all">All Live Job Records</option>
+                    <option value="Approved">Active / Live</option>
+                    <option value="Expired">Expired Jobs</option>
+                  </select>
                   <select
                     value={jobsSortBy}
                     onChange={(e) => setJobsSortBy(e.target.value as any)}

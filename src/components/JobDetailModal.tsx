@@ -181,7 +181,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
         </div>
 
         {/* Scrollable Modal Body */}
-        <div className="p-4 sm:p-6 flex-1 overflow-y-auto space-y-6 text-sm text-slate-300 break-words">
+        <div className="p-3 sm:p-5 flex-1 overflow-y-auto space-y-4 sm:space-y-5 text-xs sm:text-sm text-slate-300 break-words">
           
           {/* Expired Job Alert */}
           {isExpired && (
@@ -193,7 +193,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
           {/* Government Job Banner */}
           {job.isGovtJob && (
-            <div className="p-4 bg-amber-950/40 border border-amber-500/40 rounded-xl space-y-2 text-amber-200">
+            <div className="p-3 bg-amber-950/40 border border-amber-500/40 rounded-xl space-y-1.5 text-amber-200">
               <div className="flex items-center space-x-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
                 <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>Government / Public Sector Position</span>
@@ -208,7 +208,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
           {/* Newspaper Clipping Image Preview */}
           {job.isNewspaperAd && job.clippingImageUrl && (
-            <div className="p-4 bg-slate-950/90 border border-teal-500/30 rounded-xl space-y-3">
+            <div className="p-3 bg-slate-950/90 border border-teal-500/30 rounded-xl space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-teal-300">
                 <span>📰 Official Newspaper Classified Ad Clipping</span>
                 <span>{job.newspaperName} ({job.newspaperDate || 'Recent Edition'})</span>
@@ -230,9 +230,9 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               <span className="font-semibold text-emerald-400">
                 Region: {job.region}
               </span>
-              {job.province && <span className="text-slate-400">• Province: {job.province}</span>}
-              {job.city && <span className="text-slate-400">• City: {job.city}</span>}
-              {job.district && <span className="text-slate-400">• District/Area: {job.district}</span>}
+              {job.province && <span className="text-slate-400 shrink-0">• Province: {job.province}</span>}
+              {job.city && <span className="text-slate-400 shrink-0">• City: {job.city}</span>}
+              {job.district && <span className="text-slate-400 shrink-0">• District/Area: {job.district}</span>}
               
               {hints.salary?.requiresUpgrade && (
                 <button

@@ -523,9 +523,9 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     if (!approved) {
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
     }
-    if (approved.submittedByUserId) {
+    if (approved.submittedByUserId && deriveJobSourceType(approved) === 'user_posted') {
       try {
-        const eventId = `notif-job-approved-${approved.id}`;
+        const eventId = `notif-job-approved-${approved.id}-${approved.updatedAt || approved.postedAt || 'approved'}`;
         await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing \"${approved.title}\" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status } }, 'System - Job Moderation');
       } catch (notificationError) { console.error(`[Job Approval Notification] Failed to notify submitter for ${approved.id}:`, notificationError); }
     }
@@ -2945,4 +2945,3 @@ jobRouter.get('/admin/all', requireAdminPermission('jobs.manage'), async (req, r
     res.status(500).json({ success: false, message: 'Failed to fetch universal job list for administration.' });
   }
 });
-

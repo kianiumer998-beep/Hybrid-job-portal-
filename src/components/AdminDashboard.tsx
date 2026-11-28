@@ -6966,12 +6966,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           const liveLocationConfirmed = Boolean((job as any).isLocationConfirmed ?? job.metadata?.isLocationConfirmed ?? false);
           if (jobsLocationFilter === 'confirmed' && !liveLocationConfirmed) return false;
           if (jobsLocationFilter === 'unconfirmed' && liveLocationConfirmed) return false;
+          const parseAdminDateTimestamp = (rawDate: unknown): number | null => {
+            if (rawDate instanceof Date) {
+              const time = rawDate.getTime();
+              return Number.isFinite(time) ? time : null;
+            }
+            if (typeof rawDate === 'number') return Number.isFinite(rawDate) ? rawDate : null;
+            if (typeof rawDate !== 'string' || !rawDate.trim()) return null;
+            const normalized = rawDate.trim().replace(/(\\d+)(st|nd|rd|th)/gi, '$1');
+            const dmy = normalized.match(/^(\\d{1,2})[-\\/.](\\d{1,2})[-\\/.](\\d{4})$/);
+            if (dmy) {
+              const day = Number(dmy[1]);
+              const month = Number(dmy[2]) - 1;
+              const year = Number(dmy[3]);
+              const parsed = new Date(year, month, day, 23, 59, 59);
+              if (parsed.getFullYear() === year && parsed.getMonth() === month && parsed.getDate() === day) {
+                return parsed.getTime();
+              }
+              return null;
+            }
+            const time = new Date(normalized).getTime();
+            return Number.isFinite(time) ? time : null;
+          };
           const matchesAdminDateFilter = (rawDate: unknown, filter: string) => {
             if (filter === 'all') return true;
             if (!rawDate) return filter === 'none';
-            const date = new Date(String(rawDate));
-            const time = date.getTime();
-            if (!Number.isFinite(time)) return filter === 'none';
+            const time = parseAdminDateTimestamp(rawDate);
+            if (time === null) return filter === 'none';
             const days = (time - Date.now()) / 86400000;
             if (filter === 'expired') return days < 0;
             if (filter === '7days') return days >= 0 && days <= 7;
@@ -6983,10 +7004,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           // Older imported jobs may store the application deadline under either legacy field.
           // Use the first valid value so an empty/malformed preferred field cannot hide a valid fallback.
           const deadlineCandidates = [(job as any).deadlineDate, (job as any).deadline, (job as any).closingDeadline];
-          const adminDeadlineValue = deadlineCandidates.find(value =>
-            value !== undefined && value !== null && String(value).trim() !== '' &&
-            Number.isFinite(new Date(value as any).getTime())
-          );
+          const adminDeadlineValue = deadlineCandidates.find(value => parseAdminDateTimestamp(value) !== null);
           if (!matchesAdminDateFilter(adminDeadlineValue, jobsDeadlineFilter)) return false;
 
           if (showJobsDuplicatesOnly) {

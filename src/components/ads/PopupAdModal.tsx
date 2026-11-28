@@ -340,7 +340,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       <h4 className="text-base sm:text-lg font-black text-white leading-tight">
                         {ad.headline}
                       </h4>
-                      <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-slate-300 line-clamp-3 leading-relaxed">
                         {ad.bodyText}
                       </p>
                     </div>

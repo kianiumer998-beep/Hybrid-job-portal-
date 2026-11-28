@@ -184,6 +184,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
   );
   const [selectedPaymentTransaction, setSelectedPaymentTransaction] = useState<PaymentTransaction | null>(null);
+  const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
   const [openDepositModalTrigger, setOpenDepositModalTrigger] = useState<boolean>(false);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
   const [renewalPackageId, setRenewalPackageId] = useState<string>(String((currentUser as any).autoRenewPackageId || ''));
@@ -2999,33 +3000,42 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <th className="p-3.5">Job Title & Company</th>
                         <th className="p-3.5">Applied Timestamp</th>
                         <th className="p-3.5">Application Status</th>
-                        <th className="p-3.5">Subscription Tier</th>
+                        <th className="p-3.5">Application / Plan</th>
+                        <th className="p-3.5">Details</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
-                      {myApplications.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-900/50">
-                          <td className="p-3.5">
-                            <div className="font-bold text-white text-sm">{app.jobTitle}</div>
-                            <div className="text-slate-400 text-xs">{app.companyName}</div>
-                          </td>
-                          <td className="p-3.5 font-mono text-slate-300">{app.appliedAt}</td>
-                          <td className="p-3.5 font-bold text-emerald-400">
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px]">
-                              {app.status}
-                            </span>
-                          </td>
-                          <td className="p-3.5">
-                            <span className="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold text-[10px]">
-                              {app.paymentStatus || 'Subscription Active'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {myApplications.map((app) => {
+                        const appStatus = String(app.status || 'Applied');
+                        const normalizedStatus = appStatus.toLowerCase();
+                        const statusClass = normalizedStatus.includes('reject') ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : ['shortlisted', 'accepted', 'hired'].some((status) => normalizedStatus.includes(status)) ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                        return (
+                          <tr key={app.id} className="hover:bg-slate-900/50">
+                            <td className="p-3.5"><div className="font-bold text-white text-sm">{app.jobTitle || 'Job title unavailable'}</div><div className="text-slate-400 text-xs">{app.companyName || 'Company unavailable'}</div></td>
+                            <td className="p-3.5 font-mono text-slate-300">{app.appliedAt || 'Not recorded'}</td>
+                            <td className="p-3.5 font-bold"><span className={`px-2.5 py-1 rounded-full border text-[11px] ${statusClass}`}>{appStatus}</span></td>
+                            <td className="p-3.5"><span className="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold text-[10px]">{app.paymentStatus || 'Not applicable'}</span></td>
+                            <td className="p-3.5"><button type="button" onClick={() => setSelectedApplication(app)} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px] whitespace-nowrap">View details</button></td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
+            </div>
+          )}
+
+          {selectedApplication && (
+            <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Submitted application details">
+              <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4 shadow-2xl">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3"><div><h3 className="text-base sm:text-lg font-black text-white">Your Submitted Application</h3><p className="text-xs text-slate-400 mt-1">{selectedApplication.jobTitle} · {selectedApplication.companyName}</p></div><button type="button" onClick={() => setSelectedApplication(null)} className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white" aria-label="Close application details"><X className="w-4 h-4" /></button></div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">{[['Application ID', selectedApplication.id], ['Job ID', selectedApplication.jobId], ['Submitted', selectedApplication.appliedAt], ['Current status', selectedApplication.status], ['Applicant name', selectedApplication.applicantName], ['Email', selectedApplication.applicantEmail], ['Phone', selectedApplication.applicantPhone], ['Application / plan payment', selectedApplication.paymentStatus || 'Not applicable']].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => <div key={label} className="p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0"><div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div><div className="text-slate-200 break-words">{String(value)}</div></div>)}</div>
+                {selectedApplication.coverLetter && <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1"><div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold">Submitted cover letter</div><p className="text-xs text-slate-200 whitespace-pre-wrap break-words">{selectedApplication.coverLetter}</p></div>}
+                {Object.entries((selectedApplication as any).answers || {}).length > 0 && <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2"><div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold">Submitted answers</div>{Object.entries((selectedApplication as any).answers || {}).map(([question, answer]) => <div key={question} className="text-xs text-slate-200 break-words"><span className="text-slate-400 font-semibold">{question}: </span>{typeof answer === 'string' ? answer : JSON.stringify(answer)}</div>)}</div>}
+                {(selectedApplication as any).cvFileUrl && <a href={(selectedApplication as any).cvFileUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold"><FileText className="w-3.5 h-3.5" />Open submitted CV / Resume</a>}
+                <div className="flex justify-end"><button type="button" onClick={() => setSelectedApplication(null)} className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Close details</button></div>
+              </div>
             </div>
           )}
 
@@ -4092,6 +4102,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             <div className="space-y-3">
               {displayUserJobs.map((j) => {
                 const jobId = String(j.id);
+                const postingFeeTx = userTransactions.find((tx) => /job posting/i.test(String(tx.type || '')) && (String((tx as any).jobIdRef || '') === jobId || (!(tx as any).jobIdRef && String(tx.jobTitleRef || '') === String(j.title || '')));
                 const isExpanded = Boolean(expandedJobApps[jobId]);
                 const isLoadingApps = Boolean(jobApplicationsLoading[jobId]);
                 const appsError = jobApplicationsError[jobId];
@@ -4121,6 +4132,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 mt-1">{j.company} • {j.city ? `${j.city}, ${j.province}` : j.region} • {j.salary}</p>
+                        {postingFeeTx && <p className="text-[10px] text-slate-400 mt-1">Posting fee: <span className="text-emerald-300 font-bold">PKR {Number(postingFeeTx.amount || 0).toLocaleString()}</span> · {getPaymentStatusPresentation(postingFeeTx.status).label} · Ref: {postingFeeTx.transactionId || postingFeeTx.id}</p>}
+                        <details className="mt-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><summary className="cursor-pointer text-xs font-bold text-emerald-300">View complete job posting details</summary><div className="mt-3 space-y-2 text-xs text-slate-300">{j.description && <p className="whitespace-pre-wrap break-words">{j.description}</p>}<div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">{[['Job type', j.jobType], ['Experience', j.experienceLevel], ['Employment type', (j as any).employmentType], ['Department', j.department], ['Application opens', (j as any).applicationStartDate], ['Application deadline', j.deadlineDate], ['Listing expiry', (j as any).expiryDate], ['Priority tier', j.priorityTier], ['Future intake', j.futureIntakeDate], ['Government department', j.govtDepartment], ['Pay scale', j.govtScale], ['Newspaper', j.newspaperName], ['Newspaper date', j.newspaperDate], ['Application link', j.applicationUrl]].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => <div key={label} className="p-2 rounded bg-slate-950 border border-slate-800"><span className="text-slate-500">{label}: </span><span className="break-words">{String(value)}</span></div>)}</div>{Array.isArray(j.requirements) && j.requirements.length > 0 && <div><div className="font-bold text-slate-200 mb-1">Requirements</div><ul className="list-disc pl-5 space-y-1">{j.requirements.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}{Array.isArray((j as any).responsibilities) && (j as any).responsibilities.length > 0 && <div><div className="font-bold text-slate-200 mb-1">Responsibilities</div><ul className="list-disc pl-5 space-y-1">{(j as any).responsibilities.map((item: string, index: number) => <li key={index}>{item}</li>)}</ul></div>}{Array.isArray(j.benefits) && j.benefits.length > 0 && <div><div className="font-bold text-slate-200 mb-1">Benefits</div><ul className="list-disc pl-5 space-y-1">{j.benefits.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}</div></details>
                         
                         {j.status === 'Rejected' && (
                           <div className="mt-2 p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300 space-y-2">
@@ -4301,6 +4314,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                       <p className="text-[11px] text-slate-300 whitespace-pre-wrap mt-1">
                                         {app.coverLetter}
                                       </p>
+                                    )}
+
+                                    {Object.entries((app as any).answers || {}).length > 0 && (
+                                      <div className="mt-2 p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg space-y-1"><div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold">Candidate answers</div>{Object.entries((app as any).answers || {}).map(([question, answer]) => <div key={question} className="text-[11px] text-slate-300 break-words"><span className="text-slate-400 font-semibold">{question}: </span>{typeof answer === 'string' ? answer : JSON.stringify(answer)}</div>)}</div>
                                     )}
 
                                     {cvUrl && (

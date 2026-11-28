@@ -657,7 +657,7 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
 
     // Authorization Check:
     if (!canManageAllApplications) {
-      if (user.role !== 'Employer') {
+      if (!['Employer', 'Employer/Job Poster'].includes(String(user.role))) {
         return res.status(403).json({
           success: false,
           message: 'Access denied: Employer or administrative privileges required to update application status.'
@@ -676,7 +676,7 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
       const job = targetJobId ? await JobRepository.getById(targetJobId) : null;
       const jobOwnerId = job?.submittedByUserId || job?.postedByUserId || job?.userId;
       const isJobOwner = Boolean(
-        user.role === 'Employer' &&
+        ['Employer', 'Employer/Job Poster'].includes(String(user.role)) &&
         job &&
         jobOwnerId &&
         String(jobOwnerId) === currentUserId

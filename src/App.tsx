@@ -2276,9 +2276,7 @@ export default function App() {
           const userOwnedApps = uniqueApps.filter((a) => String(a.applicantId) === String(targetUserId));
           setCurrentUser((prev) => {
             if (!prev || String(prev.id) !== String(targetUserId)) return prev;
-            const prevIds = (prev.appliedJobs || []).map((a) => a.id).join(',');
-            const nextIds = userOwnedApps.map((a) => a.id).join(',');
-            if (prevIds === nextIds && (prev.appliedJobs || []).length === userOwnedApps.length) {
+            if (JSON.stringify(prev.appliedJobs || []) === JSON.stringify(userOwnedApps)) {
               return prev;
             }
             return { ...prev, appliedJobs: userOwnedApps };

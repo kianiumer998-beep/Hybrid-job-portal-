@@ -226,7 +226,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           {/* Detailed Location Breakdown */}
           <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1.5">
             <h4 className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">Location</h4>
-            <div className="flex flex-nowrap items-center gap-x-2 gap-y-1 overflow-x-auto whitespace-nowrap text-[11px] sm:text-xs leading-snug">
+            <div className="flex flex-nowrap items-center gap-x-2 gap-y-1 overflow-x-auto whitespace-nowrap text-xs sm:text-sm leading-snug">
               <span className="font-semibold text-emerald-400 shrink-0">Region: {job.region}</span>
               {job.province && <span className="text-slate-400 shrink-0">• Province: {job.province}</span>}
               {job.city && <span className="text-slate-400 shrink-0">• City: {job.city}</span>}

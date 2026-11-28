@@ -74,7 +74,6 @@ export function parseDeadlineTimestamp(deadlineStr?: string | Date | number): nu
   if (typeof deadlineStr !== 'string') return null;
   const clean = deadlineStr.trim();
   if (!clean) return null;
-  if (!clean) return null;
 
   // Normalize ordinal suffixes (e.g. "22nd September 2026" -> "22 September 2026")
   const normalized = clean.replace(/(\d+)(st|nd|rd|th)/gi, '$1');

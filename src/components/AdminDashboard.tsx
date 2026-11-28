@@ -6973,8 +6973,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }
             if (typeof rawDate === 'number') return Number.isFinite(rawDate) ? rawDate : null;
             if (typeof rawDate !== 'string' || !rawDate.trim()) return null;
-            const normalized = rawDate.trim().replace(/(\\d+)(st|nd|rd|th)/gi, '$1');
-            const dmy = normalized.match(/^(\\d{1,2})[-\\/.](\\d{1,2})[-\\/.](\\d{4})$/);
+            const normalized = rawDate.trim().replace(/(\d+)(st|nd|rd|th)/gi, '$1');
+            const dmy = normalized.match(/^(\d{1,2})[-\\/.](\d{1,2})[-\\/.](\d{4})$/);
             if (dmy) {
               const day = Number(dmy[1]);
               const month = Number(dmy[2]) - 1;

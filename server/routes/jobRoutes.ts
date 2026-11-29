@@ -652,6 +652,12 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
           message: 'This job has a paid status but no verifiable payment transaction. Finance reconciliation is required before rejection/refund.'
         });
       }
+      if (linkedPayment && ['Pending', 'Verifying', 'VerificationUncertain'].includes(String(linkedPayment.status || ''))) {
+        return res.status(409).json({
+          success: false,
+          message: 'This job has a payment proof awaiting verification. Resolve the payment review first; content rejection is paused to prevent an orphaned payment.'
+        });
+      }
       if (linkedPayment?.status === 'Success') {
         jobPaymentRefund = await PaymentRepository.resolveJobPostingPayment(
           String(linkedPayment.id),
@@ -1010,6 +1016,12 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
         return res.status(409).json({
           success: false,
           message: `Job "${job.title}" has a paid status but no verifiable payment transaction. Finance reconciliation is required before bulk rejection.`
+        });
+      }
+      if (paymentTx && ['Pending', 'Verifying', 'VerificationUncertain'].includes(String(paymentTx.status || ''))) {
+        return res.status(409).json({
+          success: false,
+          message: `Job "${job.title}" has a payment proof awaiting verification. Resolve the payment review first; bulk content rejection is paused to prevent an orphaned payment.`
         });
       }
       if (paymentTx?.status === 'Success') {

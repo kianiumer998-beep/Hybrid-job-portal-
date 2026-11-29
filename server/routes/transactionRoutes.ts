@@ -1830,6 +1830,27 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
     cleanProofNote = cleanProofNote
       .replace(/--+[\\s\\t]*Custom Proof Details[\\s\\t]*--+/gi, '[Custom Proof Details]')
       .trim();
+
+    // Persist custom proof answers using the administrator-defined labels, just as the
+    // original payment submission does. Validation alone is not enough: finance reviewers
+    // must be able to see the resubmitted custom details in Payment History.
+    const authoritativeCustomLines = (Array.isArray(methodConfig.customFields) ? [...methodConfig.customFields] : [])
+      .sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((field: any) => {
+        const fieldId = String(field?.id || '').trim().toLowerCase();
+        const fieldLabel = String(field?.label || '').trim().toLowerCase();
+        const strippedLabel = String(field?.label || '').replace(/[:\\r\\n]+/g, ' ').trim().toLowerCase();
+        const answer = answers.get(fieldId) ?? answers.get(fieldLabel) ?? answers.get(strippedLabel) ?? '';
+        const safeLabel = String(field?.label || '').replace(/[\\r\\n:]+/g, ' ').trim();
+        const safeValue = String(answer || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 500);
+        return safeLabel && safeValue && safeValue !== 'N/A' ? `${safeLabel}: ${safeValue}` : '';
+      })
+      .filter(Boolean);
+    if (authoritativeCustomLines.length > 0) {
+      const userNote = cleanProofNote.replace(/^User Note:\\s*/i, '').trim();
+      cleanProofNote = `${userNote ? `User Note: ${userNote}` : 'User Note:'}\\n\\n--- Custom Proof Details ---\\n${authoritativeCustomLines.join('\\n')}`;
+    }
+
     const updated = await PaymentRepository.updateAsync(String(tx.id), {
       status: 'Pending',
       ...(rawTid ? { transactionId: rawTid } : {}),

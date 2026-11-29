@@ -4152,7 +4152,7 @@ export default function App() {
         return {
           success: true,
           advertisement: createdAd,
-          transaction: normalizedTx,
+          ...(normalizedTx ? { transaction: normalizedTx } : {}),
           chargedAmount: finalCost
         };
       } else {

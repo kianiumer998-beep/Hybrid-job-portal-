@@ -311,10 +311,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const hasNonSubscriptionCheckoutIntent = Boolean(initialPlacement || resolveRequestedJobPriorityTier(initialFeatureId));
-    // Ad placements and job tiers must first enter their own creation forms;
-    // they are not subscription package IDs and cannot use generic checkout.
-    setStage(initialOpenCheckout && !hasNonSubscriptionCheckoutIntent ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
+    setStage(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
     setSelectedCategory(initialCategory || 'mega_packages');
     setAdSubOption(initialPlacement ? (AD_PLACEMENT_GROUP_MAP[initialPlacement] || 'all') : 'all');
     setAlertSubOption(
@@ -329,9 +326,17 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     if (resolvedTier) {
       setSelectedJobTierId(resolvedTier);
     }
-    if (initialOpenCheckout && !initialPlacement && !resolvedTier) {
-      // Only genuine subscription packages may start directly at checkout.
-      setPendingPostCheckoutAction(null);
+    if (initialOpenCheckout && initialPlacement) {
+      setPendingPostCheckoutAction({
+        type: 'campaign',
+        placement: initialPlacement,
+        durationPresetId: initialDurationPresetId
+      });
+    } else if (initialOpenCheckout && resolvedTier) {
+      setPendingPostCheckoutAction({
+        type: 'job_posting',
+        priorityTier: resolvedTier
+      });
     } else {
       setPendingPostCheckoutAction(null);
     }
@@ -789,16 +794,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       }
       return;
     }
-
-    // A campaign placement/duration is not a subscription package. Route to the
-    // campaign form, where the authoritative Advertisement transaction prices
-    // the selected placement and charges the wallet exactly once after the ad
-    // creative is ready. Do not submit ad_* IDs as Subscription.plan.
-    if (onNavigateToCampaigns) {
-      onNavigateToCampaigns(placementId, durationId);
-    } else {
-      setErrorMessage('Please continue in the campaign creation form to complete this paid placement.');
-    }
+    setPendingPostCheckoutAction({ type: 'campaign', placement: placementId, durationPresetId: durationId });
+    const foundPkg = packages.find((p: any) => p.featureIds?.includes('campaign_credits')) || packages[0];
+    if (foundPkg) setSelectedPackageId(foundPkg.id);
+    setErrorMessage('');
+    setConfirmWalletPay(false);
+    setStage('checkout');
   };
 
   const handleBuyJobTier = (priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
@@ -810,15 +811,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       }
       return;
     }
-
-    // Job-posting tiers are charged by the job-posting flow, not as
-    // subscription packages. Keep payment and job submission in one
-    // authoritative workflow to avoid an unsupported job_tier_* plan ID.
-    if (onNavigateToPostJob) {
-      onNavigateToPostJob(priorityTier);
-    } else {
-      setErrorMessage('Please continue in the job posting form to purchase this priority tier.');
-    }
+    setPendingPostCheckoutAction({ type: 'job_posting', priorityTier });
+    const foundPkg = packages.find((p: any) => p.featureIds?.includes(priorityTier + '_job_posting') || p.featureIds?.some((id: string) => id.includes(priorityTier))) || packages[0];
+    if (foundPkg) setSelectedPackageId(foundPkg.id);
+    setErrorMessage('');
+    setConfirmWalletPay(false);
+    setStage('checkout');
   };
 
   const handleDepositSubmitFallback = async (depositData: {
@@ -957,14 +955,6 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   };
 
   const handleWalletPurchase = async () => {
-    if (campaignPlacement && campaignDuration) {
-      onNavigateToCampaigns?.(campaignPlacement.id, campaignDuration.id);
-      return;
-    }
-    if (jobTierOption) {
-      onNavigateToPostJob?.(jobTierOption.priorityTier);
-      return;
-    }
     if (!currentUser?.id || (!activePackage && !campaignDuration && !jobTierOption) || !Number.isSafeInteger(amountPaid) || amountPaid <= 0) {
       setErrorMessage('Please sign in and select a valid paid package.');
       return;
@@ -1012,14 +1002,6 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   const handleGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (campaignPlacement && campaignDuration) {
-      onNavigateToCampaigns?.(campaignPlacement.id, campaignDuration.id);
-      return;
-    }
-    if (jobTierOption) {
-      onNavigateToPostJob?.(jobTierOption.priorityTier);
-      return;
-    }
     setErrorMessage('');
     setSyncError('');
     if (!plan) {

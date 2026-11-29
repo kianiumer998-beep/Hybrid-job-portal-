@@ -1828,7 +1828,7 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
     }
 
     cleanProofNote = cleanProofNote
-      .replace(/[--]+[\s\t]*Custom Proof Details[\\s\\t]*--+/gi, '[Custom Proof Details]')
+      .replace(/-{2,}\s*Custom Proof Details\s*-{2,}/gi, '[Custom Proof Details]')
       .trim();
 
     // Persist custom proof answers using the administrator-defined labels, just as the

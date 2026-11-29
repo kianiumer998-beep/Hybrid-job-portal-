@@ -4042,40 +4042,58 @@ export default function App() {
         return { success: false, message: creditError, compensated: Boolean((creditRes as any)?.compensated) };
       }
 
-      // 1. Create and complete Advertisement wallet transaction via authoritative backend pricing & wallet balance
-      const txRes = await api.transactions.submit({
-        currency: 'PKR',
-        type: 'Advertisement',
-        paymentMethod: 'Wallet Balance',
-        adIdRef: newAd.id,
-        adTitleRef: newAd.title,
-        jobTitleRef: newAd.title,
-        adPricingOptions,
-        senderName: currentUser.name,
-        userName: currentUser.name,
-        userEmail: currentUser.email,
-        idempotencyKey: stableIdempotencyKey
-      });
+      // A previously approved Your Ad Here purchase already has its exact amount in escrow.
+      // Reuse that Purchase ID; never charge the wallet a second time.
+      let verifiedTx: any;
+      let normalizedTx: PaymentTransaction | null = null;
+      let authoritativeCost = 0;
+      if (adAny.paymentTransactionId || adAny.walletTxId) {
+        const purchaseId = String(adAny.paymentTransactionId || adAny.walletTxId);
+        verifiedTx = {
+          id: purchaseId,
+          transactionId: String(adAny.transactionRef || purchaseId),
+          amount: Number(adAny.campaignCostPkr || 0),
+          escrowAmount: Number(adAny.campaignCostPkr || 0),
+          escrowStatus: 'HELD',
+          status: 'Success',
+          type: 'Wallet Deposit',
+          paymentMethod: 'Manual Payment'
+        };
+        authoritativeCost = Number(verifiedTx.escrowAmount || 0);
+      } else {
+        // 1. Standard wallet-funded campaign purchase (existing behavior).
+        const txRes = await api.transactions.submit({
+          currency: 'PKR',
+          type: 'Advertisement',
+          paymentMethod: 'Wallet Balance',
+          adIdRef: newAd.id,
+          adTitleRef: newAd.title,
+          jobTitleRef: newAd.title,
+          adPricingOptions,
+          senderName: currentUser.name,
+          userName: currentUser.name,
+          userEmail: currentUser.email,
+          idempotencyKey: stableIdempotencyKey
+        });
 
-      if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
-        const errMsg =
-          txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
-        await Promise.all([
-          loadBackendTransactions(currentUser.id),
-          loadBackendUserProfile(currentUser.id)
+        if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
+          const errMsg =
+            txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
+          await Promise.all([
+            loadBackendTransactions(currentUser.id),
+            loadBackendUserProfile(currentUser.id)
+          ]);
+          alert(errMsg);
+          return { success: false, message: errMsg };
+        }
+        verifiedTx = txRes.transaction;
+        normalizedTx = normalizeBackendTransaction(verifiedTx);
+        authoritativeCost = Number(verifiedTx.amount ?? 0);
+        setPaymentTransactions((prev) => [
+          normalizedTx!,
+          ...prev.filter((t) => t.id !== normalizedTx!.id)
         ]);
-        alert(errMsg);
-        return { success: false, message: errMsg };
       }
-
-      const verifiedTx = txRes.transaction;
-      const normalizedTx = normalizeBackendTransaction(verifiedTx);
-      const authoritativeCost = Number(verifiedTx.amount ?? 0);
-
-      setPaymentTransactions((prev) => [
-        normalizedTx,
-        ...prev.filter((t) => t.id !== normalizedTx.id)
-      ]);
 
       // 2. Only after verified wallet payment transaction success, create Advertisement linked to the transaction
       const {

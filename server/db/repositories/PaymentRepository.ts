@@ -1706,7 +1706,7 @@ export class PaymentRepository {
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
-        ...(['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && tx.paymentMethod !== 'Wallet Balance'
+        ...((['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || (tx.type === 'Wallet Deposit' && Boolean(tx.requestedCampaignPurchase))) && tx.paymentMethod !== 'Wallet Balance'
           ? { paymentResubmissionAllowed: true, paymentRejectedAt: new Date().toISOString() }
           : {}),
         updatedAt: new Date().toISOString()

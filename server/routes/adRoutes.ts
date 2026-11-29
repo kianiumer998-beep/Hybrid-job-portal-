@@ -125,7 +125,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             });
           }
           try {
-            PaymentRepository.linkAdvertisement(String(existingByTx.walletTxId || walletTxId), existingByTx.id, existingByTx.title);
+            await PaymentRepository.linkAdvertisement(String(existingByTx.walletTxId || walletTxId), existingByTx.id, existingByTx.title);
           } catch {}
           return res.status(200).json({
             success: true,
@@ -326,7 +326,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             });
           }
           try {
-            PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title);
+            await PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title);
           } catch {}
           return res.status(200).json({
             success: true,
@@ -517,9 +517,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           if (placementLockKey) activePlacementCreationLocks.delete(placementLockKey);
         }
 
-        try {
-          PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title);
-        } catch {}
+        const linkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title);
+        if (!linkedPayment) {
+          return res.status(503).json({
+            success: false,
+            advertisement: newAd,
+            message: 'Campaign was created, but its Purchase ID link could not be confirmed. Retry using the same Purchase ID; do not submit another payment.'
+          });
+        }
 
         const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
           user: req.user?.name || 'Advertiser',

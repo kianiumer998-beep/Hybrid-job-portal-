@@ -45,6 +45,7 @@ interface SubscriptionModalProps {
   initialFeatureId?: string;
   initialPlacement?: string;
   initialPackageId?: string;
+  initialDurationPresetId?: string;
   initialOpenCheckout?: boolean;
   currentUser?: UserAccount | null;
   whatsappEnabledGlobal?: boolean;
@@ -61,7 +62,13 @@ interface SubscriptionModalProps {
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onWalletPurchaseSuccess?: () => Promise<void> | void;
   onNavigateToCampaigns?: (placement?: string, durationPresetId?: string) => void;
-  onRequestLoginForPackage?: (packageId: string, category: CommercialCategoryId, placement?: string) => void;
+  onRequestLoginForPackage?: (
+    packageId: string,
+    category: CommercialCategoryId,
+    placement?: string,
+    durationPresetId?: string,
+    priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'
+  ) => void;
   onNavigateToPostJob?: (priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => void;
   onNavigateToCv?: () => void;
 }
@@ -239,6 +246,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   initialFeatureId,
   initialPlacement,
   initialPackageId,
+  initialDurationPresetId,
   initialOpenCheckout,
   currentUser,
   whatsappEnabledGlobal = false,
@@ -257,7 +265,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   );
   const [confirmWalletPay, setConfirmWalletPay] = useState(false);
   const [selectedPlacementId, setSelectedPlacementId] = useState<string | undefined>(initialPlacement);
-  const [selectedCampaignDurationPresetId, setSelectedCampaignDurationPresetId] = useState<string | undefined>(undefined);
+  const [selectedCampaignDurationPresetId, setSelectedCampaignDurationPresetId] = useState<string | undefined>(initialDurationPresetId);
+  const [pendingPostCheckoutAction, setPendingPostCheckoutAction] = useState<{
+    type: 'campaign' | 'job_posting';
+    placement?: string;
+    durationPresetId?: string;
+    priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
+  } | null>(null);
   const [selectedJobTierId, setSelectedJobTierId] = useState<
     'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'
   >(() => resolveRequestedJobPriorityTier(initialFeatureId) || 'standard');
@@ -305,7 +319,27 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     );
     setConfirmWalletPay(false);
     setSelectedPlacementId(initialPlacement);
-    setSelectedJobTierId(resolveRequestedJobPriorityTier(initialFeatureId) || 'standard');
+    if (initialDurationPresetId) {
+      setSelectedCampaignDurationPresetId(initialDurationPresetId);
+    }
+    const resolvedTier = resolveRequestedJobPriorityTier(initialFeatureId);
+    if (resolvedTier) {
+      setSelectedJobTierId(resolvedTier);
+    }
+    if (initialOpenCheckout && initialPlacement) {
+      setPendingPostCheckoutAction({
+        type: 'campaign',
+        placement: initialPlacement,
+        durationPresetId: initialDurationPresetId
+      });
+    } else if (initialOpenCheckout && resolvedTier) {
+      setPendingPostCheckoutAction({
+        type: 'job_posting',
+        priorityTier: resolvedTier
+      });
+    } else {
+      setPendingPostCheckoutAction(null);
+    }
     setWalletActivationSummary(null);
     setSubmittedTx(null);
     setErrorMessage('');
@@ -646,8 +680,19 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   }, [initialPlacement, selectedCategory, filteredPlacementsForAdSubOption, selectedPlacementId]);
 
   useEffect(() => {
-    setSelectedCampaignDurationPresetId(selectedPlacementInfo?.durationOptions?.[0]?.id);
-  }, [effectivePlacementId, isOpen, selectedPlacementInfo?.durationOptions]);
+    if (initialDurationPresetId && selectedPlacementInfo?.durationOptions?.some((d: any) => d.id === initialDurationPresetId)) {
+      setSelectedCampaignDurationPresetId(initialDurationPresetId);
+      return;
+    }
+    if (selectedPlacementInfo?.durationOptions?.length) {
+      setSelectedCampaignDurationPresetId((prev) => {
+        if (prev && selectedPlacementInfo.durationOptions.some((d: any) => d.id === prev)) {
+          return prev;
+        }
+        return selectedPlacementInfo.durationOptions[0].id;
+      });
+    }
+  }, [effectivePlacementId, isOpen, selectedPlacementInfo?.durationOptions, initialDurationPresetId]);
 
   useEffect(() => {
     if (enabledJobTiers.length === 0) return;
@@ -661,21 +706,54 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   if (!isOpen) return null;
 
+  const campaignPlacement = pendingPostCheckoutAction?.type === 'campaign' && pendingPostCheckoutAction.placement
+    ? enabledAdPlacements.find((p) => p.id === pendingPostCheckoutAction.placement)
+    : null;
+  const campaignDuration = campaignPlacement && pendingPostCheckoutAction?.durationPresetId
+    ? campaignPlacement.durationOptions.find((d: any) => d.id === pendingPostCheckoutAction.durationPresetId) || campaignPlacement.durationOptions[0]
+    : campaignPlacement?.durationOptions?.[0] || null;
+
+  const jobTierOption = pendingPostCheckoutAction?.type === 'job_posting' && pendingPostCheckoutAction.priorityTier
+    ? enabledJobTiers.find((t) => t.priorityTier === pendingPostCheckoutAction.priorityTier)
+    : null;
+
   const activePackage = packages.find((p) => p.id === selectedPackageId) || packages[0] || null;
-  const amountPaid = activePackage ? Number(activePackage.pricePkr) : 0;
-  const plan = activePackage ? activePackage.id : '';
-  const planName = activePackage ? activePackage.name : 'Selected Plan';
+
+  const amountPaid = campaignDuration
+    ? Number(campaignDuration.pricePkr || 0)
+    : jobTierOption
+      ? Number(jobTierOption.feePkr || 0)
+      : (activePackage ? Number(activePackage.pricePkr || 0) : 0);
+
+  const plan = campaignPlacement && campaignDuration
+    ? `ad_${campaignPlacement.id}_${campaignDuration.id}`
+    : jobTierOption
+      ? `job_tier_${jobTierOption.priorityTier}`
+      : (activePackage ? activePackage.id : '');
+
+  const planName = campaignPlacement && campaignDuration
+    ? `${campaignPlacement.name} (${campaignDuration.label})`
+    : jobTierOption
+      ? `${jobTierOption.name} Job Posting`
+      : (activePackage ? activePackage.name : 'Selected Plan');
+
   const walletBalance = Number((currentUser as any)?.walletBalance || 0);
   const safeWalletBalance = Number.isFinite(walletBalance) ? Math.max(0, walletBalance) : 0;
-  const isWalletSufficient = Boolean(currentUser?.id && activePackage && amountPaid > 0 && safeWalletBalance >= amountPaid);
+  const isWalletSufficient = Boolean(
+    currentUser?.id && (activePackage || campaignDuration || jobTierOption) && amountPaid > 0 && safeWalletBalance >= amountPaid
+  );
   const walletShortfall = Math.max(0, amountPaid - safeWalletBalance);
 
-  const attachedDepositPlan: AttachedDepositPlan | null = activePackage
+  const attachedDepositPlan: AttachedDepositPlan | null = (campaignPlacement && campaignDuration) || jobTierOption || activePackage
     ? {
-        id: activePackage.id,
-        name: activePackage.name,
+        id: plan,
+        name: planName,
         pricePkr: amountPaid,
-        durationDays: Number(activePackage.durationDays || 30)
+        durationDays: campaignDuration
+          ? Number(campaignDuration.value || 1) * (campaignDuration.unit === 'months' ? 30 : campaignDuration.unit === 'weeks' ? 7 : 1)
+          : jobTierOption
+            ? Number(jobTierOption.days || 30)
+            : Number(activePackage?.durationDays || 30)
       }
     : null;
 
@@ -701,6 +779,41 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   const handleChoosePlan = (pkgId: string) => {
     setSelectedPackageId(pkgId);
+    setPendingPostCheckoutAction(null);
+    setErrorMessage('');
+    setConfirmWalletPay(false);
+    setStage('checkout');
+  };
+
+  const handleBuyCampaign = (placementId: string, durationId: string) => {
+    if (!currentUser?.id) {
+      if (onRequestLoginForPackage) {
+        onRequestLoginForPackage('', 'ads_campaigns', placementId, durationId);
+      } else {
+        onNavigateToCampaigns?.(placementId, durationId);
+      }
+      return;
+    }
+    setPendingPostCheckoutAction({ type: 'campaign', placement: placementId, durationPresetId: durationId });
+    const foundPkg = packages.find((p: any) => p.featureIds?.includes('campaign_credits')) || packages[0];
+    if (foundPkg) setSelectedPackageId(foundPkg.id);
+    setErrorMessage('');
+    setConfirmWalletPay(false);
+    setStage('checkout');
+  };
+
+  const handleBuyJobTier = (priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
+    if (!currentUser?.id) {
+      if (onRequestLoginForPackage) {
+        onRequestLoginForPackage('', 'job_posting', undefined, undefined, priorityTier);
+      } else {
+        onNavigateToPostJob?.(priorityTier);
+      }
+      return;
+    }
+    setPendingPostCheckoutAction({ type: 'job_posting', priorityTier });
+    const foundPkg = packages.find((p: any) => p.featureIds?.includes(priorityTier + '_job_posting') || p.featureIds?.some((id: string) => id.includes(priorityTier))) || packages[0];
+    if (foundPkg) setSelectedPackageId(foundPkg.id);
     setErrorMessage('');
     setConfirmWalletPay(false);
     setStage('checkout');
@@ -842,7 +955,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   };
 
   const handleWalletPurchase = async () => {
-    if (!currentUser?.id || !activePackage || !Number.isSafeInteger(amountPaid) || amountPaid <= 0) {
+    if (!currentUser?.id || (!activePackage && !campaignDuration && !jobTierOption) || !Number.isSafeInteger(amountPaid) || amountPaid <= 0) {
       setErrorMessage('Please sign in and select a valid paid package.');
       return;
     }
@@ -1281,13 +1394,39 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCloseAll}
-                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
-              >
-                Done
-              </button>
+              {pendingPostCheckoutAction?.type === 'campaign' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = pendingPostCheckoutAction;
+                    handleCloseAll();
+                    onNavigateToCampaigns?.(act.placement, act.durationPresetId);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <span>Proceed to Create Ad →</span>
+                </button>
+              ) : pendingPostCheckoutAction?.type === 'job_posting' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = pendingPostCheckoutAction;
+                    handleCloseAll();
+                    onNavigateToPostJob?.(act.priorityTier);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <span>Proceed to Post Job →</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCloseAll}
+                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              )}
             </div>
           ) : submittedTx ? (
             /* GUEST SUBMISSION CONFIRMATION VIEW */
@@ -1649,7 +1788,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                         onClick={() => {
                           const selectedIsAvailable = selectedPlacementInfo.durationOptions.some((item: any) => item.id === selectedCampaignDurationPresetId);
                           const packageId = selectedIsAvailable ? selectedCampaignDurationPresetId : selectedPlacementInfo.durationOptions[0].id;
-                          onNavigateToCampaigns(selectedPlacementInfo.id, packageId);
+                          handleBuyCampaign(selectedPlacementInfo.id, packageId);
                         }}
                         className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shrink-0 cursor-pointer"
                       >
@@ -1854,7 +1993,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                                     {onNavigateToCampaigns && (
                                       <button
                                         type="button"
-                                        onClick={() => onNavigateToCampaigns(pl.id, activeDurationId)}
+                                        onClick={() => handleBuyCampaign(pl.id, activeDurationId)}
                                         className="w-full py-2 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                       >
                                         <span>{currentUser?.id ? 'Buy Package & Create Ad →' : 'Sign In & Buy Package →'}</span>
@@ -1889,10 +2028,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     {onNavigateToPostJob && (
                       <button
                         type="button"
-                        onClick={() => onNavigateToPostJob(selectedJobTierId)}
+                        onClick={() => handleBuyJobTier(selectedJobTierId)}
                         className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-bold shrink-0 cursor-pointer"
                       >
-                        {currentUser?.id ? 'Post with Selected Tier →' : 'Sign In & Post Job →'}
+                        {currentUser?.id ? 'Buy Tier & Post Job →' : 'Sign In & Post Job →'}
                       </button>
                     )}
                   </div>
@@ -1932,7 +2071,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setSelectedJobTierId(tier.priorityTier);
-                                onNavigateToPostJob(tier.priorityTier);
+                                handleBuyJobTier(tier.priorityTier);
                               }}
                               className={`w-full py-1.5 px-3 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                                 isChosen
@@ -2000,7 +2139,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           ) : (
             /* STAGE 3: CLEAN CHECKOUT FOR SELECTED PLAN */
             <div className="space-y-4">
-              {activePackage && (
+              {(activePackage || campaignDuration || jobTierOption) && (
                 <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800">
                   <div className="min-w-0">
                     <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
@@ -2008,7 +2147,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     </div>
                     <div className="text-sm font-bold text-white truncate">{planName}</div>
                     <div className="text-[11px] font-mono text-emerald-400 tabular-nums">
-                      PKR {amountPaid.toLocaleString()} · {activePackage.durationDays || 30} days
+                      PKR {amountPaid.toLocaleString()} · {attachedDepositPlan?.durationDays || 30} days
                     </div>
                   </div>
                   <button
@@ -2033,7 +2172,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               )}
 
-              {currentUser?.id && activePackage ? (
+              {currentUser?.id && (activePackage || campaignDuration || jobTierOption) ? (
                 <div className="space-y-3">
                   <div className="bg-slate-950 border border-slate-800 rounded-xl divide-y divide-slate-800/80 text-xs">
                     <div className="flex items-center justify-between px-3 py-2.5">
@@ -2149,14 +2288,22 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               ) : (
                 <form onSubmit={handleGuestSubmit} className="space-y-3.5">
-                  {onRequestLoginForPackage && activePackage && (
+                  {onRequestLoginForPackage && (activePackage || campaignDuration || jobTierOption) && (
                     <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-amber-200">
                         Have an account? Sign in to pay with Wallet and manage your plan directly.
                       </span>
                       <button
                         type="button"
-                        onClick={() => onRequestLoginForPackage(activePackage.id, selectedCategory, initialPlacement)}
+                        onClick={() => {
+                          if (campaignPlacement && campaignDuration) {
+                            onRequestLoginForPackage('', 'ads_campaigns', campaignPlacement.id, campaignDuration.id);
+                          } else if (jobTierOption) {
+                            onRequestLoginForPackage('', 'job_posting', undefined, undefined, jobTierOption.priorityTier);
+                          } else if (activePackage) {
+                            onRequestLoginForPackage(activePackage.id, selectedCategory, initialPlacement);
+                          }
+                        }}
                         className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer"
                       >
                         Sign In &amp; Resume →

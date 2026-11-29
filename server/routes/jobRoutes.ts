@@ -110,10 +110,42 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
 
     const user = req.user;
     const isAdmin = Boolean(user && ['Super Admin', 'Admin', 'Job Moderator', 'Scraper Manager'].includes(user.role));
-    const isPremium = isAdmin || await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
-    const hasEarlyAccess = isAdmin || await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
-    const result = await JobRepository.getAll({ page: 1, limit: 1000 });
-    const earlyJobs = result.jobs
+    let isPremium = isAdmin;
+    let hasEarlyAccess = isAdmin;
+
+    if (!isAdmin && user) {
+      try {
+        isPremium = await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
+      } catch (err) {
+        console.error('[EarlyAccess] Authoritative premium check failed; degrading to non-premium:', err);
+        isPremium = false;
+      }
+      try {
+        hasEarlyAccess = await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
+      } catch (err) {
+        console.error('[EarlyAccess] Feature entitlement check failed; degrading to locked view:', err);
+        hasEarlyAccess = false;
+      }
+    }
+
+    let candidateJobs: any[] = [];
+    if (isMongoConfigured() || process.env.IS_TEST === 'true') {
+      try {
+        const result = await JobRepository.getAll({ page: 1, limit: 1000 });
+        candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
+      } catch (err) {
+        console.error('[EarlyAccess] JobRepository.getAll failed; falling back to local cache:', err);
+        candidateJobs = (Database.getJobs() || []).filter(
+          (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
+        );
+      }
+    } else {
+      candidateJobs = (Database.getJobs() || []).filter(
+        (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
+      );
+    }
+
+    const earlyJobs = candidateJobs
       .filter((job: any) => isEarlyAccessJobLocked(job, config))
       .sort((a: any, b: any) => {
         const aStart = new Date(a.approvedAt || a.verifiedDate || a.publishedAt || a.createdAt || a.postedAt || a.datePosted || 0).getTime();
@@ -131,7 +163,12 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
       .sort((a: number, b: number) => a - b);
     const jobs = hasEarlyAccess
       ? await Promise.all(earlyJobs.slice(0, maxJobs).map(async (job: any) => {
-          const policyApplied = await JobVisibilityRepository.applyPolicyToJob(job);
+          let policyApplied = job;
+          try {
+            policyApplied = await JobVisibilityRepository.applyPolicyToJob(job);
+          } catch (err) {
+            console.error('[EarlyAccess] applyPolicyToJob failed; using job defaults:', err);
+          }
           const filtered = JobVisibilityRepository.filterJobForUser(policyApplied, user, true);
           return buildEarlyAccessDisplayJob(filtered, config);
         }))

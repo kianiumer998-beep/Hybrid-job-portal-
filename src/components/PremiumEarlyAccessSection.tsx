@@ -21,6 +21,7 @@ interface EarlyAccessPreview {
 interface Props {
   onUpgrade: () => void;
   onExplore: () => void;
+  refreshKey?: string | number;
 }
 
 function formatRemaining(endsAt?: string | null, now = Date.now()): string {
@@ -38,7 +39,7 @@ function formatRemaining(endsAt?: string | null, now = Date.now()): string {
     : `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 }
 
-export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplore }) => {
+export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplore, refreshKey }) => {
   const [payload, setPayload] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
 
@@ -48,18 +49,20 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
       api.jobs.getEarlyAccess().then((result: any) => {
         if (active && result?.success) setPayload(result);
       }).catch(() => {
-        if (active) setPayload(null);
+        if (active) setPayload((prev: any) => prev);
       });
     };
     load();
     const refreshTimer = window.setInterval(load, 60000);
     window.addEventListener('focus', load);
+    window.addEventListener('hybrid:early-access-refresh', load);
     return () => {
       active = false;
       window.clearInterval(refreshTimer);
       window.removeEventListener('focus', load);
+      window.removeEventListener('hybrid:early-access-refresh', load);
     };
-  }, []);
+  }, [refreshKey]);
 
   const jobs: EarlyAccessJob[] = useMemo(
     () => Array.isArray(payload?.jobs) ? payload.jobs : [],
@@ -83,6 +86,8 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
   const config = payload.config || {};
   const count = Number(payload.count || 0);
   const earlyHours = Math.max(1, Number(config.durationHours) || 24);
+  const headingText = String(config.heading || '').trim() || `Get selected new jobs ${earlyHours} hours early`;
+  const descriptionText = String(config.description || '').trim() || 'Premium members can view and apply before public release.';
 
   return (
     <section aria-label="Premium early access jobs" className="mx-auto w-full max-w-7xl">
@@ -94,18 +99,18 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-xs font-black text-white">Get selected new jobs {earlyHours} hours early</span>
+                <span className="text-xs font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
                   <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
                     {count} early-access jobs
                   </span>
                 )}
               </div>
-              <p className="text-[10px] leading-tight text-slate-400">Premium members can view and apply before public release.</p>
+              <p className="text-[10px] leading-tight text-slate-400">{descriptionText}</p>
             </div>
           </div>
           {!hasEarlyAccess ? (
-            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-300">
+            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
               <LockKeyhole className="h-3 w-3" /> Buy Now <ArrowRight className="h-3 w-3" />
             </button>
           ) : (

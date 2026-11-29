@@ -2028,26 +2028,36 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
           const rejReason = reason || note || tx.rejectionReason || 'No reason specified';
           const isDepositWithActivatedPlan = isApprove && tx.type === 'Wallet Deposit' && tx.attachedPlanActivated === true;
           const isDepositWithShortfallPlan = isApprove && tx.type === 'Wallet Deposit' && tx.requestedPlanName && tx.attachedPlanActivated === false;
+          const isCampaignPurchaseReady = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN';
+          const isCampaignPurchaseShortfall = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'NEEDS_TOP_UP';
           const attachedPlanTitle = tx.requestedPlanName || tx.requestedPackageSnapshot?.name || 'selected plan';
           const attachedPlanPrice = Number(tx.requestedPackageSnapshot?.pricePkr || 0);
 
-          const notifTitle = isDepositWithActivatedPlan
-            ? 'Deposit Verified & Plan Activated'
-            : isDepositWithShortfallPlan
-              ? 'Wallet Credited (Plan Needs Top-up)'
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? 'Wallet Balance Credited'
-                : (isApprove ? 'Payment Approved' : 'Payment Rejected');
+          const notifTitle = isCampaignPurchaseReady
+            ? 'Campaign Payment Verified — Complete Your Ad'
+            : isCampaignPurchaseShortfall
+              ? 'Wallet Credited — Campaign Needs Top-up'
+              : isDepositWithActivatedPlan
+                ? 'Deposit Verified & Plan Activated'
+                : isDepositWithShortfallPlan
+                  ? 'Wallet Credited (Plan Needs Top-up)'
+                  : isApprove && tx.type === 'Wallet Deposit'
+                    ? 'Wallet Balance Credited'
+                    : (isApprove ? 'Payment Approved' : 'Payment Rejected');
 
-          const notifMessage = isDepositWithActivatedPlan
-            ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
-            : isDepositWithShortfallPlan
-              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
-                : isApprove
-                  ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
-                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
+          const notifMessage = isCampaignPurchaseReady
+            ? `Your campaign payment of PKR ${Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0).toLocaleString()} has been verified and reserved in campaign escrow. Open Dashboard → Campaigns and select "Complete Campaign" to submit your creative for admin approval. Your placement and duration are locked.`
+            : isCampaignPurchaseShortfall
+              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited to your wallet. Add PKR ${Number(tx.campaignPurchaseShortfallPkr || 0).toLocaleString()} more to reserve your selected campaign package.`
+              : isDepositWithActivatedPlan
+                ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
+                : isDepositWithShortfallPlan
+                  ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
+                  : isApprove && tx.type === 'Wallet Deposit'
+                    ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
+                    : isApprove
+                      ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
+                      : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
 
           await NotificationRepository.createAsync({
             userId: tx.userId,

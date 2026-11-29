@@ -283,7 +283,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     selectedCampaignPurchase.escrowStatus === 'HELD'
   );
   const reservedCampaignAmount = Number(selectedCampaignPurchase?.escrowAmount || selectedCampaignPurchase?.campaignPurchaseSnapshot?.totalCostPkr || 0);
-  const canSubmitCampaign = isReservedCampaignPurchase || isWalletSufficient || (useSubscriptionCredit && hasMatchingCampaignCredit);
   const campaignCreditEntitlement = currentUser.subscriptionEntitlements?.campaign_credits;
   const membershipExpiryTime = Date.parse(String(currentUser.subscriptionExpiresAt || currentUser.expiryDate || ''));
   const campaignCreditExpiryTime = Date.parse(String(campaignCreditEntitlement?.expiresAt || ''));
@@ -301,6 +300,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       )
     : null;
   const hasMatchingCampaignCredit = Boolean(matchingCampaignCredit);
+  const canSubmitCampaign = isReservedCampaignPurchase || isWalletSufficient || (useSubscriptionCredit && hasMatchingCampaignCredit);
   useEffect(() => {
     if (!hasMatchingCampaignCredit) setUseSubscriptionCredit(false);
   }, [hasMatchingCampaignCredit]);

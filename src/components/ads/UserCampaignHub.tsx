@@ -276,6 +276,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       : 0;
   const isWalletSufficient = walletBalance >= costCalculation.totalCostPkr;
   const walletDeficit = costCalculation.totalCostPkr - walletBalance;
+  const isReservedCampaignPurchase = Boolean(
+    selectedCampaignPurchase && selectedCampaignPurchase.status === 'Success' &&
+    selectedCampaignPurchase.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' &&
+    selectedCampaignPurchase.escrowStatus === 'HELD'
+  );
+  const reservedCampaignAmount = Number(selectedCampaignPurchase?.escrowAmount || selectedCampaignPurchase?.campaignPurchaseSnapshot?.totalCostPkr || 0);
+  const canSubmitCampaign = isReservedCampaignPurchase || isWalletSufficient || (useSubscriptionCredit && hasMatchingCampaignCredit);
   const campaignCreditEntitlement = currentUser.subscriptionEntitlements?.campaign_credits;
   const membershipExpiryTime = Date.parse(String(currentUser.subscriptionExpiresAt || currentUser.expiryDate || ''));
   const campaignCreditExpiryTime = Date.parse(String(campaignCreditEntitlement?.expiresAt || ''));
@@ -334,12 +341,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       alert('Please enter a headline or message for your campaign.');
       return;
     }
-    if (!selectedPlacementOpt?.isEnabled) {
+    if (!selectedCampaignPurchase && !selectedPlacementOpt?.isEnabled) {
       alert('This campaign placement is currently disabled by the administrator. Please select an available placement.');
       return;
     }
-    const minimumDurationHours = Math.max(1, Math.floor(Number(selectedPlacementOpt.minDurationHours) || 1));
-    if (costCalculation.durationHours < minimumDurationHours) {
+    const minimumDurationHours = Math.max(1, Math.floor(Number(selectedPlacementOpt?.minDurationHours) || 1));
+    if (!selectedCampaignPurchase && costCalculation.durationHours < minimumDurationHours) {
       alert(`The minimum campaign duration for this placement is ${minimumDurationHours} hour(s). Please choose a longer duration.`);
       return;
     }
@@ -1540,6 +1547,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs text-indigo-200">
                     <CheckCircle2 className="inline w-4 h-4 mr-2" />One subscription campaign credit will cover this exact placement and duration. Your wallet will not be charged.
                   </div>
+                ) : isReservedCampaignPurchase ? (
+                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-200">
+                    <CheckCircle2 className="inline w-4 h-4 mr-2" />Payment already verified. PKR {reservedCampaignAmount.toLocaleString()} is held in escrow for this exact package; no second wallet deduction or deposit is required.
+                  </div>
                 ) : isWalletSufficient ? (
                   <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs text-emerald-300">
                     <span className="flex items-center space-x-2">
@@ -1569,9 +1580,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
                 <button
                   type="submit"
-                  disabled={isSubmittingCampaign || isAtCapacity || !selectedPlacementOpt?.isEnabled || !hasAvailableDuration || (!isWalletSufficient && !(useSubscriptionCredit && hasMatchingCampaignCredit))}
+                  disabled={isSubmittingCampaign || isAtCapacity || (!isReservedCampaignPurchase && (!selectedPlacementOpt?.isEnabled || !hasAvailableDuration)) || !canSubmitCampaign}
                   className={`w-full py-3.5 rounded-2xl font-black text-sm shadow-xl flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
-                    (isWalletSufficient || (useSubscriptionCredit && hasMatchingCampaignCredit))
+                    canSubmitCampaign
                       ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/20'
                       : 'bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 hover:from-amber-400 hover:to-orange-500'
                   }`}
@@ -1582,6 +1593,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       ? (useSubscriptionCredit ? 'Redeeming Campaign Credit...' : 'Processing Wallet Payment & Submitting Campaign...')
                       : useSubscriptionCredit && hasMatchingCampaignCredit
                       ? 'Submit Campaign Using 1 Subscription Credit'
+                      : isReservedCampaignPurchase
+                      ? `Submit Paid Campaign for Admin Approval (PKR ${reservedCampaignAmount.toLocaleString()} already reserved)`
                       : isWalletSufficient
                       ? `Submit Campaign for Admin Approval (PKR ${costCalculation.totalCostPkr.toLocaleString()})`
                       : `Deposit Funds to Submit Campaign (Deficit: PKR ${walletDeficit.toLocaleString()})`

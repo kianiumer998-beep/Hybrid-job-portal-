@@ -865,13 +865,20 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
     const paymentBlockedIds = new Set<string>();
     for (const id of ids) {
       const job = paymentPendingMap.get(String(id));
-      const tx = allJobPaymentTransactions.find((item: any) =>
-        item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
-        String(item.jobIdRef || '') === String(id)
-      );
-      if (tx && job?.submittedByUserId && String(tx.userId || '') !== String(job.submittedByUserId)) {
+      const linkedPaymentId = String(job?.paymentTransactionId || '').trim();
+      const tx = linkedPaymentId
+        ? allJobPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
+        : allJobPaymentTransactions.find((item: any) =>
+            item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
+            String(item.jobIdRef || '') === String(id)
+          );
+      if (tx && (
+        !['Job Posting', 'Job Posting Fee'].includes(String(tx.type)) ||
+        String(tx.jobIdRef || '') !== String(id) ||
+        (job?.submittedByUserId && String(tx.userId || '') !== String(job.submittedByUserId))
+      )) {
         paymentBlockedIds.add(String(id));
-        unresolvedErrors.push({ id: String(id), error: 'Linked job payment belongs to a different user account. Finance reconciliation is required.' });
+        unresolvedErrors.push({ id: String(id), error: 'Linked job payment does not match this job/user. Finance reconciliation is required.' });
         continue;
       }
       if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' ||

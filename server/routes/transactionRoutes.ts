@@ -1359,6 +1359,23 @@ transactionRouter.post('/', async (req, res) => {
         createdAt: new Date().toISOString()
       });
 
+      // Record the exact pending job Purchase ID before a manual proof enters review.
+      // This blocks content approval until PaymentRepository.verify marks this same purchase Paid.
+      if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0 && paymentMethod !== 'Wallet Balance') {
+        const pendingPaymentJob = await JobRepository.update(safeJobIdRef, {
+          paymentStatus: 'Pending',
+          paymentTransactionId: String(newTx.id),
+          pendingJobPricingSnapshot: resolvedJobPricingSnapshot
+        });
+        if (!pendingPaymentJob) {
+          return res.status(503).json({
+            success: false,
+            transaction: newTx,
+            message: 'Payment proof was recorded, but the linked job payment state needs reconciliation. Job content approval remains blocked until this Purchase ID is reconciled.'
+          });
+        }
+      }
+
       let finalStatus: 'Pending' | 'Success' = 'Pending';
 
       if (paymentMethod === 'Wallet Balance') {

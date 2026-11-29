@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { Database, generateJobSlug } from '../db/database';
 import { detectJobDuplicate, mergeJobRecords } from '../services/duplicateEngine';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
-import { JobRepository, AuditRepository, NotificationRepository, UserRepository } from '../db/repositories';
+import { JobRepository, AuditRepository, NotificationRepository, UserRepository, PaymentRepository } from '../db/repositories';
 import { calculateJobMissingFields, isScrapedJob, deriveJobSourceType, isNonJobRecord, isNeedsReviewRecord } from '../services/jobValidation';
 import { withMongoRetry, isTransientMongoError } from '../db/repositories/ScraperRepository';
 import { isMongoConfigured } from '../db/mongodb';
@@ -530,6 +530,25 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
     }
 
+    {
+      const linkedJobPaymentId = String(targetJob?.paymentTransactionId || '').trim();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const linkedJobPayment = linkedJobPaymentId
+        ? allPaymentTransactions.find((item: any) => String(item.id) === linkedJobPaymentId)
+        : allPaymentTransactions.find((item: any) =>
+            item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
+            String(item.jobIdRef || '') === String(req.params.id)
+          );
+      if (targetJob?.paymentStatus === 'Pending' ||
+        targetJob?.paymentStatus === 'Refunded' ||
+        (linkedJobPayment && linkedJobPayment.status !== 'Success')) {
+        return res.status(409).json({
+          success: false,
+          message: 'This job purchase has not been successfully paid, or its payment was refunded. Verify the payment before approving the job content.'
+        });
+      }
+    }
+
     if (targetJob && !force) {
       if (isScrapedJob(targetJob)) {
         const missingFields = calculateJobMissingFields(targetJob);
@@ -600,12 +619,52 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
       return res.status(400).json({ success: false, message: 'Please provide a clear correction reason so the job owner knows what to fix.' });
     }
 
+    let jobPaymentRefund: any = null;
+    if (target && sourceType === 'user_posted') {
+      const linkedPaymentId = String(target.paymentTransactionId || '').trim();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const linkedPayment = linkedPaymentId
+        ? allPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
+        : allPaymentTransactions.find((item: any) =>
+            item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
+            String(item.jobIdRef || '') === String(target.id)
+          );
+      if (target.paymentStatus === 'Paid' && !linkedPayment) {
+        return res.status(409).json({
+          success: false,
+          message: 'This job has a paid status but no verifiable payment transaction. Finance reconciliation is required before rejection/refund.'
+        });
+      }
+      if (linkedPayment?.status === 'Success') {
+        jobPaymentRefund = await PaymentRepository.resolveJobPostingPayment(
+          String(linkedPayment.id),
+          'refund',
+          (req as any).user?.name || 'Administrator',
+          (req as any).user?.role || 'Job Moderator',
+          reason || 'Job content rejected by administrator.'
+        );
+      } else if (linkedPayment?.status === 'Refunded') {
+        jobPaymentRefund = {
+          transaction: linkedPayment,
+          alreadySettled: true,
+          refundReferenceId: linkedPayment.refundReferenceId
+        };
+      }
+    }
+
     const rejected = await JobRepository.rejectPending(id, reason, {
       name: (req as any).user?.name || 'Administrator',
       role: (req as any).user?.role || 'Job Moderator'
     });
     if (!rejected) {
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
+    }
+    if (jobPaymentRefund?.refundReferenceId) {
+      await JobRepository.update(id, {
+        paymentStatus: 'Refunded',
+        paymentRefundReferenceId: jobPaymentRefund.refundReferenceId,
+        paymentRefundedAt: new Date().toISOString()
+      });
     }
 
     let notificationSent = false;
@@ -617,7 +676,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         const recipient = await UserRepository.getByIdAsync(recipientUserId);
         if (recipient) {
           const rejectionReason = reason || 'Details did not meet submission criteria.';
-          const body = `Your job submission "${target.title}" was not approved. Reason: ${rejectionReason}`;
+          const body = `Your job submission "${target.title}" was not approved. Reason: ${rejectionReason}${jobPaymentRefund?.refundReferenceId ? ` Verified payment of PKR ${Number(jobPaymentRefund.transaction?.refundedAmount || 0).toLocaleString()} has been released to your wallet.` : ''}`;
           const stableEventId = `notif-job-reject-${id}-${Date.now()}`;
 
           await NotificationRepository.createAsync({
@@ -647,6 +706,8 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         jobId: id,
         sourceType: isScraped ? 'scraped' : sourceType,
         notificationSent,
+        paymentRefundReferenceId: jobPaymentRefund?.refundReferenceId,
+        paymentRefunded: Boolean(jobPaymentRefund?.refundReferenceId),
         notificationSkipped: !notificationSent
       }
     }, 'POST /api/jobs/queue/pending/:id/reject');
@@ -655,6 +716,8 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
       success: true,
       message: 'Job rejected.',
       notificationSent,
+      paymentRefundReferenceId: jobPaymentRefund?.refundReferenceId,
+      paymentRefunded: Boolean(jobPaymentRefund?.refundReferenceId),
       sourceType: isScraped ? 'scraped' : sourceType,
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
     });
@@ -775,6 +838,24 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
     let missingFieldWarnings: any[] = [];
     let unresolvedErrors: { id: string; error: string }[] = [];
 
+    // Payment checks are unconditional: force may bypass duplicate detection, never payment verification.
+    const paymentPendingJobs = await JobRepository.getPendingByIds(ids.map(String));
+    const paymentPendingMap = new Map<string, any>(paymentPendingJobs.map((job: any) => [String(job.id), job]));
+    const allJobPaymentTransactions = await PaymentRepository.getAllAsync();
+    const paymentBlockedIds = new Set<string>();
+    for (const id of ids) {
+      const job = paymentPendingMap.get(String(id));
+      const tx = allJobPaymentTransactions.find((item: any) =>
+        item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
+        String(item.jobIdRef || '') === String(id)
+      );
+      if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' || (tx && tx.status !== 'Success')) {
+        paymentBlockedIds.add(String(id));
+        unresolvedErrors.push({ id: String(id), error: 'Job payment is pending, rejected or refunded. Verify the linked Purchase ID before approving job content.' });
+      }
+    }
+    idsToApprove = ids.filter((id: string) => !paymentBlockedIds.has(String(id)));
+
     if (!force) {
       const liveJobs = (await JobRepository.getAll({ limit: 10000 })).jobs;
       const allPending = await JobRepository.getPending();
@@ -794,7 +875,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
       const allPendingItems = Array.from(pendingMap.values());
       const validIds: string[] = [];
 
-      for (const id of ids) {
+      for (const id of idsToApprove) {
         const pendingJob = pendingMap.get(id);
         if (!pendingJob) {
           unresolvedErrors.push({ id, error: `Pending job with ID "${id}" could not be found or processed.` });

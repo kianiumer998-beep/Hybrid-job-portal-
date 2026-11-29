@@ -1658,6 +1658,73 @@ export class PaymentRepository {
     return await this.getByIdAsync(id);
   }
 
+  static async resolveJobPostingPayment(
+    txId: string,
+    action: 'approve' | 'refund',
+    actorName: string,
+    actorRole: string,
+    reason?: string
+  ): Promise<{ transaction: any; alreadySettled: boolean; refundReferenceId?: string }> {
+    const cleanId = String(txId || '').trim();
+    if (!cleanId) throw new Error('Job posting payment transaction reference is required.');
+    const tx = await this.getByIdAsync(cleanId);
+    if (!tx || !['Job Posting', 'Job Posting Fee'].includes(String(tx.type))) {
+      throw new Error('The linked job posting payment transaction could not be verified.');
+    }
+    if (!tx.userId) throw new Error('Job posting payment is missing its user account reference.');
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Job posting payment amount is invalid.');
+    const now = new Date().toISOString();
+
+    if (action === 'approve') {
+      if (tx.status !== 'Success') throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);
+      const approvedTx = await this.updateAsync(cleanId, {
+        jobContentApprovedAt: now,
+        jobContentApprovedBy: actorName || 'Administrator',
+        updatedAt: now
+      });
+      if (!approvedTx) throw new Error('Job content approval could not be recorded against its payment transaction.');
+      return { transaction: approvedTx, alreadySettled: Boolean(tx.jobContentApprovedAt) };
+    }
+
+    if (tx.status === 'Refunded' || tx.jobContentRefunded === true) {
+      return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+    }
+    if (tx.status !== 'Success') {
+      throw new Error(`Job posting payment is not verified and cannot be refunded (transaction status: ${tx.status}).`);
+    }
+
+    // Both wallet-deducted and externally verified job payments are released to the
+    // wallet after content rejection. The operation key makes retries exactly-once.
+    const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+      String(tx.userId), amount, `job-content-refund-${cleanId}`
+    );
+    if (!restoredUser) throw new Error('Verified job payment could not be released to the user wallet. Manual reconciliation is required.');
+    const refundReferenceId = `JOB-REF-${tx.transactionId || cleanId}`;
+    const refundedTx = await this.updateAsync(cleanId, {
+      status: 'Refunded',
+      refunded: true,
+      refundedAmount: amount,
+      refundedAt: now,
+      refundReferenceId,
+      jobContentRefunded: true,
+      compensationReason: reason || 'Job content rejected by administrator; verified payment released to wallet.',
+      compensationBalanceAfter: Number(restoredUser.walletBalance),
+      adminNote: `Job posting payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+      updatedAt: now
+    });
+    if (!refundedTx) throw new Error('Wallet refund completed but job payment transaction finalization failed. Retry the same action to reconcile safely.');
+    await AuditRepository.addAfterPrimaryOperation({
+      user: actorName || 'Administrator',
+      role: actorRole || 'Admin',
+      action: 'Job Posting Payment Released to Wallet',
+      target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+      status: 'Warning',
+      metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount, refundReferenceId }
+    }, 'PaymentRepository.resolveJobPostingPayment');
+    return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+  }
+
   static async getUserWalletAsync(userId: string): Promise<any> {
     const user = await UserRepository.getByIdAsync(userId);
     const balance = Number(user?.walletBalance || 0);

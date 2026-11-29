@@ -592,6 +592,20 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
     const hasLinkedPayment = Boolean(linkedPaymentId && linkedPayment);
     const hasWalletEscrow = Boolean(linkedPayment?.paymentMethod === 'Wallet Balance' && existingAd.escrowStatus === 'HELD');
+    const hasPrepaidCampaignCredit = existingAd.paymentStatus === 'Subscription Credit';
+    if (action === 'approve' && amount > 0 && !hasPrepaidCampaignCredit &&
+      !['Paid', 'Escrow'].includes(String(existingAd.paymentStatus || ''))) {
+      return res.status(409).json({
+        success: false,
+        message: 'Campaign payment must be verified before content approval. Please complete the linked Purchase ID payment first.'
+      });
+    }
+    if (action === 'approve' && existingAd.paymentStatus === 'Escrow' && !hasLinkedPayment) {
+      return res.status(409).json({
+        success: false,
+        message: 'Campaign wallet escrow transaction is missing. Approval is blocked until finance reconciliation is complete.'
+      });
+    }
     let settlement: any = null;
     if (hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
       settlement = await PaymentRepository.resolveAdvertisementEscrow(

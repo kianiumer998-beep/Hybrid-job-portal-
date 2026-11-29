@@ -2310,6 +2310,62 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           )}
                         </div>
 
+                        {placement.expiryReminder?.enabled === true && (
+                          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[11px] font-bold text-amber-200">Multi-Stage Expiry Reminder Schedule</div>
+                                <div className="text-[10px] text-slate-400">Up to 5 reminders. All use the channel switches above.</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={(placement.reminderSchedule?.length || 0) >= 5}
+                                onClick={() => handleUpdatePlacementRate(typedKey, {
+                                  reminderSchedule: [
+                                    ...(placement.reminderSchedule || []),
+                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, hoursBefore: 24 }
+                                  ]
+                                })}
+                                className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40"
+                              >
+                                + Add Reminder
+                              </button>
+                            </div>
+                            {(placement.reminderSchedule || []).map((reminder, reminderIndex) => (
+                              <div key={reminder.id} className="flex items-center gap-2 rounded-lg bg-slate-950/70 border border-slate-800 px-2 py-1.5">
+                                <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
+                                <label className="flex-1 text-[10px] text-slate-300">Send before expiry</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={720}
+                                  value={reminder.hoursBefore}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                    reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                      item.id === reminder.id
+                                        ? { ...item, hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(e.target.value) || 1))) }
+                                        : item
+                                    )
+                                  })}
+                                  className="w-16 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-xs font-mono font-bold text-white"
+                                />
+                                <span className="text-[10px] text-slate-400">hours</span>
+                                <button
+                                  type="button"
+                                  aria-label="Remove reminder"
+                                  onClick={() => handleUpdatePlacementRate(typedKey, {
+                                    reminderSchedule: (placement.reminderSchedule || []).filter((item) => item.id !== reminder.id)
+                                  })}
+                                  className="rounded-md px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/10"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                            <p className="text-[10px] text-slate-500">Example: 72 hours, 24 hours and 1 hour before expiry. Each stage is sent once per campaign and expiry date.</p>
+                          </div>
+                        )}
+
                         {/* Row 5: Multi-Ad Rotation, Interval (Sec) & Sequence-Wise Fair Shuffling */}
                         {typedKey !== 'sms-broadcast' && (() => {
                           const rot: PlacementRotationConfig = {

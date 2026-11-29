@@ -902,6 +902,22 @@ export class PricingRepository {
             }
           }
         }
+        if (option.reminderSchedule !== undefined) {
+          if (!Array.isArray(option.reminderSchedule) || option.reminderSchedule.length > 5) {
+            throw new Error(`Placement ${option.id} reminderSchedule must contain no more than five reminders.`);
+          }
+          const reminderIds = new Set<string>();
+          for (const reminder of option.reminderSchedule) {
+            if (!reminder || typeof reminder.id !== 'string' || !reminder.id.trim() || reminder.id.length > 80 || reminderIds.has(reminder.id)) {
+              throw new Error(`Placement ${option.id} reminderSchedule entries need unique valid IDs.`);
+            }
+            reminderIds.add(reminder.id);
+            const hours = Number(reminder.hoursBefore);
+            if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
+              throw new Error(`Placement ${option.id} reminderSchedule hoursBefore must be an integer between 1 and 720.`);
+            }
+          }
+        }
         if (option.rotationSettings !== undefined) {
           if (!option.rotationSettings || typeof option.rotationSettings !== 'object' || Array.isArray(option.rotationSettings)) {
             throw new Error(`Placement ${option.id} rotationSettings must be an object.`);

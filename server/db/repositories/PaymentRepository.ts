@@ -810,7 +810,12 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || !['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type))) {
+      const isReservedManualCampaignPurchase =
+        tx?.type === 'Wallet Deposit' &&
+        tx?.campaignPurchaseSnapshot &&
+        tx?.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' &&
+        tx?.escrowStatus === 'HELD';
+      if (!tx || (!['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type)) && !isReservedManualCampaignPurchase)) {
         throw new Error('The linked campaign payment transaction could not be verified.');
       }
       if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');
@@ -1147,6 +1152,7 @@ export class PaymentRepository {
         const requestedSnap = tx.requestedPackageSnapshot;
         let depositAdminNote = note || 'Verified and approved by administrator';
         let attachedPlanUpdates: Record<string, any> = {};
+        let balanceAfterVerification = balanceAfterDeposit;
 
         if (requestedSnap && typeof requestedSnap === 'object' && !Array.isArray(requestedSnap)) {
           const snapPrice = Number(requestedSnap.pricePkr);
@@ -1278,11 +1284,60 @@ export class PaymentRepository {
           }
         }
 
+        const campaignPurchase = tx.requestedCampaignPurchase;
+        if (campaignPurchase && typeof campaignPurchase === 'object') {
+          const campaignAmount = Number(campaignPurchase.totalCostPkr);
+          if (!Number.isFinite(campaignAmount) || campaignAmount <= 0) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              verificationState: 'CreditUncertain' as DepositVerificationState,
+              rejectionReason: 'The linked campaign purchase snapshot has an invalid authoritative amount; manual reconciliation is required.',
+              updatedAt: new Date().toISOString()
+            });
+            throw new Error('Campaign purchase amount is invalid. Wallet credit completed but escrow reservation requires administrator reconciliation.');
+          }
+          if (balanceAfterDeposit >= campaignAmount) {
+            const heldUser = await UserRepository.holdWalletBalanceInEscrowAsync(
+              user.id,
+              campaignAmount,
+              `ad-purchase-${id}`
+            );
+            if (heldUser) {
+              balanceAfterVerification = Number(heldUser.walletBalance || 0);
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'READY_FOR_CAMPAIGN',
+                campaignPurchaseReservedAt: verifiedAtIso,
+                campaignPurchaseReservedAmount: campaignAmount,
+                adPricingSnapshot: campaignPurchase,
+                escrowStatus: 'HELD',
+                escrowAmount: campaignAmount,
+                escrowBalanceAfter: Number(heldUser.walletEscrowBalance || 0)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase reserved: PKR ${campaignAmount.toLocaleString()} held in escrow for ${String(campaignPurchase.placement)} / ${String(campaignPurchase.durationPresetId)}. Available wallet after reservation: PKR ${balanceAfterVerification.toLocaleString()}.`;
+            } else {
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'NEEDS_TOP_UP',
+                campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - Number((await UserRepository.getByIdAsync(user.id))?.walletBalance || 0)) * 100) / 100)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase needs additional wallet funds before its reserved amount can be held.`;
+            }
+          } else {
+            attachedPlanUpdates = {
+              ...attachedPlanUpdates,
+              campaignPurchaseStatus: 'NEEDS_TOP_UP',
+              campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - balanceAfterDeposit) * 100) / 100)
+            };
+            depositAdminNote = `${depositAdminNote} Campaign package requires PKR ${Number(attachedPlanUpdates.campaignPurchaseShortfallPkr).toLocaleString()} more before escrow reservation.`;
+          }
+        }
+
         await this.updateAsync(id, {
           walletCredited: true,
           verificationState: 'Completed' as DepositVerificationState,
           balanceBefore: balanceBeforeDeposit,
-          balanceAfter: balanceAfterDeposit,
+          balanceAfter: balanceAfterVerification,
           status: 'Success',
           verifiedAt: verifiedAtIso,
           adminNote: depositAdminNote,

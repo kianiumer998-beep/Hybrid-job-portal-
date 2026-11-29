@@ -4565,6 +4565,11 @@ export default function App() {
             isEnabled={topSponsorSectionEnabled && topHeaderCfg?.isEnabled !== false}
             miniBarEnabled={miniBarCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
             miniBarRotationSettings={miniBarCfg?.rotationSettings}
+            miniBarDesktopMaxWidthPx={miniBarCfg?.miniBarDesktopMaxWidthPx}
+            miniBarMobileMaxWidthPercent={miniBarCfg?.miniBarMobileMaxWidthPercent}
+            miniBarDesktopFontSize={miniBarCfg?.miniBarDesktopFontSize}
+            miniBarMobileFontSize={miniBarCfg?.miniBarMobileFontSize}
+            miniBarShowSponsoredLabel={miniBarCfg?.miniBarShowSponsoredLabel}
             bannerDimensions={campaignConfig.bannerDimensions}
             bannerAppearance={campaignConfig.bannerAppearance}
             bannerBehavior={campaignConfig.bannerBehavior}

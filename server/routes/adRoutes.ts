@@ -181,7 +181,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         let creditPlacementLockKey: string | undefined;
         try {
           const requestedPlacement = String(adPricingInput.placement || adData.placement || '');
-          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card') {
+          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card' || requestedPlacement === 'top-header-mini-bar') {
             creditPlacementLockKey = requestedPlacement;
             if (activePlacementCreationLocks.has(creditPlacementLockKey)) {
               const slotLockError: any = new Error('A campaign for this placement is currently being booked. Please retry in a moment.');
@@ -365,7 +365,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         let placementLockKey: string | undefined;
         try {
           const requestedPlacement = String(adPricingInput.placement || adData.placement || '');
-          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card') {
+          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card' || requestedPlacement === 'top-header-mini-bar') {
             placementLockKey = requestedPlacement;
             if (activePlacementCreationLocks.has(placementLockKey)) {
               const slotLockError: any = new Error('A campaign for this placement is currently being booked. Please retry in a moment.');

@@ -23,6 +23,7 @@ const EMPLOYER_ALLOWED_APP_STATUSES = [
 
 interface UserDashboardProps {
   currentUser: UserAccount;
+  paymentTransactions?: PaymentTransaction[];
   userJobs: Job[];
   chatMessages: ChatMessage[];
   jobPostingFeePkr: number;
@@ -130,6 +131,7 @@ export function resolveDefaultPaymentMethod(
 
 export const UserDashboard: React.FC<UserDashboardProps> = ({
   currentUser,
+  paymentTransactions = [],
   userJobs,
   chatMessages,
   jobPostingFeePkr,
@@ -1665,8 +1667,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     typeof currentUser.renewalCount === 'number' && Number.isFinite(currentUser.renewalCount)
       ? currentUser.renewalCount
       : null;
-  const userTransactions: PaymentTransaction[] = (Array.isArray(currentUser.transactions) ? currentUser.transactions : [])
-    .map((tx) => paymentTransactionOverrides[String(tx.id)] || tx);
+  const transactionSource = paymentTransactions.length > 0
+    ? paymentTransactions
+    : (Array.isArray(currentUser.transactions) ? currentUser.transactions : []);
+  const userTransactions: PaymentTransaction[] = transactionSource
+    .filter((tx: any) => !tx?.userId || String(tx.userId) === String(currentUser.id))
+    .map((tx: any) => paymentTransactionOverrides[String(tx.id)] || tx);
 
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {

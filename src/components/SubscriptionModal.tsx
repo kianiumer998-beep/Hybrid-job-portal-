@@ -794,12 +794,16 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       }
       return;
     }
-    setPendingPostCheckoutAction({ type: 'campaign', placement: placementId, durationPresetId: durationId });
-    const foundPkg = packages.find((p: any) => p.featureIds?.includes('campaign_credits')) || packages[0];
-    if (foundPkg) setSelectedPackageId(foundPkg.id);
-    setErrorMessage('');
-    setConfirmWalletPay(false);
-    setStage('checkout');
+
+    // A campaign placement/duration is not a subscription package. Route to the
+    // campaign form, where the authoritative Advertisement transaction prices
+    // the selected placement and charges the wallet exactly once after the ad
+    // creative is ready. Do not submit ad_* IDs as Subscription.plan.
+    if (onNavigateToCampaigns) {
+      onNavigateToCampaigns(placementId, durationId);
+    } else {
+      setErrorMessage('Please continue in the campaign creation form to complete this paid placement.');
+    }
   };
 
   const handleBuyJobTier = (priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
@@ -811,12 +815,15 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       }
       return;
     }
-    setPendingPostCheckoutAction({ type: 'job_posting', priorityTier });
-    const foundPkg = packages.find((p: any) => p.featureIds?.includes(priorityTier + '_job_posting') || p.featureIds?.some((id: string) => id.includes(priorityTier))) || packages[0];
-    if (foundPkg) setSelectedPackageId(foundPkg.id);
-    setErrorMessage('');
-    setConfirmWalletPay(false);
-    setStage('checkout');
+
+    // Job-posting tiers are charged by the job-posting flow, not as
+    // subscription packages. Keep payment and job submission in one
+    // authoritative workflow to avoid an unsupported job_tier_* plan ID.
+    if (onNavigateToPostJob) {
+      onNavigateToPostJob(priorityTier);
+    } else {
+      setErrorMessage('Please continue in the job posting form to purchase this priority tier.');
+    }
   };
 
   const handleDepositSubmitFallback = async (depositData: {

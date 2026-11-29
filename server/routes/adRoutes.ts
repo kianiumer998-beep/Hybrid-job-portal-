@@ -612,17 +612,29 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     }
     const hasWalletEscrow = Boolean(linkedPayment?.paymentMethod === 'Wallet Balance' && existingAd.escrowStatus === 'HELD');
     const hasPrepaidCampaignCredit = existingAd.paymentStatus === 'Subscription Credit';
-    if (action === 'approve' && amount > 0 && !hasPrepaidCampaignCredit &&
-      !['Paid', 'Escrow'].includes(String(existingAd.paymentStatus || ''))) {
+    const linkedPaymentVerified = Boolean(
+      hasLinkedPayment &&
+      linkedPayment.status === 'Success' &&
+      !PaymentRepository.isTransactionCompensated(linkedPayment)
+    );
+    if (action === 'approve' && amount > 0 && !hasPrepaidCampaignCredit && !linkedPaymentVerified) {
       return res.status(409).json({
         success: false,
-        message: 'Campaign payment must be verified before content approval. Please complete the linked Purchase ID payment first.'
+        message: 'A verified, uncompensated Purchase ID linked to this campaign is required before content approval. Finance reconciliation is required if the payment record is missing.'
       });
     }
-    if (action === 'approve' && existingAd.paymentStatus === 'Escrow' && !hasLinkedPayment) {
+    if (action === 'refund' && amount > 0 &&
+      ['Paid', 'Escrow'].includes(String(existingAd.paymentStatus || '')) && !hasLinkedPayment) {
       return res.status(409).json({
         success: false,
-        message: 'Campaign wallet escrow transaction is missing. Approval is blocked until finance reconciliation is complete.'
+        message: 'This paid campaign has no verifiable linked Purchase ID. Refund/rejection is blocked until finance reconciliation is complete.'
+      });
+    }
+    if (action === 'refund' && linkedPayment &&
+      !['Success', 'Refunded'].includes(String(linkedPayment.status || ''))) {
+      return res.status(409).json({
+        success: false,
+        message: 'The linked campaign payment is still unresolved. Complete payment verification or rejection before campaign content rejection/refund.'
       });
     }
     let settlement: any = null;

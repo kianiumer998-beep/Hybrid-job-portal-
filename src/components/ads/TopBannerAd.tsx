@@ -285,6 +285,15 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
           <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
         </div>
       )}
+      {miniBarEnabled && miniBarAds.length > 0 && (!isEnabled || visibleBanners.length === 0) && (
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end py-1 min-w-0 overflow-hidden">
+          {miniBarAds.slice(0, 1).map((miniAd) => (
+            <button key={miniAd.id} type="button" onClick={() => handleAction(miniAd)} className="min-w-0 max-w-full sm:max-w-[min(62vw,560px)] truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniAd.headline || miniAd.title}>
+              <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniAd.headline || miniAd.title}
+            </button>
+          ))}
+        </div>
+      )}
       {isEnabled && visibleBanners.map((activeBanner, slotIdx) => {
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const isDemo = activeBanner.id === 'demo-your-ad-here';

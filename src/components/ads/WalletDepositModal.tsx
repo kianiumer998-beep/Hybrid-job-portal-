@@ -461,9 +461,11 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white">Deposit Proof Received</div>
                 <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
-                  {attachedPlan
-                    ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
-                    : 'Wallet will be credited after admin verification.'}
+                  {attachedPlan?.id?.startsWith('ad_')
+                    ? `Your campaign payment proof is submitted for admin verification. Once approved, PKR ${attachedPlan.pricePkr.toLocaleString()} will be reserved in campaign escrow. Then open Dashboard → Campaigns and tap "Complete Campaign" to submit your ad creative. Your purchased placement and duration will be locked.`
+                    : attachedPlan
+                      ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
+                      : 'Wallet will be credited after admin verification.'}
                 </p>
               </div>
             </div>

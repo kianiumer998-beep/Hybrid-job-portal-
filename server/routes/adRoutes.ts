@@ -306,7 +306,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type))) {
+        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type)) && !(verifiedTx.type === 'Wallet Deposit' && verifiedTx.campaignPurchaseSnapshot && verifiedTx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' && verifiedTx.escrowStatus === 'HELD')) {
           return res.status(400).json({
             success: false,
             message: 'Invalid payment transaction type for advertisement campaign.'
@@ -381,14 +381,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
           calc = await PricingRepository.calculateAdPrice(adPricingInput);
 
-          if (Number(verifiedTx.amount) !== Number(calc.finalPrice)) {
+          if (Number(verifiedTx.escrowAmount ?? verifiedTx.amount) !== Number(calc.finalPrice)) {
             const mismatchErr: any = new Error(
               `Payment transaction amount (${verifiedTx.amount} PKR) does not match authoritative campaign price (${calc.finalPrice} PKR).`
             );
             mismatchErr.statusCode = 400;
             throw mismatchErr;
           }
-          const paidSnapshot = verifiedTx.adPricingSnapshot;
+          const paidSnapshot = verifiedTx.adPricingSnapshot || (verifiedTx.type === 'Wallet Deposit' ? verifiedTx.campaignPurchaseSnapshot : null);
           if (!paidSnapshot ||
             String(paidSnapshot.placement || '') !== String(calc.placement || '') ||
             String(paidSnapshot.durationUnit || '') !== String(calc.durationUnit || '') ||
@@ -399,7 +399,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             selectionErr.statusCode = 409;
             throw selectionErr;
           }
-          if (verifiedTx.paymentMethod === 'Wallet Balance' && verifiedTx.escrowStatus !== 'HELD' && Number(calc.finalPrice) > 0) {
+          if (verifiedTx.escrowStatus !== 'HELD' && Number(calc.finalPrice) > 0) {
             const escrowErr: any = new Error('The campaign wallet payment is not safely held in escrow and cannot be attached to a campaign.');
             escrowErr.statusCode = 409;
             throw escrowErr;
@@ -451,7 +451,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
           adData.campaignCostPkr = calc.finalPrice;
           adData.budget = calc.finalPrice;
-          if (calc.finalPrice > 0 && verifiedTx.paymentMethod === 'Wallet Balance' && verifiedTx.escrowStatus === 'HELD') {
+          if (calc.finalPrice > 0 && verifiedTx.escrowStatus === 'HELD') {
             adData.paymentStatus = 'Escrow';
             adData.escrowStatus = 'HELD';
             adData.escrowAmountPkr = calc.finalPrice;
@@ -600,17 +600,17 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
     const hasLinkedPayment = Boolean(linkedPaymentId && linkedPayment);
     if (linkedPayment && (
-      !['Advertisement', 'Ad Campaign Fee'].includes(String(linkedPayment.type)) ||
+      (!['Advertisement', 'Ad Campaign Fee'].includes(String(linkedPayment.type)) && !(linkedPayment.type === 'Wallet Deposit' && linkedPayment.campaignPurchaseSnapshot)) ||
       (linkedPayment.adIdRef && String(linkedPayment.adIdRef) !== String(existingAd.id)) ||
       (existingAd.submittedByUserId && String(linkedPayment.userId || '') !== String(existingAd.submittedByUserId)) ||
-      Number(linkedPayment.amount) !== amount
+      Number(linkedPayment.escrowAmount ?? linkedPayment.amount) !== amount
     )) {
       return res.status(409).json({
         success: false,
         message: 'The linked payment does not match this campaign, owner or purchase amount. Finance reconciliation is required.'
       });
     }
-    const hasWalletEscrow = Boolean(linkedPayment?.paymentMethod === 'Wallet Balance' && existingAd.escrowStatus === 'HELD');
+    const hasWalletEscrow = Boolean(linkedPayment?.escrowStatus === 'HELD' && existingAd.escrowStatus === 'HELD');
     const hasPrepaidCampaignCredit = existingAd.paymentStatus === 'Subscription Credit';
     const linkedPaymentVerified = Boolean(
       hasLinkedPayment &&

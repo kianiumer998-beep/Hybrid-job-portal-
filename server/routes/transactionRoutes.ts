@@ -1762,7 +1762,7 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
     if (tx.status !== 'Failed' || tx.paymentResubmissionAllowed !== true) {
       return res.status(409).json({ success: false, message: 'This Purchase ID is not eligible for payment-proof resubmission.' });
     }
-    if (!['Advertisement', 'Job Posting'].includes(String(tx.type)) || tx.paymentMethod === 'Wallet Balance') {
+    if (!['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || tx.paymentMethod === 'Wallet Balance') {
       return res.status(409).json({ success: false, message: 'Only rejected manual Ad Here or Job Posting payments can be resubmitted through this action.' });
     }
 

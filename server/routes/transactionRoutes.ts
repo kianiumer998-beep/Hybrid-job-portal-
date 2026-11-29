@@ -863,7 +863,13 @@ transactionRouter.post('/', async (req, res) => {
         const rawRequestedPlan = typeof requestedPlanId === 'string' && requestedPlanId.trim()
           ? requestedPlanId.trim()
           : (typeof plan === 'string' && plan.trim() ? plan.trim() : '');
-        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan) {
+        // Campaign placement and job-priority identifiers are not subscription
+        // package IDs. A wallet-deposit proof only tops up the wallet; the user
+        // completes the campaign/job purchase through its own authoritative
+        // submission flow after the deposit is verified.
+        const isNonSubscriptionCheckoutIntent =
+          rawRequestedPlan.startsWith('ad_') || rawRequestedPlan.startsWith('job_tier_');
+        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isNonSubscriptionCheckoutIntent) {
           const pricingConfig = (await PricingRepository.get()) || {};
           const packages = pricingConfig.subscriptionPackages || [];
           let targetPackage: any = packages.find((p: any) => p.id === rawRequestedPlan && p.enabled === true);

@@ -192,6 +192,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
   );
   const [selectedPaymentTransaction, setSelectedPaymentTransaction] = useState<PaymentTransaction | null>(null);
+  const [paymentTransactionOverrides, setPaymentTransactionOverrides] = useState<Record<string, PaymentTransaction>>({});
+  const [paymentResubmitDraft, setPaymentResubmitDraft] = useState({
+    transactionId: '', proofScreenshotUrl: '', senderName: '', senderPhoneOrAccount: '', depositBankOrWalletName: '', proofNote: ''
+  });
+  const [paymentResubmitBusy, setPaymentResubmitBusy] = useState(false);
+  const [paymentResubmitMessage, setPaymentResubmitMessage] = useState('');
+  const [paymentResubmitCustomFields, setPaymentResubmitCustomFields] = useState<Record<string, string>>({});
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
   const [openDepositModalTrigger, setOpenDepositModalTrigger] = useState<boolean>(false);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
@@ -1658,7 +1665,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     typeof currentUser.renewalCount === 'number' && Number.isFinite(currentUser.renewalCount)
       ? currentUser.renewalCount
       : null;
-  const userTransactions: PaymentTransaction[] = Array.isArray(currentUser.transactions) ? currentUser.transactions : [];
+  const userTransactions: PaymentTransaction[] = (Array.isArray(currentUser.transactions) ? currentUser.transactions : [])
+    .map((tx) => paymentTransactionOverrides[String(tx.id)] || tx);
 
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {
@@ -2462,7 +2470,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           })()}
                         </td>
                         <td className="py-3.5 px-4">
-                          <button type="button" onClick={() => setSelectedPaymentTransaction(tx)} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px]">View details</button>
+                          <button type="button" onClick={() => {
+                            setSelectedPaymentTransaction(tx);
+                            setPaymentResubmitDraft({ transactionId: tx.transactionId || '', proofScreenshotUrl: '', senderName: tx.senderName || '', senderPhoneOrAccount: tx.senderPhoneOrAccount || '', depositBankOrWalletName: tx.depositBankOrWalletName || '', proofNote: '' });
+                            setPaymentResubmitCustomFields({});
+                            setPaymentResubmitMessage('');
+                          }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px]">View details</button>
                         </td>
                       </tr>
                     ))}
@@ -2507,6 +2520,69 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <FileText className="w-4 h-4" /> View submitted payment proof
                       </a>
                     )}
+                    {selectedPaymentTransaction.status === 'Failed' &&
+                      (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
+                      ['Advertisement', 'Job Posting'].includes(String(selectedPaymentTransaction.type)) &&
+                      selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
+                      <form onSubmit={async (event) => {
+                        event.preventDefault();
+                        if (paymentResubmitBusy) return;
+                        setPaymentResubmitBusy(true);
+                        setPaymentResubmitMessage('');
+                        try {
+                          const result: any = await api.transactions.resubmit(String(selectedPaymentTransaction.id), { ...paymentResubmitDraft, customFieldValues: paymentResubmitCustomFields });
+                          if (!result?.success || !result.transaction) throw new Error(result?.message || 'Payment proof could not be resubmitted.');
+                          const updatedTx = result.transaction as PaymentTransaction;
+                          setPaymentTransactionOverrides((previous) => ({ ...previous, [String(updatedTx.id)]: updatedTx }));
+                          setSelectedPaymentTransaction(updatedTx);
+                          setPaymentResubmitMessage(result.message || 'Proof submitted for verification.');
+                        } catch (error: any) {
+                          setPaymentResubmitMessage(error?.message || 'Payment proof could not be resubmitted.');
+                        } finally {
+                          setPaymentResubmitBusy(false);
+                        }
+                      }} className="p-3 bg-amber-500/5 border border-amber-500/30 rounded-xl space-y-3">
+                        <div>
+                          <h4 className="text-sm font-black text-amber-300">Resubmit payment proof</h4>
+                          <p className="text-[11px] text-slate-400 mt-1">Your original Purchase ID and selected amount/package will remain unchanged. Only new proof details are submitted.</p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input value={paymentResubmitDraft.transactionId} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, transactionId: event.target.value }))} placeholder="New transaction ID / reference" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                          <input value={paymentResubmitDraft.senderName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderName: event.target.value }))} placeholder="Sender / account holder name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                          <input value={paymentResubmitDraft.senderPhoneOrAccount} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderPhoneOrAccount: event.target.value }))} placeholder="Sender phone / account" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                          <input value={paymentResubmitDraft.depositBankOrWalletName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, depositBankOrWalletName: event.target.value }))} placeholder="Bank / wallet name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">New payment receipt (JPEG, PNG or WebP)</label>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 5 * 1024 * 1024) {
+                              setPaymentResubmitMessage('Receipt image must be 5 MB or smaller.');
+                              event.target.value = '';
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: String(reader.result || '') }));
+                            reader.onerror = () => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.');
+                            reader.readAsDataURL(file);
+                          }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white" />
+                        </div>
+                        {(enabledPaymentMethods.find((method) => method.name === selectedPaymentTransaction.paymentMethod || method.id === selectedPaymentTransaction.paymentMethod)?.customFields || []).map((field: any) => (
+                          <div key={String(field.id)} className="space-y-1">
+                            <label className="block text-[10px] font-bold text-slate-400">{field.label}{field.required ? ' *' : ''}</label>
+                            <input type={field.type === 'number' ? 'number' : 'text'} required={field.required === true} value={paymentResubmitCustomFields[String(field.id)] || ''} onChange={(event) => setPaymentResubmitCustomFields((old) => ({ ...old, [String(field.id)]: event.target.value }))} placeholder={field.placeholder || field.label} className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                          </div>
+                        ))}
+                        <textarea value={paymentResubmitDraft.proofNote} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, proofNote: event.target.value }))} rows={2} placeholder="Payment note / additional proof details" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                        <div className="flex justify-end">
+                          <button type="submit" disabled={paymentResubmitBusy} className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black">
+                            {paymentResubmitBusy ? 'Submitting...' : 'Resubmit same Purchase ID'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                    {paymentResubmitMessage && <p className="text-[11px] text-amber-200">{paymentResubmitMessage}</p>}
                     <div className="flex justify-end pt-2 border-t border-slate-800">
                       <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold">Close</button>
                     </div>

@@ -1807,13 +1807,13 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
       return res.status(400).json({ success: false, message: `Please provide ${methodConfig.proofNoteLabel || 'a payment note'}.` });
     }
 
+    const resubmissionAnswers = extractCustomFieldAnswers(cleanProofNote, req.body?.customFieldValues, req.body?.customFields);
     if (Array.isArray(methodConfig.customFields) && methodConfig.customFields.length > 0) {
-      const answers = extractCustomFieldAnswers(cleanProofNote, req.body?.customFieldValues, req.body?.customFields);
       for (const field of methodConfig.customFields) {
         if (!field?.required) continue;
         const fieldId = String(field.id || '').trim().toLowerCase();
         const fieldLabel = String(field.label || '').trim().toLowerCase();
-        const answer = answers.get(fieldId) ?? answers.get(fieldLabel) ?? '';
+        const answer = resubmissionAnswers.get(fieldId) ?? answers.get(fieldLabel) ?? '';
         if (!String(answer || '').trim()) {
           return res.status(400).json({ success: false, message: `Please enter the required field "${field.label}".` });
         }
@@ -1839,16 +1839,16 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
       .map((field: any) => {
         const fieldId = String(field?.id || '').trim().toLowerCase();
         const fieldLabel = String(field?.label || '').trim().toLowerCase();
-        const strippedLabel = String(field?.label || '').replace(/[:\\r\\n]+/g, ' ').trim().toLowerCase();
-        const answer = answers.get(fieldId) ?? answers.get(fieldLabel) ?? answers.get(strippedLabel) ?? '';
-        const safeLabel = String(field?.label || '').replace(/[\\r\\n:]+/g, ' ').trim();
-        const safeValue = String(answer || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 500);
+        const strippedLabel = String(field?.label || '').replace(/[:\r\n]+/g, ' ').trim().toLowerCase();
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? resubmissionAnswers.get(strippedLabel) ?? '';
+        const safeLabel = String(field?.label || '').replace(/[\r\n:]+/g, ' ').trim();
+        const safeValue = String(answer || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
         return safeLabel && safeValue && safeValue !== 'N/A' ? `${safeLabel}: ${safeValue}` : '';
       })
       .filter(Boolean);
     if (authoritativeCustomLines.length > 0) {
-      const userNote = cleanProofNote.replace(/^User Note:\\s*/i, '').trim();
-      cleanProofNote = `${userNote ? `User Note: ${userNote}` : 'User Note:'}\\n\\n--- Custom Proof Details ---\\n${authoritativeCustomLines.join('\\n')}`;
+      const userNote = cleanProofNote.replace(/^User Note:\s*/i, '').trim();
+      cleanProofNote = `${userNote ? `User Note: ${userNote}` : 'User Note:'}\n\n--- Custom Proof Details ---\n${authoritativeCustomLines.join('\n')}`;
     }
 
     const updated = await PaymentRepository.updateAsync(String(tx.id), {

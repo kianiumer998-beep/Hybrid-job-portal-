@@ -311,7 +311,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setStage(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
+    const hasNonSubscriptionCheckoutIntent = Boolean(initialPlacement || resolveRequestedJobPriorityTier(initialFeatureId));
+    // Ad placements and job tiers must first enter their own creation forms;
+    // they are not subscription package IDs and cannot use generic checkout.
+    setStage(initialOpenCheckout && !hasNonSubscriptionCheckoutIntent ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
     setSelectedCategory(initialCategory || 'mega_packages');
     setAdSubOption(initialPlacement ? (AD_PLACEMENT_GROUP_MAP[initialPlacement] || 'all') : 'all');
     setAlertSubOption(
@@ -326,17 +329,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     if (resolvedTier) {
       setSelectedJobTierId(resolvedTier);
     }
-    if (initialOpenCheckout && initialPlacement) {
-      setPendingPostCheckoutAction({
-        type: 'campaign',
-        placement: initialPlacement,
-        durationPresetId: initialDurationPresetId
-      });
-    } else if (initialOpenCheckout && resolvedTier) {
-      setPendingPostCheckoutAction({
-        type: 'job_posting',
-        priorityTier: resolvedTier
-      });
+    if (initialOpenCheckout && !initialPlacement && !resolvedTier) {
+      // Only genuine subscription packages may start directly at checkout.
+      setPendingPostCheckoutAction(null);
     } else {
       setPendingPostCheckoutAction(null);
     }
@@ -962,6 +957,14 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   };
 
   const handleWalletPurchase = async () => {
+    if (campaignPlacement && campaignDuration) {
+      onNavigateToCampaigns?.(campaignPlacement.id, campaignDuration.id);
+      return;
+    }
+    if (jobTierOption) {
+      onNavigateToPostJob?.(jobTierOption.priorityTier);
+      return;
+    }
     if (!currentUser?.id || (!activePackage && !campaignDuration && !jobTierOption) || !Number.isSafeInteger(amountPaid) || amountPaid <= 0) {
       setErrorMessage('Please sign in and select a valid paid package.');
       return;
@@ -1009,6 +1012,14 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   const handleGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (campaignPlacement && campaignDuration) {
+      onNavigateToCampaigns?.(campaignPlacement.id, campaignDuration.id);
+      return;
+    }
+    if (jobTierOption) {
+      onNavigateToPostJob?.(jobTierOption.priorityTier);
+      return;
+    }
     setErrorMessage('');
     setSyncError('');
     if (!plan) {

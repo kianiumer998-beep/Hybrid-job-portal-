@@ -413,7 +413,14 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     const expiryIso = new Date(expiryMs).toISOString();
     const placementLabel = String(placementOpt.name || ad.placement || 'Ad Campaign');
 
+    const priorProgress = ad.expiryReminderProgress && ad.expiryReminderProgress.expiresAt === expiryIso
+      ? ad.expiryReminderProgress
+      : null;
+    const completedReminderIds = new Set<string>(
+      Array.isArray(priorProgress?.completedReminderIds) ? priorProgress.completedReminderIds.map(String) : []
+    );
     const dueReminder = reminderSchedule.find((reminder: any) =>
+      !completedReminderIds.has(String(reminder.id)) &&
       expiryMs <= nowMs + Number(reminder.hoursBefore) * 60 * 60 * 1000
     );
     if (!dueReminder) continue;
@@ -445,6 +452,15 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
         requireSubscribedAlerts: false
       });
       if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
+      // Persist stage progress against the campaign expiry date so later stages
+      // can run on later ticks and a scheduler restart cannot replay a completed stage.
+      await AdRepository.updateAsync(String(ad.id), {
+        expiryReminderProgress: {
+          expiresAt: expiryIso,
+          completedReminderIds: [...completedReminderIds, reminderId],
+          updatedAt: now.toISOString()
+        }
+      } as any);
     } catch (err: any) {
       console.error('[Ad Placement Reminder] Delivery error:', ad.id, reminderId, err?.message || err);
     }

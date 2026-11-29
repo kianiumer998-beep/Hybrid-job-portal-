@@ -1399,6 +1399,8 @@ transactionRouter.post('/', async (req, res) => {
         } : {}),
         ...(effectiveType === 'Wallet Deposit' && (req as any).requestedCampaignPurchase ? {
           requestedPlanId: (req as any).requestedCampaignPurchase.requestedPlanId,
+          requestedPlanName: `${String((req as any).requestedCampaignPurchase.placement || 'Campaign')} (${String((req as any).requestedCampaignPurchase.durationDisplay || (req as any).requestedCampaignPurchase.durationPresetId || 'Selected package')})`,
+          adTitleRef: `Your Ad Here — ${String((req as any).requestedCampaignPurchase.placement || 'Campaign')}`,
           requestedCampaignPurchase: (req as any).requestedCampaignPurchase,
           campaignPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION'
         } : {}),

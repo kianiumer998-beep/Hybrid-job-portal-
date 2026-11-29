@@ -520,6 +520,9 @@ export class PaymentRepository {
 
     const updates: Record<string, any> = {
       adIdRef: adId,
+      ...(tx.type === 'Wallet Deposit' && tx.requestedCampaignPurchase
+        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: adId }
+        : {}),
       updatedAt: new Date().toISOString()
     };
     if (adTitle) {
@@ -813,8 +816,8 @@ export class PaymentRepository {
       const isReservedManualCampaignPurchase =
         tx?.type === 'Wallet Deposit' &&
         tx?.campaignPurchaseSnapshot &&
-        tx?.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' &&
-        tx?.escrowStatus === 'HELD';
+        ['READY_FOR_CAMPAIGN', 'CAMPAIGN_SUBMITTED'].includes(String(tx?.campaignPurchaseStatus || '')) &&
+        ['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE', 'CAPTURED', 'RELEASED'].includes(String(tx?.escrowStatus || ''));
       if (!tx || (!['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type)) && !isReservedManualCampaignPurchase)) {
         throw new Error('The linked campaign payment transaction could not be verified.');
       }

@@ -1362,6 +1362,23 @@ export class PaymentRepository {
           });
           throw new Error('Deposit credit completed, but its final transaction record could not be saved. The Purchase ID is locked for safe administrator reconciliation; do not submit another payment.');
         }
+        if (campaignPurchase?.requestedPlanId) {
+          const relatedCampaignPurchases = await this.getAllAsync(String(user.id));
+          for (const priorPurchase of relatedCampaignPurchases) {
+            if (
+              String(priorPurchase?.id || '') !== String(id) &&
+              priorPurchase?.status === 'Success' &&
+              priorPurchase?.campaignPurchaseStatus === 'NEEDS_TOP_UP' &&
+              String(priorPurchase?.requestedPlanId || '') === String(campaignPurchase.requestedPlanId)
+            ) {
+              await this.updateAsync(String(priorPurchase.id), {
+                campaignPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
+                supersededByTransactionId: String(id),
+                supersededAt: verifiedAtIso
+              });
+            }
+          }
+        }
       } else if (tx.type === 'Subscription') {
         let user: any = null;
         if (tx.userId) {

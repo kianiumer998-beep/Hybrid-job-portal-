@@ -38,6 +38,7 @@ interface TopBannerAdProps {
   bannerBehavior?: BannerBehaviorSettings;
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
+  miniBarEnabled?: boolean;
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -53,6 +54,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   bannerBehavior = DEFAULT_BANNER_BEHAVIOR,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 1,
+  miniBarEnabled = false,
   adOpportunityDisplay
 }) => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -105,6 +107,12 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     return getRotatedItems(filtered, 'ad_top-header', seqMode);
   }, [ads, currentPage, dismissedIds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
 
+  const miniBarAds = useMemo(() => ads.filter((ad) =>
+    isAdCurrentlyRunning(ad) &&
+    (ad.placement as string) === 'top-header-mini-bar' &&
+    (ad.targetPages.includes('all') || ad.targetPages.includes(currentPage))
+  ), [ads, currentPage]);
+
   // If no matching banners and showDemoCard is true, show the demo ad
   const activeBannerList = useMemo(() => {
     const configuredSlots = Math.max(1, Math.min(4, Math.floor(Number(maxConcurrentSlots) || 1)));
@@ -144,7 +152,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     return () => clearInterval(timer);
   }, [activeCount, visibleSlotsCount, stepSize, isPaused, isAutoRotate, isPauseOnHover, effectiveInterval]);
 
-  if (!isEnabled || visibleBanners.length === 0) return null;
+  if ((!isEnabled || visibleBanners.length === 0) && (!miniBarEnabled || miniBarAds.length === 0)) return null;
 
   const handleDismiss = (e: React.MouseEvent, bannerId: string) => {
     e.stopPropagation();
@@ -268,17 +276,27 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       className="relative w-full z-30 mx-auto space-y-0"
     >
       {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
-        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
-          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
+          {miniBarEnabled && miniBarAds.slice(0, 1).map((miniAd) => (
+            <button key={miniAd.id} type="button" onClick={() => handleAction(miniAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniAd.headline || miniAd.title}>
+              <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniAd.headline || miniAd.title}
+            </button>
+          ))}
+          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
         </div>
       )}
-      {visibleBanners.map((activeBanner, slotIdx) => {
+      {isEnabled && visibleBanners.map((activeBanner, slotIdx) => {
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const isDemo = activeBanner.id === 'demo-your-ad-here';
 
         if (isDemo) {
           return (
-            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
+            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
+              {miniBarEnabled && miniBarAds.slice(0, 1).map((miniAd) => (
+                <button key={miniAd.id} type="button" onClick={() => handleAction(miniAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniAd.headline || miniAd.title}>
+                  <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniAd.headline || miniAd.title}
+                </button>
+              ))}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleAction(activeBanner); }}

@@ -596,6 +596,17 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const linkedPaymentId = String(existingAd.walletTxId || existingAd.paymentTransactionId || '').trim();
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
     const hasLinkedPayment = Boolean(linkedPaymentId && linkedPayment);
+    if (linkedPayment && (
+      !['Advertisement', 'Ad Campaign Fee'].includes(String(linkedPayment.type)) ||
+      (linkedPayment.adIdRef && String(linkedPayment.adIdRef) !== String(existingAd.id)) ||
+      (existingAd.submittedByUserId && String(linkedPayment.userId || '') !== String(existingAd.submittedByUserId)) ||
+      Number(linkedPayment.amount) !== amount
+    )) {
+      return res.status(409).json({
+        success: false,
+        message: 'The linked payment does not match this campaign, owner or purchase amount. Finance reconciliation is required.'
+      });
+    }
     const hasWalletEscrow = Boolean(linkedPayment?.paymentMethod === 'Wallet Balance' && existingAd.escrowStatus === 'HELD');
     const hasPrepaidCampaignCredit = existingAd.paymentStatus === 'Subscription Credit';
     if (action === 'approve' && amount > 0 && !hasPrepaidCampaignCredit &&

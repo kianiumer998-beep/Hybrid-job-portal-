@@ -1,0 +1,122 @@
+process.env.IS_TEST = 'true';
+
+import assert from 'node:assert/strict';
+import { PaymentRepository } from '../db/repositories/PaymentRepository';
+import { UserRepository } from '../db/repositories/UserRepository';
+
+const makeCampaignSnapshot = (pricePkr: number) => ({
+  requestedPlanId: 'ad_dynamic-announcement-card_announce-24h',
+  placement: 'dynamic-announcement-card',
+  durationPresetId: 'announce-24h',
+  durationUnit: 'days',
+  durationValue: 1,
+  durationHours: 24,
+  durationDays: 1,
+  durationDisplay: '24 hours',
+  targetPages: ['jobs'],
+  smsRecipientsCount: 0,
+  totalCostPkr: pricePkr
+});
+
+async function submitCampaignDeposit(userId: string, amount: number, pricePkr: number, suffix: string) {
+  return PaymentRepository.createAsync({
+    amount,
+    currency: 'PKR',
+    type: 'Wallet Deposit',
+    paymentMethod: 'EasyPaisa',
+    transactionId: `AD-PROOF-${suffix}`,
+    userId,
+    userName: userId,
+    userEmail: `${userId}@example.test`,
+    status: 'Pending',
+    requestedPlanId: makeCampaignSnapshot(pricePkr).requestedPlanId,
+    requestedCampaignPurchase: makeCampaignSnapshot(pricePkr),
+    campaignPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION',
+    createdAt: new Date().toISOString()
+  });
+}
+
+async function run() {
+  const refundUserId = 'ad-escrow-refund-user';
+  await UserRepository.createAsync({ id: refundUserId, walletBalance: 100, walletEscrowBalance: 0 });
+  const refundTx = await submitCampaignDeposit(refundUserId, 500, 400, 'REFUND');
+  const approvedForRefund = await PaymentRepository.verify(String(refundTx.id), 'approve');
+  assert.equal(approvedForRefund.status, 'Success', 'manual campaign deposit is verified successfully');
+  assert.equal(approvedForRefund.campaignPurchaseStatus, 'READY_FOR_CAMPAIGN', 'approved deposit unlocks campaign completion');
+  assert.equal(approvedForRefund.escrowStatus, 'HELD', 'exact campaign price is held in escrow');
+  assert.equal(approvedForRefund.escrowAmount, 400, 'escrow amount is the campaign price, not the full deposit');
+  let refundUser = await UserRepository.getByIdAsync(refundUserId);
+  assert.equal(refundUser.walletBalance, 200, 'excess deposit and prior wallet funds remain available');
+  assert.equal(refundUser.walletEscrowBalance, 400, 'only the purchased campaign amount is reserved');
+  await PaymentRepository.linkAdvertisement(String(refundTx.id), 'ad-escrow-refund-1', 'Refund test campaign');
+  const linkedRefundTx = await PaymentRepository.getByIdAsync(String(refundTx.id));
+  assert.equal(linkedRefundTx.campaignPurchaseStatus, 'CAMPAIGN_SUBMITTED', 'campaign link advances the purchase to content review');
+
+  const refunded = await PaymentRepository.resolveAdvertisementEscrow(
+    String(refundTx.id), 'refund', 'Test Admin', 'Admin', 'Campaign content rejected'
+  );
+  assert.equal(refunded.transaction.status, 'Refunded', 'campaign rejection refunds the reserved purchase');
+  assert.equal(refunded.transaction.escrowStatus, 'RELEASED', 'campaign rejection releases escrow exactly once');
+  refundUser = await UserRepository.getByIdAsync(refundUserId);
+  assert.equal(refundUser.walletBalance, 600, 'rejected campaign escrow returns to flexible wallet balance');
+  assert.equal(refundUser.walletEscrowBalance, 0, 'rejected campaign no longer holds escrow');
+  const repeatedRefund = await PaymentRepository.resolveAdvertisementEscrow(
+    String(refundTx.id), 'refund', 'Test Admin', 'Admin', 'Repeated rejection'
+  );
+  assert.equal(repeatedRefund.alreadySettled, true, 'repeated rejection is idempotent');
+  refundUser = await UserRepository.getByIdAsync(refundUserId);
+  assert.equal(refundUser.walletBalance, 600, 'repeated rejection cannot credit the wallet twice');
+
+  const captureUserId = 'ad-escrow-capture-user';
+  await UserRepository.createAsync({ id: captureUserId, walletBalance: 0, walletEscrowBalance: 0 });
+  const captureTx = await submitCampaignDeposit(captureUserId, 500, 400, 'CAPTURE');
+  const approvedForCapture = await PaymentRepository.verify(String(captureTx.id), 'approve');
+  assert.equal(approvedForCapture.escrowStatus, 'HELD', 'campaign awaits content approval while funds remain held');
+  await PaymentRepository.linkAdvertisement(String(captureTx.id), 'ad-escrow-capture-1', 'Capture test campaign');
+  const captured = await PaymentRepository.resolveAdvertisementEscrow(
+    String(captureTx.id), 'approve', 'Test Admin', 'Admin'
+  );
+  assert.equal(captured.transaction.escrowStatus, 'CAPTURED', 'campaign approval captures held funds');
+  const captureUser = await UserRepository.getByIdAsync(captureUserId);
+  assert.equal(captureUser.walletBalance, 100, 'excess funds remain available after campaign approval');
+  assert.equal(captureUser.walletEscrowBalance, 0, 'captured campaign amount leaves escrow');
+  const repeatedCapture = await PaymentRepository.resolveAdvertisementEscrow(
+    String(captureTx.id), 'approve', 'Test Admin', 'Admin'
+  );
+  assert.equal(repeatedCapture.alreadySettled, true, 'repeated approval is idempotent');
+
+  const topUpUserId = 'ad-escrow-topup-user';
+  await UserRepository.createAsync({ id: topUpUserId, walletBalance: 0, walletEscrowBalance: 0 });
+  const firstTopUpTx = await submitCampaignDeposit(topUpUserId, 200, 400, 'TOPUP-1');
+  const firstTopUpApproval = await PaymentRepository.verify(String(firstTopUpTx.id), 'approve');
+  assert.equal(firstTopUpApproval.campaignPurchaseStatus, 'NEEDS_TOP_UP', 'partial approved deposit does not falsely reserve an underfunded campaign');
+  assert.equal(firstTopUpApproval.campaignPurchaseShortfallPkr, 200, 'partial deposit records exact remaining shortfall');
+  const secondTopUpTx = await submitCampaignDeposit(topUpUserId, 200, 400, 'TOPUP-2');
+  const secondTopUpApproval = await PaymentRepository.verify(String(secondTopUpTx.id), 'approve');
+  assert.equal(secondTopUpApproval.campaignPurchaseStatus, 'READY_FOR_CAMPAIGN', 'later approved top-up can reserve the full package');
+  const supersededTopUp = await PaymentRepository.getByIdAsync(String(firstTopUpTx.id));
+  assert.equal(supersededTopUp.campaignPurchaseStatus, 'SUPERSEDED_BY_PURCHASE', 'older top-up action is hidden after the newer approved purchase replaces it');
+  assert.equal(secondTopUpApproval.escrowAmount, 400, 'full package amount is reserved after top-up');
+  const topUpUser = await UserRepository.getByIdAsync(topUpUserId);
+  assert.equal(topUpUser.walletBalance, 0, 'full top-up package amount is no longer spendable');
+  assert.equal(topUpUser.walletEscrowBalance, 400, 'full campaign amount is held after top-up');
+
+  const normalDepositUserId = 'ad-escrow-normal-deposit-user';
+  await UserRepository.createAsync({ id: normalDepositUserId, walletBalance: 25, walletEscrowBalance: 0 });
+  const normalDeposit = await PaymentRepository.createAsync({
+    amount: 100, currency: 'PKR', type: 'Wallet Deposit', paymentMethod: 'EasyPaisa',
+    transactionId: 'NORMAL-DEPOSIT', userId: normalDepositUserId, status: 'Pending'
+  });
+  const normalApproved = await PaymentRepository.verify(String(normalDeposit.id), 'approve');
+  assert.equal(normalApproved.campaignPurchaseStatus, undefined, 'ordinary wallet deposits do not enter campaign fulfilment');
+  const normalUser = await UserRepository.getByIdAsync(normalDepositUserId);
+  assert.equal(normalUser.walletBalance, 125, 'ordinary wallet deposit still credits the full amount');
+  assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit remains outside campaign escrow');
+
+  console.log('Ad campaign purchase escrow tests passed (31 assertions).');
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -520,6 +520,9 @@ export class PaymentRepository {
 
     const updates: Record<string, any> = {
       adIdRef: adId,
+      ...(tx.type === 'Wallet Deposit' && tx.requestedCampaignPurchase
+        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: adId }
+        : {}),
       updatedAt: new Date().toISOString()
     };
     if (adTitle) {
@@ -810,7 +813,12 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || !['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type))) {
+      const isReservedManualCampaignPurchase =
+        tx?.type === 'Wallet Deposit' &&
+        tx?.campaignPurchaseSnapshot &&
+        ['READY_FOR_CAMPAIGN', 'CAMPAIGN_SUBMITTED'].includes(String(tx?.campaignPurchaseStatus || '')) &&
+        ['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE', 'CAPTURED', 'RELEASED'].includes(String(tx?.escrowStatus || ''));
+      if (!tx || (!['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type)) && !isReservedManualCampaignPurchase)) {
         throw new Error('The linked campaign payment transaction could not be verified.');
       }
       if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');
@@ -819,10 +827,10 @@ export class PaymentRepository {
       const now = new Date().toISOString();
       const isRefund = action === 'refund';
 
-      // Manual/mobile-banking payments are already externally received. Content rejection
-      // returns their verified value to the user's wallet exactly once; content approval
-      // only records the moderation outcome and never mutates the wallet.
-      if (tx.paymentMethod !== 'Wallet Balance') {
+      // Legacy manual campaign payments without an escrow hold were externally received:
+      // rejection credits their verified amount to the wallet once. New Your Ad Here deposit
+      // purchases carry escrowStatus=HELD and are settled through the escrow path below.
+      if (tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
         if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
           throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
         }
@@ -1147,6 +1155,7 @@ export class PaymentRepository {
         const requestedSnap = tx.requestedPackageSnapshot;
         let depositAdminNote = note || 'Verified and approved by administrator';
         let attachedPlanUpdates: Record<string, any> = {};
+        let balanceAfterVerification = balanceAfterDeposit;
 
         if (requestedSnap && typeof requestedSnap === 'object' && !Array.isArray(requestedSnap)) {
           const snapPrice = Number(requestedSnap.pricePkr);
@@ -1278,16 +1287,98 @@ export class PaymentRepository {
           }
         }
 
-        await this.updateAsync(id, {
+        const campaignPurchase = tx.requestedCampaignPurchase;
+        if (campaignPurchase && typeof campaignPurchase === 'object') {
+          const campaignAmount = Number(campaignPurchase.totalCostPkr);
+          if (!Number.isFinite(campaignAmount) || campaignAmount <= 0) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              verificationState: 'CreditUncertain' as DepositVerificationState,
+              rejectionReason: 'The linked campaign purchase snapshot has an invalid authoritative amount; manual reconciliation is required.',
+              updatedAt: new Date().toISOString()
+            });
+            throw new Error('Campaign purchase amount is invalid. Wallet credit completed but escrow reservation requires administrator reconciliation.');
+          }
+          if (balanceAfterDeposit >= campaignAmount) {
+            const heldUser = await UserRepository.holdWalletBalanceInEscrowAsync(
+              user.id,
+              campaignAmount,
+              `ad-purchase-${id}`
+            );
+            if (heldUser) {
+              balanceAfterVerification = Number(heldUser.walletBalance || 0);
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'READY_FOR_CAMPAIGN',
+                campaignPurchaseSnapshot: campaignPurchase,
+                campaignPurchaseReservedAt: verifiedAtIso,
+                campaignPurchaseReservedAmount: campaignAmount,
+                adPricingSnapshot: campaignPurchase,
+                escrowStatus: 'HELD',
+                escrowAmount: campaignAmount,
+                escrowBalanceAfter: Number(heldUser.walletEscrowBalance || 0)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase reserved: PKR ${campaignAmount.toLocaleString()} held in escrow for ${String(campaignPurchase.placement)} / ${String(campaignPurchase.durationPresetId)}. Available wallet after reservation: PKR ${balanceAfterVerification.toLocaleString()}.`;
+            } else {
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'NEEDS_TOP_UP',
+                campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - Number((await UserRepository.getByIdAsync(user.id))?.walletBalance || 0)) * 100) / 100)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase needs additional wallet funds before its reserved amount can be held.`;
+            }
+          } else {
+            attachedPlanUpdates = {
+              ...attachedPlanUpdates,
+              campaignPurchaseStatus: 'NEEDS_TOP_UP',
+              campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - balanceAfterDeposit) * 100) / 100)
+            };
+            depositAdminNote = `${depositAdminNote} Campaign package requires PKR ${Number(attachedPlanUpdates.campaignPurchaseShortfallPkr).toLocaleString()} more before escrow reservation.`;
+          }
+        }
+
+        const finalizedDeposit = await this.updateAsync(id, {
           walletCredited: true,
           verificationState: 'Completed' as DepositVerificationState,
           balanceBefore: balanceBeforeDeposit,
-          balanceAfter: balanceAfterDeposit,
+          balanceAfter: balanceAfterVerification,
           status: 'Success',
           verifiedAt: verifiedAtIso,
           adminNote: depositAdminNote,
           ...attachedPlanUpdates
         });
+        if (!finalizedDeposit) {
+          // The external deposit has already been credited and a campaign escrow may already
+          // be held. Mark the purchase uncertain so a retry cannot credit the same proof twice.
+          await this.updateAsync(id, {
+            walletCredited: true,
+            verificationState: 'CreditUncertain' as DepositVerificationState,
+            status: 'VerificationUncertain',
+            balanceBefore: balanceBeforeDeposit,
+            balanceAfter: balanceAfterVerification,
+            ...attachedPlanUpdates,
+            rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and campaign escrow require reconciliation before reuse.',
+            updatedAt: new Date().toISOString()
+          });
+          throw new Error('Deposit credit completed, but its final transaction record could not be saved. The Purchase ID is locked for safe administrator reconciliation; do not submit another payment.');
+        }
+        if (campaignPurchase?.requestedPlanId) {
+          const relatedCampaignPurchases = await this.getAllAsync(String(user.id));
+          for (const priorPurchase of relatedCampaignPurchases) {
+            if (
+              String(priorPurchase?.id || '') !== String(id) &&
+              priorPurchase?.status === 'Success' &&
+              priorPurchase?.campaignPurchaseStatus === 'NEEDS_TOP_UP' &&
+              String(priorPurchase?.requestedPlanId || '') === String(campaignPurchase.requestedPlanId)
+            ) {
+              await this.updateAsync(String(priorPurchase.id), {
+                campaignPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
+                supersededByTransactionId: String(id),
+                supersededAt: verifiedAtIso
+              });
+            }
+          }
+        }
       } else if (tx.type === 'Subscription') {
         let user: any = null;
         if (tx.userId) {
@@ -1648,7 +1739,7 @@ export class PaymentRepository {
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
-        ...(['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && tx.paymentMethod !== 'Wallet Balance'
+        ...((['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || (tx.type === 'Wallet Deposit' && Boolean(tx.requestedCampaignPurchase))) && tx.paymentMethod !== 'Wallet Balance'
           ? { paymentResubmissionAllowed: true, paymentRejectedAt: new Date().toISOString() }
           : {}),
         updatedAt: new Date().toISOString()

@@ -2522,7 +2522,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     )}
                     {selectedPaymentTransaction.status === 'Failed' &&
                       (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
-                      ['Advertisement', 'Job Posting'].includes(String(selectedPaymentTransaction.type)) &&
+                      ['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) &&
                       selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
                       <form onSubmit={async (event) => {
                         event.preventDefault();

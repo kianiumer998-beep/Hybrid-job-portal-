@@ -863,13 +863,11 @@ transactionRouter.post('/', async (req, res) => {
         const rawRequestedPlan = typeof requestedPlanId === 'string' && requestedPlanId.trim()
           ? requestedPlanId.trim()
           : (typeof plan === 'string' && plan.trim() ? plan.trim() : '');
-        // Campaign placement and job-priority identifiers are not subscription
-        // package IDs. A wallet-deposit proof only tops up the wallet; the user
-        // completes the campaign/job purchase through its own authoritative
-        // submission flow after the deposit is verified.
-        const isNonSubscriptionCheckoutIntent =
-          rawRequestedPlan.startsWith('ad_') || rawRequestedPlan.startsWith('job_tier_');
-        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isNonSubscriptionCheckoutIntent) {
+        // The selected ad placement/duration is carried as checkout context
+        // for the existing payment-proof -> wallet-credit -> campaign workflow.
+        // It is not a subscription package ID and must not be validated as one.
+        const isCampaignPlacementIntent = rawRequestedPlan.startsWith('ad_');
+        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isCampaignPlacementIntent) {
           const pricingConfig = (await PricingRepository.get()) || {};
           const packages = pricingConfig.subscriptionPackages || [];
           let targetPackage: any = packages.find((p: any) => p.id === rawRequestedPlan && p.enabled === true);

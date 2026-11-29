@@ -391,6 +391,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           const paidSnapshot = verifiedTx.adPricingSnapshot || (verifiedTx.type === 'Wallet Deposit' ? verifiedTx.campaignPurchaseSnapshot : null);
           if (!paidSnapshot ||
             String(paidSnapshot.placement || '') !== String(calc.placement || '') ||
+            String(paidSnapshot.durationPresetId || '') !== String(adPricingInput.durationPresetId || adPricingInput.selectedDurationId || '') ||
             String(paidSnapshot.durationUnit || '') !== String(calc.durationUnit || '') ||
             Number(paidSnapshot.durationValue) !== Number(calc.durationValue) ||
             JSON.stringify([...(paidSnapshot.targetPages || [])].sort()) !== JSON.stringify([...(calc.targetPages || [])].sort()) ||

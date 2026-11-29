@@ -1766,6 +1766,30 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
       return res.status(409).json({ success: false, message: 'Only rejected manual Ad Here or Job Posting payments can be resubmitted through this action.' });
     }
 
+    // A rejected job's old Purchase ID must not be resubmitted: payment verification
+    // can only proceed while the exact linked job is still awaiting content review.
+    // Keep legacy Job Posting Fee records without a job reference eligible.
+    if (tx.type === 'Job Posting' || tx.jobIdRef) {
+      const linkedJobId = String(tx.jobIdRef || '').trim();
+      if (!linkedJobId) {
+        return res.status(409).json({ success: false, message: 'This job payment has no linked job reference. Finance reconciliation is required before resubmission.' });
+      }
+      const linkedJob = await JobRepository.getById(linkedJobId);
+      if (!linkedJob || String(linkedJob.status || '').toLowerCase() !== 'pending') {
+        return res.status(409).json({ success: false, message: 'This job is no longer awaiting content review. Its rejected or missing job Purchase ID cannot be resubmitted.' });
+      }
+      if (linkedJob.submittedByUserId && String(linkedJob.submittedByUserId) !== userId) {
+        return res.status(403).json({ success: false, message: 'This job Purchase ID does not belong to your account.' });
+      }
+      const currentJobPurchaseId = String(linkedJob.paymentTransactionId || '').trim();
+      if (currentJobPurchaseId && currentJobPurchaseId !== String(tx.id)) {
+        return res.status(409).json({ success: false, message: 'A different Purchase ID is already linked to this job. Resubmit proof only against the current Purchase ID.' });
+      }
+      if (['Paid', 'Refunded'].includes(String(linkedJob.paymentStatus || ''))) {
+        return res.status(409).json({ success: false, message: 'This job payment is already paid or refunded and cannot be resubmitted.' });
+      }
+    }
+
     const settingsResult = await PaymentSettingsRepository.getPublicSettings();
     const settings = settingsResult?.settings || null;
     if (!settingsResult?.isConfigured || !settings) {

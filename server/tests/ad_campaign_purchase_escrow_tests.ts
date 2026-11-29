@@ -48,6 +48,9 @@ async function run() {
   let refundUser = await UserRepository.getByIdAsync(refundUserId);
   assert.equal(refundUser.walletBalance, 200, 'excess deposit and prior wallet funds remain available');
   assert.equal(refundUser.walletEscrowBalance, 400, 'only the purchased campaign amount is reserved');
+  await PaymentRepository.linkAdvertisement(String(refundTx.id), 'ad-escrow-refund-1', 'Refund test campaign');
+  const linkedRefundTx = await PaymentRepository.getByIdAsync(String(refundTx.id));
+  assert.equal(linkedRefundTx.campaignPurchaseStatus, 'CAMPAIGN_SUBMITTED', 'campaign link advances the purchase to content review');
 
   const refunded = await PaymentRepository.resolveAdvertisementEscrow(
     String(refundTx.id), 'refund', 'Test Admin', 'Admin', 'Campaign content rejected'
@@ -63,6 +66,7 @@ async function run() {
   const captureTx = await submitCampaignDeposit(captureUserId, 500, 400, 'CAPTURE');
   const approvedForCapture = await PaymentRepository.verify(String(captureTx.id), 'approve');
   assert.equal(approvedForCapture.escrowStatus, 'HELD', 'campaign awaits content approval while funds remain held');
+  await PaymentRepository.linkAdvertisement(String(captureTx.id), 'ad-escrow-capture-1', 'Capture test campaign');
   const captured = await PaymentRepository.resolveAdvertisementEscrow(
     String(captureTx.id), 'approve', 'Test Admin', 'Admin'
   );

@@ -137,20 +137,65 @@ async function getTransactionsCollection() {
 let indexInitializationPromise: Promise<void> | null = null;
 let indexesReady = false;
 
-async function ensureUniqueTransactionIndex(coll: any, field: 'id' | 'transactionId' | 'idempotencyKey'): Promise<void> {
+type TransactionUniqueField = 'id' | 'transactionId' | 'idempotencyKey';
+
+function isPlainRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function hasExactSingleFieldKey(index: any, field: TransactionUniqueField): boolean {
+  if (!index || !isPlainRecord(index.key)) return false;
+  const keys = Object.entries(index.key);
+  return keys.length === 1 && keys[0][0] === field && keys[0][1] === 1;
+}
+
+function isExactStringPartialFilter(filter: unknown, field: TransactionUniqueField): boolean {
+  if (!isPlainRecord(filter)) return false;
+  const topKeys = Object.keys(filter);
+  if (topKeys.length !== 1 || topKeys[0] !== field) return false;
+  const condition = filter[field];
+  if (!isPlainRecord(condition)) return false;
+  const condKeys = Object.keys(condition);
+  return condKeys.length === 1 && condKeys[0] === '$type' && condition.$type === 'string';
+}
+
+function isCompatibleTransactionIndex(index: any, field: TransactionUniqueField): boolean {
+  if (!hasExactSingleFieldKey(index, field)) return false;
+  if (index.unique !== true) return false;
+  if (field === 'id') {
+    return !index.partialFilterExpression;
+  }
+  if (index.sparse === true) {
+    return false;
+  }
+  return isExactStringPartialFilter(index.partialFilterExpression, field);
+}
+
+function getTargetIndexOptions(field: TransactionUniqueField): Record<string, any> {
+  if (field === 'id') {
+    return { unique: true, sparse: true };
+  }
+  return {
+    unique: true,
+    partialFilterExpression: { [field]: { $type: 'string' } }
+  };
+}
+
+async function ensureUniqueTransactionIndex(coll: any, field: TransactionUniqueField): Promise<void> {
   const keyPattern = { [field]: 1 };
   const indexes = await coll.listIndexes().toArray();
-  const existing = indexes.find((index: any) => {
-    const keys = Object.entries(index.key || {});
-    return keys.length === 1 && keys[0][0] === field && keys[0][1] === 1;
-  });
+  const matching = (Array.isArray(indexes) ? indexes : []).filter((index: any) =>
+    hasExactSingleFieldKey(index, field)
+  );
 
-  // A pre-existing global unique index satisfies the transaction uniqueness
-  // requirement even if it was created with a different name or sparse option.
-  if (existing) {
-    if (existing.unique === true && !existing.partialFilterExpression) return;
+  if (matching.length > 0) {
+    const compatible = matching.length === 1 && isCompatibleTransactionIndex(matching[0], field);
+    if (compatible) return;
+    const reason = matching.some((index: any) => index?.unique !== true)
+      ? 'is not unique'
+      : 'has an incompatible index definition or partialFilterExpression';
     const conflict: any = new Error(
-      `Existing transactions index for "${field}" is not globally unique. A safe index migration is required; no index was dropped.`
+      `Existing transactions index for "${field}" ${reason}. A safe index migration is required; no index was dropped.`
     );
     conflict.code = 86;
     conflict.keyPattern = keyPattern;
@@ -158,19 +203,16 @@ async function ensureUniqueTransactionIndex(coll: any, field: 'id' | 'transactio
   }
 
   try {
-    await coll.createIndex(keyPattern, { unique: true, sparse: true });
+    await coll.createIndex(keyPattern, getTargetIndexOptions(field));
   } catch (createError: any) {
     // Another server instance may have created the index between listIndexes
     // and createIndex. Re-check before treating the operation as a failure.
     const refreshed = await coll.listIndexes().toArray();
-    const compatible = refreshed.some((index: any) => {
-      const keys = Object.entries(index.key || {});
-      return keys.length === 1 &&
-        keys[0][0] === field &&
-        keys[0][1] === 1 &&
-        index.unique === true &&
-        !index.partialFilterExpression;
-    });
+    const refreshedMatching = (Array.isArray(refreshed) ? refreshed : []).filter((index: any) =>
+      hasExactSingleFieldKey(index, field)
+    );
+    const compatible =
+      refreshedMatching.length === 1 && isCompatibleTransactionIndex(refreshedMatching[0], field);
     if (!compatible) throw createError;
   }
 }
@@ -189,9 +231,10 @@ export async function ensureTransactionIndexesReady(): Promise<void> {
   const currentInit = (async () => {
     try {
       const coll = await getTransactionsCollection();
-      // Existing production indexes may have been created with compatible options
-      // (for example, unique without sparse). Verify the actual index definition
-      // before attempting createIndex, which can fail with MongoDB error 86.
+      // Verify existing MongoDB indexes before creating any index:
+      // - `id` uses a global unique index.
+      // - `transactionId` and `idempotencyKey` use Option B partial unique indexes
+      //   scoped to `{ [field]: { $type: 'string' } }` so omitted/null keys do not collide.
       await ensureUniqueTransactionIndex(coll, 'id');
       await ensureUniqueTransactionIndex(coll, 'transactionId');
       await ensureUniqueTransactionIndex(coll, 'idempotencyKey');

@@ -137,6 +137,44 @@ async function getTransactionsCollection() {
 let indexInitializationPromise: Promise<void> | null = null;
 let indexesReady = false;
 
+async function ensureUniqueTransactionIndex(coll: any, field: 'id' | 'transactionId' | 'idempotencyKey'): Promise<void> {
+  const keyPattern = { [field]: 1 };
+  const indexes = await coll.listIndexes().toArray();
+  const existing = indexes.find((index: any) => {
+    const keys = Object.entries(index.key || {});
+    return keys.length === 1 && keys[0][0] === field && keys[0][1] === 1;
+  });
+
+  // A pre-existing global unique index satisfies the transaction uniqueness
+  // requirement even if it was created with a different name or sparse option.
+  if (existing) {
+    if (existing.unique === true && !existing.partialFilterExpression) return;
+    const conflict: any = new Error(
+      `Existing transactions index for "${field}" is not globally unique. A safe index migration is required; no index was dropped.`
+    );
+    conflict.code = 86;
+    conflict.keyPattern = keyPattern;
+    throw conflict;
+  }
+
+  try {
+    await coll.createIndex(keyPattern, { unique: true, sparse: true });
+  } catch (createError: any) {
+    // Another server instance may have created the index between listIndexes
+    // and createIndex. Re-check before treating the operation as a failure.
+    const refreshed = await coll.listIndexes().toArray();
+    const compatible = refreshed.some((index: any) => {
+      const keys = Object.entries(index.key || {});
+      return keys.length === 1 &&
+        keys[0][0] === field &&
+        keys[0][1] === 1 &&
+        index.unique === true &&
+        !index.partialFilterExpression;
+    });
+    if (!compatible) throw createError;
+  }
+}
+
 export async function ensureTransactionIndexesReady(): Promise<void> {
   if (isPureInMemoryTest() || !isMongoActive()) {
     indexesReady = true;
@@ -151,16 +189,23 @@ export async function ensureTransactionIndexesReady(): Promise<void> {
   const currentInit = (async () => {
     try {
       const coll = await getTransactionsCollection();
-      await coll.createIndex({ id: 1 }, { unique: true, sparse: true });
-      await coll.createIndex({ transactionId: 1 }, { unique: true, sparse: true });
-      await coll.createIndex({ idempotencyKey: 1 }, { unique: true, sparse: true });
+      // Existing production indexes may have been created with compatible options
+      // (for example, unique without sparse). Verify the actual index definition
+      // before attempting createIndex, which can fail with MongoDB error 86.
+      await ensureUniqueTransactionIndex(coll, 'id');
+      await ensureUniqueTransactionIndex(coll, 'transactionId');
+      await ensureUniqueTransactionIndex(coll, 'idempotencyKey');
       indexesReady = true;
       console.log('[PaymentRepository] MongoDB unique indexes verified successfully on transactions collection.');
     } catch (err: any) {
       indexesReady = false;
       console.error(
         '[PaymentRepository] Error: Transaction index initialization failed:',
-        err?.code ?? err?.name ?? 'INDEX_INIT_FAILED'
+        {
+          code: err?.code ?? 'INDEX_INIT_FAILED',
+          name: err?.name ?? 'Error',
+          message: typeof err?.message === 'string' ? err.message : 'No error message provided'
+        }
       );
       throw new TransactionIndexInitializationError();
     } finally {

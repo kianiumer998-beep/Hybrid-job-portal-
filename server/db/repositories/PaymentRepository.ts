@@ -810,7 +810,7 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || tx.type !== 'Advertisement') {
+      if (!tx || !['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type))) {
         throw new Error('The linked campaign payment transaction could not be verified.');
       }
       if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');

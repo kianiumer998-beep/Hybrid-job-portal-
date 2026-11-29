@@ -383,7 +383,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
 
           if (Number(verifiedTx.escrowAmount ?? verifiedTx.amount) !== Number(calc.finalPrice)) {
             const mismatchErr: any = new Error(
-              `Payment transaction amount (${verifiedTx.amount} PKR) does not match authoritative campaign price (${calc.finalPrice} PKR).`
+              `Reserved campaign amount (${verifiedTx.escrowAmount ?? verifiedTx.amount} PKR) does not match authoritative campaign price (${calc.finalPrice} PKR).`
             );
             mismatchErr.statusCode = 400;
             throw mismatchErr;

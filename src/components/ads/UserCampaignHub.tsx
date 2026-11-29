@@ -233,6 +233,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setSelectedCampaignPurchase(tx);
     setFormPlacement(snapshot.placement as AdPlacement);
     setSelectedDurationId(String(snapshot.durationPresetId || ''));
+    setFormSmsRecipientsCount(Number(snapshot.smsRecipientsCount || 0));
     setFormType(snapshot.placement === 'sms-broadcast' ? 'sms' : snapshot.placement === 'popup-modal' ? 'popup' : snapshot.placement === 'toast-float' ? 'notification' : snapshot.placement === 'sidebar' ? 'text' : 'banner');
     if (Array.isArray(snapshot.targetPages) && snapshot.targetPages.length) setFormTargetPages(snapshot.targetPages as AdTargetPage[]);
     changeActiveSubTab('create');

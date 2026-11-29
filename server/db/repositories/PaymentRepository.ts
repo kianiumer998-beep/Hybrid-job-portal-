@@ -810,14 +810,61 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || tx.type !== 'Advertisement' || tx.paymentMethod !== 'Wallet Balance') {
-        throw new Error('The linked campaign wallet transaction could not be verified.');
+      if (!tx || !['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type))) {
+        throw new Error('The linked campaign payment transaction could not be verified.');
       }
-      if (!tx.userId) throw new Error('Campaign wallet transaction is missing its user account reference.');
+      if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');
       const amount = Number(tx.escrowAmount ?? tx.amount);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign escrow amount is invalid.');
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign payment amount is invalid.');
       const now = new Date().toISOString();
       const isRefund = action === 'refund';
+
+      // Manual/mobile-banking payments are already externally received. Content rejection
+      // returns their verified value to the user's wallet exactly once; content approval
+      // only records the moderation outcome and never mutates the wallet.
+      if (tx.paymentMethod !== 'Wallet Balance') {
+        if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
+          throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
+        }
+        if (isRefund && tx.status === 'Refunded') {
+          return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+        }
+        if (!isRefund) {
+          const approvedTx = await this.updateAsync(cleanId, {
+            campaignContentApprovedAt: now,
+            campaignContentApprovedBy: actorName || 'Administrator',
+            updatedAt: now
+          });
+          if (!approvedTx) throw new Error('Campaign approval was saved but payment transaction metadata could not be updated.');
+          return { transaction: approvedTx, alreadySettled: false };
+        }
+        const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+          String(tx.userId), amount, `ad-manual-content-refund-${cleanId}`
+        );
+        if (!restoredUser) throw new Error('Verified campaign payment could not be released to the user wallet. Manual reconciliation is required.');
+        const refundReferenceId = `AD-REF-${tx.transactionId || cleanId}`;
+        const refundedTx = await this.updateAsync(cleanId, {
+          status: 'Refunded',
+          refunded: true,
+          refundedAmount: amount,
+          refundedAt: now,
+          refundReferenceId,
+          compensationReason: reason || 'Campaign content rejected by administrator; verified payment released to wallet.',
+          compensationBalanceAfter: Number(restoredUser.walletBalance),
+          adminNote: `Campaign payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+          updatedAt: now
+        });
+        if (!refundedTx) throw new Error('Wallet refund completed but transaction finalization failed. Retry the same review action to reconcile safely.');
+        await AuditRepository.addAfterPrimaryOperation({
+          user: actorName || 'Administrator', role: actorRole || 'Admin',
+          action: 'Campaign Manual Payment Released to Wallet',
+          target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+          status: 'Warning',
+          metadata: { transactionId: cleanId, userId: tx.userId, adId: tx.adIdRef, amount, refundReferenceId }
+        }, 'PaymentRepository.resolveAdvertisementEscrow');
+        return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+      }
+
       const settledState = isRefund ? 'RELEASED' : 'CAPTURED';
       const settlingState = isRefund ? 'SETTLING_RELEASE' : 'SETTLING_CAPTURE';
 
@@ -1521,44 +1568,71 @@ export class PaymentRepository {
           throw new Error('Cannot approve Job Posting: transaction is missing jobIdRef.');
         }
 
-        let approvedJob: any = null;
-        try {
-          approvedJob = await JobRepository.approvePending(String(tx.jobIdRef));
-        } catch (jobErr: any) {
+        const pendingJob = await JobRepository.getById(String(tx.jobIdRef));
+        if (!pendingJob || String(pendingJob.status || '').toLowerCase() !== 'pending') {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: jobErr?.message || 'Job activation uncertain',
+            rejectionReason: 'Linked job is missing or is no longer awaiting content review.',
             updatedAt: new Date().toISOString()
           });
-          throw jobErr;
+          throw new Error('Cannot approve Job Posting payment: linked job is missing or no longer pending content review.');
         }
 
-        if (!approvedJob) {
+        const paymentVerifiedAt = new Date().toISOString();
+        const paymentMarkedJob = await JobRepository.update(String(tx.jobIdRef), {
+          paymentStatus: 'Paid',
+          paymentTransactionId: String(tx.id),
+          paymentVerifiedAt,
+          ...(tx.jobPricingSnapshot ? { paidJobPricingSnapshot: tx.jobPricingSnapshot } : {})
+        });
+        if (!paymentMarkedJob) {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: 'Failed to activate pending job.',
+            rejectionReason: 'Payment was verified but the linked job payment state could not be saved.',
             updatedAt: new Date().toISOString()
           });
-          throw new Error('Cannot approve Job Posting: failed to activate pending job.');
+          throw new Error('Job payment was verified but its linked job record could not be updated. Manual reconciliation is required.');
         }
 
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Job remains pending separate content approval.'
         });
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
+        const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          AdRepository.update(String(tx.adIdRef), {
+          const linkedAd = AdRepository.getById(String(tx.adIdRef));
+          if (!linkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Linked campaign was not found during payment verification.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Cannot approve campaign payment: linked campaign was not found.');
+          }
+          // Payment verification is not content approval. Keep the campaign's existing
+          // moderation status and let the dedicated campaign review action start its duration.
+          const paymentMarkedAd = await AdRepository.updateAsync(String(tx.adIdRef), {
             paymentStatus: 'Paid',
-            approvalStatus: 'Approved',
-            status: 'active'
+            paymentTransactionId: String(tx.id),
+            transactionRef: String(tx.transactionId || tx.id),
+            paymentVerifiedAt,
+            ...(tx.adPricingSnapshot ? { paidAdPricingSnapshot: tx.adPricingSnapshot } : {})
           });
+          if (!paymentMarkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Payment was verified but the linked campaign payment state could not be saved.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Campaign payment was verified but its linked campaign record could not be updated. Manual reconciliation is required.');
+          }
         }
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Campaign remains subject to separate content approval.'
         });
       } else {
         await this.updateAsync(id, {
@@ -1569,21 +1643,86 @@ export class PaymentRepository {
         throw new Error(`Cannot approve transaction: unsupported transaction type "${tx.type}".`);
       }
     } else {
-      if ((tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') && tx.adIdRef) {
-        AdRepository.update(String(tx.adIdRef), {
-          paymentStatus: 'Refunded',
-          approvalStatus: 'Rejected',
-          status: 'rejected'
-        });
-      }
+      // Payment-proof rejection is separate from content rejection. Keep the linked
+      // job/campaign pending so the same Purchase ID can be submitted again.
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
+        ...(['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && tx.paymentMethod !== 'Wallet Balance'
+          ? { paymentResubmissionAllowed: true, paymentRejectedAt: new Date().toISOString() }
+          : {}),
         updatedAt: new Date().toISOString()
       });
     }
 
     return await this.getByIdAsync(id);
+  }
+
+  static async resolveJobPostingPayment(
+    txId: string,
+    action: 'approve' | 'refund',
+    actorName: string,
+    actorRole: string,
+    reason?: string
+  ): Promise<{ transaction: any; alreadySettled: boolean; refundReferenceId?: string }> {
+    const cleanId = String(txId || '').trim();
+    if (!cleanId) throw new Error('Job posting payment transaction reference is required.');
+    const tx = await this.getByIdAsync(cleanId);
+    if (!tx || !['Job Posting', 'Job Posting Fee'].includes(String(tx.type))) {
+      throw new Error('The linked job posting payment transaction could not be verified.');
+    }
+    if (!tx.userId) throw new Error('Job posting payment is missing its user account reference.');
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Job posting payment amount is invalid.');
+    const now = new Date().toISOString();
+
+    if (action === 'approve') {
+      if (tx.status !== 'Success') throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);
+      const approvedTx = await this.updateAsync(cleanId, {
+        jobContentApprovedAt: now,
+        jobContentApprovedBy: actorName || 'Administrator',
+        updatedAt: now
+      });
+      if (!approvedTx) throw new Error('Job content approval could not be recorded against its payment transaction.');
+      return { transaction: approvedTx, alreadySettled: Boolean(tx.jobContentApprovedAt) };
+    }
+
+    if (tx.status === 'Refunded' || tx.jobContentRefunded === true) {
+      return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+    }
+    if (tx.status !== 'Success') {
+      throw new Error(`Job posting payment is not verified and cannot be refunded (transaction status: ${tx.status}).`);
+    }
+
+    // Both wallet-deducted and externally verified job payments are released to the
+    // wallet after content rejection. The operation key makes retries exactly-once.
+    const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+      String(tx.userId), amount, `job-content-refund-${cleanId}`
+    );
+    if (!restoredUser) throw new Error('Verified job payment could not be released to the user wallet. Manual reconciliation is required.');
+    const refundReferenceId = `JOB-REF-${tx.transactionId || cleanId}`;
+    const refundedTx = await this.updateAsync(cleanId, {
+      status: 'Refunded',
+      refunded: true,
+      refundedAmount: amount,
+      refundedAt: now,
+      refundReferenceId,
+      jobContentRefunded: true,
+      compensationReason: reason || 'Job content rejected by administrator; verified payment released to wallet.',
+      compensationBalanceAfter: Number(restoredUser.walletBalance),
+      adminNote: `Job posting payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+      updatedAt: now
+    });
+    if (!refundedTx) throw new Error('Wallet refund completed but job payment transaction finalization failed. Retry the same action to reconcile safely.');
+    await AuditRepository.addAfterPrimaryOperation({
+      user: actorName || 'Administrator',
+      role: actorRole || 'Admin',
+      action: 'Job Posting Payment Released to Wallet',
+      target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+      status: 'Warning',
+      metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount, refundReferenceId }
+    }, 'PaymentRepository.resolveJobPostingPayment');
+    return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
   }
 
   static async getUserWalletAsync(userId: string): Promise<any> {

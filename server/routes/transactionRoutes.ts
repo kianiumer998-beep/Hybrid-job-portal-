@@ -863,11 +863,13 @@ transactionRouter.post('/', async (req, res) => {
         const rawRequestedPlan = typeof requestedPlanId === 'string' && requestedPlanId.trim()
           ? requestedPlanId.trim()
           : (typeof plan === 'string' && plan.trim() ? plan.trim() : '');
-        // The selected ad placement/duration is carried as checkout context
-        // for the existing payment-proof -> wallet-credit -> campaign workflow.
-        // It is not a subscription package ID and must not be validated as one.
+        // Ad placement/duration and paid job-tier selections are checkout purchase
+        // contexts, not subscription package IDs. Keep them out of subscription
+        // package resolution; their authoritative purchase snapshots are handled
+        // by their dedicated payment/fulfilment flow.
         const isCampaignPlacementIntent = rawRequestedPlan.startsWith('ad_');
-        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isCampaignPlacementIntent) {
+        const isJobTierIntent = rawRequestedPlan.startsWith('job_tier_');
+        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isCampaignPlacementIntent && !isJobTierIntent) {
           const pricingConfig = (await PricingRepository.get()) || {};
           const packages = pricingConfig.subscriptionPackages || [];
           let targetPackage: any = packages.find((p: any) => p.id === rawRequestedPlan && p.enabled === true);
@@ -1357,6 +1359,23 @@ transactionRouter.post('/', async (req, res) => {
         createdAt: new Date().toISOString()
       });
 
+      // Record the exact pending job Purchase ID before a manual proof enters review.
+      // This blocks content approval until PaymentRepository.verify marks this same purchase Paid.
+      if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0 && paymentMethod !== 'Wallet Balance') {
+        const pendingPaymentJob = await JobRepository.update(safeJobIdRef, {
+          paymentStatus: 'Pending',
+          paymentTransactionId: String(newTx.id),
+          pendingJobPricingSnapshot: resolvedJobPricingSnapshot
+        });
+        if (!pendingPaymentJob) {
+          return res.status(503).json({
+            success: false,
+            transaction: newTx,
+            message: 'Payment proof was recorded, but the linked job payment state needs reconciliation. Job content approval remains blocked until this Purchase ID is reconciled.'
+          });
+        }
+      }
+
       let finalStatus: 'Pending' | 'Success' = 'Pending';
 
       if (paymentMethod === 'Wallet Balance') {
@@ -1594,71 +1613,18 @@ transactionRouter.post('/', async (req, res) => {
               newTx.walletMutationState = 'DEDUCTED';
             }
 
-            if (effectiveType === 'Job Posting' && safeJobIdRef) {
-              let approvedJob: any = null;
-              let jobApproveErrorToThrow: any = null;
-
-              try {
-                approvedJob = await JobRepository.approvePending(safeJobIdRef);
-              } catch (jobApproveErr) {
-                try {
-                  const verifyJobs = await JobRepository.getJobsByIds([String(safeJobIdRef)]);
-                  const verifiedJob = verifyJobs[0] || null;
-                  if (verifiedJob && verifiedJob.status === 'Approved') {
-                    approvedJob = verifiedJob;
-                  } else {
-                    jobApproveErrorToThrow = jobApproveErr;
-                  }
-                } catch {
-                  if (walletMutationState === 'DEDUCTED') {
-                    walletMutationState = 'UNCERTAIN';
-                  }
-                  throw jobApproveErr;
-                }
-              }
-
-              if (!approvedJob) {
-                if (walletMutationState === 'DEDUCTED' && enforcedAmount > 0) {
-                  walletMutationState = 'ROLLING_BACK';
-                  try {
-                    await persistTransactionState(
-                      newTx.id,
-                      { walletMutationState: 'ROLLING_BACK', updatedAt: new Date().toISOString() },
-                      { key: 'walletMutationState', expected: 'ROLLING_BACK' }
-                    );
-                    newTx.walletMutationState = 'ROLLING_BACK';
-
-                    const restoredUser = await UserRepository.creditWalletBalanceAsync(
-                      effectiveUserId,
-                      enforcedAmount
-                    );
-                    if (restoredUser) {
-                      walletMutationState = 'ROLLED_BACK';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLED_BACK',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLED_BACK';
-                    } else {
-                      walletMutationState = 'ROLLBACK_FAILED';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLBACK_FAILED';
-                    }
-                  } catch {
-                    walletMutationState = 'ROLLBACK_FAILED';
-                    try {
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                    } catch {}
-                    newTx.walletMutationState = 'ROLLBACK_FAILED';
-                  }
-                }
-                throw jobApproveErrorToThrow || new Error('Failed to activate job posting after wallet deduction.');
+            if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0) {
+              // Wallet payment completes the payment leg only. Keep the job pending
+              // moderation until its content is separately approved by an administrator.
+              const paymentVerifiedAt = new Date().toISOString();
+              const paymentMarkedJob = await JobRepository.update(safeJobIdRef, {
+                paymentStatus: 'Paid',
+                paymentTransactionId: String(newTx.id),
+                paymentVerifiedAt,
+                ...(resolvedJobPricingSnapshot ? { paidJobPricingSnapshot: resolvedJobPricingSnapshot } : {})
+              });
+              if (!paymentMarkedJob) {
+                throw new Error('Wallet payment was deducted but the linked pending job payment state could not be saved. Wallet reconciliation is required.');
               }
             }
           }
@@ -1782,7 +1748,144 @@ transactionRouter.post('/', async (req, res) => {
   }
 });
 
-// 3. Admin Approve / Reject Payment Verification Proof
+// 3. Resubmit rejected proof against the same immutable purchase transaction.
+transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
+  try {
+    const userId = String(req.user?.userId || req.user?.id || '').trim();
+    if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
+
+    const tx = await PaymentRepository.getByIdAsync(String(req.params.id));
+    if (!tx) return res.status(404).json({ success: false, message: 'Purchase transaction not found.' });
+    if (String(tx.userId || '') !== userId) {
+      return res.status(403).json({ success: false, message: 'You cannot resubmit proof for another account.' });
+    }
+    if (tx.status !== 'Failed' || tx.paymentResubmissionAllowed !== true) {
+      return res.status(409).json({ success: false, message: 'This Purchase ID is not eligible for payment-proof resubmission.' });
+    }
+    if (!['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || tx.paymentMethod === 'Wallet Balance') {
+      return res.status(409).json({ success: false, message: 'Only rejected manual Ad Here or Job Posting payments can be resubmitted through this action.' });
+    }
+
+    const settingsResult = await PaymentSettingsRepository.getPublicSettings();
+    const settings = settingsResult?.settings || null;
+    if (!settingsResult?.isConfigured || !settings) {
+      return res.status(503).json({ success: false, message: 'Payment instructions are temporarily unavailable. Your Purchase ID has not been changed.' });
+    }
+    const resolvedMethod = resolvePaymentMethod(String(tx.paymentMethod || ''), settings);
+    if (!resolvedMethod.method) {
+      return res.status(409).json({ success: false, message: resolvedMethod.error || 'The original payment method is no longer enabled. Contact support before paying again.' });
+    }
+    const methodConfig = resolvedMethod.method;
+
+    const rawTid = typeof req.body?.transactionId === 'string' ? req.body.transactionId.trim().slice(0, 160) : '';
+    const cleanScreenshot = typeof req.body?.proofScreenshotUrl === 'string' ? req.body.proofScreenshotUrl.trim() : '';
+    const cleanSenderName = typeof req.body?.senderName === 'string' ? req.body.senderName.trim().slice(0, 120) : '';
+    const cleanSenderPhone = typeof req.body?.senderPhoneOrAccount === 'string' ? req.body.senderPhoneOrAccount.trim().slice(0, 80) : '';
+    const cleanBank = typeof req.body?.depositBankOrWalletName === 'string' ? req.body.depositBankOrWalletName.trim().slice(0, 120) : '';
+    let cleanProofNote = typeof req.body?.proofNote === 'string' ? req.body.proofNote.trim().slice(0, 2000) : '';
+
+    if (methodConfig.transactionIdRequired && !rawTid) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.transactionIdLabel || 'Transaction ID (TID)'}.` });
+    }
+    if (methodConfig.screenshotRequired && !cleanScreenshot) {
+      return res.status(400).json({ success: false, message: `Please upload a ${methodConfig.screenshotLabel || 'Payment Receipt Screenshot'}.` });
+    }
+    if (!rawTid && !cleanScreenshot) {
+      return res.status(400).json({ success: false, message: 'Please provide a new transaction reference or payment receipt screenshot.' });
+    }
+    if (cleanScreenshot) {
+      const validation = validateJobPostingReceiptScreenshot(cleanScreenshot);
+      if (!validation.isValid) return res.status(validation.status).json({ success: false, message: validation.message });
+    }
+    if (methodConfig.senderNameRequired && !cleanSenderName) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.senderNameLabel || 'Sender Name / Account Holder'}.` });
+    }
+    if (methodConfig.senderPhoneRequired && !cleanSenderPhone) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.senderPhoneLabel || 'Sender Mobile / Account Number'}.` });
+    }
+    if (methodConfig.proofNoteRequired && !cleanProofNote) {
+      return res.status(400).json({ success: false, message: `Please provide ${methodConfig.proofNoteLabel || 'a payment note'}.` });
+    }
+
+    const resubmissionAnswers = extractCustomFieldAnswers(cleanProofNote, req.body?.customFieldValues, req.body?.customFields);
+    if (Array.isArray(methodConfig.customFields) && methodConfig.customFields.length > 0) {
+      for (const field of methodConfig.customFields) {
+        if (!field?.required) continue;
+        const fieldId = String(field.id || '').trim().toLowerCase();
+        const fieldLabel = String(field.label || '').trim().toLowerCase();
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? '';
+        if (!String(answer || '').trim()) {
+          return res.status(400).json({ success: false, message: `Please enter the required field "${field.label}".` });
+        }
+      }
+    }
+
+    if (rawTid) {
+      const existingReference = await PaymentRepository.findByTransactionIdAsync(rawTid);
+      if (existingReference && String(existingReference.id) !== String(tx.id)) {
+        return res.status(409).json({ success: false, message: 'This payment reference is already recorded against another transaction.' });
+      }
+    }
+
+    cleanProofNote = cleanProofNote
+      .replace(/-{2,}\s*Custom Proof Details\s*-{2,}/gi, '[Custom Proof Details]')
+      .trim();
+
+    // Persist custom proof answers using the administrator-defined labels, just as the
+    // original payment submission does. Validation alone is not enough: finance reviewers
+    // must be able to see the resubmitted custom details in Payment History.
+    const authoritativeCustomLines = (Array.isArray(methodConfig.customFields) ? [...methodConfig.customFields] : [])
+      .sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((field: any) => {
+        const fieldId = String(field?.id || '').trim().toLowerCase();
+        const fieldLabel = String(field?.label || '').trim().toLowerCase();
+        const strippedLabel = String(field?.label || '').replace(/[:\r\n]+/g, ' ').trim().toLowerCase();
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? resubmissionAnswers.get(strippedLabel) ?? '';
+        const safeLabel = String(field?.label || '').replace(/[\r\n:]+/g, ' ').trim();
+        const safeValue = String(answer || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
+        return safeLabel && safeValue && safeValue !== 'N/A' ? `${safeLabel}: ${safeValue}` : '';
+      })
+      .filter(Boolean);
+    if (authoritativeCustomLines.length > 0) {
+      const userNote = cleanProofNote.replace(/^User Note:\s*/i, '').trim();
+      cleanProofNote = `${userNote ? `User Note: ${userNote}` : 'User Note:'}\n\n--- Custom Proof Details ---\n${authoritativeCustomLines.join('\n')}`;
+    }
+
+    const updated = await PaymentRepository.updateAsync(String(tx.id), {
+      status: 'Pending',
+      ...(rawTid ? { transactionId: rawTid } : {}),
+      ...(cleanScreenshot ? { proofScreenshotUrl: cleanScreenshot } : {}),
+      ...(cleanSenderName ? { senderName: cleanSenderName } : {}),
+      ...(cleanSenderPhone ? { senderPhoneOrAccount: cleanSenderPhone } : {}),
+      ...(cleanBank ? { depositBankOrWalletName: cleanBank } : {}),
+      ...(cleanProofNote ? { proofNote: cleanProofNote } : {}),
+      paymentResubmissionAllowed: false,
+      paymentResubmittedAt: new Date().toISOString(),
+      rejectionReason: undefined,
+      updatedAt: new Date().toISOString()
+    });
+    if (!updated) return res.status(503).json({ success: false, message: 'Your proof could not be saved. Please retry; the original Purchase ID is unchanged.' });
+
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || 'Customer',
+      role: req.user?.role || 'Member',
+      action: 'Payment Proof Resubmitted',
+      target: `Purchase ID ${tx.id} (${tx.amount} ${tx.currency || 'PKR'})`,
+      status: 'Success',
+      metadata: { transactionId: tx.id, type: tx.type, paymentMethod: tx.paymentMethod }
+    }, 'PATCH /api/transactions/:id/resubmit');
+
+    return res.json({
+      success: true,
+      transaction: updated,
+      message: 'New payment proof has been submitted against the same Purchase ID. Administrator verification is pending.'
+    });
+  } catch (err: any) {
+    return sendSafeTransactionError(res, err, 'Could not resubmit payment proof.');
+  }
+});
+
+// 4. Admin Approve / Reject Payment Verification Proof
 transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage'), async (req, res) => {
   try {
     const { action, note, reason } = req.body;
@@ -1848,7 +1951,7 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
                 ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
                 : isApprove
                   ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
-                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}`;
+                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
 
           await NotificationRepository.createAsync({
             userId: tx.userId,
@@ -1863,6 +1966,7 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
               type: tx.type,
               action,
               reason: rejReason,
+              paymentResubmissionAllowed: tx.paymentResubmissionAllowed === true,
               ...(tx.type === 'Wallet Deposit' ? {
                 balanceAfter: tx.balanceAfter,
                 attachedPlanActivated: tx.attachedPlanActivated,

@@ -1742,7 +1742,7 @@ export class PricingRepository {
 
     const placementOption = campaignConfig.placementOptions?.find((option) => option.id === resolvedPlacement);
     const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card';
-    if (placementOption?.isEnabled === false || (isLandingCommercialPlacement && !placementOption)) {
+    if (!placementOption || placementOption.isEnabled !== true) {
       const placementError: any = new Error('This campaign placement is currently disabled or unavailable. Please select another placement.');
       placementError.statusCode = 409;
       throw placementError;
@@ -1789,8 +1789,27 @@ export class PricingRepository {
         ? Number(req.durationDays)
         : 1;
 
+    const durationPresetAliases: Record<string, string> = {
+      '6h': 'flash-6h',
+      '12h': 'halfday-12h',
+      '24h': 'fullday-24h',
+      '3d': 'weekend-3d',
+      '1w': 'week-1w',
+      '2w': 'biweekly-2w',
+      '1m': 'month-1m',
+      '2m': 'quarter-2m'
+    };
+    const canonicalPresetId = presetId ? (durationPresetAliases[presetId] || presetId) : undefined;
+    if (canonicalPresetId && canonicalPresetId !== 'custom') {
+      const selectedPreset = campaignConfig.durationPresets?.find((preset) => String(preset.id) === canonicalPresetId);
+      if (!selectedPreset || selectedPreset.isEnabled !== true) {
+        const durationDisabledError: any = new Error('The selected campaign duration package is no longer enabled. Please choose an enabled duration.');
+        durationDisabledError.statusCode = 400;
+        throw durationDisabledError;
+      }
+    }
     const resolvedDuration = resolveCampaignDuration(presetId, rawUnit, rawValue, campaignConfig);
-    if (presetId && Array.isArray(placementOption?.allowedDurationIds) && !placementOption.allowedDurationIds.includes(presetId)) {
+    if (canonicalPresetId && Array.isArray(placementOption.allowedDurationIds) && !placementOption.allowedDurationIds.includes(canonicalPresetId)) {
       const allowlistError: any = new Error('The selected duration package is not enabled for this ad placement.');
       allowlistError.statusCode = 400;
       throw allowlistError;

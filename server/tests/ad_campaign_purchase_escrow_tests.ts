@@ -60,6 +60,12 @@ async function run() {
   refundUser = await UserRepository.getByIdAsync(refundUserId);
   assert.equal(refundUser.walletBalance, 600, 'rejected campaign escrow returns to flexible wallet balance');
   assert.equal(refundUser.walletEscrowBalance, 0, 'rejected campaign no longer holds escrow');
+  const repeatedRefund = await PaymentRepository.resolveAdvertisementEscrow(
+    String(refundTx.id), 'refund', 'Test Admin', 'Admin', 'Repeated rejection'
+  );
+  assert.equal(repeatedRefund.alreadySettled, true, 'repeated rejection is idempotent');
+  refundUser = await UserRepository.getByIdAsync(refundUserId);
+  assert.equal(refundUser.walletBalance, 600, 'repeated rejection cannot credit the wallet twice');
 
   const captureUserId = 'ad-escrow-capture-user';
   await UserRepository.createAsync({ id: captureUserId, walletBalance: 0, walletEscrowBalance: 0 });
@@ -74,6 +80,10 @@ async function run() {
   const captureUser = await UserRepository.getByIdAsync(captureUserId);
   assert.equal(captureUser.walletBalance, 100, 'excess funds remain available after campaign approval');
   assert.equal(captureUser.walletEscrowBalance, 0, 'captured campaign amount leaves escrow');
+  const repeatedCapture = await PaymentRepository.resolveAdvertisementEscrow(
+    String(captureTx.id), 'approve', 'Test Admin', 'Admin'
+  );
+  assert.equal(repeatedCapture.alreadySettled, true, 'repeated approval is idempotent');
 
   const topUpUserId = 'ad-escrow-topup-user';
   await UserRepository.createAsync({ id: topUpUserId, walletBalance: 0, walletEscrowBalance: 0 });
@@ -101,7 +111,7 @@ async function run() {
   assert.equal(normalUser.walletBalance, 125, 'ordinary wallet deposit still credits the full amount');
   assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit remains outside campaign escrow');
 
-  console.log('Ad campaign purchase escrow tests passed (26 assertions).');
+  console.log('Ad campaign purchase escrow tests passed (30 assertions).');
 }
 
 run().catch((error) => {

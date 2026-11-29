@@ -429,7 +429,9 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     const reminderId = String(dueReminder.id).slice(0, 80);
     const eventId = `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${reminderId}:${hoursBefore}`;
     const title = `Ad Campaign Expiring Soon (${placementLabel})`;
-    const defaultMessage = `Your advertisement "${String(ad.title || 'Campaign')}" in ${placementLabel} will expire within ${hoursBefore} hour(s). Extend or renew your slot to keep traffic running.`;
+    const displayOffset = Number(dueReminder.offsetValue ?? hoursBefore);
+    const displayUnit = dueReminder.offsetUnit === 'days' ? 'day(s)' : 'hour(s)';
+    const defaultMessage = `Your advertisement "${String(ad.title || 'Campaign')}" in ${placementLabel} will expire within ${displayOffset} ${displayUnit}. Extend or renew your slot to keep traffic running.`;
     const message = typeof dueReminder.customMessage === 'string' && dueReminder.customMessage.trim()
       ? dueReminder.customMessage.trim().slice(0, 500)
       : defaultMessage;

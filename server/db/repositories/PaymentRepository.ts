@@ -827,7 +827,7 @@ export class PaymentRepository {
       // Manual/mobile-banking payments are already externally received. Content rejection
       // returns their verified value to the user's wallet exactly once; content approval
       // only records the moderation outcome and never mutates the wallet.
-      if (tx.paymentMethod !== 'Wallet Balance') {
+      if (tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
         if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
           throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
         }

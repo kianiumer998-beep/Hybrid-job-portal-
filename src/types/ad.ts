@@ -733,6 +733,7 @@ export const DEFAULT_AD_PRICING_CONFIG: AdPricingConfig = {
   },
   placementMultipliers: {
     'top-header': 1.25,
+    'top-header-mini-bar': 0.85,
     'feed-inline': 1.0,
     'popup-modal': 1.5,
     'toast-float': 0.9,

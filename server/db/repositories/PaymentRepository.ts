@@ -827,9 +827,9 @@ export class PaymentRepository {
       const now = new Date().toISOString();
       const isRefund = action === 'refund';
 
-      // Manual/mobile-banking payments are already externally received. Content rejection
-      // returns their verified value to the user's wallet exactly once; content approval
-      // only records the moderation outcome and never mutates the wallet.
+      // Legacy manual campaign payments without an escrow hold were externally received:
+      // rejection credits their verified amount to the wallet once. New Your Ad Here deposit
+      // purchases carry escrowStatus=HELD and are settled through the escrow path below.
       if (tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
         if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
           throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);

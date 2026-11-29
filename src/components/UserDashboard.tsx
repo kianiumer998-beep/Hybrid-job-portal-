@@ -4548,6 +4548,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           currentUser={currentUser}
           userAds={userAds}
           allAds={allAds}
+          paymentTransactions={userTransactions}
           pricingConfig={pricingConfig}
           campaignConfig={campaignConfig}
           initialSubTab={campaignSubTab}

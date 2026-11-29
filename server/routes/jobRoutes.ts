@@ -841,7 +841,10 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
 
     // Payment checks are unconditional: force may bypass duplicate detection, never payment verification.
     const paymentPendingJobs = await JobRepository.getPendingByIds(ids.map(String));
-    const paymentPendingMap = new Map<string, any>(paymentPendingJobs.map((job: any) => [String(job.id), job]));
+    const paymentPendingMap = new Map<string, any>();
+    for (const job of paymentPendingJobs) {
+      if (job?.id) paymentPendingMap.set(String(job.id), job);
+    }
     const allJobPaymentTransactions = await PaymentRepository.getAllAsync();
     const paymentBlockedIds = new Set<string>();
     for (const id of ids) {

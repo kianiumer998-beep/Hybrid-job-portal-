@@ -2360,7 +2360,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <div className="text-[11px] font-bold text-amber-200">Multi-Stage Expiry Reminder Schedule</div>
-                                <div className="text-[10px] text-slate-400">Up to 5 reminders. All use the channel switches above.</div>
+                                <div className="text-[10px] text-slate-400">Up to 5 reminders. Har stage ke channels aur message alag set ho sakte hain.</div>
                               </div>
                               <button
                                 type="button"

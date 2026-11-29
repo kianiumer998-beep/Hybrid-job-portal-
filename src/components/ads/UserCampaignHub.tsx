@@ -395,7 +395,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       durationDisplay: costCalculation.durationDisplay,
       durationPresetId: selectedDurationId,
       selectedDurationId: selectedDurationId,
-      campaignCostPkr: costCalculation.totalCostPkr,
+      campaignCostPkr: selectedCampaignPurchase ? Number(selectedCampaignPurchase.escrowAmount || selectedCampaignPurchase.campaignPurchaseSnapshot?.totalCostPkr || 0) : costCalculation.totalCostPkr,
       paymentStatus: selectedCampaignPurchase ? 'Escrow' : 'Pending Wallet Deduction',
       idempotencyKey: selectedCampaignPurchase ? `ad-campaign-purchase-${selectedCampaignPurchase.id}` : idempotencyKey,
       useSubscriptionCredit: Boolean(!selectedCampaignPurchase && useSubscriptionCredit && hasMatchingCampaignCredit),
@@ -1066,6 +1066,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300">Campaign Format / Medium</label>
                   <select
+                    disabled={Boolean(selectedCampaignPurchase)}
                     value={formType}
                     onChange={(e) => {
                       const t = e.target.value as AdType;
@@ -1198,6 +1199,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       <button
                         key={page.id}
                         type="button"
+                        disabled={Boolean(selectedCampaignPurchase)}
                         onClick={() => {
                           if (!isAvailable) {
                             setBannerNotice({
@@ -1321,7 +1323,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       {campaignConfig.formRules.allowCustomDateRange && (
                         <button
                           type="button"
-                          onClick={() => setSelectedDurationId('custom')}
+                          disabled={Boolean(selectedCampaignPurchase)}
+                           onClick={() => setSelectedDurationId('custom')}
                           className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                             selectedDurationId === 'custom'
                               ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-400 text-slate-950 font-black shadow-md'
@@ -1344,6 +1347,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                             min="1"
                             max={campaignConfig.formRules.maxCampaignDays || 365}
                             value={customDurationValue}
+                            disabled={Boolean(selectedCampaignPurchase)}
                             onChange={(e) => setCustomDurationValue(Math.max(1, parseInt(e.target.value) || 1))}
                             className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white"
                           />
@@ -1352,7 +1356,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           <label className="text-[11px] text-slate-400 font-bold">Time Unit</label>
                           <select
                             value={customDurationUnit}
-                            onChange={(e) => setCustomDurationUnit(e.target.value as AdDurationUnit)}
+                            disabled={Boolean(selectedCampaignPurchase)}
+                             onChange={(e) => setCustomDurationUnit(e.target.value as AdDurationUnit)}
                             className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white"
                           >
                             <option value="hours">Hours</option>

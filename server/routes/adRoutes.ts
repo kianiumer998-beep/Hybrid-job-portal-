@@ -299,7 +299,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         if (!verifiedTx) {
           return res.status(400).json({
             success: false,
-            message: 'A verified Advertisement wallet payment transaction is required before creating a campaign.'
+            message: 'A verified Advertisement purchase payment transaction is required before creating a campaign.'
           });
         }
 
@@ -351,14 +351,16 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        if (verifiedTx.paymentMethod !== 'Wallet Balance' || verifiedTx.status !== 'Success') {
+        if (verifiedTx.status !== 'Success' || PaymentRepository.isTransactionCompensated(verifiedTx)) {
           return res.status(400).json({
             success: false,
-            message: 'Advertisement wallet payment transaction has not been completed.'
+            message: 'The selected Advertisement purchase payment has not been verified or has already been refunded.'
           });
         }
 
-        // 3. Payment is verified as a completed, uncompensated Advertisement Wallet Balance transaction owned by user.
+        // 3. Payment is verified as a completed, uncompensated Advertisement purchase transaction owned by user.
+        // Wallet purchases must carry a held escrow; manual payments must match the immutable
+        // server-calculated placement and duration snapshot stored with the payment proof.
         // If campaign creation fails at any point below, safely compensate the user's wallet exactly once.
         let newAd: any = null;
         let calc: any = null;
@@ -382,6 +384,22 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             );
             mismatchErr.statusCode = 400;
             throw mismatchErr;
+          }
+          const paidSnapshot = verifiedTx.adPricingSnapshot;
+          if (!paidSnapshot ||
+            String(paidSnapshot.placement || '') !== String(calc.placement || '') ||
+            String(paidSnapshot.durationUnit || '') !== String(calc.durationUnit || '') ||
+            Number(paidSnapshot.durationValue) !== Number(calc.durationValue) ||
+            JSON.stringify([...(paidSnapshot.targetPages || [])].sort()) !== JSON.stringify([...(calc.targetPages || [])].sort()) ||
+            Number(paidSnapshot.smsRecipientsCount || 0) !== Number(calc.smsRecipientsCount || 0)) {
+            const selectionErr: any = new Error('The selected campaign placement, duration or audience does not match the paid Purchase ID. Start a new purchase if you want to change these selections.');
+            selectionErr.statusCode = 409;
+            throw selectionErr;
+          }
+          if (verifiedTx.paymentMethod === 'Wallet Balance' && verifiedTx.escrowStatus !== 'HELD' && Number(calc.finalPrice) > 0) {
+            const escrowErr: any = new Error('The campaign wallet payment is not safely held in escrow and cannot be attached to a campaign.');
+            escrowErr.statusCode = 409;
+            throw escrowErr;
           }
 
           if (adData.simulateFailure === true || adData.simulateCreationFailure === true) {
@@ -430,12 +448,13 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
           adData.campaignCostPkr = calc.finalPrice;
           adData.budget = calc.finalPrice;
-          if (calc.finalPrice > 0 && verifiedTx.escrowStatus === 'HELD') {
+          if (calc.finalPrice > 0 && verifiedTx.paymentMethod === 'Wallet Balance' && verifiedTx.escrowStatus === 'HELD') {
             adData.paymentStatus = 'Escrow';
             adData.escrowStatus = 'HELD';
             adData.escrowAmountPkr = calc.finalPrice;
           } else if (calc.finalPrice > 0) {
-            // Backward compatibility for already-debited transactions created before escrow tracking.
+            // A verified manual payment is assigned to this exact campaign purchase;
+            // it is not credited to the wallet or treated as a wallet escrow hold.
             adData.paymentStatus = 'Paid';
             delete adData.escrowStatus;
             delete adData.escrowAmountPkr;
@@ -456,6 +475,22 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             throw new Error('Failed to persist advertisement campaign record.');
           }
         } catch (creationErr: any) {
+          const statusCode =
+            typeof creationErr?.statusCode === 'number' && creationErr.statusCode >= 400
+              ? creationErr.statusCode
+              : 500;
+
+          if (verifiedTx.paymentMethod !== 'Wallet Balance') {
+            // External/manual payments cannot be auto-refunded on a transient campaign
+            // creation failure. Keep the verified Purchase ID intact for a safe retry.
+            return res.status(statusCode).json({
+              success: false,
+              compensated: false,
+              transaction: verifiedTx,
+              message: `${creationErr?.message || 'Error creating advertisement'}. Your verified payment remains linked to this Purchase ID; retry campaign creation without paying again.`
+            });
+          }
+
           const compensation = await PaymentRepository.compensateAdvertisementPayment(String(verifiedTx.id), {
             authenticatedUserId: String(authUserId),
             isAdmin,
@@ -465,11 +500,6 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             idempotencyKey: idempotencyKey || verifiedTx.idempotencyKey,
             actorName: req.user?.name || adData.submittedByUserName || adData.clientName
           });
-
-          const statusCode =
-            typeof creationErr?.statusCode === 'number' && creationErr.statusCode >= 400
-              ? creationErr.statusCode
-              : 500;
 
           return res.status(statusCode).json({
             success: false,
@@ -558,12 +588,14 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
     const amount = Number(existingAd.campaignCostPkr || 0);
-    const hasWalletPayment = Boolean(existingAd.walletTxId || existingAd.paymentTransactionId);
+    const linkedPaymentId = String(existingAd.walletTxId || existingAd.paymentTransactionId || '').trim();
+    const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
+    const hasLinkedPayment = Boolean(linkedPaymentId && linkedPayment);
+    const hasWalletEscrow = Boolean(linkedPayment?.paymentMethod === 'Wallet Balance' && existingAd.escrowStatus === 'HELD');
     let settlement: any = null;
-    if (hasWalletPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
-      const txId = String(existingAd.walletTxId || existingAd.paymentTransactionId);
+    if (hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
       settlement = await PaymentRepository.resolveAdvertisementEscrow(
-        txId,
+        linkedPaymentId,
         action as 'approve' | 'refund',
         req.user?.name || role || 'Administrator',
         role || 'Admin',
@@ -596,7 +628,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         status: 'active',
         approvalStatus: 'Approved',
         paymentStatus: amount > 0 && hasWalletPayment && existingAd.paymentStatus !== 'Exempt' ? 'Paid' : amount <= 0 && existingAd.paymentStatus === 'Escrow' ? 'Exempt' : existingAd.paymentStatus,
-        escrowStatus: hasWalletPayment && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
+        escrowStatus: hasWalletEscrow && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',
         scheduledStartAt: startDate.toISOString(),
@@ -608,7 +640,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         status: 'rejected',
         approvalStatus: 'Rejected',
         paymentStatus: settlement?.refundReferenceId ? 'Refunded' : amount <= 0 && existingAd.paymentStatus === 'Escrow' ? 'Exempt' : existingAd.paymentStatus,
-        escrowStatus: hasWalletPayment && amount > 0 ? 'RELEASED' : existingAd.escrowStatus,
+        escrowStatus: hasWalletEscrow && amount > 0 ? 'RELEASED' : existingAd.escrowStatus,
         rejectionReason: typeof req.body?.reason === 'string' && req.body.reason.trim()
           ? req.body.reason.trim().slice(0, 1000)
           : 'Rejected by administrator',
@@ -692,6 +724,26 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       return res.status(409).json({
         success: false,
         message: 'Subscription-credit campaign placement, duration and redemption record are locked. Use the dedicated review action for approval or rejection.'
+      });
+    }
+    const linkedPaidTransaction = existingAd.paymentTransactionId
+      ? PaymentRepository.getById(String(existingAd.paymentTransactionId))
+      : null;
+    const paidPurchaseSelectionLocked = Boolean(
+      linkedPaidTransaction &&
+      linkedPaidTransaction.status === 'Success' &&
+      Number(existingAd.campaignCostPkr || 0) > 0
+    );
+    if (paidPurchaseSelectionLocked && (
+      (Object.prototype.hasOwnProperty.call(updates, 'placement') && updates.placement !== existingAd.placement) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'durationUnit') && updates.durationUnit !== existingAd.durationUnit) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'durationValue') && Number(updates.durationValue) !== Number(existingAd.durationValue)) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'campaignCostPkr') && Number(updates.campaignCostPkr) !== Number(existingAd.campaignCostPkr)) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'targetPages') && JSON.stringify(updates.targetPages) !== JSON.stringify(existingAd.targetPages))
+    )) {
+      return res.status(409).json({
+        success: false,
+        message: 'This paid Purchase ID has locked its placement, duration, audience and price. Create a new purchase to change these selections.'
       });
     }
     if (

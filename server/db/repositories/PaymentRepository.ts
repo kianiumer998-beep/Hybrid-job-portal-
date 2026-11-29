@@ -1521,44 +1521,71 @@ export class PaymentRepository {
           throw new Error('Cannot approve Job Posting: transaction is missing jobIdRef.');
         }
 
-        let approvedJob: any = null;
-        try {
-          approvedJob = await JobRepository.approvePending(String(tx.jobIdRef));
-        } catch (jobErr: any) {
+        const pendingJob = await JobRepository.getById(String(tx.jobIdRef));
+        if (!pendingJob || String(pendingJob.status || '').toLowerCase() !== 'pending') {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: jobErr?.message || 'Job activation uncertain',
+            rejectionReason: 'Linked job is missing or is no longer awaiting content review.',
             updatedAt: new Date().toISOString()
           });
-          throw jobErr;
+          throw new Error('Cannot approve Job Posting payment: linked job is missing or no longer pending content review.');
         }
 
-        if (!approvedJob) {
+        const paymentVerifiedAt = new Date().toISOString();
+        const paymentMarkedJob = await JobRepository.update(String(tx.jobIdRef), {
+          paymentStatus: 'Paid',
+          paymentTransactionId: String(tx.id),
+          paymentVerifiedAt,
+          ...(tx.jobPricingSnapshot ? { paidJobPricingSnapshot: tx.jobPricingSnapshot } : {})
+        });
+        if (!paymentMarkedJob) {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: 'Failed to activate pending job.',
+            rejectionReason: 'Payment was verified but the linked job payment state could not be saved.',
             updatedAt: new Date().toISOString()
           });
-          throw new Error('Cannot approve Job Posting: failed to activate pending job.');
+          throw new Error('Job payment was verified but its linked job record could not be updated. Manual reconciliation is required.');
         }
 
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Job remains pending separate content approval.'
         });
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
+        const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          AdRepository.update(String(tx.adIdRef), {
+          const linkedAd = AdRepository.getById(String(tx.adIdRef));
+          if (!linkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Linked campaign was not found during payment verification.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Cannot approve campaign payment: linked campaign was not found.');
+          }
+          // Payment verification is not content approval. Keep the campaign's existing
+          // moderation status and let the dedicated campaign review action start its duration.
+          const paymentMarkedAd = await AdRepository.updateAsync(String(tx.adIdRef), {
             paymentStatus: 'Paid',
-            approvalStatus: 'Approved',
-            status: 'active'
+            paymentTransactionId: String(tx.id),
+            transactionRef: String(tx.transactionId || tx.id),
+            paymentVerifiedAt,
+            ...(tx.adPricingSnapshot ? { paidAdPricingSnapshot: tx.adPricingSnapshot } : {})
           });
+          if (!paymentMarkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Payment was verified but the linked campaign payment state could not be saved.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Campaign payment was verified but its linked campaign record could not be updated. Manual reconciliation is required.');
+          }
         }
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Campaign remains subject to separate content approval.'
         });
       } else {
         await this.updateAsync(id, {
@@ -1569,16 +1596,13 @@ export class PaymentRepository {
         throw new Error(`Cannot approve transaction: unsupported transaction type "${tx.type}".`);
       }
     } else {
-      if ((tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') && tx.adIdRef) {
-        AdRepository.update(String(tx.adIdRef), {
-          paymentStatus: 'Refunded',
-          approvalStatus: 'Rejected',
-          status: 'rejected'
-        });
-      }
+      // Payment-proof rejection is separate from content rejection. Keep the linked
+      // job/campaign pending so the same Purchase ID can be submitted again.
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
+        paymentResubmissionAllowed: true,
+        paymentRejectedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });
     }

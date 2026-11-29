@@ -1596,71 +1596,18 @@ transactionRouter.post('/', async (req, res) => {
               newTx.walletMutationState = 'DEDUCTED';
             }
 
-            if (effectiveType === 'Job Posting' && safeJobIdRef) {
-              let approvedJob: any = null;
-              let jobApproveErrorToThrow: any = null;
-
-              try {
-                approvedJob = await JobRepository.approvePending(safeJobIdRef);
-              } catch (jobApproveErr) {
-                try {
-                  const verifyJobs = await JobRepository.getJobsByIds([String(safeJobIdRef)]);
-                  const verifiedJob = verifyJobs[0] || null;
-                  if (verifiedJob && verifiedJob.status === 'Approved') {
-                    approvedJob = verifiedJob;
-                  } else {
-                    jobApproveErrorToThrow = jobApproveErr;
-                  }
-                } catch {
-                  if (walletMutationState === 'DEDUCTED') {
-                    walletMutationState = 'UNCERTAIN';
-                  }
-                  throw jobApproveErr;
-                }
-              }
-
-              if (!approvedJob) {
-                if (walletMutationState === 'DEDUCTED' && enforcedAmount > 0) {
-                  walletMutationState = 'ROLLING_BACK';
-                  try {
-                    await persistTransactionState(
-                      newTx.id,
-                      { walletMutationState: 'ROLLING_BACK', updatedAt: new Date().toISOString() },
-                      { key: 'walletMutationState', expected: 'ROLLING_BACK' }
-                    );
-                    newTx.walletMutationState = 'ROLLING_BACK';
-
-                    const restoredUser = await UserRepository.creditWalletBalanceAsync(
-                      effectiveUserId,
-                      enforcedAmount
-                    );
-                    if (restoredUser) {
-                      walletMutationState = 'ROLLED_BACK';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLED_BACK',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLED_BACK';
-                    } else {
-                      walletMutationState = 'ROLLBACK_FAILED';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLBACK_FAILED';
-                    }
-                  } catch {
-                    walletMutationState = 'ROLLBACK_FAILED';
-                    try {
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                    } catch {}
-                    newTx.walletMutationState = 'ROLLBACK_FAILED';
-                  }
-                }
-                throw jobApproveErrorToThrow || new Error('Failed to activate job posting after wallet deduction.');
+            if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0) {
+              // Wallet payment completes the payment leg only. Keep the job pending
+              // moderation until its content is separately approved by an administrator.
+              const paymentVerifiedAt = new Date().toISOString();
+              const paymentMarkedJob = await JobRepository.update(safeJobIdRef, {
+                paymentStatus: 'Paid',
+                paymentTransactionId: String(newTx.id),
+                paymentVerifiedAt,
+                ...(resolvedJobPricingSnapshot ? { paidJobPricingSnapshot: resolvedJobPricingSnapshot } : {})
+              });
+              if (!paymentMarkedJob) {
+                throw new Error('Wallet payment was deducted but the linked pending job payment state could not be saved. Wallet reconciliation is required.');
               }
             }
           }

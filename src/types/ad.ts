@@ -4,6 +4,7 @@ export type AdTargetPage = 'all' | 'jobs' | 'cv' | 'alerts' | 'dashboard' | 'det
 
 export type AdPlacement = 
   | 'top-header'      // Top Announcement Banner (above header)
+  | 'top-header-mini-bar' // Compact commercial ad beside the existing Your Ad Here CTA
   | 'feed-inline'     // Clean Card between job posts in listings
   | 'sidebar'         // Sidebar / Filter widget
   | 'popup-modal'     // Centered Modal popup overlay
@@ -269,6 +270,7 @@ export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig =
  },
  adPlacements: {
   'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
+  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
@@ -502,6 +504,18 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     badge: 'High CTR',
     isEnabled: true,
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 6, sequenceMode: 'sequential_per_visit' }
+  },
+  {
+    id: 'top-header-mini-bar',
+    name: 'Your Ad Here Mini Commercial Bar',
+    description: 'Compact paid commercial message shown beside the existing Your Ad Here button without increasing the header row height.',
+    type: 'banner',
+    multiplier: 0.85,
+    iconName: 'Megaphone',
+    badge: 'Compact Header Slot',
+    isEnabled: false,
+    maxConcurrentSlots: 1,
+    rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
   },
   {
     id: 'feed-inline',
@@ -1318,6 +1332,8 @@ export function getPlacementDisplayName(placement: AdPlacement): string {
   switch (placement) {
     case 'top-header':
       return 'Top Header Announcement Banner';
+    case 'top-header-mini-bar':
+      return 'Your Ad Here Mini Commercial Bar';
     case 'feed-inline':
       return 'Job Listings Feed Inline Card';
     case 'popup-modal':

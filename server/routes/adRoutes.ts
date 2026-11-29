@@ -306,7 +306,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type)) && !(verifiedTx.type === 'Wallet Deposit' && verifiedTx.campaignPurchaseSnapshot && verifiedTx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' && verifiedTx.escrowStatus === 'HELD')) {
+        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type)) && !(verifiedTx.type === 'Wallet Deposit' && verifiedTx.campaignPurchaseSnapshot && ['READY_FOR_CAMPAIGN', 'CAMPAIGN_SUBMITTED'].includes(String(verifiedTx.campaignPurchaseStatus || '')))) {
           return res.status(400).json({
             success: false,
             message: 'Invalid payment transaction type for advertisement campaign.'

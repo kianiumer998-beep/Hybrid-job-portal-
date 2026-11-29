@@ -5031,6 +5031,7 @@ export default function App() {
               <UserDashboard
                 key={currentUser.id}
                 currentUser={currentUser}
+                 paymentTransactions={paymentTransactions}
                 userJobs={userJobs}
                 chatMessages={chatMessages}
                 jobPostingFeePkr={jobPostingFeePkr}

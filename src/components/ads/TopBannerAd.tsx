@@ -300,7 +300,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
           {miniBarEnabled && miniBarActiveAd && (
-            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
               <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniBarActiveAd.headline || miniBarActiveAd.title}
             </button>
           )}
@@ -310,7 +310,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       {miniBarEnabled && miniBarAds.length > 0 && (!isEnabled || visibleBanners.length === 0) && (
         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end py-1 min-w-0 overflow-hidden">
           {miniBarActiveAd && (
-            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-full sm:max-w-[min(62vw,560px)] truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-full sm:max-w-[min(62vw,560px)] truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
               <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniBarActiveAd.headline || miniBarActiveAd.title}
             </button>
           )}
@@ -324,7 +324,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
           return (
             <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
               {miniBarEnabled && miniBarActiveAd && (
-                <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-1 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+                <button type="button" onClick={() => handleAction(miniBarActiveAd)} className="min-w-0 max-w-[min(62vw,560px)] flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left text-[9px] sm:text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/20" title={miniBarActiveAd.headline || miniBarActiveAd.title}>
                   <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>{miniBarActiveAd.headline || miniBarActiveAd.title}
                 </button>
               )}

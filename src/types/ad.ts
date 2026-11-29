@@ -207,7 +207,14 @@ export interface JobPostingFeeSettings {
 
 export interface PlacementExpiryReminderScheduleItem {
   id: string;
-  hoursBefore: number; // 1 to 720 hours before campaign expiry
+  hoursBefore?: number; // Legacy value retained for backward compatibility
+  offsetValue?: number; // Admin-editable reminder lead time
+  offsetUnit?: 'hours' | 'days';
+  inAppEnabled?: boolean;
+  emailEnabled?: boolean;
+  whatsappEnabled?: boolean;
+  smsEnabled?: boolean;
+  customMessage?: string;
 }
 
 export interface PlacementExpiryReminderConfig {

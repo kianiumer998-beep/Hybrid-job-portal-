@@ -541,6 +541,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
           );
       if (targetJob?.paymentStatus === 'Pending' ||
         targetJob?.paymentStatus === 'Refunded' ||
+        (targetJob?.paymentStatus === 'Paid' && !linkedJobPayment) ||
         (linkedJobPayment && linkedJobPayment.status !== 'Success')) {
         return res.status(409).json({
           success: false,
@@ -849,7 +850,8 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
         item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
         String(item.jobIdRef || '') === String(id)
       );
-      if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' || (tx && tx.status !== 'Success')) {
+      if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' ||
+        (job?.paymentStatus === 'Paid' && !tx) || (tx && tx.status !== 'Success')) {
         paymentBlockedIds.add(String(id));
         unresolvedErrors.push({ id: String(id), error: 'Job payment is pending, rejected or refunded. Verify the linked Purchase ID before approving job content.' });
       }
@@ -954,10 +956,61 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
         return res.status(400).json({ success: false, message: 'Please provide a clear correction reason before bulk-rejecting user-submitted jobs.' });
       }
     }
+    const pendingBeforeRefund = await JobRepository.getJobsByIds(safeIds);
+    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync();
+    const bulkJobRefunds: Array<{ jobId: string; title: string; amount: number; refundReferenceId: string }> = [];
+    for (const job of pendingBeforeRefund) {
+      if (!job || job.status !== 'Pending' || deriveJobSourceType(job) !== 'user_posted') continue;
+      const paymentId = String(job.paymentTransactionId || '').trim();
+      const paymentTx = paymentId
+        ? allPaymentTransactionsForRefund.find((item: any) => String(item.id) === paymentId)
+        : allPaymentTransactionsForRefund.find((item: any) =>
+            item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
+            String(item.jobIdRef || '') === String(job.id)
+          );
+      if (job.paymentStatus === 'Paid' && !paymentTx) {
+        return res.status(409).json({
+          success: false,
+          message: `Job "${job.title}" has a paid status but no verifiable payment transaction. Finance reconciliation is required before bulk rejection.`
+        });
+      }
+      if (paymentTx?.status === 'Success') {
+        const refund = await PaymentRepository.resolveJobPostingPayment(
+          String(paymentTx.id),
+          'refund',
+          (req as any).user?.name || 'Administrator',
+          (req as any).user?.role || 'Job Moderator',
+          reason || 'Job content rejected in bulk by administrator.'
+        );
+        if (refund.refundReferenceId) {
+          bulkJobRefunds.push({
+            jobId: String(job.id),
+            title: String(job.title || ''),
+            amount: Number(refund.transaction?.refundedAmount || paymentTx.amount || 0),
+            refundReferenceId: refund.refundReferenceId
+          });
+        }
+      } else if (paymentTx?.status === 'Refunded' && paymentTx.refundReferenceId) {
+        bulkJobRefunds.push({
+          jobId: String(job.id),
+          title: String(job.title || ''),
+          amount: Number(paymentTx.refundedAmount || paymentTx.amount || 0),
+          refundReferenceId: String(paymentTx.refundReferenceId)
+        });
+      }
+    }
+
     const result = await JobRepository.bulkRejectPendingWithClassification(safeIds, reason, {
       name: (req as any).user?.name || 'Administrator',
       role: (req as any).user?.role || 'Job Moderator'
     });
+    for (const refund of bulkJobRefunds) {
+      await JobRepository.update(refund.jobId, {
+        paymentStatus: 'Refunded',
+        paymentRefundReferenceId: refund.refundReferenceId,
+        paymentRefundedAt: new Date().toISOString()
+      });
+    }
 
     let notificationsSent = 0;
     let notificationsSkipped = result.scrapedCount;
@@ -991,9 +1044,12 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
 
           const titles = userJobs.map(j => `"${j.title}"`).slice(0, 3).join(', ');
           const extra = userJobs.length > 3 ? ` and ${userJobs.length - 3} more` : '';
+          const refundedForUser = bulkJobRefunds.filter((refund) => userJobs.some((job) => String(job.id) === refund.jobId));
+          const refundTotal = refundedForUser.reduce((sum, refund) => sum + refund.amount, 0);
+          const refundNotice = refundTotal > 0 ? ` Verified payments totaling PKR ${refundTotal.toLocaleString()} have been released to your wallet.` : '';
           const body = userJobs.length === 1
-            ? `Your job submission "${userJobs[0].title}" was not approved. Reason: ${rejectionReason}`
-            : `${userJobs.length} of your job submissions (${titles}${extra}) were not approved. Reason: ${rejectionReason}`;
+            ? `Your job submission "${userJobs[0].title}" was not approved. Reason: ${rejectionReason}${refundNotice}`
+            : `${userJobs.length} of your job submissions (${titles}${extra}) were not approved. Reason: ${rejectionReason}${refundNotice}`;
 
           await NotificationRepository.createAsync({
             userId,
@@ -1026,6 +1082,7 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
         userPostedRejectedCount: result.userPostedCount,
         notificationsSent,
         notificationsSkipped,
+        paymentRefunds: bulkJobRefunds,
         failureCount: result.failureCount
       }
     }, 'POST /api/jobs/bulk-reject');
@@ -1038,6 +1095,7 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
       userPostedRejectedCount: result.userPostedCount,
       notificationsSent,
       notificationsSkipped,
+      paymentRefunds: bulkJobRefunds,
       failureCount: result.failureCount,
       errors: result.errors,
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })

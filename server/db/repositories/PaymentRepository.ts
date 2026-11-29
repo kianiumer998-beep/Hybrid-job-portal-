@@ -1337,7 +1337,7 @@ export class PaymentRepository {
           }
         }
 
-        await this.updateAsync(id, {
+        const finalizedDeposit = await this.updateAsync(id, {
           walletCredited: true,
           verificationState: 'Completed' as DepositVerificationState,
           balanceBefore: balanceBeforeDeposit,
@@ -1347,6 +1347,21 @@ export class PaymentRepository {
           adminNote: depositAdminNote,
           ...attachedPlanUpdates
         });
+        if (!finalizedDeposit) {
+          // The external deposit has already been credited and a campaign escrow may already
+          // be held. Mark the purchase uncertain so a retry cannot credit the same proof twice.
+          await this.updateAsync(id, {
+            walletCredited: true,
+            verificationState: 'CreditUncertain' as DepositVerificationState,
+            status: 'VerificationUncertain',
+            balanceBefore: balanceBeforeDeposit,
+            balanceAfter: balanceAfterVerification,
+            ...(attachedPlanUpdates.escrowStatus ? attachedPlanUpdates : {}),
+            rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and campaign escrow require reconciliation before reuse.',
+            updatedAt: new Date().toISOString()
+          });
+          throw new Error('Deposit credit completed, but its final transaction record could not be saved. The Purchase ID is locked for safe administrator reconciliation; do not submit another payment.');
+        }
       } else if (tx.type === 'Subscription') {
         let user: any = null;
         if (tx.userId) {

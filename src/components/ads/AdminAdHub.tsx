@@ -2399,7 +2399,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                       className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
                                     >
                                       <option value="before_expiry">Before expiry</option>
-                                      <option value="after_previous">After previous notification</option>
+                                      <option value="after_previous" disabled={reminderIndex === 0}>After previous notification</option>
                                     </select>
                                     <input
                                       type="number"

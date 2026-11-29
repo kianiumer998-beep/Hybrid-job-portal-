@@ -2368,7 +2368,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 onClick={() => handleUpdatePlacementRate(typedKey, {
                                   reminderSchedule: [
                                     ...(placement.reminderSchedule || []),
-                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, offsetValue: 24, offsetUnit: 'hours' }
+                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, offsetValue: 24, offsetUnit: 'hours', trigger: (placement.reminderSchedule || []).length === 0 ? 'before_expiry' : 'after_previous' }
                                   ]
                                 })}
                                 className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40"
@@ -2389,7 +2389,18 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 <div key={reminder.id} className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-2">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
-                                    <label className="text-[10px] text-slate-300">Send before expiry</label>
+                                    <select
+                                      value={reminder.trigger || 'before_expiry'}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, trigger: e.target.value as 'before_expiry' | 'after_previous' } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="before_expiry">Before expiry</option>
+                                      <option value="after_previous">After previous notification</option>
+                                    </select>
                                     <input
                                       type="number"
                                       min={1}
@@ -2458,7 +2469,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 </div>
                               );
                             })}
-                            <p className="text-[10px] text-slate-500">Har stage ka time (hours/days), channels aur optional message alag set karein. Stages expiry ke qareeb se pehle door wale time par order mein chalti hain; scheduler ek campaign ke liye har tick mein sirf ek due stage bhejta hai.</p>
+                            <p className="text-[10px] text-slate-500">Pehli notification ko expiry se pehle schedule karein; aglay stages ko pichli notification ke baad hours/days mein set karein. Har stage ke channels aur message alag hain.</p>
                           </div>
                         )}
 

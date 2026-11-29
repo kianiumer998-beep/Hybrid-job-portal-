@@ -205,6 +205,11 @@ export interface JobPostingFeeSettings {
   promoBannerText?: string;
 }
 
+export interface PlacementExpiryReminderScheduleItem {
+  id: string;
+  hoursBefore: number; // 1 to 720 hours before campaign expiry
+}
+
 export interface PlacementExpiryReminderConfig {
   enabled: boolean;
   hoursBefore: number;
@@ -254,6 +259,7 @@ export interface CampaignPlacementOption {
   allowedPageIds?: string[];
   allowedDurationIds?: string[]; // Optional admin allowlist of duration packages for this placement
   expiryReminder?: PlacementExpiryReminderConfig;
+  reminderSchedule?: PlacementExpiryReminderScheduleItem[]; // Optional multi-stage reminders; legacy expiryReminder remains supported
   rotationSettings?: PlacementRotationConfig;
 }
 

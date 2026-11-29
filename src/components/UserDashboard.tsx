@@ -23,6 +23,7 @@ const EMPLOYER_ALLOWED_APP_STATUSES = [
 
 interface UserDashboardProps {
   currentUser: UserAccount;
+  paymentTransactions?: PaymentTransaction[];
   userJobs: Job[];
   chatMessages: ChatMessage[];
   jobPostingFeePkr: number;
@@ -51,6 +52,7 @@ interface UserDashboardProps {
     senderPhoneOrAccount?: string;
     depositBankOrWalletName?: string;
     proofNote?: string;
+    requestedPlanId?: string;
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onDeleteAd?: (adId: string) => void;
   onDuplicateAd?: (ad: Advertisement) => void;
@@ -130,6 +132,7 @@ export function resolveDefaultPaymentMethod(
 
 export const UserDashboard: React.FC<UserDashboardProps> = ({
   currentUser,
+  paymentTransactions = [],
   userJobs,
   chatMessages,
   jobPostingFeePkr,
@@ -1665,8 +1668,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     typeof currentUser.renewalCount === 'number' && Number.isFinite(currentUser.renewalCount)
       ? currentUser.renewalCount
       : null;
-  const userTransactions: PaymentTransaction[] = (Array.isArray(currentUser.transactions) ? currentUser.transactions : [])
-    .map((tx) => paymentTransactionOverrides[String(tx.id)] || tx);
+  const transactionSource = paymentTransactions.length > 0
+    ? paymentTransactions
+    : (Array.isArray(currentUser.transactions) ? currentUser.transactions : []);
+  const userTransactions: PaymentTransaction[] = transactionSource
+    .filter((tx: any) => !tx?.userId || String(tx.userId) === String(currentUser.id))
+    .map((tx: any) => paymentTransactionOverrides[String(tx.id)] || tx);
 
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {
@@ -2522,7 +2529,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     )}
                     {selectedPaymentTransaction.status === 'Failed' &&
                       (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
-                      ['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) &&
+                      (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase))) &&
                       selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
                       <form onSubmit={async (event) => {
                         event.preventDefault();
@@ -4548,6 +4555,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           currentUser={currentUser}
           userAds={userAds}
           allAds={allAds}
+          paymentTransactions={userTransactions}
           pricingConfig={pricingConfig}
           campaignConfig={campaignConfig}
           initialSubTab={campaignSubTab}

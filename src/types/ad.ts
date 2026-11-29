@@ -210,6 +210,7 @@ export interface PlacementExpiryReminderScheduleItem {
   hoursBefore?: number; // Legacy value retained for backward compatibility
   offsetValue?: number; // Admin-editable reminder lead time
   offsetUnit?: 'hours' | 'days';
+  trigger?: 'before_expiry' | 'after_previous';
   inAppEnabled?: boolean;
   emailEnabled?: boolean;
   whatsappEnabled?: boolean;

@@ -1813,7 +1813,7 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
         if (!field?.required) continue;
         const fieldId = String(field.id || '').trim().toLowerCase();
         const fieldLabel = String(field.label || '').trim().toLowerCase();
-        const answer = resubmissionAnswers.get(fieldId) ?? answers.get(fieldLabel) ?? '';
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? '';
         if (!String(answer || '').trim()) {
           return res.status(400).json({ success: false, message: `Please enter the required field "${field.label}".` });
         }
@@ -1828,7 +1828,7 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
     }
 
     cleanProofNote = cleanProofNote
-      .replace(/--+[\\s\\t]*Custom Proof Details[\\s\\t]*--+/gi, '[Custom Proof Details]')
+      .replace(/[--]+[\s\t]*Custom Proof Details[\\s\\t]*--+/gi, '[Custom Proof Details]')
       .trim();
 
     // Persist custom proof answers using the administrator-defined labels, just as the

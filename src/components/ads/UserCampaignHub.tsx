@@ -67,6 +67,7 @@ interface UserCampaignHubProps {
   currentUser: UserAccount;
   userAds: Advertisement[];
   allAds?: Advertisement[];
+  paymentTransactions?: any[];
   pricingConfig?: AdPricingConfig;
   campaignConfig?: CampaignCustomizationConfig;
   initialSubTab?: 'my-campaigns' | 'create' | 'wallet';
@@ -101,6 +102,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   currentUser,
   userAds,
   allAds = [],
+  paymentTransactions = [],
   pricingConfig = DEFAULT_AD_PRICING_CONFIG,
   campaignConfig = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
   initialSubTab = 'my-campaigns',
@@ -214,6 +216,22 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [campaignDraftSeed, setCampaignDraftSeed] = useState<string>(
     () => `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`
   );
+  const [selectedCampaignPurchase, setSelectedCampaignPurchase] = useState<any | null>(null);
+  const readyCampaignPurchases = paymentTransactions.filter((tx: any) =>
+    tx && tx.type === 'Wallet Deposit' && tx.status === 'Success' &&
+    tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' && tx.escrowStatus === 'HELD' &&
+    tx.campaignPurchaseSnapshot && !tx.adIdRef
+  );
+  const continueCampaignPurchase = (tx: any) => {
+    const snapshot = tx.campaignPurchaseSnapshot || tx.adPricingSnapshot || {};
+    setSelectedCampaignPurchase(tx);
+    setFormPlacement(snapshot.placement as AdPlacement);
+    setSelectedDurationId(String(snapshot.durationPresetId || ''));
+    setFormType(snapshot.placement === 'sms-broadcast' ? 'sms' : snapshot.placement === 'popup-modal' ? 'popup' : snapshot.placement === 'toast-float' ? 'notification' : snapshot.placement === 'sidebar' ? 'text' : 'banner');
+    if (Array.isArray(snapshot.targetPages) && snapshot.targetPages.length) setFormTargetPages(snapshot.targetPages as AdTargetPage[]);
+    changeActiveSubTab('create');
+    setBannerNotice({ type: 'success', text: `Your verified PKR ${Number(tx.escrowAmount || snapshot.totalCostPkr || 0).toLocaleString()} campaign payment is reserved. Complete the campaign content below; the purchased placement and duration are locked.` });
+  };
 
   // Calculate duration unit & value from preset or custom
   const getResolvedDuration = (): { unit: AdDurationUnit; value: number } => {
@@ -342,7 +360,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       return;
     }
 
-    if (!isWalletSufficient && !(useSubscriptionCredit && hasMatchingCampaignCredit)) {
+    if (!selectedCampaignPurchase && !isWalletSufficient && !(useSubscriptionCredit && hasMatchingCampaignCredit)) {
       setDepositAmountInput(Math.max(500, walletDeficit));
       setIsDepositModalOpen(true);
       return;
@@ -361,6 +379,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       useSubscriptionCredit?: boolean;
     } = {
       id: draftAdId,
+      ...(selectedCampaignPurchase ? { walletTxId: String(selectedCampaignPurchase.id), paymentTransactionId: String(selectedCampaignPurchase.id), transactionRef: String(selectedCampaignPurchase.transactionId || selectedCampaignPurchase.id) } : {}),
       title: formTitle.trim() || `${getPlacementDisplayName(formPlacement)} Campaign`,
       type: formType,
       targetPages: resolvedTargetPages,
@@ -377,10 +396,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       durationPresetId: selectedDurationId,
       selectedDurationId: selectedDurationId,
       campaignCostPkr: costCalculation.totalCostPkr,
-      paymentStatus: 'Pending Wallet Deduction',
-      idempotencyKey,
-      useSubscriptionCredit: Boolean(useSubscriptionCredit && hasMatchingCampaignCredit),
-      adPricingOptions: {
+      paymentStatus: selectedCampaignPurchase ? 'Escrow' : 'Pending Wallet Deduction',
+      idempotencyKey: selectedCampaignPurchase ? `ad-campaign-purchase-${selectedCampaignPurchase.id}` : idempotencyKey,
+      useSubscriptionCredit: Boolean(!selectedCampaignPurchase && useSubscriptionCredit && hasMatchingCampaignCredit),
+      adPricingOptions: selectedCampaignPurchase?.campaignPurchaseSnapshot || {
         placement: formPlacement,
         type: formType,
         durationUnit: resolvedDurationUnit,
@@ -446,6 +465,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       setFormDiscountPercent(10);
       setFormPromoCode('');
       setUseSubscriptionCredit(false);
+      setSelectedCampaignPurchase(null);
       setCampaignDraftSeed(`${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`);
       changeActiveSubTab('my-campaigns');
       setBannerNotice({
@@ -598,6 +618,22 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
           </div>
         </div>
       </div>
+
+      {readyCampaignPurchases.length > 0 && (
+        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 sm:p-4 space-y-2">
+          <div className="text-sm font-black text-emerald-200">Paid campaign ready to complete</div>
+          <p className="text-xs text-slate-300">Your payment has been verified and the campaign amount is held in escrow. Complete the creative details to submit it for administrator approval.</p>
+          {readyCampaignPurchases.map((tx: any) => (
+            <div key={String(tx.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-emerald-500/20 p-2.5">
+              <div className="min-w-0 text-xs text-white">
+                <div className="font-bold">{String(tx.campaignPurchaseSnapshot?.placement || 'Campaign')} · {String(tx.campaignPurchaseSnapshot?.durationDisplay || tx.campaignPurchaseSnapshot?.durationPresetId || 'Purchased package')}</div>
+                <div className="text-emerald-300">PKR {Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0).toLocaleString()} reserved · Ref {String(tx.transactionId || tx.id)}</div>
+              </div>
+              <button type="button" onClick={() => continueCampaignPurchase(tx)} className="px-3 py-2 rounded-lg bg-emerald-400 text-slate-950 text-xs font-black">Complete Campaign</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Classic mode keeps the legacy in-page tabs; Professional mode uses the sidebar sub-navigation. */}
       {showInternalNavigation && (
@@ -1053,6 +1089,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300">Portal Placement Slot</label>
                   <select
+                    disabled={Boolean(selectedCampaignPurchase)}
                     value={formPlacement}
                     onChange={(e) => {
                       const nextPlacement = e.target.value as AdPlacement;
@@ -1259,7 +1296,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           <button
                             key={dur.id}
                             type="button"
-                            onClick={() => setSelectedDurationId(dur.id)}
+                            disabled={Boolean(selectedCampaignPurchase)}
+                           onClick={() => setSelectedDurationId(dur.id)}
                             className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer relative ${
                               isChosen
                                 ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-400 text-slate-950 font-black shadow-md shadow-emerald-500/20'

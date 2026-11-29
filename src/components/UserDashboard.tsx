@@ -52,6 +52,7 @@ interface UserDashboardProps {
     senderPhoneOrAccount?: string;
     depositBankOrWalletName?: string;
     proofNote?: string;
+    requestedPlanId?: string;
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onDeleteAd?: (adId: string) => void;
   onDuplicateAd?: (ad: Advertisement) => void;

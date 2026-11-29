@@ -27,7 +27,7 @@ import {
 } from '../../types/ad';
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
-import { WalletDepositModal } from './WalletDepositModal';
+import { WalletDepositModal, AttachedDepositPlan } from './WalletDepositModal';
 import { 
   Megaphone, 
   Plus, 
@@ -85,6 +85,7 @@ interface UserCampaignHubProps {
     senderPhoneOrAccount?: string;
     depositBankOrWalletName?: string;
     proofNote?: string;
+    requestedPlanId?: string;
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onSubmitCampaign: (
     ad: Advertisement,
@@ -156,6 +157,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   // Deposit Modal State
   const [isDepositModalOpen, setIsDepositModalOpen] = useState<boolean>(false);
   const [depositAmountInput, setDepositAmountInput] = useState<number>(2500);
+  const [depositAttachedPlan, setDepositAttachedPlan] = useState<AttachedDepositPlan | null>(null);
 
   // --- Campaign Creation Wizard State ---
   const [formTitle, setFormTitle] = useState<string>('');
@@ -221,6 +223,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     tx && tx.type === 'Wallet Deposit' && tx.status === 'Success' &&
     tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' && tx.escrowStatus === 'HELD' &&
     tx.campaignPurchaseSnapshot && !tx.adIdRef
+  );
+  const campaignPurchasesNeedingTopUp = paymentTransactions.filter((tx: any) =>
+    tx && tx.type === 'Wallet Deposit' && tx.status === 'Success' &&
+    tx.campaignPurchaseStatus === 'NEEDS_TOP_UP' && tx.requestedCampaignPurchase && !tx.adIdRef
   );
   const continueCampaignPurchase = (tx: any) => {
     const snapshot = tx.campaignPurchaseSnapshot || tx.adPricingSnapshot || {};
@@ -618,6 +624,35 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
           </div>
         </div>
       </div>
+
+      {campaignPurchasesNeedingTopUp.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 sm:p-4 space-y-2">
+          <div className="text-sm font-black text-amber-200">Campaign purchase needs a wallet top-up</div>
+          <p className="text-xs text-slate-300">Your approved deposit is already in your available wallet. Add the remaining amount to reserve the full package in escrow.</p>
+          {campaignPurchasesNeedingTopUp.map((tx: any) => {
+            const snapshot = tx.requestedCampaignPurchase || {};
+            const shortfall = Math.max(0, Number(tx.campaignPurchaseShortfallPkr || 0));
+            return (
+              <div key={String(tx.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-amber-500/20 p-2.5">
+                <div className="min-w-0 text-xs text-white">
+                  <div className="font-bold">{String(snapshot.placement || 'Campaign')} · {String(snapshot.durationDisplay || snapshot.durationPresetId || 'Purchased package')}</div>
+                  <div className="text-amber-300">Add PKR {shortfall.toLocaleString()} · Ref {String(tx.transactionId || tx.id)}</div>
+                </div>
+                <button type="button" onClick={() => {
+                  setDepositAttachedPlan({
+                    id: String(snapshot.requestedPlanId || tx.requestedPlanId || ''),
+                    name: `${String(snapshot.placement || 'Campaign')} (${String(snapshot.durationDisplay || snapshot.durationPresetId || 'Selected duration')})`,
+                    pricePkr: Number(snapshot.totalCostPkr || 0),
+                    durationDays: Math.max(1, Math.ceil(Number(snapshot.durationDays || 1)))
+                  });
+                  setDepositAmountInput(Math.max(1, shortfall));
+                  setIsDepositModalOpen(true);
+                }} className="px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-black">Top up & Reserve</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {readyCampaignPurchases.length > 0 && (
         <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 sm:p-4 space-y-2">
@@ -1723,7 +1758,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         isOpen={isDepositModalOpen}
         initialAmount={depositAmountInput}
         minDefaultDepositPkr={pricingConfig.minDepositAmountPkr || 500}
-        onClose={() => setIsDepositModalOpen(false)}
+        attachedPlan={depositAttachedPlan}
+        currentWalletBalance={walletBalance}
+        onClose={() => { setIsDepositModalOpen(false); setDepositAttachedPlan(null); }}
         onDepositWallet={onDepositWallet}
       />
 

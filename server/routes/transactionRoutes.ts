@@ -863,7 +863,11 @@ transactionRouter.post('/', async (req, res) => {
         const rawRequestedPlan = typeof requestedPlanId === 'string' && requestedPlanId.trim()
           ? requestedPlanId.trim()
           : (typeof plan === 'string' && plan.trim() ? plan.trim() : '');
-        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan) {
+        // The selected ad placement/duration is carried as checkout context
+        // for the existing payment-proof -> wallet-credit -> campaign workflow.
+        // It is not a subscription package ID and must not be validated as one.
+        const isCampaignPlacementIntent = rawRequestedPlan.startsWith('ad_');
+        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isCampaignPlacementIntent) {
           const pricingConfig = (await PricingRepository.get()) || {};
           const packages = pricingConfig.subscriptionPackages || [];
           let targetPackage: any = packages.find((p: any) => p.id === rawRequestedPlan && p.enabled === true);

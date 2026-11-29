@@ -646,7 +646,8 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',
         scheduledStartAt: startDate.toISOString(),
-        scheduledEndAt: existingAd.scheduledEndAt || endDate.toISOString(),
+        // Start the paid duration only from the approved/scheduled start; never reuse a pre-approval end date.
+        scheduledEndAt: endDate.toISOString(),
         rejectionReason: undefined
       };
     } else {
@@ -741,8 +742,10 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       });
     }
     const linkedPaidTransaction = existingAd.paymentTransactionId
-      ? PaymentRepository.getById(String(existingAd.paymentTransactionId))
-      : null;
+      ? await PaymentRepository.getByIdAsync(String(existingAd.paymentTransactionId))
+      : existingAd.walletTxId
+        ? await PaymentRepository.getByIdAsync(String(existingAd.walletTxId))
+        : null;
     const paidPurchaseSelectionLocked = Boolean(
       linkedPaidTransaction &&
       linkedPaidTransaction.status === 'Success' &&

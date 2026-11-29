@@ -442,6 +442,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   const getPlacementIcon = (placement: string) => {
     switch (placement) {
       case 'top-header': return '📌';
+      case 'top-header-mini-bar': return '📣';
       case 'feed-inline': return '📰';
       case 'popup-modal': return '🪟';
       case 'toast-float': return '💬';

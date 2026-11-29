@@ -379,26 +379,73 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             }
             activePlacementCreationLocks.add(placementLockKey);
           }
-          calc = await PricingRepository.calculateAdPrice(adPricingInput);
-
-          if (Number(verifiedTx.escrowAmount ?? verifiedTx.amount) !== Number(calc.finalPrice)) {
-            const mismatchErr: any = new Error(
-              `Reserved campaign amount (${verifiedTx.escrowAmount ?? verifiedTx.amount} PKR) does not match authoritative campaign price (${calc.finalPrice} PKR).`
-            );
-            mismatchErr.statusCode = 400;
-            throw mismatchErr;
-          }
           const paidSnapshot = verifiedTx.adPricingSnapshot || (verifiedTx.type === 'Wallet Deposit' ? verifiedTx.campaignPurchaseSnapshot : null);
-          if (!paidSnapshot ||
-            String(paidSnapshot.placement || '') !== String(calc.placement || '') ||
-            String(paidSnapshot.durationPresetId || '') !== String(adPricingInput.durationPresetId || adPricingInput.selectedDurationId || '') ||
-            String(paidSnapshot.durationUnit || '') !== String(calc.durationUnit || '') ||
-            Number(paidSnapshot.durationValue) !== Number(calc.durationValue) ||
-            JSON.stringify([...(paidSnapshot.targetPages || [])].sort()) !== JSON.stringify([...(calc.targetPages || [])].sort()) ||
-            Number(paidSnapshot.smsRecipientsCount || 0) !== Number(calc.smsRecipientsCount || 0)) {
-            const selectionErr: any = new Error('The selected campaign placement, duration or audience does not match the paid Purchase ID. Start a new purchase if you want to change these selections.');
-            selectionErr.statusCode = 409;
-            throw selectionErr;
+          const isReservedManualCampaignPurchase = verifiedTx.type === 'Wallet Deposit' && Boolean(verifiedTx.campaignPurchaseSnapshot);
+
+          if (isReservedManualCampaignPurchase) {
+            // The payment-time server snapshot is the source of truth. Do not re-price a package
+            // against today's admin rates: the user has already paid and its amount/selections are locked.
+            const snapshotAmount = Number(paidSnapshot?.totalCostPkr);
+            const snapshotPages = Array.isArray(paidSnapshot?.targetPages) ? paidSnapshot.targetPages.map(String).sort() : [];
+            const requestedPages = Array.isArray(adPricingInput.targetPages) ? adPricingInput.targetPages.map(String).sort() : [];
+            if (!paidSnapshot || !Number.isFinite(snapshotAmount) || snapshotAmount <= 0 ||
+              Number(verifiedTx.escrowAmount ?? verifiedTx.amount) !== snapshotAmount) {
+              const mismatchErr: any = new Error('The held escrow amount does not match the immutable campaign purchase snapshot.');
+              mismatchErr.statusCode = 409;
+              throw mismatchErr;
+            }
+            if (
+              String(adPricingInput.placement || '') !== String(paidSnapshot.placement || '') ||
+              String(adPricingInput.durationPresetId || adPricingInput.selectedDurationId || '') !== String(paidSnapshot.durationPresetId || '') ||
+              String(adPricingInput.durationUnit || '') !== String(paidSnapshot.durationUnit || '') ||
+              Number(adPricingInput.durationValue) !== Number(paidSnapshot.durationValue) ||
+              JSON.stringify(requestedPages) !== JSON.stringify(snapshotPages) ||
+              Number(adPricingInput.smsRecipientsCount || 0) !== Number(paidSnapshot.smsRecipientsCount || 0)
+            ) {
+              const selectionErr: any = new Error('The selected campaign placement, duration or audience does not match the paid Purchase ID. The original package selections cannot be changed.');
+              selectionErr.statusCode = 409;
+              throw selectionErr;
+            }
+            const expectedType = paidSnapshot.placement === 'sms-broadcast' ? 'sms'
+              : paidSnapshot.placement === 'popup-modal' ? 'popup'
+              : paidSnapshot.placement === 'toast-float' ? 'notification'
+              : paidSnapshot.placement === 'sidebar' ? 'text' : 'banner';
+            if (String(adData.type || '') !== expectedType) {
+              const typeErr: any = new Error('Campaign format does not match the format included in the paid package.');
+              typeErr.statusCode = 409;
+              throw typeErr;
+            }
+            calc = {
+              ...paidSnapshot,
+              placement: String(paidSnapshot.placement),
+              durationUnit: String(paidSnapshot.durationUnit),
+              durationValue: Number(paidSnapshot.durationValue),
+              durationDisplay: String(paidSnapshot.durationDisplay || paidSnapshot.durationPresetId),
+              targetPages: Array.isArray(paidSnapshot.targetPages) ? paidSnapshot.targetPages : [],
+              smsRecipientsCount: Number(paidSnapshot.smsRecipientsCount || 0),
+              finalPrice: snapshotAmount,
+              isFreeOverride: false
+            };
+          } else {
+            calc = await PricingRepository.calculateAdPrice(adPricingInput);
+            if (Number(verifiedTx.escrowAmount ?? verifiedTx.amount) !== Number(calc.finalPrice)) {
+              const mismatchErr: any = new Error(
+                `Reserved campaign amount (${verifiedTx.escrowAmount ?? verifiedTx.amount} PKR) does not match authoritative campaign price (${calc.finalPrice} PKR).`
+              );
+              mismatchErr.statusCode = 400;
+              throw mismatchErr;
+            }
+            if (!paidSnapshot ||
+              String(paidSnapshot.placement || '') !== String(calc.placement || '') ||
+              String(paidSnapshot.durationPresetId || '') !== String(adPricingInput.durationPresetId || adPricingInput.selectedDurationId || '') ||
+              String(paidSnapshot.durationUnit || '') !== String(calc.durationUnit || '') ||
+              Number(paidSnapshot.durationValue) !== Number(calc.durationValue) ||
+              JSON.stringify([...(paidSnapshot.targetPages || [])].sort()) !== JSON.stringify([...(calc.targetPages || [])].sort()) ||
+              Number(paidSnapshot.smsRecipientsCount || 0) !== Number(calc.smsRecipientsCount || 0)) {
+              const selectionErr: any = new Error('The selected campaign placement, duration or audience does not match the paid Purchase ID. Start a new purchase if you want to change these selections.');
+              selectionErr.statusCode = 409;
+              throw selectionErr;
+            }
           }
           if (verifiedTx.escrowStatus !== 'HELD' && Number(calc.finalPrice) > 0) {
             const escrowErr: any = new Error('The campaign wallet payment is not safely held in escrow and cannot be attached to a campaign.');

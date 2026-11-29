@@ -627,7 +627,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       updates = {
         status: 'active',
         approvalStatus: 'Approved',
-        paymentStatus: amount > 0 && hasWalletPayment && existingAd.paymentStatus !== 'Exempt' ? 'Paid' : amount <= 0 && existingAd.paymentStatus === 'Escrow' ? 'Exempt' : existingAd.paymentStatus,
+        paymentStatus: amount > 0 && hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' ? 'Paid' : amount <= 0 && existingAd.paymentStatus === 'Escrow' ? 'Exempt' : existingAd.paymentStatus,
         escrowStatus: hasWalletEscrow && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',

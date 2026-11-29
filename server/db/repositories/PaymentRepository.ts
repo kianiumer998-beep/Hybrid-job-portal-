@@ -810,14 +810,61 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || tx.type !== 'Advertisement' || tx.paymentMethod !== 'Wallet Balance') {
-        throw new Error('The linked campaign wallet transaction could not be verified.');
+      if (!tx || tx.type !== 'Advertisement') {
+        throw new Error('The linked campaign payment transaction could not be verified.');
       }
-      if (!tx.userId) throw new Error('Campaign wallet transaction is missing its user account reference.');
+      if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');
       const amount = Number(tx.escrowAmount ?? tx.amount);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign escrow amount is invalid.');
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign payment amount is invalid.');
       const now = new Date().toISOString();
       const isRefund = action === 'refund';
+
+      // Manual/mobile-banking payments are already externally received. Content rejection
+      // returns their verified value to the user's wallet exactly once; content approval
+      // only records the moderation outcome and never mutates the wallet.
+      if (tx.paymentMethod !== 'Wallet Balance') {
+        if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
+          throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
+        }
+        if (isRefund && tx.status === 'Refunded') {
+          return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+        }
+        if (!isRefund) {
+          const approvedTx = await this.updateAsync(cleanId, {
+            campaignContentApprovedAt: now,
+            campaignContentApprovedBy: actorName || 'Administrator',
+            updatedAt: now
+          });
+          if (!approvedTx) throw new Error('Campaign approval was saved but payment transaction metadata could not be updated.');
+          return { transaction: approvedTx, alreadySettled: false };
+        }
+        const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+          String(tx.userId), amount, `ad-manual-content-refund-${cleanId}`
+        );
+        if (!restoredUser) throw new Error('Verified campaign payment could not be released to the user wallet. Manual reconciliation is required.');
+        const refundReferenceId = `AD-REF-${tx.transactionId || cleanId}`;
+        const refundedTx = await this.updateAsync(cleanId, {
+          status: 'Refunded',
+          refunded: true,
+          refundedAmount: amount,
+          refundedAt: now,
+          refundReferenceId,
+          compensationReason: reason || 'Campaign content rejected by administrator; verified payment released to wallet.',
+          compensationBalanceAfter: Number(restoredUser.walletBalance),
+          adminNote: `Campaign payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+          updatedAt: now
+        });
+        if (!refundedTx) throw new Error('Wallet refund completed but transaction finalization failed. Retry the same review action to reconcile safely.');
+        await AuditRepository.addAfterPrimaryOperation({
+          user: actorName || 'Administrator', role: actorRole || 'Admin',
+          action: 'Campaign Manual Payment Released to Wallet',
+          target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+          status: 'Warning',
+          metadata: { transactionId: cleanId, userId: tx.userId, adId: tx.adIdRef, amount, refundReferenceId }
+        }, 'PaymentRepository.resolveAdvertisementEscrow');
+        return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+      }
+
       const settledState = isRefund ? 'RELEASED' : 'CAPTURED';
       const settlingState = isRefund ? 'SETTLING_RELEASE' : 'SETTLING_CAPTURE';
 

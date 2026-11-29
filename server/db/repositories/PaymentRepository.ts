@@ -1356,7 +1356,7 @@ export class PaymentRepository {
             status: 'VerificationUncertain',
             balanceBefore: balanceBeforeDeposit,
             balanceAfter: balanceAfterVerification,
-            ...(attachedPlanUpdates.escrowStatus ? attachedPlanUpdates : {}),
+            ...attachedPlanUpdates,
             rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and campaign escrow require reconciliation before reuse.',
             updatedAt: new Date().toISOString()
           });

@@ -1839,6 +1839,51 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           </div>
                         </div>
 
+                        {typedKey === 'top-header-mini-bar' && (
+                          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+                            <div className="text-[11px] font-black text-emerald-200">Compact Bar Responsive Design</div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop max width (px)</span>
+                                <input type="number" min={160} max={900} step={10}
+                                  value={placement.miniBarDesktopMaxWidthPx ?? 560}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopMaxWidthPx: Math.min(900, Math.max(160, Math.floor(Number(e.target.value) || 560))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile max width (%)</span>
+                                <input type="number" min={30} max={90} step={1}
+                                  value={placement.miniBarMobileMaxWidthPercent ?? 62}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileMaxWidthPercent: Math.min(90, Math.max(30, Math.floor(Number(e.target.value) || 62))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop text</span>
+                                <select value={placement.miniBarDesktopFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile text</span>
+                                <select value={placement.miniBarMobileFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-[10px] font-bold text-slate-300 cursor-pointer">
+                              <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}
+                                onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarShowSponsoredLabel: e.target.checked })}
+                                className="h-3.5 w-3.5 accent-emerald-400" />
+                              Show "Sponsored" label
+                            </label>
+                            <p className="text-[10px] text-slate-500">Width and text size are adjustable; row height stays locked to the existing CTA.</p>
+                          </div>
+                        )}
+
                         {/* Row 2: Weight Factor (or Manual Flat Fee) + Uplift + 4 Timeframes */}
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-center">
                           {/* Left: Weight Multiplier OR Manual Simple Fee controls (5 cols) */}

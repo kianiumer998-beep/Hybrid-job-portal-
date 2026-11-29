@@ -912,9 +912,22 @@ export class PricingRepository {
               throw new Error(`Placement ${option.id} reminderSchedule entries need unique valid IDs.`);
             }
             reminderIds.add(reminder.id);
-            const hours = Number(reminder.hoursBefore);
-            if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
-              throw new Error(`Placement ${option.id} reminderSchedule hoursBefore must be an integer between 1 and 720.`);
+            const unit = reminder.offsetUnit === 'days' ? 'days' : 'hours';
+            if (reminder.offsetUnit !== undefined && !['hours', 'days'].includes(String(reminder.offsetUnit))) {
+              throw new Error(`Placement ${option.id} reminderSchedule offsetUnit must be hours or days.`);
+            }
+            const rawValue = Number(reminder.offsetValue ?? reminder.hoursBefore);
+            const maxValue = unit === 'days' ? 30 : 720;
+            if (!Number.isInteger(rawValue) || rawValue < 1 || rawValue > maxValue) {
+              throw new Error(`Placement ${option.id} reminderSchedule offsetValue must be an integer between 1 and ${maxValue} ${unit}.`);
+            }
+            for (const field of ['inAppEnabled', 'emailEnabled', 'whatsappEnabled', 'smsEnabled'] as const) {
+              if (reminder[field] !== undefined && typeof reminder[field] !== 'boolean') {
+                throw new Error(`Placement ${option.id} reminderSchedule.${field} must be a boolean.`);
+              }
+            }
+            if (reminder.customMessage !== undefined && (typeof reminder.customMessage !== 'string' || reminder.customMessage.length > 500)) {
+              throw new Error(`Placement ${option.id} reminderSchedule.customMessage must be text up to 500 characters.`);
             }
           }
         }
@@ -1774,7 +1787,7 @@ export class PricingRepository {
     }
 
     const placementOption = campaignConfig.placementOptions?.find((option) => option.id === resolvedPlacement);
-    const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card';
+    const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card' || resolvedPlacement === 'top-header-mini-bar';
     if (placementOption?.isEnabled === false || (isLandingCommercialPlacement && !placementOption)) {
       const placementError: any = new Error('This campaign placement is currently disabled or unavailable. Please select another placement.');
       placementError.statusCode = 409;

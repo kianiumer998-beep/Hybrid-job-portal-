@@ -391,16 +391,17 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
           const rawValue = Number(item?.offsetValue ?? item?.hoursBefore);
           const maxValue = unit === 'days' ? 30 : 720;
           if (!item || typeof item.id !== 'string' || !Number.isInteger(rawValue) || rawValue < 1 || rawValue > maxValue) return null;
-          return { ...item, hoursBefore: rawValue * (unit === 'days' ? 24 : 1), offsetUnit: unit, offsetValue: rawValue };
+          const trigger = item.trigger === 'after_previous' ? 'after_previous' : 'before_expiry';
+          return { ...item, trigger, hoursBefore: rawValue * (unit === 'days' ? 24 : 1), offsetUnit: unit, offsetValue: rawValue };
         }).filter(Boolean).slice(0, 5)
       : [];
-    // Preserve legacy configs while running configurable stages from the furthest
-    // expiry threshold toward the final reminder. Only one due stage is dispatched
-    // per campaign per scheduler tick, preventing a burst after scheduler downtime.
+    const hasExplicitSequence = configuredSchedule.some((item: any) => item.trigger === 'after_previous');
+    // Old configurations used independent expiry offsets; keep their prior
+    // furthest-to-nearest ordering. New configurations preserve Admin's stage order.
     const reminderSchedule = (configuredSchedule.length > 0
       ? configuredSchedule
-      : [{ id: 'legacy-single-reminder', hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24))) }])
-      .sort((a: any, b: any) => Number(b.hoursBefore) - Number(a.hoursBefore));
+      : [{ id: 'legacy-single-reminder', hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24))), trigger: 'before_expiry' }]);
+    if (!hasExplicitSequence) reminderSchedule.sort((a: any, b: any) => Number(b.hoursBefore) - Number(a.hoursBefore));
     const expiryMs = Date.parse(String(ad.scheduledEndAt || ad.endDate || ''));
     if (!Number.isFinite(expiryMs) || expiryMs <= nowMs) continue;
 
@@ -416,14 +417,28 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     const priorProgress = ad.expiryReminderProgress && ad.expiryReminderProgress.expiresAt === expiryIso
       ? ad.expiryReminderProgress
       : null;
-    const completedReminderIds = new Set<string>(
-      Array.isArray(priorProgress?.completedReminderIds) ? priorProgress.completedReminderIds.map(String) : []
+    const completedStages: Array<{ id: string; sentAt: string }> = Array.isArray(priorProgress?.completedStages)
+      ? priorProgress.completedStages
+      : (Array.isArray(priorProgress?.completedReminderIds)
+        ? priorProgress.completedReminderIds.map((id: string) => ({ id: String(id), sentAt: priorProgress.updatedAt || '' }))
+        : []);
+    const completedById = new Map<string, { id: string; sentAt: string }>(
+      completedStages.map((stage) => [String(stage.id), stage])
     );
-    const dueReminder = reminderSchedule.find((reminder: any) =>
-      !completedReminderIds.has(String(reminder.id)) &&
-      expiryMs <= nowMs + Number(reminder.hoursBefore) * 60 * 60 * 1000
-    );
-    if (!dueReminder) continue;
+    const nextStageIndex = reminderSchedule.findIndex((reminder: any) => !completedById.has(String(reminder.id)));
+    if (nextStageIndex < 0) continue;
+    const dueReminder = reminderSchedule[nextStageIndex];
+    const leadMs = Number(dueReminder.hoursBefore) * 60 * 60 * 1000;
+    let dueAtMs: number;
+    if (nextStageIndex > 0 && dueReminder.trigger === 'after_previous') {
+      const previousStage = completedById.get(String(reminderSchedule[nextStageIndex - 1].id));
+      const previousSentAt = previousStage?.sentAt ? Date.parse(previousStage.sentAt) : NaN;
+      if (!Number.isFinite(previousSentAt)) continue;
+      dueAtMs = previousSentAt + leadMs;
+    } else {
+      dueAtMs = expiryMs - leadMs;
+    }
+    if (nowMs < dueAtMs) continue;
 
     const hoursBefore = Number(dueReminder.hoursBefore);
     const reminderId = String(dueReminder.id).slice(0, 80);
@@ -459,7 +474,8 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
       await AdRepository.updateAsync(String(ad.id), {
         expiryReminderProgress: {
           expiresAt: expiryIso,
-          completedReminderIds: [...completedReminderIds, reminderId],
+          completedReminderIds: [...completedById.keys(), reminderId],
+          completedStages: [...completedStages.filter((stage) => String(stage.id) !== reminderId), { id: reminderId, sentAt: now.toISOString() }],
           updatedAt: now.toISOString()
         }
       } as any);

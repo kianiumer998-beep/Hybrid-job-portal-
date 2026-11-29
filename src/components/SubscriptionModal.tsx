@@ -969,6 +969,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     setIsWalletPurchasing(true);
     setErrorMessage('');
     try {
+      // Campaign wallet checkout is finalized when the user submits the completed creative.
+      // This avoids misclassifying an ad_<placement>_<duration> intent as a subscription plan
+      // and ensures the exact campaign amount is charged into escrow only once.
+      if (pendingPostCheckoutAction?.type === 'campaign') {
+        setWalletActivationSummary({
+          planName: `${planName} — campaign details pending`,
+          amountPaid: 0,
+          remainingBalance: safeWalletBalance
+        });
+        setConfirmWalletPay(false);
+        setStage('activated');
+        await onWalletPurchaseSuccess?.();
+        return;
+      }
       const result: any = await api.transactions.submit({
         amount: amountPaid,
         currency: 'PKR',
@@ -1368,9 +1382,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               <div className="flex items-center gap-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
                 <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-white">Plan Activated Immediately</h3>
+                  <h3 className="text-sm font-bold text-white">
+                    {pendingPostCheckoutAction?.type === 'campaign' ? 'Campaign Package Selected' : 'Plan Activated Immediately'}
+                  </h3>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    {walletActivationSummary.planName} is now active on your account.
+                    {pendingPostCheckoutAction?.type === 'campaign'
+                      ? 'Your wallet has not been charged yet. The selected campaign price will be charged and held in escrow when you submit the completed campaign.'
+                      : `${walletActivationSummary.planName} is now active on your account.`}
                   </p>
                 </div>
               </div>
@@ -1381,9 +1399,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <span className="font-semibold text-white">{walletActivationSummary.planName}</span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
-                  <span className="text-slate-400">Wallet Deducted</span>
+                  <span className="text-slate-400">{pendingPostCheckoutAction?.type === 'campaign' ? 'Campaign payment' : 'Wallet Deducted'}</span>
                   <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                    PKR {walletActivationSummary.amountPaid.toLocaleString()}
+                    {pendingPostCheckoutAction?.type === 'campaign' ? 'Charged on submission' : `PKR ${walletActivationSummary.amountPaid.toLocaleString()}`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
@@ -2251,7 +2269,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               ) : (
                                 <>
                                   <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Confirm &amp; Activate</span>
+                                  <span>{pendingPostCheckoutAction?.type === 'campaign' ? 'Continue to Create Ad' : 'Confirm &amp; Activate'}</span>
                                 </>
                               )}
                             </button>

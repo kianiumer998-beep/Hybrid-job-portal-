@@ -4553,6 +4553,7 @@ export default function App() {
           section visibility switch controls this global paid placement. */}
       {landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false && (() => {
         const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
+        const miniBarCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar');
         return (
           <TopBannerAd
             ads={advertisements}
@@ -4561,6 +4562,7 @@ export default function App() {
             onNavigateTab={setActiveTab}
             showDemoCardIfEmpty={topHeaderCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false && (campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.displayMode !== 'manual' || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnCategory === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnPlacement === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnEachCard === true)}
             isEnabled={topHeaderCfg?.isEnabled !== false}
+            miniBarEnabled={miniBarCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
             bannerDimensions={campaignConfig.bannerDimensions}
             bannerAppearance={campaignConfig.bannerAppearance}
             bannerBehavior={campaignConfig.bannerBehavior}

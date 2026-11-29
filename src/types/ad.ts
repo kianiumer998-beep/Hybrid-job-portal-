@@ -260,6 +260,11 @@ export interface CampaignPlacementOption {
   allowedDurationIds?: string[]; // Optional admin allowlist of duration packages for this placement
   expiryReminder?: PlacementExpiryReminderConfig;
   reminderSchedule?: PlacementExpiryReminderScheduleItem[]; // Optional multi-stage reminders; legacy expiryReminder remains supported
+  miniBarDesktopMaxWidthPx?: number; // Mini-bar only; horizontal size, never changes row height
+  miniBarMobileMaxWidthPercent?: number; // Mini-bar only; responsive horizontal size
+  miniBarDesktopFontSize?: 'compact' | 'standard';
+  miniBarMobileFontSize?: 'compact' | 'standard';
+  miniBarShowSponsoredLabel?: boolean;
   rotationSettings?: PlacementRotationConfig;
 }
 

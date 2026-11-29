@@ -539,6 +539,15 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
             item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
             String(item.jobIdRef || '') === String(req.params.id)
           );
+      const linkedPaymentMatchesJob = Boolean(
+        linkedJobPayment &&
+        ['Job Posting', 'Job Posting Fee'].includes(String(linkedJobPayment.type)) &&
+        String(linkedJobPayment.jobIdRef || '') === String(req.params.id) &&
+        (!targetJob?.submittedByUserId || String(linkedJobPayment.userId || '') === String(targetJob.submittedByUserId))
+      );
+      if (linkedJobPayment && !linkedPaymentMatchesJob) {
+        return res.status(409).json({ success: false, message: 'The linked payment does not belong to this job submission. Finance reconciliation is required.' });
+      }
       if (targetJob?.paymentStatus === 'Pending' ||
         targetJob?.paymentStatus === 'Refunded' ||
         (targetJob?.paymentStatus === 'Paid' && !linkedJobPayment) ||
@@ -630,6 +639,13 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
             item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
             String(item.jobIdRef || '') === String(target.id)
           );
+      if (linkedPayment && (
+        !['Job Posting', 'Job Posting Fee'].includes(String(linkedPayment.type)) ||
+        String(linkedPayment.jobIdRef || '') !== String(target.id) ||
+        (target.submittedByUserId && String(linkedPayment.userId || '') !== String(target.submittedByUserId))
+      )) {
+        return res.status(409).json({ success: false, message: 'The linked payment does not belong to this job submission. Finance reconciliation is required.' });
+      }
       if (target.paymentStatus === 'Paid' && !linkedPayment) {
         return res.status(409).json({
           success: false,
@@ -853,6 +869,11 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
         item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
         String(item.jobIdRef || '') === String(id)
       );
+      if (tx && job?.submittedByUserId && String(tx.userId || '') !== String(job.submittedByUserId)) {
+        paymentBlockedIds.add(String(id));
+        unresolvedErrors.push({ id: String(id), error: 'Linked job payment belongs to a different user account. Finance reconciliation is required.' });
+        continue;
+      }
       if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' ||
         (job?.paymentStatus === 'Paid' && !tx) || (tx && tx.status !== 'Success')) {
         paymentBlockedIds.add(String(id));
@@ -971,6 +992,13 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
             item && ['Job Posting', 'Job Posting Fee'].includes(String(item.type)) &&
             String(item.jobIdRef || '') === String(job.id)
           );
+      if (paymentTx && (
+        !['Job Posting', 'Job Posting Fee'].includes(String(paymentTx.type)) ||
+        String(paymentTx.jobIdRef || '') !== String(job.id) ||
+        (job.submittedByUserId && String(paymentTx.userId || '') !== String(job.submittedByUserId))
+      )) {
+        return res.status(409).json({ success: false, message: `Job "${job.title}" has a payment reference that does not belong to this job/user. Finance reconciliation is required.` });
+      }
       if (job.paymentStatus === 'Paid' && !paymentTx) {
         return res.status(409).json({
           success: false,

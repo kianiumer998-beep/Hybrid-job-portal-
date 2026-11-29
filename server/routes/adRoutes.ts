@@ -289,11 +289,11 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         let verifiedTx: any = null;
         if (walletTxId) {
           verifiedTx =
-            PaymentRepository.getById(String(walletTxId)) ||
-            PaymentRepository.findByTransactionId(String(walletTxId));
+            await PaymentRepository.getByIdAsync(String(walletTxId)) ||
+            await PaymentRepository.findByTransactionIdAsync(String(walletTxId));
         }
         if (!verifiedTx && idempotencyKey) {
-          verifiedTx = PaymentRepository.findByIdempotencyKey(idempotencyKey);
+          verifiedTx = await PaymentRepository.findByIdempotencyKeyAsync(idempotencyKey);
         }
 
         if (!verifiedTx) {
@@ -762,11 +762,23 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       : existingAd.walletTxId
         ? await PaymentRepository.getByIdAsync(String(existingAd.walletTxId))
         : null;
+    const hasPaidPurchaseRecord = Number(existingAd.campaignCostPkr || 0) > 0 &&
+      ['Paid', 'Escrow', 'Refunded'].includes(String(existingAd.paymentStatus || ''));
     const paidPurchaseSelectionLocked = Boolean(
-      linkedPaidTransaction &&
-      Number(existingAd.campaignCostPkr || 0) > 0
+      Number(existingAd.campaignCostPkr || 0) > 0 &&
+      (linkedPaidTransaction || hasPaidPurchaseRecord)
     );
+    if (hasPaidPurchaseRecord && !linkedPaidTransaction) {
+      return res.status(409).json({
+        success: false,
+        message: 'This campaign has a paid financial status but its Purchase ID cannot be verified. All package and payment edits are blocked until finance reconciliation.'
+      });
+    }
     if (paidPurchaseSelectionLocked && (
+      (Object.prototype.hasOwnProperty.call(updates, 'walletTxId') && updates.walletTxId !== existingAd.walletTxId) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'paymentTransactionId') && updates.paymentTransactionId !== existingAd.paymentTransactionId) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'transactionRef') && updates.transactionRef !== existingAd.transactionRef) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'paymentStatus') && updates.paymentStatus !== existingAd.paymentStatus) ||
       (Object.prototype.hasOwnProperty.call(updates, 'type') && updates.type !== existingAd.type) ||
       (Object.prototype.hasOwnProperty.call(updates, 'placement') && updates.placement !== existingAd.placement) ||
       (Object.prototype.hasOwnProperty.call(updates, 'durationUnit') && updates.durationUnit !== existingAd.durationUnit) ||

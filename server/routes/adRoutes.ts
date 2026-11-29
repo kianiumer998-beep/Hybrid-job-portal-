@@ -362,9 +362,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         }
 
         // 3. Payment is verified as a completed, uncompensated Advertisement purchase transaction owned by user.
-        // Wallet purchases must carry a held escrow; manual payments must match the immutable
-        // server-calculated placement and duration snapshot stored with the payment proof.
-        // If campaign creation fails at any point below, safely compensate the user's wallet exactly once.
+        // Wallet-funded campaigns and Your Ad Here manual deposits must carry a held escrow;
+        // legacy external Ad Campaign Fee payments must match their immutable server snapshot.
+        // If campaign creation fails, wallet escrow is compensated once or the same manual Purchase ID remains retryable.
         let newAd: any = null;
         let calc: any = null;
         let placementLockKey: string | undefined;
@@ -456,8 +456,8 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             adData.escrowStatus = 'HELD';
             adData.escrowAmountPkr = calc.finalPrice;
           } else if (calc.finalPrice > 0) {
-            // A verified manual payment is assigned to this exact campaign purchase;
-            // it is not credited to the wallet or treated as a wallet escrow hold.
+            // Legacy external manual payments without a wallet escrow are assigned to this exact campaign;
+            // new Your Ad Here deposits have already been reserved and use the escrow branch above.
             adData.paymentStatus = 'Paid';
             delete adData.escrowStatus;
             delete adData.escrowAmountPkr;

@@ -830,7 +830,7 @@ export class PaymentRepository {
       // Legacy manual campaign payments without an escrow hold were externally received:
       // rejection credits their verified amount to the wallet once. New Your Ad Here deposit
       // purchases carry escrowStatus=HELD and are settled through the escrow path below.
-      if (tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
+      if (!isReservedManualCampaignPurchase && tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
         if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
           throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
         }

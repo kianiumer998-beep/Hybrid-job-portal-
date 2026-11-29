@@ -423,7 +423,7 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
         ? priorProgress.completedReminderIds.map((id: string) => ({ id: String(id), sentAt: priorProgress.updatedAt || '' }))
         : []);
     const completedById = new Map<string, { id: string; sentAt: string }>(
-      completedStages.map((stage) => [String(stage.id), stage])
+      completedStages.map((stage): [string, { id: string; sentAt: string }] => [String(stage.id), stage])
     );
     const nextStageIndex = reminderSchedule.findIndex((reminder: any) => !completedById.has(String(reminder.id)));
     if (nextStageIndex < 0) continue;

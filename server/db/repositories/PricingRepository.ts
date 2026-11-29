@@ -912,6 +912,9 @@ export class PricingRepository {
               throw new Error(`Placement ${option.id} reminderSchedule entries need unique valid IDs.`);
             }
             reminderIds.add(reminder.id);
+            if (reminder.trigger !== undefined && !['before_expiry', 'after_previous'].includes(String(reminder.trigger))) {
+              throw new Error(`Placement ${option.id} reminderSchedule trigger must be before_expiry or after_previous.`);
+            }
             const unit = reminder.offsetUnit === 'days' ? 'days' : 'hours';
             if (reminder.offsetUnit !== undefined && !['hours', 'days'].includes(String(reminder.offsetUnit))) {
               throw new Error(`Placement ${option.id} reminderSchedule offsetUnit must be hours or days.`);

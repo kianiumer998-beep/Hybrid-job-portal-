@@ -2368,7 +2368,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 onClick={() => handleUpdatePlacementRate(typedKey, {
                                   reminderSchedule: [
                                     ...(placement.reminderSchedule || []),
-                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, hoursBefore: 24 }
+                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, offsetValue: 24, offsetUnit: 'hours' }
                                   ]
                                 })}
                                 className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40"
@@ -2376,38 +2376,89 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 + Add Reminder
                               </button>
                             </div>
-                            {(placement.reminderSchedule || []).map((reminder, reminderIndex) => (
-                              <div key={reminder.id} className="flex items-center gap-2 rounded-lg bg-slate-950/70 border border-slate-800 px-2 py-1.5">
-                                <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
-                                <label className="flex-1 text-[10px] text-slate-300">Send before expiry</label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={720}
-                                  value={reminder.hoursBefore}
-                                  onChange={(e) => handleUpdatePlacementRate(typedKey, {
-                                    reminderSchedule: (placement.reminderSchedule || []).map((item) =>
-                                      item.id === reminder.id
-                                        ? { ...item, hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(e.target.value) || 1))) }
-                                        : item
-                                    )
-                                  })}
-                                  className="w-16 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-xs font-mono font-bold text-white"
-                                />
-                                <span className="text-[10px] text-slate-400">hours</span>
-                                <button
-                                  type="button"
-                                  aria-label="Remove reminder"
-                                  onClick={() => handleUpdatePlacementRate(typedKey, {
-                                    reminderSchedule: (placement.reminderSchedule || []).filter((item) => item.id !== reminder.id)
-                                  })}
-                                  className="rounded-md px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/10"
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                            ))}
-                            <p className="text-[10px] text-slate-500">When this list has entries, it replaces the single Notify Before value. Example: 72h, 24h and 1h. Each stage is sent once per campaign and expiry date.</p>
+                            {(placement.reminderSchedule || []).map((reminder, reminderIndex) => {
+                              const unit = reminder.offsetUnit || 'hours';
+                              const offset = Number(reminder.offsetValue ?? reminder.hoursBefore ?? 24);
+                              const stageChannels = [
+                                ['inAppEnabled', 'In-App', 'accent-amber-400'],
+                                ['emailEnabled', 'Email', 'accent-sky-400'],
+                                ['whatsappEnabled', 'WhatsApp', 'accent-emerald-400'],
+                                ['smsEnabled', 'SMS', 'accent-indigo-400']
+                              ] as const;
+                              return (
+                                <div key={reminder.id} className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
+                                    <label className="text-[10px] text-slate-300">Send before expiry</label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={unit === 'days' ? 30 : 720}
+                                      value={offset}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id
+                                            ? { ...item, offsetValue: Math.min(unit === 'days' ? 30 : 720, Math.max(1, Math.floor(Number(e.target.value) || 1))), offsetUnit: unit }
+                                            : item
+                                        )
+                                      })}
+                                      className="w-16 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-xs font-mono font-bold text-white"
+                                    />
+                                    <select
+                                      value={unit}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, offsetUnit: e.target.value as 'hours' | 'days', offsetValue: Math.min(e.target.value === 'days' ? 30 : 720, Number(item.offsetValue ?? item.hoursBefore ?? 24)) } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="hours">Hours</option>
+                                      <option value="days">Days</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      aria-label="Remove reminder"
+                                      onClick={() => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).filter((item) => item.id !== reminder.id)
+                                      })}
+                                      className="ml-auto rounded-md px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/10"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {stageChannels.map(([field, label, accent]) => (
+                                      <label key={field} className="flex items-center gap-1 text-[10px] text-slate-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={reminder[field] !== undefined ? reminder[field] === true : (field === 'inAppEnabled' ? placement.expiryReminder?.inAppEnabled !== false : placement.expiryReminder?.[field] === true)}
+                                          onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                            reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                              item.id === reminder.id ? { ...item, [field]: e.target.checked } : item
+                                            )
+                                          })}
+                                          className={accent}
+                                        />
+                                        {label}
+                                      </label>
+                                    ))}
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={reminder.customMessage || ''}
+                                    placeholder="Optional custom message for this reminder stage"
+                                    onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                      reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                        item.id === reminder.id ? { ...item, customMessage: e.target.value.slice(0, 500) } : item
+                                      )
+                                    })}
+                                    className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[10px] text-white placeholder:text-slate-500"
+                                  />
+                                </div>
+                              );
+                            })}
+                            <p className="text-[10px] text-slate-500">Har stage ka time (hours/days), channels aur optional message alag set karein. Stages expiry ke qareeb se pehle door wale time par order mein chalti hain; scheduler ek campaign ke liye har tick mein sirf ek due stage bhejta hai.</p>
                           </div>
                         )}
 

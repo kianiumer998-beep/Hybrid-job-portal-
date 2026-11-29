@@ -512,21 +512,55 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         });
       }
 
-      const newAd = await AdRepository.createAsync(adData);
+      let adminMiniBarLockHeld = false;
+      try {
+        if (String(adData.placement || '') === 'top-header-mini-bar') {
+          const lockKey = 'top-header-mini-bar';
+          if (activePlacementCreationLocks.has(lockKey)) {
+            return res.status(409).json({ success: false, message: 'A mini-bar campaign is currently being booked. Please retry in a moment.' });
+          }
+          activePlacementCreationLocks.add(lockKey);
+          adminMiniBarLockHeld = true;
+          const pricing = await PricingRepository.get();
+          const placementOption = pricing?.campaignCustomizationConfig?.placementOptions?.find((option: any) => option.id === lockKey);
+          if (!placementOption || placementOption.isEnabled !== true) {
+            return res.status(409).json({ success: false, message: 'The mini-bar placement is disabled or unavailable.' });
+          }
+          const maxSlots = Number(placementOption.maxConcurrentSlots || 0);
+          const ads = await AdRepository.getAllAsync();
+          const now = Date.now();
+          const occupied = ads.filter((ad: any) => {
+            if (ad?.placement !== lockKey || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
+            if (ad.approvalStatus === 'Rejected' || ad.paymentStatus === 'Refunded') return false;
+            const endValue = ad.scheduledEndAt || ad.endDate;
+            if (endValue) {
+              const endMs = new Date(String(endValue).replace(' ', 'T')).getTime();
+              if (Number.isFinite(endMs) && endMs < now) return false;
+            }
+            return true;
+          }).length;
+          if (!Number.isInteger(maxSlots) || maxSlots < 1 || maxSlots > 50 || occupied >= maxSlots) {
+            return res.status(409).json({ success: false, message: 'All mini-bar campaign slots are currently reserved or the slot limit is not configured.' });
+          }
+        }
 
-      const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
-        user: req.user?.name || 'Advertiser',
-        role: req.user?.role || 'Advertiser',
-        action: 'Ad Campaign Created',
-        target: newAd.title,
-        status: 'Success'
-      }, 'POST /api/ads');
+        const newAd = await AdRepository.createAsync(adData);
+        const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+          user: req.user?.name || 'Advertiser',
+          role: req.user?.role || 'Advertiser',
+          action: 'Ad Campaign Created',
+          target: newAd.title,
+          status: 'Success'
+        }, 'POST /api/ads');
 
-      return res.status(201).json({
-        success: true,
-        advertisement: newAd,
-        ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
-      });
+        return res.status(201).json({
+          success: true,
+          advertisement: newAd,
+          ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+        });
+      } finally {
+        if (adminMiniBarLockHeld) activePlacementCreationLocks.delete('top-header-mini-bar');
+      }
     } finally {
       if (creationLockKey) {
         activeAdCreationLocks.delete(creationLockKey);

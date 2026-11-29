@@ -201,7 +201,11 @@ export async function ensureTransactionIndexesReady(): Promise<void> {
       indexesReady = false;
       console.error(
         '[PaymentRepository] Error: Transaction index initialization failed:',
-        err?.code ?? err?.name ?? 'INDEX_INIT_FAILED'
+        {
+          code: err?.code ?? 'INDEX_INIT_FAILED',
+          name: err?.name ?? 'Error',
+          message: typeof err?.message === 'string' ? err.message : 'No error message provided'
+        }
       );
       throw new TransactionIndexInitializationError();
     } finally {

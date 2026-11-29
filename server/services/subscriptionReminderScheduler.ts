@@ -443,7 +443,7 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
 }
 
 export async function runAdPlacementReminderTick(now = new Date()): Promise<{ scanned: number; notified: number; skipped: boolean }> {
-  if (campaignReminderTickRunning) return { scanned: 0, notified: 0, skipped: true };
+  if (campaignReminderTickRunning || reminderTickRunning) return { scanned: 0, notified: 0, skipped: true };
   campaignReminderTickRunning = true;
   try {
     const [pricing, users, channelFlags] = await Promise.all([
@@ -585,7 +585,7 @@ export async function maybeNotifyEarlyAccessUnlock(job: any): Promise<void> {
  * Early Access unlocks, Priority Job Tiers, and Ad Placements.
  */
 export async function runSubscriptionReminderTick(now = new Date()): Promise<{ scanned: number; notified: number; skipped: boolean }> {
-  if (reminderTickRunning) return { scanned: 0, notified: 0, skipped: true };
+  if (reminderTickRunning || campaignReminderTickRunning) return { scanned: 0, notified: 0, skipped: true };
   reminderTickRunning = true;
   let notified = 0;
   try {

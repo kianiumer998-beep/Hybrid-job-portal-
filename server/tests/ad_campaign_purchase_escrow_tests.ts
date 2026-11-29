@@ -94,6 +94,8 @@ async function run() {
   const secondTopUpTx = await submitCampaignDeposit(topUpUserId, 200, 400, 'TOPUP-2');
   const secondTopUpApproval = await PaymentRepository.verify(String(secondTopUpTx.id), 'approve');
   assert.equal(secondTopUpApproval.campaignPurchaseStatus, 'READY_FOR_CAMPAIGN', 'later approved top-up can reserve the full package');
+  const supersededTopUp = await PaymentRepository.getByIdAsync(String(firstTopUpTx.id));
+  assert.equal(supersededTopUp.campaignPurchaseStatus, 'SUPERSEDED_BY_PURCHASE', 'older top-up action is hidden after the newer approved purchase replaces it');
   assert.equal(secondTopUpApproval.escrowAmount, 400, 'full package amount is reserved after top-up');
   const topUpUser = await UserRepository.getByIdAsync(topUpUserId);
   assert.equal(topUpUser.walletBalance, 0, 'full top-up package amount is no longer spendable');
@@ -111,7 +113,7 @@ async function run() {
   assert.equal(normalUser.walletBalance, 125, 'ordinary wallet deposit still credits the full amount');
   assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit remains outside campaign escrow');
 
-  console.log('Ad campaign purchase escrow tests passed (30 assertions).');
+  console.log('Ad campaign purchase escrow tests passed (31 assertions).');
 }
 
 run().catch((error) => {

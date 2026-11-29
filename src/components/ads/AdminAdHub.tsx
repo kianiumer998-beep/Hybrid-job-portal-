@@ -2407,7 +2407,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                 </button>
                               </div>
                             ))}
-                            <p className="text-[10px] text-slate-500">Example: 72 hours, 24 hours and 1 hour before expiry. Each stage is sent once per campaign and expiry date.</p>
+                            <p className="text-[10px] text-slate-500">When this list has entries, it replaces the single Notify Before value. Example: 72h, 24h and 1h. Each stage is sent once per campaign and expiry date.</p>
                           </div>
                         )}
 

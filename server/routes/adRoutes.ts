@@ -764,14 +764,19 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
         : null;
     const paidPurchaseSelectionLocked = Boolean(
       linkedPaidTransaction &&
-      linkedPaidTransaction.status === 'Success' &&
       Number(existingAd.campaignCostPkr || 0) > 0
     );
     if (paidPurchaseSelectionLocked && (
+      (Object.prototype.hasOwnProperty.call(updates, 'type') && updates.type !== existingAd.type) ||
       (Object.prototype.hasOwnProperty.call(updates, 'placement') && updates.placement !== existingAd.placement) ||
       (Object.prototype.hasOwnProperty.call(updates, 'durationUnit') && updates.durationUnit !== existingAd.durationUnit) ||
       (Object.prototype.hasOwnProperty.call(updates, 'durationValue') && Number(updates.durationValue) !== Number(existingAd.durationValue)) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'durationDisplay') && updates.durationDisplay !== existingAd.durationDisplay) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'durationPresetId') && updates.durationPresetId !== existingAd.durationPresetId) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'selectedDurationId') && updates.selectedDurationId !== existingAd.selectedDurationId) ||
       (Object.prototype.hasOwnProperty.call(updates, 'campaignCostPkr') && Number(updates.campaignCostPkr) !== Number(existingAd.campaignCostPkr)) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'budget') && Number(updates.budget) !== Number(existingAd.budget)) ||
+      (Object.prototype.hasOwnProperty.call(updates, 'smsRecipientsCount') && Number(updates.smsRecipientsCount) !== Number(existingAd.smsRecipientsCount)) ||
       (Object.prototype.hasOwnProperty.call(updates, 'targetPages') && JSON.stringify(updates.targetPages) !== JSON.stringify(existingAd.targetPages))
     )) {
       return res.status(409).json({

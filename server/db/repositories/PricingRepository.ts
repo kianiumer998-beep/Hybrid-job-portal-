@@ -1709,6 +1709,7 @@ export class PricingRepository {
 
     const validPlacements: AdPlacement[] = [
       'top-header',
+      'top-header-mini-bar',
       'feed-inline',
       'sidebar',
       'popup-modal',

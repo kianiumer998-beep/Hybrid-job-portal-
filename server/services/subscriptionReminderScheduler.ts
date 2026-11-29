@@ -386,15 +386,21 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     if (!placementOpt) continue;
     const cfg = placementOpt.expiryReminder;
     const configuredSchedule = Array.isArray(placementOpt.reminderSchedule)
-      ? placementOpt.reminderSchedule.filter((item: any) =>
-          item && typeof item.id === 'string' &&
-          Number.isInteger(Number(item.hoursBefore)) &&
-          Number(item.hoursBefore) >= 1 && Number(item.hoursBefore) <= 720
-        ).slice(0, 5)
+      ? placementOpt.reminderSchedule.map((item: any) => {
+          const unit = item?.offsetUnit === 'days' ? 'days' : 'hours';
+          const rawValue = Number(item?.offsetValue ?? item?.hoursBefore);
+          const maxValue = unit === 'days' ? 30 : 720;
+          if (!item || typeof item.id !== 'string' || !Number.isInteger(rawValue) || rawValue < 1 || rawValue > maxValue) return null;
+          return { ...item, hoursBefore: rawValue * (unit === 'days' ? 24 : 1), offsetUnit: unit, offsetValue: rawValue };
+        }).filter(Boolean).slice(0, 5)
       : [];
-    const reminderSchedule = configuredSchedule.length > 0
+    // Preserve legacy configs while running configurable stages from the furthest
+    // expiry threshold toward the final reminder. Only one due stage is dispatched
+    // per campaign per scheduler tick, preventing a burst after scheduler downtime.
+    const reminderSchedule = (configuredSchedule.length > 0
       ? configuredSchedule
-      : [{ id: 'legacy-single-reminder', hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24))) }];
+      : [{ id: 'legacy-single-reminder', hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24))) }])
+      .sort((a: any, b: any) => Number(b.hoursBefore) - Number(a.hoursBefore));
     const expiryMs = Date.parse(String(ad.scheduledEndAt || ad.endDate || ''));
     if (!Number.isFinite(expiryMs) || expiryMs <= nowMs) continue;
 
@@ -407,36 +413,40 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     const expiryIso = new Date(expiryMs).toISOString();
     const placementLabel = String(placementOpt.name || ad.placement || 'Ad Campaign');
 
-    for (const reminder of reminderSchedule) {
-      const hoursBefore = Math.min(720, Math.max(1, Math.floor(Number(reminder.hoursBefore) || 24)));
-      if (expiryMs > nowMs + hoursBefore * 60 * 60 * 1000) continue;
+    const dueReminder = reminderSchedule.find((reminder: any) =>
+      expiryMs <= nowMs + Number(reminder.hoursBefore) * 60 * 60 * 1000
+    );
+    if (!dueReminder) continue;
 
-      const reminderId = String(reminder.id).slice(0, 80);
-      const eventId = `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${reminderId}:${hoursBefore}`;
-      const title = `Ad Campaign Expiring Soon (${placementLabel})`;
-      const message = `Your advertisement "${String(ad.title || 'Campaign')}" in ${placementLabel} will expire within ${hoursBefore} hour(s). Extend or renew your slot to keep traffic running.`;
+    const hoursBefore = Number(dueReminder.hoursBefore);
+    const reminderId = String(dueReminder.id).slice(0, 80);
+    const eventId = `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${reminderId}:${hoursBefore}`;
+    const title = `Ad Campaign Expiring Soon (${placementLabel})`;
+    const defaultMessage = `Your advertisement "${String(ad.title || 'Campaign')}" in ${placementLabel} will expire within ${hoursBefore} hour(s). Extend or renew your slot to keep traffic running.`;
+    const message = typeof dueReminder.customMessage === 'string' && dueReminder.customMessage.trim()
+      ? dueReminder.customMessage.trim().slice(0, 500)
+      : defaultMessage;
 
-      try {
-        const sent = await deliverToUserChannels({
-          user: owner,
-          title,
-          message,
-          type: 'warning',
-          eventId,
-          metadata: { adId: String(ad.id), placement: ad.placement, expiresAt: expiryIso, hoursBefore, reminderId },
-          channels: {
-            inApp: cfg.inAppEnabled !== false,
-            email: cfg.emailEnabled === true,
-            whatsapp: cfg.whatsappEnabled === true,
-            sms: cfg.smsEnabled === true
-          },
-          channelFlags,
-          requireSubscribedAlerts: false
-        });
-        if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
-      } catch (err: any) {
-        console.error('[Ad Placement Reminder] Delivery error:', ad.id, reminderId, err?.message || err);
-      }
+    try {
+      const sent = await deliverToUserChannels({
+        user: owner,
+        title,
+        message,
+        type: 'warning',
+        eventId,
+        metadata: { adId: String(ad.id), placement: ad.placement, expiresAt: expiryIso, hoursBefore, reminderId },
+        channels: {
+          inApp: dueReminder.inAppEnabled !== undefined ? dueReminder.inAppEnabled === true : cfg.inAppEnabled !== false,
+          email: dueReminder.emailEnabled !== undefined ? dueReminder.emailEnabled === true : cfg.emailEnabled === true,
+          whatsapp: dueReminder.whatsappEnabled !== undefined ? dueReminder.whatsappEnabled === true : cfg.whatsappEnabled === true,
+          sms: dueReminder.smsEnabled !== undefined ? dueReminder.smsEnabled === true : cfg.smsEnabled === true
+        },
+        channelFlags,
+        requireSubscribedAlerts: false
+      });
+      if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
+    } catch (err: any) {
+      console.error('[Ad Placement Reminder] Delivery error:', ad.id, reminderId, err?.message || err);
     }
   }
   return notified;

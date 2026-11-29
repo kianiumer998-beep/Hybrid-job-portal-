@@ -936,6 +936,73 @@ transactionRouter.post('/', async (req, res) => {
         }
       }
 
+      // Your Ad Here checkout is a reserved campaign purchase, not a generic wallet top-up.
+      // Resolve the ad_<placement>_<durationPresetId> token against current admin settings;
+      // never trust the client-supplied amount or campaign configuration.
+      if (effectiveType === 'Wallet Deposit' && typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('ad_')) {
+        const requestedAdPlanId = requestedPlanId.trim();
+        const pricingConfig = (await PricingRepository.get()) || {};
+        const campaignConfig = pricingConfig.campaignCustomizationConfig || {};
+        const placements = Array.isArray(campaignConfig.placementOptions) ? campaignConfig.placementOptions : [];
+        const presets = Array.isArray(campaignConfig.durationPresets) ? campaignConfig.durationPresets : [];
+        let matchedPlacement: any = null;
+        let matchedPreset: any = null;
+        for (const placement of placements) {
+          for (const preset of presets) {
+            if (requestedAdPlanId === `ad_${String(placement?.id || '')}_${String(preset?.id || '')}`) {
+              matchedPlacement = placement;
+              matchedPreset = preset;
+              break;
+            }
+          }
+          if (matchedPlacement) break;
+        }
+        if (!matchedPlacement || !matchedPreset || matchedPlacement.isEnabled === false || matchedPreset.isEnabled === false) {
+          return res.status(400).json({ success: false, message: 'The selected campaign placement or duration is no longer available. Please select it again.' });
+        }
+        const defaultPages = Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
+          ? [String(matchedPlacement.allowedPageIds[0])]
+          : ['all'];
+        let campaignCalc: any;
+        try {
+          campaignCalc = await PricingRepository.calculateAdPrice({
+            placement: String(matchedPlacement.id),
+            durationPresetId: String(matchedPreset.id),
+            targetPages: defaultPages,
+            type: String(matchedPlacement.id) === 'sms-broadcast' ? 'sms' : 'banner',
+            smsRecipientsCount: 0
+          });
+        } catch (campaignPricingError: any) {
+          return res.status(campaignPricingError?.statusCode || 400).json({
+            success: false,
+            message: campaignPricingError?.message || 'The selected campaign package could not be priced.'
+          });
+        }
+        if (!Number.isFinite(Number(campaignCalc.finalPrice)) || Number(campaignCalc.finalPrice) <= 0) {
+          return res.status(400).json({ success: false, message: 'This campaign package does not have a valid paid price.' });
+        }
+        (req as any).requestedCampaignPurchase = {
+          requestedPlanId: requestedAdPlanId,
+          placement: campaignCalc.placement,
+          durationPresetId: String(matchedPreset.id),
+          durationUnit: campaignCalc.durationUnit,
+          durationValue: campaignCalc.durationValue,
+          durationHours: campaignCalc.durationHours,
+          durationDays: campaignCalc.durationDays,
+          durationDisplay: campaignCalc.durationDisplay,
+          targetPages: campaignCalc.targetPages,
+          smsRecipientsCount: campaignCalc.smsRecipientsCount,
+          totalCostPkr: campaignCalc.finalPrice,
+          placementMultiplier: campaignCalc.placementMultiplier,
+          pageMultiplier: campaignCalc.pageMultiplier,
+          baseCost: campaignCalc.baseCost,
+          smsFee: campaignCalc.smsFee,
+          isFreeOverride: campaignCalc.isFreeOverride === true,
+          pricingBreakdown: campaignCalc.breakdown,
+          purchasedAt: new Date().toISOString()
+        };
+      }
+
       if (!Number.isFinite(enforcedAmount) || (enforcedAmount <= 0 && !isAdFreeOverride && !isJobFreeOverride)) {
         return res.status(400).json({
           success: false,
@@ -1329,6 +1396,13 @@ transactionRouter.post('/', async (req, res) => {
           requestedPlanId: requestedPlanDetails.requestedPlanId,
           requestedPlanName: requestedPlanDetails.requestedPlanName,
           requestedPackageSnapshot: requestedPlanDetails.requestedPackageSnapshot
+        } : {}),
+        ...(effectiveType === 'Wallet Deposit' && (req as any).requestedCampaignPurchase ? {
+          requestedPlanId: (req as any).requestedCampaignPurchase.requestedPlanId,
+          requestedPlanName: `${String((req as any).requestedCampaignPurchase.placement || 'Campaign')} (${String((req as any).requestedCampaignPurchase.durationDisplay || (req as any).requestedCampaignPurchase.durationPresetId || 'Selected package')})`,
+          adTitleRef: `Your Ad Here — ${String((req as any).requestedCampaignPurchase.placement || 'Campaign')}`,
+          requestedCampaignPurchase: (req as any).requestedCampaignPurchase,
+          campaignPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION'
         } : {}),
         ...(effectiveType === 'CV Design Purchase' ? {
           cvTemplateId: (req as any).cvPurchaseSnapshot.templateId,
@@ -1762,7 +1836,7 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
     if (tx.status !== 'Failed' || tx.paymentResubmissionAllowed !== true) {
       return res.status(409).json({ success: false, message: 'This Purchase ID is not eligible for payment-proof resubmission.' });
     }
-    if (!['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || tx.paymentMethod === 'Wallet Balance') {
+    if ((!['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && !(tx.type === 'Wallet Deposit' && Boolean(tx.requestedCampaignPurchase))) || tx.paymentMethod === 'Wallet Balance') {
       return res.status(409).json({ success: false, message: 'Only rejected manual Ad Here or Job Posting payments can be resubmitted through this action.' });
     }
 
@@ -1932,26 +2006,36 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
           const rejReason = reason || note || tx.rejectionReason || 'No reason specified';
           const isDepositWithActivatedPlan = isApprove && tx.type === 'Wallet Deposit' && tx.attachedPlanActivated === true;
           const isDepositWithShortfallPlan = isApprove && tx.type === 'Wallet Deposit' && tx.requestedPlanName && tx.attachedPlanActivated === false;
+          const isCampaignPurchaseReady = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN';
+          const isCampaignPurchaseShortfall = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'NEEDS_TOP_UP';
           const attachedPlanTitle = tx.requestedPlanName || tx.requestedPackageSnapshot?.name || 'selected plan';
           const attachedPlanPrice = Number(tx.requestedPackageSnapshot?.pricePkr || 0);
 
-          const notifTitle = isDepositWithActivatedPlan
-            ? 'Deposit Verified & Plan Activated'
-            : isDepositWithShortfallPlan
-              ? 'Wallet Credited (Plan Needs Top-up)'
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? 'Wallet Balance Credited'
-                : (isApprove ? 'Payment Approved' : 'Payment Rejected');
+          const notifTitle = isCampaignPurchaseReady
+            ? 'Campaign Payment Verified — Complete Your Ad'
+            : isCampaignPurchaseShortfall
+              ? 'Wallet Credited — Campaign Needs Top-up'
+              : isDepositWithActivatedPlan
+                ? 'Deposit Verified & Plan Activated'
+                : isDepositWithShortfallPlan
+                  ? 'Wallet Credited (Plan Needs Top-up)'
+                  : isApprove && tx.type === 'Wallet Deposit'
+                    ? 'Wallet Balance Credited'
+                    : (isApprove ? 'Payment Approved' : 'Payment Rejected');
 
-          const notifMessage = isDepositWithActivatedPlan
-            ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
-            : isDepositWithShortfallPlan
-              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
-                : isApprove
-                  ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
-                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
+          const notifMessage = isCampaignPurchaseReady
+            ? `Your campaign payment of PKR ${Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0).toLocaleString()} has been verified and reserved in campaign escrow. Open Dashboard → Campaigns and select "Complete Campaign" to submit your creative for admin approval. Your placement and duration are locked.`
+            : isCampaignPurchaseShortfall
+              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited to your wallet. Add PKR ${Number(tx.campaignPurchaseShortfallPkr || 0).toLocaleString()} more to reserve your selected campaign package.`
+              : isDepositWithActivatedPlan
+                ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
+                : isDepositWithShortfallPlan
+                  ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
+                  : isApprove && tx.type === 'Wallet Deposit'
+                    ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
+                    : isApprove
+                      ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
+                      : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
 
           await NotificationRepository.createAsync({
             userId: tx.userId,

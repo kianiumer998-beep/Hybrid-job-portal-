@@ -101,7 +101,7 @@ async function run() {
   assert.equal(normalUser.walletBalance, 125, 'ordinary wallet deposit still credits the full amount');
   assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit remains outside campaign escrow');
 
-  console.log('Ad campaign purchase escrow tests passed (24 assertions).');
+  console.log('Ad campaign purchase escrow tests passed (26 assertions).');
 }
 
 run().catch((error) => {

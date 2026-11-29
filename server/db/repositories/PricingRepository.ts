@@ -1742,7 +1742,7 @@ export class PricingRepository {
 
     const placementOption = campaignConfig.placementOptions?.find((option) => option.id === resolvedPlacement);
     const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card';
-    if (!placementOption || placementOption.isEnabled !== true) {
+    if (placementOption?.isEnabled === false || (isLandingCommercialPlacement && !placementOption)) {
       const placementError: any = new Error('This campaign placement is currently disabled or unavailable. Please select another placement.');
       placementError.statusCode = 409;
       throw placementError;
@@ -1802,7 +1802,7 @@ export class PricingRepository {
     const canonicalPresetId = presetId ? (durationPresetAliases[presetId] || presetId) : undefined;
     if (canonicalPresetId && canonicalPresetId !== 'custom') {
       const selectedPreset = campaignConfig.durationPresets?.find((preset) => String(preset.id) === canonicalPresetId);
-      if (!selectedPreset || selectedPreset.isEnabled !== true) {
+      if (!selectedPreset || selectedPreset.isEnabled === false) {
         const durationDisabledError: any = new Error('The selected campaign duration package is no longer enabled. Please choose an enabled duration.');
         durationDisabledError.statusCode = 400;
         throw durationDisabledError;

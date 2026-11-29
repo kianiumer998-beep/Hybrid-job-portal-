@@ -1310,6 +1310,7 @@ export class PaymentRepository {
               attachedPlanUpdates = {
                 ...attachedPlanUpdates,
                 campaignPurchaseStatus: 'READY_FOR_CAMPAIGN',
+                campaignPurchaseSnapshot: campaignPurchase,
                 campaignPurchaseReservedAt: verifiedAtIso,
                 campaignPurchaseReservedAmount: campaignAmount,
                 adPricingSnapshot: campaignPurchase,

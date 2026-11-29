@@ -171,7 +171,10 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
 
       // Subscription campaign credits are an alternative prepaid route; the placement and exact
       // duration are verified against the server-side campaign pricing engine before redemption.
-      if (!isAdmin && !walletTxId && !(idempotencyKey && PaymentRepository.findByIdempotencyKey(idempotencyKey))) {
+      const existingPaymentForIdempotency = idempotencyKey
+        ? await PaymentRepository.findByIdempotencyKeyAsync(idempotencyKey)
+        : null;
+      if (!isAdmin && !walletTxId && !existingPaymentForIdempotency) {
         if (!idempotencyKey || idempotencyKey.length > 200) {
           return res.status(400).json({ success: false, message: 'A valid idempotency key (maximum 200 characters) is required when redeeming a subscription campaign credit.' });
         }

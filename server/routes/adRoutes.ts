@@ -303,7 +303,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        if (verifiedTx.type !== 'Advertisement') {
+        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type))) {
           return res.status(400).json({
             success: false,
             message: 'Invalid payment transaction type for advertisement campaign.'

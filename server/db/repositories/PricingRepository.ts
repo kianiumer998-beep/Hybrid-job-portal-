@@ -918,6 +918,22 @@ export class PricingRepository {
             }
           }
         }
+        if (option.miniBarDesktopMaxWidthPx !== undefined) {
+          const width = Number(option.miniBarDesktopMaxWidthPx);
+          if (!Number.isInteger(width) || width < 160 || width > 900) throw new Error(`Placement ${option.id} miniBarDesktopMaxWidthPx must be an integer between 160 and 900.`);
+        }
+        if (option.miniBarMobileMaxWidthPercent !== undefined) {
+          const width = Number(option.miniBarMobileMaxWidthPercent);
+          if (!Number.isInteger(width) || width < 30 || width > 90) throw new Error(`Placement ${option.id} miniBarMobileMaxWidthPercent must be an integer between 30 and 90.`);
+        }
+        for (const field of ['miniBarDesktopFontSize', 'miniBarMobileFontSize'] as const) {
+          if (option[field] !== undefined && !['compact', 'standard'].includes(String(option[field]))) {
+            throw new Error(`Placement ${option.id} ${field} must be compact or standard.`);
+          }
+        }
+        if (option.miniBarShowSponsoredLabel !== undefined && typeof option.miniBarShowSponsoredLabel !== 'boolean') {
+          throw new Error(`Placement ${option.id} miniBarShowSponsoredLabel must be a boolean.`);
+        }
         if (option.rotationSettings !== undefined) {
           if (!option.rotationSettings || typeof option.rotationSettings !== 'object' || Array.isArray(option.rotationSettings)) {
             throw new Error(`Placement ${option.id} rotationSettings must be an object.`);

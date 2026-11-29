@@ -936,6 +936,73 @@ transactionRouter.post('/', async (req, res) => {
         }
       }
 
+      // Your Ad Here checkout is a reserved campaign purchase, not a generic wallet top-up.
+      // Resolve the ad_<placement>_<durationPresetId> token against current admin settings;
+      // never trust the client-supplied amount or campaign configuration.
+      if (effectiveType === 'Wallet Deposit' && typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('ad_')) {
+        const requestedAdPlanId = requestedPlanId.trim();
+        const pricingConfig = (await PricingRepository.get()) || {};
+        const campaignConfig = pricingConfig.campaignCustomizationConfig || {};
+        const placements = Array.isArray(campaignConfig.placementOptions) ? campaignConfig.placementOptions : [];
+        const presets = Array.isArray(campaignConfig.durationPresets) ? campaignConfig.durationPresets : [];
+        let matchedPlacement: any = null;
+        let matchedPreset: any = null;
+        for (const placement of placements) {
+          for (const preset of presets) {
+            if (requestedAdPlanId === `ad_${String(placement?.id || '')}_${String(preset?.id || '')}`) {
+              matchedPlacement = placement;
+              matchedPreset = preset;
+              break;
+            }
+          }
+          if (matchedPlacement) break;
+        }
+        if (!matchedPlacement || !matchedPreset || matchedPlacement.isEnabled === false || matchedPreset.isEnabled === false) {
+          return res.status(400).json({ success: false, message: 'The selected campaign placement or duration is no longer available. Please select it again.' });
+        }
+        const defaultPages = Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
+          ? [String(matchedPlacement.allowedPageIds[0])]
+          : ['all'];
+        let campaignCalc: any;
+        try {
+          campaignCalc = await PricingRepository.calculateAdPrice({
+            placement: String(matchedPlacement.id),
+            durationPresetId: String(matchedPreset.id),
+            targetPages: defaultPages,
+            type: String(matchedPlacement.id) === 'sms-broadcast' ? 'sms' : 'banner',
+            smsRecipientsCount: 0
+          });
+        } catch (campaignPricingError: any) {
+          return res.status(campaignPricingError?.statusCode || 400).json({
+            success: false,
+            message: campaignPricingError?.message || 'The selected campaign package could not be priced.'
+          });
+        }
+        if (!Number.isFinite(Number(campaignCalc.finalPrice)) || Number(campaignCalc.finalPrice) <= 0) {
+          return res.status(400).json({ success: false, message: 'This campaign package does not have a valid paid price.' });
+        }
+        (req as any).requestedCampaignPurchase = {
+          requestedPlanId: requestedAdPlanId,
+          placement: campaignCalc.placement,
+          durationPresetId: String(matchedPreset.id),
+          durationUnit: campaignCalc.durationUnit,
+          durationValue: campaignCalc.durationValue,
+          durationHours: campaignCalc.durationHours,
+          durationDays: campaignCalc.durationDays,
+          durationDisplay: campaignCalc.durationDisplay,
+          targetPages: campaignCalc.targetPages,
+          smsRecipientsCount: campaignCalc.smsRecipientsCount,
+          totalCostPkr: campaignCalc.finalPrice,
+          placementMultiplier: campaignCalc.placementMultiplier,
+          pageMultiplier: campaignCalc.pageMultiplier,
+          baseCost: campaignCalc.baseCost,
+          smsFee: campaignCalc.smsFee,
+          isFreeOverride: campaignCalc.isFreeOverride === true,
+          pricingBreakdown: campaignCalc.breakdown,
+          purchasedAt: new Date().toISOString()
+        };
+      }
+
       if (!Number.isFinite(enforcedAmount) || (enforcedAmount <= 0 && !isAdFreeOverride && !isJobFreeOverride)) {
         return res.status(400).json({
           success: false,
@@ -1329,6 +1396,11 @@ transactionRouter.post('/', async (req, res) => {
           requestedPlanId: requestedPlanDetails.requestedPlanId,
           requestedPlanName: requestedPlanDetails.requestedPlanName,
           requestedPackageSnapshot: requestedPlanDetails.requestedPackageSnapshot
+        } : {}),
+        ...(effectiveType === 'Wallet Deposit' && (req as any).requestedCampaignPurchase ? {
+          requestedPlanId: (req as any).requestedCampaignPurchase.requestedPlanId,
+          requestedCampaignPurchase: (req as any).requestedCampaignPurchase,
+          campaignPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION'
         } : {}),
         ...(effectiveType === 'CV Design Purchase' ? {
           cvTemplateId: (req as any).cvPurchaseSnapshot.templateId,

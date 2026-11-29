@@ -395,13 +395,19 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
           return { ...item, trigger, hoursBefore: rawValue * (unit === 'days' ? 24 : 1), offsetUnit: unit, offsetValue: rawValue };
         }).filter(Boolean).slice(0, 5)
       : [];
-    const hasExplicitSequence = configuredSchedule.some((item: any) => item.trigger === 'after_previous');
-    // Old configurations used independent expiry offsets; keep their prior
-    // furthest-to-nearest ordering. New configurations preserve Admin's stage order.
+    // Preserve legacy expiry offsets in furthest-to-nearest order. The initial
+    // before-expiry stages are sorted by lead time; after-previous follow-ups retain
+    // the exact order configured by Admin.
     const reminderSchedule = (configuredSchedule.length > 0
       ? configuredSchedule
       : [{ id: 'legacy-single-reminder', hoursBefore: Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24))), trigger: 'before_expiry' }]);
-    if (!hasExplicitSequence) reminderSchedule.sort((a: any, b: any) => Number(b.hoursBefore) - Number(a.hoursBefore));
+    const firstFollowUpIndex = reminderSchedule.findIndex((item: any) => item.trigger === 'after_previous');
+    const expiryStageCount = firstFollowUpIndex < 0 ? reminderSchedule.length : firstFollowUpIndex;
+    if (expiryStageCount > 1) {
+      const expiryStages = reminderSchedule.slice(0, expiryStageCount)
+        .sort((a: any, b: any) => Number(b.hoursBefore) - Number(a.hoursBefore));
+      reminderSchedule.splice(0, expiryStageCount, ...expiryStages);
+    }
     const expiryMs = Date.parse(String(ad.scheduledEndAt || ad.endDate || ''));
     if (!Number.isFinite(expiryMs) || expiryMs <= nowMs) continue;
 

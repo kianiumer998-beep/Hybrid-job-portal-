@@ -2821,6 +2821,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                       className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="top-header">Top Header Banner</option>
+                      <option value="top-header-mini-bar">Your Ad Here Mini Bar</option>
                       <option value="feed-inline">Job Feed Inline Card</option>
                       <option value="popup-modal">Popup Modal</option>
                       <option value="toast-float">Toast Float</option>

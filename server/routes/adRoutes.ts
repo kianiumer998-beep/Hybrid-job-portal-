@@ -674,7 +674,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
           title: isApproved ? 'Campaign Approved' : 'Campaign Rejected',
           message: isApproved
             ? `Your campaign "${updated.title}" has been approved. It is scheduled from ${updated.scheduledStartAt || 'now'} until ${updated.scheduledEndAt || 'the configured end date'}.`
-            : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}`,
+            : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}${settlement?.refundReferenceId ? ` Verified payment of PKR ${amount.toLocaleString()} has been released to your wallet.` : ''}`,
           type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
           metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
         }, 'System - Campaign Review');

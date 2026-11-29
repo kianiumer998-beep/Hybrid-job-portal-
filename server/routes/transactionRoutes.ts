@@ -1913,7 +1913,7 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
                 ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
                 : isApprove
                   ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
-                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}`;
+                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
 
           await NotificationRepository.createAsync({
             userId: tx.userId,
@@ -1928,6 +1928,7 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
               type: tx.type,
               action,
               reason: rejReason,
+              paymentResubmissionAllowed: tx.paymentResubmissionAllowed === true,
               ...(tx.type === 'Wallet Deposit' ? {
                 balanceAfter: tx.balanceAfter,
                 attachedPlanActivated: tx.attachedPlanActivated,

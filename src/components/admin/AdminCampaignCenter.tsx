@@ -571,6 +571,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
 
   const placementIcons: Record<AdPlacement, any> = {
     'top-header': Megaphone,
+    'top-header-mini-bar': Megaphone,
     'feed-inline': Layers,
     'popup-modal': Sparkles,
     'toast-float': Clock,
@@ -686,6 +687,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
           >
             <option value="all">All Placements</option>
             <option value="top-header">Top Header Banner</option>
+            <option value="top-header-mini-bar">Your Ad Here Mini Bar</option>
             <option value="feed-inline">Native Feed Card</option>
             <option value="popup-modal">Popup Lightbox</option>
             <option value="toast-float">Toast Notification</option>
@@ -1540,6 +1542,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="top-header">Top Header Banner</option>
+            <option value="top-header-mini-bar">Your Ad Here Mini Bar</option>
                       <option value="feed-inline">Job Feed Inline Card</option>
                       <option value="popup-modal">Popup Modal</option>
                       <option value="toast-float">Toast Float</option>

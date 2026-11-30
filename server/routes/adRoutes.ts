@@ -18,7 +18,7 @@ function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
   };
   const start = parse(startValue);
   const end = parse(endValue);
-  if (start === Number.NaN || end === Number.NaN) return false;
+  if (Number.isNaN(start) || Number.isNaN(end)) return false;
   if (start !== null && now < start) return false;
   if (end !== null && now >= end) return false;
   return true;

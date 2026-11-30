@@ -9,7 +9,7 @@ const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
-adRouter.get('/', async (req, res) => {
+adRouter.get('/', authMiddleware, async (req, res) => {
   try {
     const { status, placement } = req.query as Record<string, string>;
     const user = (req as any).user;

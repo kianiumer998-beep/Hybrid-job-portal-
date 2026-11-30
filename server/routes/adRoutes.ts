@@ -34,11 +34,13 @@ function isCampaignOwnedBy(ad: any, userId: string): boolean {
 // the only real feed-inline renderer is the Jobs listings feed. Normalize the API
 // response only; do not rewrite or reprice the authoritative MongoDB document.
 function normalizeFeedInlineTargetPages(ad: any): any {
-  if (!ad || ad.placement !== 'feed-inline' || !Array.isArray(ad.targetPages) || ad.targetPages.length === 0) {
-    return ad;
-  }
-  const targetPages = ad.targetPages.map((page: any) => String(page || '').trim()).filter(Boolean);
+  if (!ad || ad.placement !== 'feed-inline') return ad;
+  const targetPages = Array.isArray(ad.targetPages)
+    ? ad.targetPages.map((page: any) => String(page || '').trim()).filter(Boolean)
+    : [];
   if (targetPages.includes('jobs') || targetPages.includes('all')) return ad;
+  // Older inline campaigns with a missing/empty/other-page target must still map
+  // to the only page that actually renders this placement.
   return { ...ad, targetPages: ['jobs'] };
 }
 

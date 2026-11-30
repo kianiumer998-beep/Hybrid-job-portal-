@@ -75,7 +75,7 @@ function run() {
     campaign: baseCampaign,
     maxConcurrentSlots: 1,
     now
-  }), /schedule did not advance safely/, 'an ongoing legacy active ad without an end date must not be overbooked');
+  }), /active campaign without a scheduled end date/, 'an ongoing legacy active ad without an end date must not be overbooked');
 
   const legacyWithSpareSlot = resolveCampaignSchedule({
     ads: [{ id: 'legacy-live', placement: 'top-header', status: 'active' }],

@@ -272,7 +272,11 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
   const configuredFeedAdLimit = Number(feedInlineSettings?.maxAdsPerPage ?? 3);
   const feedAdSlotLimit = Number.isInteger(configuredFeedAdLimit) ? Math.max(0, Math.min(10, configuredFeedAdLimit)) : 3;
-  const activeFeedAdCount = ads.filter((ad) => ad.placement === 'feed-inline' && isAdCurrentlyRunning(ad)).length;
+  const activeFeedAdCount = ads.filter((ad) =>
+    ad.placement === 'feed-inline' &&
+    isAdCurrentlyRunning(ad) &&
+    (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+  ).length;
   const hasAvailableFeedAdSlot = activeFeedAdCount < feedAdSlotLimit;
   const feedInlineRule = adOpportunityDisplay?.adPlacements?.['feed-inline'];
   const showFeedInlineOpportunity = showAdOpportunity && feedInlineRule?.enabled !== false && (
@@ -913,7 +917,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
       <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-2 sm:gap-4`}>
         {(() => {
           const eligibleAds = (ads || []).filter(
-            (a) => a.placement === 'feed-inline' && isAdCurrentlyRunning(a)
+            (a) => a.placement === 'feed-inline' && isAdCurrentlyRunning(a) &&
+              (a.targetPages.includes('all') || a.targetPages.includes('jobs'))
           );
           const feedRotationEnabled = feedRotationSettings?.enabled !== false && feedInlineSettings?.rotateMultipleAds !== false;
           const seqMode = feedRotationEnabled ? (feedRotationSettings?.sequenceMode || 'sequential_per_visit') : 'fixed';

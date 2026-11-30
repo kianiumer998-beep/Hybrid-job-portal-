@@ -1,11 +1,12 @@
 import React from 'react';
-import { Advertisement, isAdCurrentlyRunning } from '../../types/ad';
+import { Advertisement, AdTargetPage, isAdCurrentlyRunning } from '../../types/ad';
 import { X, Bell, Sparkles, ExternalLink, ArrowRight, CheckCircle2, MessageSquare, Megaphone, Zap } from 'lucide-react';
 
 interface AdNotificationDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   ads: Advertisement[];
+  currentPage: AdTargetPage;
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
 }
@@ -14,12 +15,16 @@ export const AdNotificationDrawer: React.FC<AdNotificationDrawerProps> = ({
   isOpen,
   onClose,
   ads,
+  currentPage,
   onAdClick,
   onNavigateTab
 }) => {
   if (!isOpen) return null;
 
-  const activeAds = ads.filter((a) => isAdCurrentlyRunning(a));
+  const activeAds = ads.filter((a) =>
+    isAdCurrentlyRunning(a) &&
+    (a.targetPages.includes('all') || a.targetPages.includes(currentPage))
+  );
 
   const handleAction = (ad: Advertisement) => {
     onAdClick(ad);

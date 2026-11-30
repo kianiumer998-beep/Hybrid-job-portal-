@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
+import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
 
 export const adRouter = Router();
 
@@ -643,6 +644,23 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const existingAd = AdRepository.getById(String(req.params.id));
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
+    // Repeated approval must never restart or extend an already-approved campaign's paid duration.
+    if (action === 'approve' && existingAd.status === 'active' && existingAd.approvalStatus === 'Approved') {
+      return res.json({
+        success: true,
+        advertisement: existingAd,
+        alreadyApproved: true,
+        message: 'Campaign is already approved. Its existing schedule and paid duration were preserved.'
+      });
+    }
+
+    const placementLockKey = action === 'approve' ? String(existingAd.placement || '').trim() : '';
+    if (placementLockKey && activePlacementCreationLocks.has(placementLockKey)) {
+      return res.status(409).json({ success: false, message: 'Another campaign operation is being processed for this placement. Please retry in a moment.' });
+    }
+    if (placementLockKey) activePlacementCreationLocks.add(placementLockKey);
+
+    try {
     const amount = Number(existingAd.campaignCostPkr || 0);
     const linkedPaymentId = String(existingAd.walletTxId || existingAd.paymentTransactionId || '').trim();
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
@@ -673,6 +691,20 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         message: 'Campaign wallet escrow transaction is missing. Approval is blocked until finance reconciliation is complete.'
       });
     }
+    // Resolve placement capacity before settling escrow. If the requested window is full,
+    // queue the campaign at the earliest available slot instead of publishing over capacity.
+    let approvedSchedule: { startAt: string; endAt: string; wasRescheduled: boolean } | null = null;
+    if (action === 'approve') {
+      const pricing = await PricingRepository.get();
+      const placementOptions = pricing?.campaignCustomizationConfig?.placementOptions;
+      const placementOption = Array.isArray(placementOptions)
+        ? placementOptions.find((option: any) => String(option?.id || '') === String(existingAd.placement || ''))
+        : undefined;
+      const maxConcurrentSlots = Number(placementOption?.maxConcurrentSlots ?? 1);
+      const allAds = await AdRepository.getAllAsync();
+      approvedSchedule = resolveCampaignSchedule({ ads: allAds, campaign: existingAd, maxConcurrentSlots, now: new Date() });
+    }
+
     let settlement: any = null;
     if (hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
       settlement = await PaymentRepository.resolveAdvertisementEscrow(
@@ -691,20 +723,12 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
 
     const now = new Date();
     const timestamp = now.toISOString().replace('T', ' ').substring(0, 16);
+    const scheduledForLater = Boolean(approvedSchedule && Date.parse(approvedSchedule.startAt) > now.getTime());
     let updates: Record<string, any>;
     if (action === 'approve') {
-      const requestedStart = existingAd.scheduledStartAt
-        ? new Date(existingAd.scheduledStartAt.replace(' ', 'T'))
-        : now;
-      const startDate = Number.isFinite(requestedStart.getTime()) && requestedStart.getTime() > now.getTime()
-        ? requestedStart
-        : now;
-      const endDate = new Date(startDate);
-      const duration = Math.max(1, Number(existingAd.durationValue || 1));
-      if (existingAd.durationUnit === 'hours') endDate.setHours(endDate.getHours() + duration);
-      else if (existingAd.durationUnit === 'weeks') endDate.setDate(endDate.getDate() + duration * 7);
-      else if (existingAd.durationUnit === 'months') endDate.setMonth(endDate.getMonth() + duration);
-      else endDate.setDate(endDate.getDate() + duration);
+      if (!approvedSchedule) {
+        throw new Error('Campaign schedule could not be allocated safely. No payment settlement was attempted.');
+      }
       updates = {
         status: 'active',
         approvalStatus: 'Approved',
@@ -712,9 +736,9 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         escrowStatus: hasWalletEscrow && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',
-        scheduledStartAt: startDate.toISOString(),
-        // Start the paid duration only from the approved/scheduled start; never reuse a pre-approval end date.
-        scheduledEndAt: endDate.toISOString(),
+        scheduledStartAt: approvedSchedule.startAt,
+        // Paid duration begins at the allocated slot, including when capacity requires queuing.
+        scheduledEndAt: approvedSchedule.endAt,
         rejectionReason: undefined
       };
     } else {
@@ -755,7 +779,11 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
           userId: String(updated.submittedByUserId),
           title: isApproved ? 'Campaign Approved' : 'Campaign Rejected',
           message: isApproved
-            ? `Your campaign "${updated.title}" has been approved. It is scheduled from ${updated.scheduledStartAt || 'now'} until ${updated.scheduledEndAt || 'the configured end date'}.`
+            ? approvedSchedule?.wasRescheduled
+              ? `Your campaign "${updated.title}" has been approved and queued because its placement was full. It is scheduled to start at ${updated.scheduledStartAt}.`
+              : scheduledForLater
+                ? `Your campaign "${updated.title}" has been approved and is scheduled to start at ${updated.scheduledStartAt}.`
+                : `Your campaign "${updated.title}" has been approved and is now live.`
             : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}${settlement?.refundReferenceId ? ` Verified payment of PKR ${amount.toLocaleString()} has been released to your wallet.` : ''}`,
           type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
           metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
@@ -769,12 +797,21 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       transaction: settlement?.transaction,
       refundReferenceId: settlement?.refundReferenceId,
       alreadySettled: settlement?.alreadySettled === true,
+      queuedForSlot: action === 'approve' && approvedSchedule?.wasRescheduled === true,
+      scheduledForLater,
       message: action === 'approve'
-        ? 'Campaign approved and escrow captured.'
+        ? approvedSchedule?.wasRescheduled
+          ? `Campaign approved and queued for the next available ${existingAd.placement} slot (${approvedSchedule.startAt}).`
+          : scheduledForLater
+            ? `Campaign approved and scheduled to start at ${approvedSchedule?.startAt}.`
+            : 'Campaign approved and is now live.'
         : settlement?.refundReferenceId
           ? 'Campaign rejected and wallet funds refunded.'
           : 'Campaign rejected.'
     });
+    } finally {
+      if (placementLockKey) activePlacementCreationLocks.delete(placementLockKey);
+    }
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Campaign review failed.' });
   }
@@ -890,7 +927,8 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       'durationUnit', 'durationValue', 'durationDisplay', 'scheduledStartAt',
       'scheduledEndAt', 'approvedAt', 'rejectionReason', 'rejectedAt',
       'headline', 'bodyText', 'imageUrl', 'ctaText', 'ctaUrl', 'badgeText',
-      'theme', 'dismissable', 'autoCloseDelay', 'smsSenderId', 'smsAudience'
+      'theme', 'dismissable', 'autoCloseDelay', 'smsSenderId', 'smsAudience',
+      'impressions', 'clicks'
     ]);
     const financeWaiverFields = new Set(['paymentStatus', 'campaignCostPkr']);
 

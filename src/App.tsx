@@ -1276,7 +1276,6 @@ export default function App() {
       if (!targetAd) return;
       try {
         const res = await api.ads.update(adId, {
-          ...targetAd,
           impressions: 0,
           clicks: 0
         });
@@ -1299,7 +1298,6 @@ export default function App() {
           advertisements.map(async (ad) => {
             try {
               const res = await api.ads.update(ad.id, {
-                ...ad,
                 impressions: 0,
                 clicks: 0
               });
@@ -4824,7 +4822,11 @@ export default function App() {
                       const promoOpt = campaignConfig.placementOptions.find((option) => option.id === 'promo-discount-banner');
                       const promoPlacementEnabled = Boolean(promoOpt?.isEnabled);
                       const paidPromoAds = promoPlacementEnabled
-                        ? advertisements.filter((ad) => ad.placement === 'promo-discount-banner' && isAdCurrentlyRunning(ad))
+                        ? advertisements.filter((ad) =>
+                          ad.placement === 'promo-discount-banner' &&
+                          isAdCurrentlyRunning(ad) &&
+                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+                        )
                         : [];
                       return (
                         <RotatingPromoBannersSection
@@ -4897,7 +4899,11 @@ export default function App() {
                       const annOpt = campaignConfig.placementOptions.find((option) => option.id === 'dynamic-announcement-card');
                       const announcementPlacementEnabled = Boolean(annOpt?.isEnabled);
                       const paidAnnouncementAds = announcementPlacementEnabled
-                        ? advertisements.filter((ad) => ad.placement === 'dynamic-announcement-card' && isAdCurrentlyRunning(ad))
+                        ? advertisements.filter((ad) =>
+                          ad.placement === 'dynamic-announcement-card' &&
+                          isAdCurrentlyRunning(ad) &&
+                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+                        )
                         : [];
                       const activePromo = (campaignConfig.promoBanners || []).find((promo) =>
                         promo.isEnabled && (!promo.validUntil || new Date(promo.validUntil + 'T23:59:59').getTime() >= Date.now())
@@ -5549,6 +5555,7 @@ export default function App() {
         isOpen={isAdDrawerOpen}
         onClose={() => setIsAdDrawerOpen(false)}
         ads={advertisements}
+        currentPage={activeTab}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
       />

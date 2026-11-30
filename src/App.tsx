@@ -2160,7 +2160,7 @@ export default function App() {
     return () => {
       adsLoadRequestRef.current += 1;
     };
-  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn]);
+  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn, showAdminView]);
 
   // Chat Messages Loading & Migration
   const loadChatMessages = useCallback(async () => {

@@ -6,6 +6,8 @@ export interface CampaignScheduleRecord {
   paymentStatus?: string;
   scheduledStartAt?: string;
   scheduledEndAt?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface ResolveCampaignScheduleInput {
@@ -103,10 +105,15 @@ export function resolveCampaignSchedule(input: ResolveCampaignScheduleInput): Re
       String(ad.approvalStatus || '').toLowerCase() !== 'rejected' &&
       String(ad.paymentStatus || '').toLowerCase() !== 'refunded'
     )
-    .map((ad) => ({
-      startMs: parseScheduleDate(ad.scheduledStartAt),
-      endMs: parseScheduleDate(ad.scheduledEndAt)
-    }))
+    .map((ad) => {
+      const isActive = String(ad.status || '').toLowerCase() === 'active';
+      const startValue = ad.scheduledStartAt || ad.startDate;
+      const endValue = ad.scheduledEndAt || ad.endDate;
+      return {
+        startMs: parseScheduleDate(startValue) ?? (isActive ? Number.NEGATIVE_INFINITY : null),
+        endMs: parseScheduleDate(endValue) ?? (isActive ? Number.POSITIVE_INFINITY : null)
+      };
+    })
     .filter((range): range is { startMs: number; endMs: number } =>
       range.startMs !== null && range.endMs !== null && range.startMs < range.endMs
     );

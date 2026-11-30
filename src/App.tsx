@@ -5555,6 +5555,7 @@ export default function App() {
         isOpen={isAdDrawerOpen}
         onClose={() => setIsAdDrawerOpen(false)}
         ads={advertisements}
+        currentPage={activeTab}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
       />

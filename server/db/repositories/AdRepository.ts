@@ -2,9 +2,14 @@ import { Database } from '../database';
 import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
 const isTest = () => process.env.IS_TEST === 'true';
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
 // In production, never silently fall back to ephemeral JSON storage when MongoDB is missing.
 // Tests and local development retain the existing JSON fallback behavior.
-const usesMongo = () => !isTest() && (isMongoConfigured() || process.env.NODE_ENV === 'production');
+const usesMongo = () => !isTest() && (isMongoConfigured() || isProductionRuntime());
 
 export interface AdvertisementRecord {
   id: string;

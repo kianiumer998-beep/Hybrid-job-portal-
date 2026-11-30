@@ -534,6 +534,24 @@ export class PaymentRepository {
     return await this.updateAsync(txId, updates);
   }
 
+  static async linkJob(txId: string, jobId: string, jobTitle?: string): Promise<any | null> {
+    if (!txId || !jobId) return null;
+    const tx = await this.getByIdAsync(txId);
+    if (!tx) return null;
+
+    const updates: Record<string, any> = {
+      jobIdRef: jobId,
+      ...(tx.type === 'Wallet Deposit' && tx.requestedJobPurchase
+        ? { jobPurchaseStatus: 'JOB_SUBMITTED', jobId }
+        : {}),
+      updatedAt: new Date().toISOString()
+    };
+    if (jobTitle) {
+      updates.jobTitleRef = jobTitle;
+    }
+    return await this.updateAsync(txId, updates);
+  }
+
   static async compensateAdvertisementPayment(
     txIdOrRef: string,
     options: {
@@ -1337,6 +1355,56 @@ export class PaymentRepository {
           }
         }
 
+        const jobPurchase = tx.requestedJobPurchase;
+        if (jobPurchase && typeof jobPurchase === 'object') {
+          const jobAmount = Number(jobPurchase.totalCostPkr);
+          if (!Number.isFinite(jobAmount) || jobAmount <= 0) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              verificationState: 'CreditUncertain' as DepositVerificationState,
+              rejectionReason: 'The linked job posting purchase snapshot has an invalid authoritative amount; manual reconciliation is required.',
+              updatedAt: new Date().toISOString()
+            });
+            throw new Error('Job posting purchase amount is invalid. Wallet credit completed but escrow reservation requires administrator reconciliation.');
+          }
+          if (balanceAfterVerification >= jobAmount) {
+            const heldUser = await UserRepository.holdWalletBalanceInEscrowAsync(
+              user.id,
+              jobAmount,
+              `job-purchase-${id}`
+            );
+            if (heldUser) {
+              balanceAfterVerification = Number(heldUser.walletBalance || 0);
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                jobPurchaseStatus: 'READY_FOR_JOB',
+                jobPurchaseSnapshot: jobPurchase,
+                jobPurchaseReservedAt: verifiedAtIso,
+                jobPurchaseReservedAmount: jobAmount,
+                jobPricingSnapshot: jobPurchase,
+                escrowStatus: 'HELD',
+                escrowAmount: jobAmount,
+                escrowBalanceAfter: Number(heldUser.walletEscrowBalance || 0)
+              };
+              depositAdminNote = `${depositAdminNote} Job tier purchase reserved: PKR ${jobAmount.toLocaleString()} held in escrow for ${String(jobPurchase.tierName || jobPurchase.priorityTier || 'Paid Job Tier')}. Available wallet after reservation: PKR ${balanceAfterVerification.toLocaleString()}.`;
+            } else {
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                jobPurchaseStatus: 'NEEDS_TOP_UP',
+                jobPurchaseShortfallPkr: Math.max(0, Math.round((jobAmount - Number((await UserRepository.getByIdAsync(user.id))?.walletBalance || 0)) * 100) / 100)
+              };
+              depositAdminNote = `${depositAdminNote} Job tier purchase needs additional wallet funds before its reserved amount can be held.`;
+            }
+          } else {
+            attachedPlanUpdates = {
+              ...attachedPlanUpdates,
+              jobPurchaseStatus: 'NEEDS_TOP_UP',
+              jobPurchaseShortfallPkr: Math.max(0, Math.round((jobAmount - balanceAfterVerification) * 100) / 100)
+            };
+            depositAdminNote = `${depositAdminNote} Job tier package requires PKR ${Number(attachedPlanUpdates.jobPurchaseShortfallPkr).toLocaleString()} more before escrow reservation.`;
+          }
+        }
+
         const finalizedDeposit = await this.updateAsync(id, {
           walletCredited: true,
           verificationState: 'Completed' as DepositVerificationState,
@@ -1348,7 +1416,7 @@ export class PaymentRepository {
           ...attachedPlanUpdates
         });
         if (!finalizedDeposit) {
-          // The external deposit has already been credited and a campaign escrow may already
+          // The external deposit has already been credited and a campaign/job escrow may already
           // be held. Mark the purchase uncertain so a retry cannot credit the same proof twice.
           await this.updateAsync(id, {
             walletCredited: true,
@@ -1357,7 +1425,7 @@ export class PaymentRepository {
             balanceBefore: balanceBeforeDeposit,
             balanceAfter: balanceAfterVerification,
             ...attachedPlanUpdates,
-            rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and campaign escrow require reconciliation before reuse.',
+            rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and escrow require reconciliation before reuse.',
             updatedAt: new Date().toISOString()
           });
           throw new Error('Deposit credit completed, but its final transaction record could not be saved. The Purchase ID is locked for safe administrator reconciliation; do not submit another payment.');
@@ -1373,6 +1441,23 @@ export class PaymentRepository {
             ) {
               await this.updateAsync(String(priorPurchase.id), {
                 campaignPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
+                supersededByTransactionId: String(id),
+                supersededAt: verifiedAtIso
+              });
+            }
+          }
+        }
+        if (jobPurchase?.requestedPlanId) {
+          const relatedJobPurchases = await this.getAllAsync(String(user.id));
+          for (const priorPurchase of relatedJobPurchases) {
+            if (
+              String(priorPurchase?.id || '') !== String(id) &&
+              priorPurchase?.status === 'Success' &&
+              priorPurchase?.jobPurchaseStatus === 'NEEDS_TOP_UP' &&
+              String(priorPurchase?.requestedPlanId || '') === String(jobPurchase.requestedPlanId)
+            ) {
+              await this.updateAsync(String(priorPurchase.id), {
+                jobPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
                 supersededByTransactionId: String(id),
                 supersededAt: verifiedAtIso
               });
@@ -1739,7 +1824,7 @@ export class PaymentRepository {
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
-        ...((['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || (tx.type === 'Wallet Deposit' && Boolean(tx.requestedCampaignPurchase))) && tx.paymentMethod !== 'Wallet Balance'
+        ...((['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || (tx.type === 'Wallet Deposit' && (Boolean(tx.requestedCampaignPurchase) || Boolean(tx.requestedJobPurchase)))) && tx.paymentMethod !== 'Wallet Balance'
           ? { paymentResubmissionAllowed: true, paymentRejectedAt: new Date().toISOString() }
           : {}),
         updatedAt: new Date().toISOString()
@@ -1759,13 +1844,102 @@ export class PaymentRepository {
     const cleanId = String(txId || '').trim();
     if (!cleanId) throw new Error('Job posting payment transaction reference is required.');
     const tx = await this.getByIdAsync(cleanId);
-    if (!tx || !['Job Posting', 'Job Posting Fee'].includes(String(tx.type))) {
+    const isEscrowJobPurchase = Boolean(tx && tx.type === 'Wallet Deposit' && tx.jobPurchaseSnapshot);
+    if (!tx || (!['Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && !isEscrowJobPurchase)) {
       throw new Error('The linked job posting payment transaction could not be verified.');
     }
     if (!tx.userId) throw new Error('Job posting payment is missing its user account reference.');
-    const amount = Number(tx.amount);
+    const amount = isEscrowJobPurchase
+      ? Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr)
+      : Number(tx.amount);
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('Job posting payment amount is invalid.');
     const now = new Date().toISOString();
+
+    if (isEscrowJobPurchase) {
+      if (action === 'approve') {
+        if (tx.escrowStatus === 'CAPTURED') {
+          return { transaction: tx, alreadySettled: true };
+        }
+        if (tx.status !== 'Success') {
+          throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);
+        }
+        if (tx.escrowStatus !== 'HELD') {
+          throw new Error(`Job escrow is not currently held (escrow status: ${tx.escrowStatus || 'NONE'}).`);
+        }
+        const settledUser = await UserRepository.settleWalletEscrowAsync(
+          String(tx.userId),
+          amount,
+          `settle-job-${cleanId}`,
+          false
+        );
+        if (!settledUser) {
+          throw new Error('Job escrow capture failed. Manual reconciliation is required.');
+        }
+        const approvedTx = await this.updateAsync(cleanId, {
+          escrowStatus: 'CAPTURED',
+          escrowSettledAt: now,
+          escrowSettledAction: 'CAPTURED',
+          escrowBalanceAfter: Number(settledUser.walletEscrowBalance || 0),
+          jobContentApprovedAt: now,
+          jobContentApprovedBy: actorName || 'Administrator',
+          adminNote: `Job listing approved; PKR ${amount.toLocaleString()} captured from job escrow.`,
+          updatedAt: now
+        });
+        if (!approvedTx) throw new Error('Job escrow was captured but the transaction record could not be updated.');
+        await AuditRepository.addAfterPrimaryOperation({
+          user: actorName || 'Administrator',
+          role: actorRole || 'Admin',
+          action: 'Job Escrow Captured on Content Approval',
+          target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+          status: 'Success',
+          metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount }
+        }, 'PaymentRepository.resolveJobPostingPayment');
+        return { transaction: approvedTx, alreadySettled: false };
+      }
+
+      if (tx.status === 'Refunded' || tx.escrowStatus === 'RELEASED' || tx.jobContentRefunded === true) {
+        return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+      }
+      if (tx.status !== 'Success' || tx.escrowStatus !== 'HELD') {
+        throw new Error(`Job escrow is not held and cannot be released (status: ${tx.status}, escrow: ${tx.escrowStatus || 'NONE'}).`);
+      }
+
+      const restoredUser = await UserRepository.settleWalletEscrowAsync(
+        String(tx.userId),
+        amount,
+        `settle-job-${cleanId}`,
+        true
+      );
+      if (!restoredUser) throw new Error('Verified job escrow could not be released to the user wallet. Manual reconciliation is required.');
+      const refundReferenceId = `JOB-REF-${tx.transactionId || cleanId}`;
+      const refundedTx = await this.updateAsync(cleanId, {
+        status: 'Refunded',
+        escrowStatus: 'RELEASED',
+        escrowSettledAt: now,
+        escrowSettledAction: 'RELEASED',
+        escrowBalanceAfter: Number(restoredUser.walletEscrowBalance || 0),
+        balanceAfter: Number(restoredUser.walletBalance),
+        refunded: true,
+        refundedAmount: amount,
+        refundedAt: now,
+        refundReferenceId,
+        jobContentRefunded: true,
+        compensationReason: reason || 'Job content rejected by administrator; verified escrow released to wallet.',
+        compensationBalanceAfter: Number(restoredUser.walletBalance),
+        adminNote: `Job escrow of ${amount} PKR released back to wallet. Ref: ${refundReferenceId}`,
+        updatedAt: now
+      });
+      if (!refundedTx) throw new Error('Wallet escrow release completed but job payment transaction finalization failed. Retry the same action to reconcile safely.');
+      await AuditRepository.addAfterPrimaryOperation({
+        user: actorName || 'Administrator',
+        role: actorRole || 'Admin',
+        action: 'Job Escrow Released to Wallet',
+        target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+        status: 'Warning',
+        metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount, refundReferenceId }
+      }, 'PaymentRepository.resolveJobPostingPayment');
+      return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+    }
 
     if (action === 'approve') {
       if (tx.status !== 'Success') throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);

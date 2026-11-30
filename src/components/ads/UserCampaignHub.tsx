@@ -74,6 +74,10 @@ interface UserCampaignHubProps {
   initialPlacement?: AdPlacement;
   initialDurationPresetId?: string;
   navigationNonce?: number;
+  initialCampaignPurchaseTxId?: string | null;
+  initialTopUpPurchaseTxId?: string | null;
+  campaignActionNonce?: number;
+  onCampaignActionHandled?: () => void;
   openDepositModal?: boolean;
   onDepositModalClose?: () => void;
   onDepositWallet: (depositData: {
@@ -110,6 +114,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   initialPlacement,
   initialDurationPresetId,
   navigationNonce,
+  initialCampaignPurchaseTxId,
+  initialTopUpPurchaseTxId,
+  campaignActionNonce,
+  onCampaignActionHandled,
   openDepositModal = false,
   onDepositModalClose,
   onDepositWallet,
@@ -164,7 +172,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formType, setFormType] = useState<AdType>('banner');
   const [formPlacement, setFormPlacement] = useState<AdPlacement>('top-header');
   useEffect(() => {
-    if (!initialPlacement) return;
+    if (!initialPlacement || initialCampaignPurchaseTxId) return;
     const enabledPlacement = campaignConfig.placementOptions.find((option) => option.id === initialPlacement && option.isEnabled);
     if (!enabledPlacement) return;
     setFormPlacement(initialPlacement);
@@ -177,19 +185,19 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     if (Array.isArray(enabledPlacement.allowedPageIds) && enabledPlacement.allowedPageIds.length > 0) {
       setFormTargetPages([enabledPlacement.allowedPageIds[0] as AdTargetPage]);
     }
-  }, [initialPlacement, navigationNonce, campaignConfig.placementOptions]);
+  }, [initialPlacement, initialCampaignPurchaseTxId, navigationNonce, campaignConfig.placementOptions]);
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['alerts']);
   
   // Duration State
   const [selectedDurationId, setSelectedDurationId] = useState<string>('fullday-24h');
   useEffect(() => {
-    if (!initialDurationPresetId) return;
+    if (!initialDurationPresetId || initialCampaignPurchaseTxId) return;
     const targetPlacementId = initialPlacement || formPlacement;
     const placementOpt = campaignConfig.placementOptions.find((opt) => opt.id === targetPlacementId);
     const allowedPresets = getAllowedDurationPresetsForPlacement(campaignConfig.durationPresets, placementOpt);
     const preset = allowedPresets.find((item) => item.id === initialDurationPresetId);
     if (preset) setSelectedDurationId(preset.id);
-  }, [initialDurationPresetId, initialPlacement, navigationNonce, campaignConfig.durationPresets, campaignConfig.placementOptions]);
+  }, [initialDurationPresetId, initialCampaignPurchaseTxId, initialPlacement, navigationNonce, campaignConfig.durationPresets, campaignConfig.placementOptions]);
   const [customDurationUnit, setCustomDurationUnit] = useState<AdDurationUnit>('days');
   const [customDurationValue, setCustomDurationValue] = useState<number>(1);
   
@@ -239,6 +247,34 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     changeActiveSubTab('create');
     setBannerNotice({ type: 'success', text: `Your verified PKR ${Number(tx.escrowAmount || snapshot.totalCostPkr || 0).toLocaleString()} campaign payment is reserved. Complete the campaign content below; the purchased placement and duration are locked.` });
   };
+
+  useEffect(() => {
+    if (!campaignActionNonce) return;
+    if (initialCampaignPurchaseTxId) {
+      const targetTx = readyCampaignPurchases.find((tx: any) => String(tx.id) === String(initialCampaignPurchaseTxId));
+      if (targetTx) {
+        continueCampaignPurchase(targetTx);
+      }
+      onCampaignActionHandled?.();
+      return;
+    }
+    if (initialTopUpPurchaseTxId) {
+      const targetTx = campaignPurchasesNeedingTopUp.find((tx: any) => String(tx.id) === String(initialTopUpPurchaseTxId));
+      if (targetTx) {
+        const snapshot = targetTx.requestedCampaignPurchase || {};
+        const shortfall = Math.max(0, Number(targetTx.campaignPurchaseShortfallPkr || 0));
+        setDepositAttachedPlan({
+          id: String(snapshot.requestedPlanId || targetTx.requestedPlanId || ''),
+          name: `${getPlacementDisplayName(snapshot.placement as AdPlacement) || String(snapshot.placement || 'Campaign')} (${String(snapshot.durationDisplay || snapshot.durationPresetId || 'Selected duration')})`,
+          pricePkr: Number(snapshot.totalCostPkr || 0),
+          durationDays: Math.max(1, Math.ceil(Number(snapshot.durationDays || 1)))
+        });
+        setDepositAmountInput(Math.max(1, shortfall));
+        setIsDepositModalOpen(true);
+      }
+      onCampaignActionHandled?.();
+    }
+  }, [campaignActionNonce, initialCampaignPurchaseTxId, initialTopUpPurchaseTxId]);
 
   // Calculate duration unit & value from preset or custom
   const getResolvedDuration = (): { unit: AdDurationUnit; value: number } => {

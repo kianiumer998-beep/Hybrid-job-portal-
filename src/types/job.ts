@@ -69,6 +69,15 @@ export interface PaymentTransaction {
   attachedPlanActivated?: boolean;
   attachedPlanShortfallPkr?: number;
   attachedSubscriptionTxId?: string;
+  paymentResubmissionAllowed?: boolean;
+  requestedCampaignPurchase?: Record<string, any>;
+  campaignPurchaseStatus?: string;
+  campaignPurchaseSnapshot?: Record<string, any>;
+  campaignPurchaseShortfallPkr?: number;
+  requestedJobPurchase?: Record<string, any>;
+  jobPurchaseStatus?: string;
+  jobPurchaseSnapshot?: Record<string, any>;
+  jobPurchaseShortfallPkr?: number;
 }
 
 export interface JobPostingFeeLog {
@@ -226,7 +235,11 @@ export interface Job {
   isScraped?: boolean;
   isAdminCreated?: boolean;
   submittedByUserId?: string;
-  paymentStatus?: 'Paid' | 'Unpaid' | 'Overdue' | 'Exempt';
+  paymentStatus?: 'Paid' | 'Unpaid' | 'Overdue' | 'Exempt' | 'Pending' | 'Escrow' | 'Refunded';
+  escrowStatus?: string;
+  escrowAmountPkr?: number;
+  paymentTransactionId?: string;
+  walletTxId?: string;
   jobCategory?: 'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote' | string;
   sourceUrl?: string;
   scraperSourceId?: string;

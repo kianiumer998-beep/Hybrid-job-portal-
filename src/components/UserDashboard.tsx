@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { UserAccount, Job, JobType, Region, ChatMessage, PaymentTransaction, JobApplication, Currency, GOVT_DEPT_OPTIONS, GOVT_SCALE_OPTIONS, GOVT_CADRE_OPTIONS, NEWSPAPER_OPTIONS, JobPostingPricingConfig, DEFAULT_JOB_POSTING_PRICING_CONFIG, FeePaymentData } from '../types/job';
-import { Advertisement, AdPricingConfig, DEFAULT_AD_PRICING_CONFIG, CampaignCustomizationConfig } from '../types/ad';
+import { Advertisement, AdPlacement, AdTargetPage, AdPricingConfig, DEFAULT_AD_PRICING_CONFIG, CampaignCustomizationConfig, getPlacementDisplayName, getPageDisplayName } from '../types/ad';
 import { EmployerKycRequest } from '../types/adminSuite';
 import { UserCampaignHub } from './ads/UserCampaignHub';
+import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { PAKISTAN_LOCATIONS } from '../data/pakistanLocations';
 import { api } from '../services/api';
-import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search } from 'lucide-react';
+import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
 import { PublicPaymentSettings, PublicPaymentMethodConfig } from '../types/adminPayment';
 import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 
@@ -204,6 +205,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [paymentResubmitCustomFields, setPaymentResubmitCustomFields] = useState<Record<string, string>>({});
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
   const [openDepositModalTrigger, setOpenDepositModalTrigger] = useState<boolean>(false);
+  const [pendingCampaignPurchaseTxId, setPendingCampaignPurchaseTxId] = useState<string | null>(null);
+  const [pendingTopUpPurchaseTxId, setPendingTopUpPurchaseTxId] = useState<string | null>(null);
+  const [campaignActionNonce, setCampaignActionNonce] = useState<number>(0);
+  const [lockedJobPurchase, setLockedJobPurchase] = useState<PaymentTransaction | null>(null);
+  const [isSubmittingEscrowJob, setIsSubmittingEscrowJob] = useState<boolean>(false);
+  const [isEscrowNoticeExpanded, setIsEscrowNoticeExpanded] = useState<boolean>(false);
+  const [jobTopUpTargetTx, setJobTopUpTargetTx] = useState<PaymentTransaction | null>(null);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
   const [renewalPackageId, setRenewalPackageId] = useState<string>(String((currentUser as any).autoRenewPackageId || ''));
   const [renewalPreferenceBusy, setRenewalPreferenceBusy] = useState(false);
@@ -1215,7 +1223,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return c && Array.isArray(c.districts) ? c.districts : [];
   }, [city, formCities]);
 
-  const handleJobSubmitInitiate = (e: React.FormEvent) => {
+  const handleJobSubmitInitiate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !description) {
       alert('Please fill out Job Title and Description.');
@@ -1230,22 +1238,33 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     const resolvedGovtCadre = govtCadrePreset === 'Other (Manual Entry)' ? (customGovtCadre || 'Public Sector') : govtCadrePreset;
     const resolvedNewspaper = newspaperPreset === 'Other (Manual Entry)' ? (customNewspaper || 'Newspaper Classified') : newspaperPreset;
 
-    const isPinnedTop = priorityTier === 'featured_top' || priorityTier === 'vip_bundle';
-    const isUrgent = priorityTier === 'urgent' || priorityTier === 'vip_bundle';
-    const isFeatured = priorityTier === 'featured' || priorityTier === 'featured_top' || priorityTier === 'vip_bundle';
-    const isFuture = priorityTier === 'future_job' || priorityTier === 'vip_bundle';
+    const lockedSnapshot = (lockedJobPurchase as any)?.jobPurchaseSnapshot;
+    const effectivePriorityTier = (lockedSnapshot?.priorityTier || priorityTier) as
+      | 'standard'
+      | 'urgent'
+      | 'featured'
+      | 'featured_top'
+      | 'future_job'
+      | 'vip_bundle';
 
-    if (isCalculatingFee) {
-      alert('Fee calculation is in progress. Please wait a moment...');
-      return;
+    const isPinnedTop = effectivePriorityTier === 'featured_top' || effectivePriorityTier === 'vip_bundle';
+    const isUrgent = effectivePriorityTier === 'urgent' || effectivePriorityTier === 'vip_bundle';
+    const isFeatured = effectivePriorityTier === 'featured' || effectivePriorityTier === 'featured_top' || effectivePriorityTier === 'vip_bundle';
+    const isFuture = effectivePriorityTier === 'future_job' || effectivePriorityTier === 'vip_bundle';
+
+    if (!lockedJobPurchase) {
+      if (isCalculatingFee) {
+        alert('Fee calculation is in progress. Please wait a moment...');
+        return;
+      }
+
+      if (calculationError || calculatedPostingFee === null) {
+        alert(calculationError || 'Pricing calculation is unavailable. Please check your connection or try selecting options again.');
+        return;
+      }
     }
 
-    if (calculationError || calculatedPostingFee === null) {
-      alert(calculationError || 'Pricing calculation is unavailable. Please check your connection or try selecting options again.');
-      return;
-    }
-
-    const totalCalculatedFee = calculatedPostingFee;
+    const totalCalculatedFee = lockedJobPurchase ? 0 : Number(calculatedPostingFee || 0);
 
     const newJob: Job = {
       id: 'job-user-' + Date.now(),
@@ -1270,11 +1289,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       submittedByUserId: currentUser.id,
 
       // Priority & Placement Options
-      priorityTier: (priorityTier === 'future_job' ? 'standard' : priorityTier) as any,
+      priorityTier: effectivePriorityTier,
       isPinnedTop,
       urgent: isUrgent,
       featured: isFeatured,
       isFutureJob: isFuture,
+      vipBundle: effectivePriorityTier === 'vip_bundle',
       futureIntakeDate: isFuture ? futureIntakeDate : undefined,
 
       // Government Sector Attributes
@@ -1292,8 +1312,38 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       // External Details
       applicationUrl: externalApplyUrl || undefined,
       contactEmailOrPhone: contactEmailOrPhone || undefined,
-      deadlineDate: applicationDeadline || undefined
+      deadlineDate: applicationDeadline || undefined,
+
+      ...(lockedJobPurchase
+        ? {
+            walletTxId: String(lockedJobPurchase.id),
+            paymentTransactionId: String(lockedJobPurchase.id),
+            idempotencyKey: `job-escrow-${lockedJobPurchase.id}`
+          }
+        : {})
     };
+
+    if (lockedJobPurchase) {
+      if (isSubmittingEscrowJob) return;
+      setIsSubmittingEscrowJob(true);
+      try {
+        const res = await onSubmitJobForApproval(newJob);
+        if (res && typeof res === 'object' && res.success === false) {
+          alert(res.message || 'Could not submit job with reserved escrow.');
+          return;
+        }
+        alert(
+          `Job "${newJob.title}" submitted using your reserved escrow! Status: Pending Verification. The administrator will review and publish your listing.`
+        );
+        setLockedJobPurchase(null);
+        resetJobForm();
+      } catch (err: any) {
+        alert(err?.message || 'Could not submit job with reserved escrow.');
+      } finally {
+        setIsSubmittingEscrowJob(false);
+      }
+      return;
+    }
 
     if (totalCalculatedFee > 0) {
       // Require fee payment step
@@ -1301,7 +1351,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       setShowFeeInvoiceModal(true);
     } else {
       // Free posting
-      onSubmitJobForApproval(newJob);
+      await onSubmitJobForApproval(newJob);
       alert('Job submitted successfully! Status: Pending Approval. The admin will verify and publish your job listing.');
       resetJobForm();
     }
@@ -1675,6 +1725,93 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     .filter((tx: any) => !tx?.userId || String(tx.userId) === String(currentUser.id))
     .map((tx: any) => paymentTransactionOverrides[String(tx.id)] || tx);
 
+  const readyCampaignPurchases = useMemo(
+    () =>
+      userTransactions.filter((tx: any) =>
+        tx &&
+        tx.type === 'Wallet Deposit' &&
+        tx.status === 'Success' &&
+        tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN' &&
+        tx.escrowStatus === 'HELD' &&
+        tx.campaignPurchaseSnapshot &&
+        !tx.adIdRef
+      ),
+    [userTransactions]
+  );
+
+  const campaignPurchasesNeedingTopUp = useMemo(
+    () =>
+      userTransactions.filter((tx: any) =>
+        tx &&
+        tx.type === 'Wallet Deposit' &&
+        tx.status === 'Success' &&
+        tx.campaignPurchaseStatus === 'NEEDS_TOP_UP' &&
+        tx.requestedCampaignPurchase &&
+        !tx.adIdRef
+      ),
+    [userTransactions]
+  );
+
+  const pendingEscrowAds = useMemo(
+    () =>
+      userAds.filter((ad: any) =>
+        ad &&
+        ad.escrowStatus === 'HELD' &&
+        (ad.status === 'pending_approval' || ad.approvalStatus === 'Pending')
+      ),
+    [userAds]
+  );
+
+  const readyJobPurchases = useMemo(
+    () =>
+      userTransactions.filter((tx: any) =>
+        tx &&
+        tx.type === 'Wallet Deposit' &&
+        tx.status === 'Success' &&
+        tx.jobPurchaseStatus === 'READY_FOR_JOB' &&
+        tx.escrowStatus === 'HELD' &&
+        tx.jobPurchaseSnapshot &&
+        !tx.jobIdRef
+      ),
+    [userTransactions]
+  );
+
+  const jobPurchasesNeedingTopUp = useMemo(
+    () =>
+      userTransactions.filter((tx: any) =>
+        tx &&
+        tx.type === 'Wallet Deposit' &&
+        tx.status === 'Success' &&
+        tx.jobPurchaseStatus === 'NEEDS_TOP_UP' &&
+        tx.requestedJobPurchase &&
+        !tx.jobIdRef
+      ),
+    [userTransactions]
+  );
+
+  const pendingEscrowJobs = useMemo(
+    () =>
+      displayUserJobs.filter((job: any) =>
+        job &&
+        job.escrowStatus === 'HELD' &&
+        job.status === 'Pending'
+      ),
+    [displayUserJobs]
+  );
+
+  const readyCampaignEscrowTotal = readyCampaignPurchases.reduce(
+    (sum: number, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0)),
+    0
+  );
+  const readyJobEscrowTotal = readyJobPurchases.reduce(
+    (sum: number, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr || 0)),
+    0
+  );
+  const displayedEscrowHeld = Math.max(
+    Number(currentUser.walletEscrowBalance || 0),
+    readyCampaignEscrowTotal + readyJobEscrowTotal
+  );
+
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {
     if (currentUser.membershipStatus === 'Expired') return true;
@@ -1825,7 +1962,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
                 </span>
                 <span className="text-[10px] font-semibold text-amber-300 font-mono hidden xs:inline sm:inline">
-                  · Held {(currentUser.walletEscrowBalance ?? 0).toLocaleString()}
+                  · Held {displayedEscrowHeld.toLocaleString()}
                 </span>
               </div>
 
@@ -1977,6 +2114,268 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* COMPACT COLLAPSIBLE PAID CAMPAIGN & JOB ESCROW NOTIFICATION BAR */}
+              {(() => {
+                const totalReadyCount = readyCampaignPurchases.length + readyJobPurchases.length;
+                const totalTopUpCount = campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length;
+                const totalUnderReviewCount = pendingEscrowAds.length + pendingEscrowJobs.length;
+                const hasEscrowNotice =
+                  totalReadyCount > 0 || totalTopUpCount > 0 || totalUnderReviewCount > 0 || displayedEscrowHeld > 0;
+                if (!hasEscrowNotice) return null;
+
+                const toneBorder =
+                  totalReadyCount > 0
+                    ? 'border-emerald-500/40 bg-emerald-500/[0.06]'
+                    : totalTopUpCount > 0
+                      ? 'border-amber-500/40 bg-amber-500/[0.06]'
+                      : 'border-slate-700/80 bg-slate-950/75';
+                const toneIconColor =
+                  totalReadyCount > 0 ? 'text-emerald-400' : totalTopUpCount > 0 ? 'text-amber-300' : 'text-slate-300';
+                const HeadlineIcon =
+                  totalReadyCount > 0
+                    ? readyJobPurchases.length > 0 && readyCampaignPurchases.length === 0
+                      ? Briefcase
+                      : Megaphone
+                    : totalTopUpCount > 0
+                      ? Wallet
+                      : Lock;
+
+                const summaryText =
+                  totalReadyCount > 0
+                    ? `${totalReadyCount} paid ${totalReadyCount === 1 ? 'package' : 'packages'} ready to complete`
+                    : totalTopUpCount > 0
+                      ? `${totalTopUpCount} paid ${totalTopUpCount === 1 ? 'package needs' : 'packages need'} wallet top-up`
+                      : totalUnderReviewCount > 0
+                        ? `${totalUnderReviewCount} paid ${totalUnderReviewCount === 1 ? 'submission' : 'submissions'} awaiting review`
+                        : 'Escrow hold active on your account';
+
+                return (
+                  <div className={`rounded-xl border ${toneBorder} transition-colors`}>
+                    <button
+                      type="button"
+                      aria-expanded={isEscrowNoticeExpanded}
+                      onClick={() => setIsEscrowNoticeExpanded((prev) => !prev)}
+                      className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <HeadlineIcon className={`w-4 h-4 shrink-0 ${toneIconColor}`} />
+                        <span className="text-xs font-bold text-white truncate">{summaryText}</span>
+                        {displayedEscrowHeld > 0 && (
+                          <span className="text-[11px] font-mono tabular-nums font-bold text-amber-300 shrink-0">
+                            · PKR {displayedEscrowHeld.toLocaleString()} held
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
+                        <span>{isEscrowNoticeExpanded ? 'Hide' : totalReadyCount > 0 ? 'Complete Now' : 'View Details'}</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            isEscrowNoticeExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    {isEscrowNoticeExpanded && (
+                      <div className="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2">
+                        {readyCampaignPurchases.map((tx: any) => {
+                          const snapshot = tx.campaignPurchaseSnapshot || {};
+                          const placementLabel = snapshot.placement
+                            ? getPlacementDisplayName(snapshot.placement as AdPlacement)
+                            : 'Campaign Package';
+                          const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Purchased duration');
+                          const pagesList =
+                            Array.isArray(snapshot.targetPages) && snapshot.targetPages.length > 0
+                              ? snapshot.targetPages.map((p: AdTargetPage) => getPageDisplayName(p)).join(', ')
+                              : 'All Pages';
+                          const reservedAmount = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
+                          return (
+                            <div
+                              key={`hero-ad-${String(tx.id)}`}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white truncate">
+                                  Ad Campaign: {placementLabel} · {durationLabel}
+                                </div>
+                                <div className="text-[11px] text-slate-400 truncate">
+                                  Pages: {pagesList} · <span className="font-mono tabular-nums text-amber-300 font-semibold">Escrow PKR {reservedAmount.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPendingTopUpPurchaseTxId(null);
+                                  setPendingCampaignPurchaseTxId(String(tx.id));
+                                  setCampaignActionNonce((n) => n + 1);
+                                  setCampaignSubTab('create');
+                                  setActiveTab('campaigns');
+                                  setActiveNavId('ads-create');
+                                }}
+                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>Complete Campaign</span>
+                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {readyJobPurchases.map((tx: any) => {
+                          const snapshot = tx.jobPurchaseSnapshot || {};
+                          const tierLabel = String(snapshot.tierName || 'Paid Job Listing');
+                          const durationDays = Number(snapshot.durationDays || 30);
+                          const reservedAmount = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
+                          return (
+                            <div
+                              key={`hero-job-${String(tx.id)}`}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white truncate">
+                                  Job Package: {tierLabel} · {durationDays} days
+                                </div>
+                                <div className="text-[11px] text-slate-400 truncate">
+                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Escrow PKR {reservedAmount.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLockedJobPurchase(tx);
+                                  if (snapshot.priorityTier) {
+                                    setPriorityTier(snapshot.priorityTier);
+                                  }
+                                  setActiveTab('post-job');
+                                  setActiveNavId('jobs-post');
+                                }}
+                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>Complete Job</span>
+                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {campaignPurchasesNeedingTopUp.map((tx: any) => {
+                          const snapshot = tx.requestedCampaignPurchase || {};
+                          const placementLabel = snapshot.placement
+                            ? getPlacementDisplayName(snapshot.placement as AdPlacement)
+                            : 'Campaign Package';
+                          const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Purchased package');
+                          const shortfall = Math.max(0, Number(tx.campaignPurchaseShortfallPkr || 0));
+                          return (
+                            <div
+                              key={`hero-ad-topup-${String(tx.id)}`}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white truncate">
+                                  Top-up Needed (Ad): {placementLabel} · {durationLabel}
+                                </div>
+                                <div className="text-[11px] text-slate-400 truncate">
+                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Remaining: PKR {shortfall.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPendingCampaignPurchaseTxId(null);
+                                  setPendingTopUpPurchaseTxId(String(tx.id));
+                                  setCampaignActionNonce((n) => n + 1);
+                                  setCampaignSubTab('wallet');
+                                  setActiveTab('campaigns');
+                                  setActiveNavId('mem-wallet');
+                                }}
+                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>Top up &amp; Reserve</span>
+                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {jobPurchasesNeedingTopUp.map((tx: any) => {
+                          const snapshot = tx.requestedJobPurchase || {};
+                          const tierLabel = String(snapshot.tierName || 'Paid Job Tier');
+                          const shortfall = Math.max(0, Number(tx.jobPurchaseShortfallPkr || 0));
+                          return (
+                            <div
+                              key={`hero-job-topup-${String(tx.id)}`}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white truncate">
+                                  Top-up Needed (Job): {tierLabel}
+                                </div>
+                                <div className="text-[11px] text-slate-400 truncate">
+                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Remaining: PKR {shortfall.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setJobTopUpTargetTx(tx)}
+                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>Top up &amp; Reserve</span>
+                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {(pendingEscrowAds.length > 0 || pendingEscrowJobs.length > 0 || (totalReadyCount === 0 && totalTopUpCount === 0 && displayedEscrowHeld > 0)) && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white">
+                                Submitted Items Under Review · <span className="font-mono tabular-nums text-amber-300">PKR {displayedEscrowHeld.toLocaleString()}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {pendingEscrowAds.length > 0 && `${pendingEscrowAds.length} ad campaign${pendingEscrowAds.length === 1 ? '' : 's'}`}
+                                {pendingEscrowAds.length > 0 && pendingEscrowJobs.length > 0 && ' and '}
+                                {pendingEscrowJobs.length > 0 && `${pendingEscrowJobs.length} job listing${pendingEscrowJobs.length === 1 ? '' : 's'}`}
+                                {pendingEscrowAds.length === 0 && pendingEscrowJobs.length === 0 && 'Funds held in escrow for an active submission'}
+                                {(pendingEscrowAds.length > 0 || pendingEscrowJobs.length > 0) && ' awaiting administrator verification.'}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {pendingEscrowAds.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCampaignSubTab('my-campaigns');
+                                    setActiveTab('campaigns');
+                                    setActiveNavId('ads-list');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                                >
+                                  View My Campaigns
+                                </button>
+                              )}
+                              {pendingEscrowJobs.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveTab('my-jobs');
+                                    setActiveNavId('jobs-my');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                                >
+                                  View My Listings
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Expired Alert Notice Banner */}
               {isPlanExpired && (
@@ -2467,7 +2866,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       <tr key={tx.id} className="hover:bg-slate-800/50 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-semibold text-white">{tx.dateTime}</td>
                         <td className="py-3.5 px-4 font-bold text-emerald-400">{tx.type}</td>
-                        <td className="py-3.5 px-4 text-slate-300">{tx.jobTitleRef || tx.adTitleRef || (tx.type === 'Subscription' ? 'Subscription' : tx.type === 'Wallet Deposit' ? 'Wallet Deposit' : '—')}</td>
+                        <td className="py-3.5 px-4 text-slate-300">{tx.jobTitleRef || tx.adTitleRef || (tx as any).requestedJobPurchase?.tierName || (tx.type === 'Subscription' ? 'Subscription' : tx.type === 'Wallet Deposit' ? 'Wallet Deposit' : '—')}</td>
                         <td className="py-3.5 px-4 font-black text-white font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
                         <td className="py-3.5 px-4 font-medium text-slate-300">{tx.paymentMethod}</td>
                         <td className="py-3.5 px-4">
@@ -2529,7 +2928,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     )}
                     {selectedPaymentTransaction.status === 'Failed' &&
                       (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
-                      (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase))) &&
+                      (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && (Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase) || Boolean((selectedPaymentTransaction as any).requestedJobPurchase)))) &&
                       selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
                       <form onSubmit={async (event) => {
                         event.preventDefault();
@@ -3448,8 +3847,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 Post corporate openings, public sector government positions, or newspaper classified clipping ads.
               </p>
             </div>
-            <span className="text-[11px] sm:text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full self-start sm:self-auto">
-              {isCalculatingFee
+            <span className="text-[11px] sm:text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full self-start sm:self-auto font-mono tabular-nums">
+              {lockedJobPurchase
+                ? `Escrow Reserved: PKR ${Math.max(0, Number(lockedJobPurchase.escrowAmount || (lockedJobPurchase as any).jobPurchaseSnapshot?.totalCostPkr || 0)).toLocaleString()}`
+                : isCalculatingFee
                 ? 'Calculating Fee...'
                 : calculationError || calculatedPostingFee === null
                 ? 'Fee Unavailable'
@@ -3458,6 +3859,29 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 : `Posting Fee: PKR ${calculatedPostingFee.toLocaleString()}`}
             </span>
           </div>
+
+          {lockedJobPurchase && (
+            <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Completing Paid Job Package: {(lockedJobPurchase as any).jobPurchaseSnapshot?.tierName || 'Reserved Job Tier'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-snug">
+                  PKR {Math.max(0, Number(lockedJobPurchase.escrowAmount || (lockedJobPurchase as any).jobPurchaseSnapshot?.totalCostPkr || 0)).toLocaleString()} is already reserved in escrow. Tier selection is locked and no second payment will be requested.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockedJobPurchase(null)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Release &amp; Post Normally
+              </button>
+            </div>
+          )}
 
           {/* SECTION 1: SECTOR & CATEGORY SELECTION - 2x2 on Mobile */}
           <div className="space-y-1.5 sm:space-y-2">
@@ -3915,9 +4339,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-[11px] text-slate-400">Total Posting Fee:</span>
-                  <div className="text-base font-black text-emerald-400 font-mono">
-                    {isCalculatingFee
+                  <span className="text-[11px] text-slate-400">
+                    {lockedJobPurchase ? 'Reserved in Escrow (Locked):' : 'Total Posting Fee:'}
+                  </span>
+                  <div className="text-base font-black text-emerald-400 font-mono tabular-nums">
+                    {lockedJobPurchase
+                      ? `PKR ${Math.max(0, Number(lockedJobPurchase.escrowAmount || (lockedJobPurchase as any).jobPurchaseSnapshot?.totalCostPkr || 0)).toLocaleString()}`
+                      : isCalculatingFee
                       ? 'Calculating...'
                       : calculationError
                       ? 'Error'
@@ -3930,13 +4358,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               </div>
 
+              {lockedJobPurchase && (
+                <div className="text-[11px] text-sky-300 font-semibold">
+                  Priority tier is locked to your paid escrow purchase ({(lockedJobPurchase as any).jobPurchaseSnapshot?.tierName || priorityTier}).
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                 {/* 1. Standard Option */}
                 {jobPostingPricing.enableStandard !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('standard')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('standard')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'standard' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'standard'
                         ? 'bg-slate-800 border-slate-400 text-white shadow-lg'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
@@ -3969,8 +4406,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {jobPostingPricing.enableUrgent !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('urgent')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('urgent')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'urgent' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'urgent'
                         ? 'bg-rose-500/20 border-rose-500 text-white shadow-lg shadow-rose-500/10'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-rose-500/40'
@@ -4003,8 +4443,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {jobPostingPricing.enableFeatured !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('featured')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('featured')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'featured' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'featured'
                         ? 'bg-purple-500/20 border-purple-500 text-white shadow-lg shadow-purple-500/10'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-purple-500/40'
@@ -4037,8 +4480,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {jobPostingPricing.enableFeaturedTop !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('featured_top')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('featured_top')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'featured_top' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'featured_top'
                         ? 'bg-blue-500/20 border-blue-400 text-white shadow-lg shadow-blue-500/10'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-blue-500/40'
@@ -4071,8 +4517,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {jobPostingPricing.enableFutureJob !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('future_job')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('future_job')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'future_job' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'future_job'
                         ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/10'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-cyan-500/40'
@@ -4105,8 +4554,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {jobPostingPricing.enableVipBundle !== false && (
                   <button
                     type="button"
-                    onClick={() => setPriorityTier('vip_bundle')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    disabled={Boolean(lockedJobPurchase)}
+                    onClick={() => !lockedJobPurchase && setPriorityTier('vip_bundle')}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      lockedJobPurchase && priorityTier !== 'vip_bundle' ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       priorityTier === 'vip_bundle'
                         ? 'bg-amber-500/20 border-amber-500 text-white shadow-lg shadow-amber-500/10'
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-amber-500/40'
@@ -4176,16 +4628,24 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
           <button
             type="submit"
-            disabled={isCalculatingFee || calculatedPostingFee === null || !!calculationError}
+            disabled={
+              lockedJobPurchase
+                ? isSubmittingEscrowJob
+                : isCalculatingFee || calculatedPostingFee === null || !!calculationError
+            }
             className={`w-full py-4 rounded-xl font-black text-sm shadow-xl transition-all flex items-center justify-center space-x-2 ${
-              isCalculatingFee || calculatedPostingFee === null || !!calculationError
+              (lockedJobPurchase ? isSubmittingEscrowJob : isCalculatingFee || calculatedPostingFee === null || !!calculationError)
                 ? 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-60'
                 : 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-emerald-500/20 cursor-pointer'
             }`}
           >
             <Send className="w-4 h-4" />
             <span>
-              {isCalculatingFee
+              {lockedJobPurchase
+                ? isSubmittingEscrowJob
+                  ? 'Submitting Job Using Reserved Escrow...'
+                  : 'Submit Job Listing Using Reserved Escrow'
+                : isCalculatingFee
                 ? 'Calculating Fee...'
                 : calculationError
                 ? 'Pricing Error - Select Options Again'
@@ -4211,7 +4671,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             <div className="space-y-3">
               {displayUserJobs.map((j) => {
                 const jobId = String(j.id);
-                const postingFeeTx = userTransactions.find((tx) => /job posting/i.test(String(tx.type || '')) && (String((tx as any).jobIdRef || '') === jobId || (!(tx as any).jobIdRef && String(tx.jobTitleRef || '') === String(j.title || ''))));
+                const postingFeeTx = userTransactions.find((tx) =>
+                  (/job posting/i.test(String(tx.type || '')) || Boolean((tx as any).requestedJobPurchase)) &&
+                  (String((tx as any).jobIdRef || '') === jobId || (!(tx as any).jobIdRef && String(tx.jobTitleRef || '') === String(j.title || '')))
+                );
                 const isExpanded = Boolean(expandedJobApps[jobId]);
                 const isLoadingApps = Boolean(jobApplicationsLoading[jobId]);
                 const appsError = jobApplicationsError[jobId];
@@ -4562,6 +5025,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           initialPlacement={initialCampaignPlacement}
           initialDurationPresetId={initialCampaignDurationPresetId}
           navigationNonce={navigationNonce}
+          initialCampaignPurchaseTxId={pendingCampaignPurchaseTxId}
+          initialTopUpPurchaseTxId={pendingTopUpPurchaseTxId}
+          campaignActionNonce={campaignActionNonce}
+          onCampaignActionHandled={() => {
+            setPendingCampaignPurchaseTxId(null);
+            setPendingTopUpPurchaseTxId(null);
+          }}
           openDepositModal={openDepositModalTrigger}
           onDepositModalClose={() => setOpenDepositModalTrigger(false)}
           onSubmitCampaign={(newAd, cost) => {
@@ -5218,6 +5688,28 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           job={userJobSeoPreview}
           isOpen={!!userJobSeoPreview}
           onClose={() => setUserJobSeoPreview(null)}
+        />
+      )}
+
+      {/* DIRECT TOP-UP MODAL FOR PAID JOB PACKAGES NEEDING WALLET TOP-UP */}
+      {jobTopUpTargetTx && (
+        <WalletDepositModal
+          isOpen={true}
+          initialAmount={Math.max(100, Number((jobTopUpTargetTx as any).jobPurchaseShortfallPkr || 0))}
+          attachedPlan={{
+            id: String((jobTopUpTargetTx as any).requestedPlanId || `job_tier_${(jobTopUpTargetTx as any).requestedJobPurchase?.priorityTier || 'standard'}`),
+            name: String((jobTopUpTargetTx as any).requestedJobPurchase?.tierName || 'Paid Job Listing'),
+            pricePkr: Number((jobTopUpTargetTx as any).requestedJobPurchase?.totalCostPkr || 0),
+            durationDays: Number((jobTopUpTargetTx as any).requestedJobPurchase?.durationDays || 30)
+          } as AttachedDepositPlan}
+          currentWalletBalance={Number(currentUser.walletBalance || 0)}
+          onClose={() => setJobTopUpTargetTx(null)}
+          onDepositWallet={async (depositData) => {
+            if (onDepositFunds) {
+              return await onDepositFunds(depositData);
+            }
+            return { success: false, message: 'Deposit service unavailable.' };
+          }}
         />
       )}
 

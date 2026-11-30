@@ -2410,6 +2410,10 @@ export default function App() {
               latestBackendUser && typeof latestBackendUser.walletBalance === 'number'
                 ? latestBackendUser.walletBalance
                 : prev.walletBalance;
+            const nextWalletEscrowBalance =
+              latestBackendUser && typeof latestBackendUser.walletEscrowBalance === 'number'
+                ? latestBackendUser.walletEscrowBalance
+                : prev.walletEscrowBalance;
             const nextMembershipStatus = latestBackendUser?.membershipStatus || prev.membershipStatus;
             const nextPlan =
               latestBackendUser?.membershipTier && latestBackendUser.membershipStatus === 'Active'
@@ -2418,6 +2422,7 @@ export default function App() {
             return {
               ...prev,
               walletBalance: nextWalletBalance,
+              walletEscrowBalance: nextWalletEscrowBalance,
               membershipStatus: nextMembershipStatus,
               plan: nextPlan,
               transactions: userOwnedTxs
@@ -3551,6 +3556,16 @@ export default function App() {
       }
     }
 
+    const escrowWalletTxId = String((newJob as any).walletTxId || (newJob as any).paymentTransactionId || '').trim();
+    if (escrowWalletTxId && createdJob?.id) {
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
+      await loadBackendFeeLogs();
+      await loadBackendJobs();
+      return { success: true, job: createdJob };
+    }
+
     if (feePayment && currentUser && createdJob?.id) {
       try {
         const txRes = await api.transactions.submit({
@@ -3641,6 +3656,9 @@ export default function App() {
         alert(`Approval notice: ${res?.message || 'Failed to approve job. Database may be temporarily unavailable.'}`);
       }
       await loadBackendJobs();
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
       return res;
     } catch (err: any) {
       console.error('Error approving job on backend:', err);
@@ -3660,6 +3678,9 @@ export default function App() {
         return { success: false, message: result?.message || 'The job could not be rejected.' };
       }
       await loadBackendJobs();
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
 
       // Keep the existing chat-thread notice in addition to the authoritative in-app notification.
       if (rejectedJob && rejectedJob.submittedByUserId) {

@@ -35,6 +35,7 @@ import {
 } from '../types/ad';
 import { api } from '../services/api';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
+import { computeAuthoritativeJobTierPricePkr } from '../utils/commercialCatalog';
 
 interface SubscriptionModalProps {
   isOpen: boolean;
@@ -576,7 +577,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'standard',
         name: 'Standard Job Post',
         enabled: jp.enableStandard !== false,
-        feePkr: Number(jp.standardFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'standard', currentUser?.email),
         days: Number(jp.standardDurationDays || 30),
         desc: jp.standardDescription || 'Listed in main job feed'
       },
@@ -585,7 +586,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'urgent',
         name: 'Urgent Job Post',
         enabled: jp.enableUrgent !== false,
-        feePkr: Number(jp.urgentFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'urgent', currentUser?.email),
         days: Number(jp.urgentDurationDays || 15),
         desc: jp.urgentDescription || 'Priority urgent hiring highlight',
         badgeText: jp.urgentBadgeText
@@ -595,7 +596,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured',
         name: 'Featured Job Post',
         enabled: jp.enableFeatured !== false,
-        feePkr: Number(jp.featuredFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured', currentUser?.email),
         days: Number(jp.featuredDurationDays || 30),
         desc: jp.featuredDescription || 'Highlighted Featured placement on homepage & board',
         badgeText: jp.featuredBadgeText
@@ -605,7 +606,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured_top',
         name: 'Pinned Top #1 Job Post',
         enabled: jp.enableFeaturedTop !== false,
-        feePkr: Number(jp.featuredTopFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured_top', currentUser?.email),
         days: Number(jp.featuredTopDurationDays || 30),
         desc: jp.featuredTopDescription || 'Locks position at the top of search results and homepage cards',
         badgeText: jp.pinnedBadgeText
@@ -615,7 +616,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'future_job',
         name: 'Future Job (Advance Intake)',
         enabled: jp.enableFutureJob !== false,
-        feePkr: Number(jp.futureJobFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'future_job', currentUser?.email),
         days: Number(jp.futureJobDurationDays || 60),
         desc: jp.futureJobDescription || 'Upcoming hiring pipeline slot with pre-registration',
         badgeText: jp.futureBadgeText
@@ -625,14 +626,14 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'vip_bundle',
         name: 'VIP Ultimate Job Bundle',
         enabled: jp.enableVipBundle !== false,
-        feePkr: Number(jp.vipBundleFeePkr || 0),
+        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'vip_bundle', currentUser?.email),
         days: Number(jp.vipBundleDurationDays || 45),
         desc: jp.vipBundleDescription || 'Maximum visibility: Top Pinned + Urgent + Featured Highlight',
         badgeText: jp.vipBadgeText
       }
     ];
     return tiers.filter((t) => t.enabled);
-  }, [pricingData]);
+  }, [pricingData, currentUser?.email]);
 
   const filteredCategoryPackages = useMemo(() => {
     const list = packagesWithCategories
@@ -811,6 +812,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       }
       return;
     }
+    const chosenTier = enabledJobTiers.find((t) => t.priorityTier === priorityTier);
+    if (chosenTier && Number(chosenTier.feePkr || 0) <= 0) {
+      handleCloseAll();
+      onNavigateToPostJob?.(priorityTier);
+      return;
+    }
     setPendingPostCheckoutAction({ type: 'job_posting', priorityTier });
     const foundPkg = packages.find((p: any) => p.featureIds?.includes(priorityTier + '_job_posting') || p.featureIds?.some((id: string) => id.includes(priorityTier))) || packages[0];
     if (foundPkg) setSelectedPackageId(foundPkg.id);
@@ -975,6 +982,18 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       if (pendingPostCheckoutAction?.type === 'campaign') {
         setWalletActivationSummary({
           planName: `${planName} — campaign details pending`,
+          amountPaid: 0,
+          remainingBalance: safeWalletBalance
+        });
+        setConfirmWalletPay(false);
+        setStage('activated');
+        await onWalletPurchaseSuccess?.();
+        return;
+      }
+      // Paid job tier wallet checkout avoids misclassifying job_tier_<priorityTier> as a Subscription.
+      if (pendingPostCheckoutAction?.type === 'job_posting') {
+        setWalletActivationSummary({
+          planName: `${planName} — job details pending`,
           amountPaid: 0,
           remainingBalance: safeWalletBalance
         });
@@ -1383,12 +1402,18 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-sm font-bold text-white">
-                    {pendingPostCheckoutAction?.type === 'campaign' ? 'Campaign Package Selected' : 'Plan Activated Immediately'}
+                    {pendingPostCheckoutAction?.type === 'campaign'
+                      ? 'Campaign Package Selected'
+                      : pendingPostCheckoutAction?.type === 'job_posting'
+                        ? 'Job Posting Package Selected'
+                        : 'Plan Activated Immediately'}
                   </h3>
                   <p className="text-xs text-slate-300 mt-0.5">
                     {pendingPostCheckoutAction?.type === 'campaign'
                       ? 'Your wallet has not been charged yet. The selected campaign price will be charged and held in escrow when you submit the completed campaign.'
-                      : `${walletActivationSummary.planName} is now active on your account.`}
+                      : pendingPostCheckoutAction?.type === 'job_posting'
+                        ? 'Your wallet has not been charged yet. Proceed to complete your job listing details and submit for approval.'
+                        : `${walletActivationSummary.planName} is now active on your account.`}
                   </p>
                 </div>
               </div>
@@ -1399,9 +1424,17 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <span className="font-semibold text-white">{walletActivationSummary.planName}</span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
-                  <span className="text-slate-400">{pendingPostCheckoutAction?.type === 'campaign' ? 'Campaign payment' : 'Wallet Deducted'}</span>
+                  <span className="text-slate-400">
+                    {pendingPostCheckoutAction?.type === 'campaign'
+                      ? 'Campaign payment'
+                      : pendingPostCheckoutAction?.type === 'job_posting'
+                        ? 'Job posting payment'
+                        : 'Wallet Deducted'}
+                  </span>
                   <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                    {pendingPostCheckoutAction?.type === 'campaign' ? 'Charged on submission' : `PKR ${walletActivationSummary.amountPaid.toLocaleString()}`}
+                    {pendingPostCheckoutAction?.type === 'campaign' || pendingPostCheckoutAction?.type === 'job_posting'
+                      ? 'Charged on submission'
+                      : `PKR ${walletActivationSummary.amountPaid.toLocaleString()}`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
@@ -2269,7 +2302,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               ) : (
                                 <>
                                   <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>{pendingPostCheckoutAction?.type === 'campaign' ? 'Continue to Create Ad' : 'Confirm &amp; Activate'}</span>
+                                  <span>
+                                    {pendingPostCheckoutAction?.type === 'campaign'
+                                      ? 'Continue to Create Ad'
+                                      : pendingPostCheckoutAction?.type === 'job_posting'
+                                        ? 'Continue to Post Job'
+                                        : 'Confirm & Activate'}
+                                  </span>
                                 </>
                               )}
                             </button>
@@ -2288,10 +2327,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   ) : (
                     <div className="space-y-3">
                       <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-snug">
-                        Deposit funds using your preferred payment method. This plan stays attached to your deposit —
-                        once verified by admin, your wallet will be credited and <strong>{planName}</strong> activates
-                        automatically if total balance covers{' '}
-                        <strong className="font-mono">PKR {amountPaid.toLocaleString()}</strong>.
+                        {pendingPostCheckoutAction?.type === 'campaign' || pendingPostCheckoutAction?.type === 'job_posting' ? (
+                          <>
+                            Deposit funds using your preferred payment method. This package stays attached to your deposit —
+                            once verified by admin, <strong className="font-mono">PKR {amountPaid.toLocaleString()}</strong> is held in escrow so{' '}
+                            <strong>{planName}</strong> stays reserved until you complete and submit it from your Dashboard.
+                          </>
+                        ) : (
+                          <>
+                            Deposit funds using your preferred payment method. This plan stays attached to your deposit —
+                            once verified by admin, your wallet will be credited and <strong>{planName}</strong> activates
+                            automatically if total balance covers{' '}
+                            <strong className="font-mono">PKR {amountPaid.toLocaleString()}</strong>.
+                          </>
+                        )}
                       </div>
                       <button
                         type="button"

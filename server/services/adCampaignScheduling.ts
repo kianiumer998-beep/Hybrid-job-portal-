@@ -130,6 +130,9 @@ export function resolveCampaignSchedule(input: ResolveCampaignScheduleInput): Re
     );
     if (overlapping.length === 0) throw new Error('Campaign slot capacity could not be resolved safely.');
     const nextStart = Math.min(...overlapping.map((range) => range.endMs));
+    if (nextStart === Number.POSITIVE_INFINITY) {
+      throw new Error('This placement has an active campaign without a scheduled end date. Set its end date or pause it before approving another campaign.');
+    }
     if (!Number.isFinite(nextStart) || nextStart <= candidateStart) {
       throw new Error('Campaign slot schedule did not advance safely.');
     }

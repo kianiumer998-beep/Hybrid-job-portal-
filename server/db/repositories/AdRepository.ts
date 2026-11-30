@@ -1,5 +1,5 @@
 import { Database } from '../database';
-import { getAdsCollection, isMongoConfigured, executeWithMongoRetry, withMongoTimeout } from '../mongodb';
+import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
 const isTest = () => process.env.IS_TEST === 'true';
 const usesMongo = () => isMongoConfigured() && !isTest();

@@ -88,6 +88,15 @@ async function ensureLegacyAdsMigrated(): Promise<void> {
     migrationPromise = (async () => {
       const collection = await getAdsCollection();
       await collection.createIndex({ id: 1 }, { unique: true });
+      // The ad list endpoint sorts by createdAt and optionally filters status/placement.
+      // These indexes prevent the full collection scan + in-memory sort that can exceed
+      // the repository's 12-second ads-list timeout on production MongoDB.
+      await collection.createIndexes([
+        { key: { createdAt: -1 }, name: 'ads_createdAt_desc' },
+        { key: { status: 1, createdAt: -1 }, name: 'ads_status_createdAt_desc' },
+        { key: { placement: 1, createdAt: -1 }, name: 'ads_placement_createdAt_desc' },
+        { key: { status: 1, placement: 1, createdAt: -1 }, name: 'ads_status_placement_createdAt_desc' }
+      ]);
       // Only migrate records from an existing saved file, excluding built-in seed ads.
       // Upsert with $setOnInsert preserves Mongo's current authoritative records.
       const legacyAds = Database.getPersistedAdsForMigration()

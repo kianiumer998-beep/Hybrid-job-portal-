@@ -12,7 +12,13 @@ const isTest = () => process.env.IS_TEST === 'true';
 let mockTransactionsCollection: any = null;
 const isMockMongoActive = () =>
   isTest() && process.env.NODE_ENV !== 'production' && mockTransactionsCollection !== null;
-const isMongoActive = () => isMockMongoActive() || (isMongoConfigured() && !isTest());
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
+const isMongoActive = () =>
+  isMockMongoActive() || (!isTest() && (isMongoConfigured() || isProductionRuntime()));
 const isPureInMemoryTest = () => isTest() && !isMockMongoActive();
 const inMemoryTransactions = new Map<string, any>();
 
@@ -705,15 +711,16 @@ export class PaymentRepository {
         );
       }
 
-      const allAds = Database.getAds() || [];
-      const linkedAd = allAds.find(
-        (a: any) =>
-          a &&
-          (String(a.walletTxId || '') === String(tx.id) ||
-            String(a.paymentTransactionId || '') === String(tx.id) ||
-            (tx.transactionId && String(a.transactionRef || '') === String(tx.transactionId)) ||
-            (tx.idempotencyKey && String(a.idempotencyKey || '') === String(tx.idempotencyKey)))
-      );
+      // Campaign records may be MongoDB-authoritative in production. Never consult
+      // the local ads.json file when deciding whether a paid campaign already exists.
+      const linkedAd =
+        (await AdRepository.findByWalletTxIdAsync(String(tx.id))) ||
+        (tx.transactionId
+          ? await AdRepository.findByWalletTxIdAsync(String(tx.transactionId))
+          : null) ||
+        (tx.idempotencyKey
+          ? await AdRepository.findByIdempotencyKeyAsync(String(tx.idempotencyKey))
+          : null);
       if (linkedAd) {
         return {
           compensated: false,
@@ -1825,7 +1832,7 @@ export class PaymentRepository {
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
         const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          const linkedAd = AdRepository.getById(String(tx.adIdRef));
+          const linkedAd = await AdRepository.getByIdAsync(String(tx.adIdRef));
           if (!linkedAd) {
             await this.updateAsync(id, {
               status: 'VerificationUncertain',

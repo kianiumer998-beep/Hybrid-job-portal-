@@ -986,9 +986,11 @@ transactionRouter.post('/', async (req, res) => {
         if (!matchedPlacement || !matchedPreset || matchedPlacement.isEnabled === false || matchedPreset.isEnabled === false) {
           return res.status(400).json({ success: false, message: 'The selected campaign placement or duration is no longer available. Please select it again.' });
         }
-        const defaultPages = Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
-          ? [String(matchedPlacement.allowedPageIds[0])]
-          : ['all'];
+        const defaultPages = String(matchedPlacement.id) === 'feed-inline'
+          ? ['jobs']
+          : Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
+            ? [String(matchedPlacement.allowedPageIds[0])]
+            : ['all'];
         let campaignCalc: any;
         try {
           campaignCalc = await PricingRepository.calculateAdPrice({

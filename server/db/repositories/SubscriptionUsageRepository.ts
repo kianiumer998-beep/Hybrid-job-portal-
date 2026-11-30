@@ -2,7 +2,12 @@ import { getMongoDb, getUsersCollection, isMongoConfigured } from '../mongodb';
 import { UserRepository } from './UserRepository';
 
 const isTest = () => process.env.IS_TEST === 'true';
-const isMongoActive = () => isMongoConfigured() && !isTest();
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
+const isMongoActive = () => !isTest() && (isMongoConfigured() || isProductionRuntime());
 let deliveryLogIndexesPromise: Promise<void> | null = null;
 
 function operationKey(value: string): string {

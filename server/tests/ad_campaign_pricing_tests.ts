@@ -95,6 +95,38 @@ async function run() {
     });
     assert.equal(free.finalPrice, 0, 'free placement override remains higher priority than fixed pricing');
 
+    const legacyCampaignConfig = JSON.parse(JSON.stringify(DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG));
+    const legacyFeedInline = legacyCampaignConfig.placementOptions.find((item: any) => item.id === 'feed-inline');
+    delete legacyFeedInline.allowedPageIds;
+    setPricing(legacyCampaignConfig);
+    const feedInlineJobs = await PricingRepository.calculateAdPrice({
+      placement: 'feed-inline',
+      durationUnit: 'hours',
+      durationValue: 24,
+      targetPages: ['jobs']
+    });
+    assert.deepEqual(feedInlineJobs.targetPages, ['jobs'], 'feed-inline campaigns retain the Jobs feed as their supported target');
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'feed-inline',
+        durationUnit: 'hours',
+        durationValue: 24,
+        targetPages: ['alerts']
+      }),
+      /placement is only available on the landing page jobs section/,
+      'server rejects an Alerts target for a placement rendered only in the Jobs feed'
+    );
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'feed-inline',
+        durationUnit: 'hours',
+        durationValue: 24,
+        targetPages: ['all']
+      }),
+      /placement is only available on the landing page jobs section/,
+      'server rejects a site-wide target that has no feed-inline slot outside Jobs'
+    );
+
     setPricing(makeCampaignConfig());
     await assert.rejects(
       () => PricingRepository.update({

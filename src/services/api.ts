@@ -870,6 +870,14 @@ export const api = {
         headers: getAuthHeader()
       });
     },
+    async getProof(id: string) {
+      return safeFetchJson<{ success: boolean; id?: string; proofScreenshotUrl?: string | null; message?: string }>(
+        `${API_BASE}/transactions/${encodeURIComponent(id)}/proof`,
+        {
+          headers: getAuthHeader()
+        }
+      );
+    },
     async submit(txData: any) {
       return safeFetchJson(`${API_BASE}/transactions`, {
         method: 'POST',

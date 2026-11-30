@@ -13,6 +13,7 @@ import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 import { UserDashboardNavigation } from './UserDashboardNavigation';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 import { getUserDashboardPath, getUserDashboardRouteId, getUserDashboardRouteIdForState, USER_DASHBOARD_ROUTES } from '../utils/userDashboardRouting';
+import { readAndCompressReceiptImage } from '../utils/imageCompression';
 
 const EMPLOYER_ALLOWED_APP_STATUSES = [
   'Pending',
@@ -198,6 +199,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
   );
   const [selectedPaymentTransaction, setSelectedPaymentTransaction] = useState<PaymentTransaction | null>(null);
+  const [loadedProofUrls, setLoadedProofUrls] = useState<Record<string, string>>({});
+  const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
   const [paymentTransactionOverrides, setPaymentTransactionOverrides] = useState<Record<string, PaymentTransaction>>({});
   const [paymentResubmitDraft, setPaymentResubmitDraft] = useState({
     transactionId: '', proofScreenshotUrl: '', senderName: '', senderPhoneOrAccount: '', depositBankOrWalletName: '', proofNote: ''
@@ -1485,15 +1488,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setJobFeeScreenshotUrl(reader.result as string);
-      setFeePaymentError(null);
-    };
-    reader.onerror = () => {
-      setFeePaymentError('Failed to read image file. Please select a valid receipt screenshot.');
-    };
-    reader.readAsDataURL(file);
+    readAndCompressReceiptImage(file, 5 * 1024 * 1024)
+      .then((dataUrl) => {
+        setJobFeeScreenshotUrl(dataUrl);
+        setFeePaymentError(null);
+      })
+      .catch(() => {
+        setFeePaymentError('Failed to read image file. Please select a valid receipt screenshot.');
+      });
   };
 
   const handleConfirmFeePayment = async () => {
@@ -3036,11 +3038,51 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </div>
                       ))}
                     </div>
-                    {selectedPaymentTransaction.proofScreenshotUrl && (
-                      <a href={selectedPaymentTransaction.proofScreenshotUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                        <FileText className="w-4 h-4" /> View submitted payment proof
-                      </a>
-                    )}
+                    {(() => {
+                      const txId = String(selectedPaymentTransaction.id);
+                      const resolvedProofUrl = selectedPaymentTransaction.proofScreenshotUrl || loadedProofUrls[txId];
+                      if (resolvedProofUrl) {
+                        return (
+                          <div className="space-y-2">
+                            <div className="rounded-xl border border-slate-800 bg-slate-950 p-2 flex items-center justify-center">
+                              <img src={resolvedProofUrl} alt="Submitted payment receipt" className="max-h-60 object-contain rounded-lg" />
+                            </div>
+                            <a href={resolvedProofUrl} download={`receipt-${selectedPaymentTransaction.transactionId || txId}.jpg`} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                              <FileText className="w-4 h-4" /> Download submitted payment proof
+                            </a>
+                          </div>
+                        );
+                      }
+                      if (loadingProofId === txId) {
+                        return (
+                          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Loading submitted payment proof...
+                          </div>
+                        );
+                      }
+                      if ((selectedPaymentTransaction as any).hasProofScreenshot) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoadingProofId(txId);
+                              api.transactions.getProof(txId)
+                                .then((res) => {
+                                  if (res?.success && res.proofScreenshotUrl) {
+                                    setLoadedProofUrls((prev) => ({ ...prev, [txId]: res.proofScreenshotUrl as string }));
+                                  }
+                                })
+                                .catch(() => {})
+                                .finally(() => setLoadingProofId((curr) => (curr === txId ? null : curr)));
+                            }}
+                            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4" /> View submitted payment proof
+                          </button>
+                        );
+                      }
+                      return null;
+                    })()}
                     {selectedPaymentTransaction.status === 'Failed' &&
                       (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
                       (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && (Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase) || Boolean((selectedPaymentTransaction as any).requestedJobPurchase)))) &&
@@ -3083,10 +3125,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               event.target.value = '';
                               return;
                             }
-                            const reader = new FileReader();
-                            reader.onload = () => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: String(reader.result || '') }));
-                            reader.onerror = () => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.');
-                            reader.readAsDataURL(file);
+                            readAndCompressReceiptImage(file, 5 * 1024 * 1024)
+                              .then((dataUrl) => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: dataUrl })))
+                              .catch(() => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.'));
                           }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white" />
                         </div>
                         {(enabledPaymentMethods.find((method) => method.name === selectedPaymentTransaction.paymentMethod || method.id === selectedPaymentTransaction.paymentMethod)?.customFields || []).map((field: any) => (

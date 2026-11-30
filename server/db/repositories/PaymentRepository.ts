@@ -305,37 +305,84 @@ export class PaymentRepository {
     );
   }
 
-  static getAll(userId?: string): any[] {
-    if (isPureInMemoryTest()) {
-      const txs = Array.from(inMemoryTransactions.values());
-      if (userId) {
-        return txs.filter(t => t && String(t.userId || '') === String(userId));
-      }
-      return txs;
-    }
-    let txs = Database.getTransactions();
+  static getAll(userId?: string, options?: { includeProofScreenshot?: boolean }): any[] {
+    const includeProof = options?.includeProofScreenshot !== false;
+    let txs = isPureInMemoryTest()
+      ? Array.from(inMemoryTransactions.values())
+      : Database.getTransactions();
     if (userId) {
       txs = txs.filter(t => t && String(t.userId || '') === String(userId));
+    }
+    if (!includeProof) {
+      return txs.map((t: any) => {
+        if (!t) return t;
+        const { proofScreenshotUrl, ...rest } = t;
+        return {
+          ...rest,
+          hasProofScreenshot: Boolean(
+            t.hasProofScreenshot ||
+            (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
+          )
+        };
+      });
     }
     return txs;
   }
 
-  static async getAllAsync(userId?: string): Promise<any[]> {
-    if (isPureInMemoryTest()) return this.getAll(userId);
+  static async getAllAsync(userId?: string, options?: { includeProofScreenshot?: boolean }): Promise<any[]> {
+    const includeProof = options?.includeProofScreenshot !== false;
+    if (isPureInMemoryTest()) return this.getAll(userId, options);
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
         const query = userId ? { userId: String(userId) } : {};
-        const docs = await coll.find(query).sort({ createdAt: -1 }).toArray();
+        if (!includeProof && !isMockMongoActive()) {
+          let cursor = coll.find(query, { projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
+          if (typeof (cursor as any).allowDiskUse === 'function') {
+            cursor = (cursor as any).allowDiskUse(true);
+          }
+          const proofCursor = coll.find(
+            { ...query, proofScreenshotUrl: { $type: 'string', $ne: '' } },
+            { projection: { _id: 0, id: 1 } }
+          );
+          const [docs, proofDocs] = await Promise.all([
+            cursor.toArray(),
+            proofCursor.toArray()
+          ]);
+          const proofIdSet = new Set((proofDocs || []).map((d: any) => String(d?.id || '')));
+          return (docs || []).map((d: any) => {
+            const { _id, ...safe } = d;
+            return {
+              ...safe,
+              hasProofScreenshot: Boolean(safe.hasProofScreenshot || proofIdSet.has(String(safe.id || '')))
+            };
+          });
+        }
+
+        let cursor = coll.find(query).sort({ createdAt: -1 });
+        if (typeof (cursor as any).allowDiskUse === 'function') {
+          cursor = (cursor as any).allowDiskUse(true);
+        }
+        const docs = await cursor.toArray();
         return (docs || []).map((d: any) => {
           const { _id, ...safe } = d;
+          if (!includeProof) {
+            const { proofScreenshotUrl, ...withoutProof } = safe;
+            return {
+              ...withoutProof,
+              hasProofScreenshot: Boolean(
+                safe.hasProofScreenshot ||
+                (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
+              )
+            };
+          }
           return safe;
         });
       } catch (err: any) {
         wrapMongoTransactionError(err);
       }
     }
-    return this.getAll(userId);
+    return this.getAll(userId, options);
   }
 
   static getById(id: string): any | null {

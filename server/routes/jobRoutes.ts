@@ -588,7 +588,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     let linkedJobPayment: any = null;
     {
       const linkedJobPaymentId = String(targetJob?.paymentTransactionId || targetJob?.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
       linkedJobPayment = linkedJobPaymentId
         ? allPaymentTransactions.find((item: any) => String(item.id) === linkedJobPaymentId)
         : allPaymentTransactions.find((item: any) =>
@@ -710,7 +710,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
     let isEscrowJobRefund = false;
     if (target && sourceType === 'user_posted') {
       const linkedPaymentId = String(target.paymentTransactionId || target.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
       const linkedPayment = linkedPaymentId
         ? allPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
         : allPaymentTransactions.find((item: any) =>
@@ -945,7 +945,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
     for (const job of paymentPendingJobs) {
       if (job?.id) paymentPendingMap.set(String(job.id), job);
     }
-    const allJobPaymentTransactions = await PaymentRepository.getAllAsync();
+    const allJobPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     const paymentBlockedIds = new Set<string>();
     const linkedPaymentByJobId = new Map<string, any>();
     for (const id of ids) {
@@ -1105,7 +1105,7 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
       }
     }
     const pendingBeforeRefund = await JobRepository.getJobsByIds(safeIds);
-    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync();
+    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     const bulkJobRefunds: Array<{ jobId: string; title: string; amount: number; refundReferenceId: string; isEscrow: boolean }> = [];
     for (const job of pendingBeforeRefund) {
       if (!job || job.status !== 'Pending' || deriveJobSourceType(job) !== 'user_posted') continue;

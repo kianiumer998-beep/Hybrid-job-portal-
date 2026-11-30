@@ -1448,7 +1448,8 @@ export default function App() {
       ...rawTx,
       id: rawTx?.id || rawTx?._id,
       dateTime: rawTx?.dateTime || fallbackDate,
-      type: mappedType
+      type: mappedType,
+      hasProofScreenshot: Boolean(rawTx?.hasProofScreenshot || rawTx?.proofScreenshotUrl)
     };
   }, []);
 
@@ -2486,7 +2487,11 @@ export default function App() {
     }
 
     try {
-      const res = await api.transactions.getAll();
+      const targetUserId = activeUserId ?? currentUser?.id;
+      const [res, meRes] = await Promise.all([
+        api.transactions.getAll(),
+        targetUserId ? api.auth.me().catch(() => null) : Promise.resolve(null)
+      ]);
       if (res && res.success && Array.isArray(res.transactions)) {
         const seen = new Set<string>();
         const uniqueTxs: PaymentTransaction[] = [];
@@ -2498,18 +2503,14 @@ export default function App() {
         }
         setPaymentTransactions(uniqueTxs);
 
-        const targetUserId = activeUserId ?? currentUser?.id;
         if (targetUserId) {
           const userOwnedTxs = uniqueTxs.filter(
             (t) => !t.userId || String(t.userId) === String(targetUserId)
           );
-          let latestBackendUser: any = null;
-          try {
-            const meRes = await api.auth.me();
-            if (meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)) {
-              latestBackendUser = meRes.user;
-            }
-          } catch {}
+          const latestBackendUser =
+            meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)
+              ? meRes.user
+              : null;
 
           setCurrentUser((prev) => {
             if (!prev || String(prev.id) !== String(targetUserId)) return prev;
@@ -4355,9 +4356,23 @@ export default function App() {
         const normalizedTx = normalizeBackendTransaction(txRes.transaction);
         setPaymentTransactions((prev) => [
           normalizedTx,
-          ...prev.filter((t) => t.id !== normalizedTx.id)
+          ...prev.filter((t) => String(t.id) !== String(normalizedTx.id))
         ]);
-        await loadBackendTransactions(currentUser.id);
+        setCurrentUser((prev) => {
+          if (!prev || String(prev.id) !== String(currentUser.id)) return prev;
+          const prevTxs = Array.isArray(prev.transactions) ? prev.transactions : [];
+          return {
+            ...prev,
+            transactions: [
+              normalizedTx,
+              ...prevTxs.filter((t) => String(t.id) !== String(normalizedTx.id))
+            ]
+          };
+        });
+        void Promise.allSettled([
+          loadBackendTransactions(currentUser.id),
+          loadAppNotifications()
+        ]);
 
         return {
           success: true,

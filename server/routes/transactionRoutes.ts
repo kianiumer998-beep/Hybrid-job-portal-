@@ -141,10 +141,36 @@ transactionRouter.get('/', requireAuth, async (req, res) => {
       targetUserId = user.userId || user.id;
     }
 
-    const txs = await PaymentRepository.getAllAsync(targetUserId);
+    const txs = await PaymentRepository.getAllAsync(targetUserId, { includeProofScreenshot: false });
     res.json({ success: true, transactions: txs });
   } catch (err: any) {
     return sendSafeTransactionError(res, err, 'Error fetching transactions');
+  }
+});
+
+// 1b. Fetch individual transaction receipt screenshot on demand (owner or authorized finance/admin only)
+transactionRouter.get('/:id/proof', requireAuth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const adminRoles = ['Super Admin', 'Admin', 'Payment Manager', 'Finance Manager'];
+    const isAdmin = Boolean(user && adminRoles.includes(user.role));
+    const authUserId = String(user?.userId || user?.id || '').trim();
+
+    const tx = await PaymentRepository.getByIdAsync(String(req.params.id));
+    if (!tx) {
+      return res.status(404).json({ success: false, message: 'Transaction not found.' });
+    }
+    if (!isAdmin && String(tx.userId || '') !== authUserId) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Cannot access another user payment proof.' });
+    }
+
+    return res.json({
+      success: true,
+      id: tx.id,
+      proofScreenshotUrl: tx.proofScreenshotUrl || null
+    });
+  } catch (err: any) {
+    return sendSafeTransactionError(res, err, 'Error fetching payment proof');
   }
 });
 
@@ -698,7 +724,7 @@ transactionRouter.post('/', async (req, res) => {
           }
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
-          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const pendingPackagePurchase = existingPackageTransactions.find((item: any) => item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId && ['Pending', 'Verifying', 'VerificationUncertain'].includes(String(item.status)));
           if (pendingPackagePurchase) {
             const alreadyGranted = (Array.isArray(cvOwner.cvPackageEntitlements) ? cvOwner.cvPackageEntitlements : [])
@@ -754,7 +780,7 @@ transactionRouter.post('/', async (req, res) => {
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
           const ownedDesigns = Array.isArray(cvOwner.cvDesignEntitlements) ? cvOwner.cvDesignEntitlements : [];
-          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const activePurchase = existingCvTransactions.find((item: any) =>
             item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId &&
             ['Pending', 'Verifying', 'VerificationUncertain', 'Success'].includes(String(item.status))
@@ -1118,7 +1144,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Advertisement' && safeAdIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingAdTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1158,7 +1184,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Job Posting' && safeJobIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingJobTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1928,9 +1954,17 @@ transactionRouter.post('/', async (req, res) => {
         console.error('[Admin Notification Deposit Error]:', adminNotifErr);
       }
 
+      const hasProof = Boolean(typeof newTx?.proofScreenshotUrl === 'string' && newTx.proofScreenshotUrl.trim().length > 0);
+      const responseTx = hasProof && String(newTx.proofScreenshotUrl).length > 65536
+        ? (() => {
+            const { proofScreenshotUrl: _omittedLargeProof, ...lightTx } = newTx;
+            return { ...lightTx, hasProofScreenshot: true };
+          })()
+        : { ...newTx, hasProofScreenshot: hasProof };
+
       return res.status(201).json({
         success: true,
-        transaction: newTx,
+        transaction: responseTx,
         message: finalStatus === 'Success'
           ? 'Payment processed and verified immediately via wallet balance!'
           : 'Payment proof submitted successfully! Administrator verification is pending.',

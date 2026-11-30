@@ -12,7 +12,13 @@ const isTest = () => process.env.IS_TEST === 'true';
 let mockTransactionsCollection: any = null;
 const isMockMongoActive = () =>
   isTest() && process.env.NODE_ENV !== 'production' && mockTransactionsCollection !== null;
-const isMongoActive = () => isMockMongoActive() || (isMongoConfigured() && !isTest());
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
+const isMongoActive = () =>
+  isMockMongoActive() || (!isTest() && (isMongoConfigured() || isProductionRuntime()));
 const isPureInMemoryTest = () => isTest() && !isMockMongoActive();
 const inMemoryTransactions = new Map<string, any>();
 

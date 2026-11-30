@@ -512,6 +512,7 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     iconName: 'Layers',
     badge: 'Native Feed',
     isEnabled: true,
+    allowedPageIds: ['jobs'],
     rotationSettings: { enabled: true, autoRotateTimed: false, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
   },
   {

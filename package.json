@@ -15,6 +15,7 @@
     "test:job-resubmission": "tsx server/tests/job_resubmission_policy_tests.ts",
     "test:ad-pricing": "tsx server/tests/ad_campaign_pricing_tests.ts",
     "test:ad-purchase-escrow": "tsx server/tests/ad_campaign_purchase_escrow_tests.ts",
+    "test:ad-scheduling": "tsx server/tests/ad_campaign_scheduling_tests.ts",
     "test:job-purchase-escrow": "tsx server/tests/job_posting_purchase_escrow_tests.ts"
   },
   "dependencies": {

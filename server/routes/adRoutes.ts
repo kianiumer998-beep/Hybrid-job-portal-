@@ -8,6 +8,28 @@ export const adRouter = Router();
 const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
+function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
+  const startValue = ad?.scheduledStartAt || ad?.startDate;
+  const endValue = ad?.scheduledEndAt || ad?.endDate;
+  const parse = (value: any): number | null => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const timestamp = new Date(value.trim().replace(' ', 'T')).getTime();
+    return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+  };
+  const start = parse(startValue);
+  const end = parse(endValue);
+  if (Number.isNaN(start) || Number.isNaN(end)) return false;
+  if (start !== null && now < start) return false;
+  if (end !== null && now >= end) return false;
+  return true;
+}
+
+function isCampaignOwnedBy(ad: any, userId: string): boolean {
+  if (!ad || !userId) return false;
+  return [ad.submittedByUserId, ad.ownerUserId, ad.advertiserUserId, ad.createdByUserId, ad.userId]
+    .some((ownerId) => ownerId !== undefined && ownerId !== null && String(ownerId).trim() === userId);
+}
+
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
 adRouter.get('/', authMiddleware, async (req, res) => {
   try {
@@ -49,14 +71,13 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
-    const publicActiveAds = await AdRepository.getAllAsync({ status: 'active', placement });
+    const publicActiveAds = (await AdRepository.getAllAsync({ status: 'active', placement }))
+      .filter((ad: any) => ad && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad));
 
     let combinedAds: any[] = [...publicActiveAds];
     if (authUserId) {
       const allPlacementAds = await AdRepository.getAllAsync({ status, placement });
-      const ownAds = allPlacementAds.filter(
-        (ad: any) => ad && ad.submittedByUserId && String(ad.submittedByUserId) === authUserId
-      );
+      const ownAds = allPlacementAds.filter((ad: any) => isCampaignOwnedBy(ad, authUserId));
       const seenIds = new Set<string>();
       const merged: any[] = [];
       for (const ad of [...ownAds, ...publicActiveAds]) {
@@ -69,7 +90,7 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const ads = combinedAds.map((ad: any) => {
-      const isOwnAd = Boolean(authUserId && ad?.submittedByUserId && String(ad.submittedByUserId) === authUserId);
+      const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(ad, authUserId));
       if (isOwnAd) {
         return {
           ...ad,
@@ -117,7 +138,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
     try {
       // 1. Idempotency protection: check if campaign was already created for this transaction or idempotency key
       if (walletTxId) {
-        const existingByTx = AdRepository.findByWalletTxId(String(walletTxId));
+        const existingByTx = await AdRepository.findByWalletTxIdAsync(String(walletTxId));
         if (existingByTx) {
           if (!isAdmin && existingByTx.submittedByUserId && String(existingByTx.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -137,7 +158,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
 
       if (idempotencyKey) {
-        const existingByKey = AdRepository.findByIdempotencyKey(idempotencyKey);
+        const existingByKey = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
         if (existingByKey) {
           if (!isAdmin && existingByKey.submittedByUserId && String(existingByKey.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -316,7 +337,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
           if (!createdCreditCampaign) {
-            createdCreditCampaign = AdRepository.findByIdempotencyKey(idempotencyKey);
+            createdCreditCampaign = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
           }
           if (createdCreditCampaign?.id) {
             return res.status(201).json({ success: true, advertisement: createdCreditCampaign, auditPersisted: false,
@@ -373,7 +394,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        const alreadyLinkedAd = AdRepository.findByWalletTxId(String(verifiedTx.id));
+        const alreadyLinkedAd = await AdRepository.findByWalletTxIdAsync(String(verifiedTx.id));
         if (alreadyLinkedAd) {
           if (!isAdmin && alreadyLinkedAd.submittedByUserId && String(alreadyLinkedAd.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -771,7 +792,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Advertisement or Finance permission is required to reject and refund campaigns.' });
     }
 
-    const existingAd = AdRepository.getById(String(req.params.id));
+    const existingAd = await AdRepository.getByIdAsync(String(req.params.id));
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
     // Repeated approval must never restart or extend an already-approved campaign's paid duration.
@@ -972,7 +993,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Access denied: Advertisement or Finance permission required.' });
     }
 
-    const existingAd = AdRepository.getById(req.params.id);
+    const existingAd = await AdRepository.getByIdAsync(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
@@ -1145,7 +1166,7 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
       user.role === 'Super Admin' ||
       Boolean(hasAdminPermission(user.role, 'advertisements.manage'));
 
-    const existingAd = AdRepository.getById(req.params.id);
+    const existingAd = await AdRepository.getByIdAsync(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }

@@ -654,6 +654,13 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       });
     }
 
+    const placementLockKey = action === 'approve' ? String(existingAd.placement || '').trim() : '';
+    if (placementLockKey && activePlacementCreationLocks.has(placementLockKey)) {
+      return res.status(409).json({ success: false, message: 'Another campaign operation is being processed for this placement. Please retry in a moment.' });
+    }
+    if (placementLockKey) activePlacementCreationLocks.add(placementLockKey);
+
+    try {
     const amount = Number(existingAd.campaignCostPkr || 0);
     const linkedPaymentId = String(existingAd.walletTxId || existingAd.paymentTransactionId || '').trim();
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
@@ -785,12 +792,18 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       transaction: settlement?.transaction,
       refundReferenceId: settlement?.refundReferenceId,
       alreadySettled: settlement?.alreadySettled === true,
+      queuedForSlot: action === 'approve' && approvedSchedule?.wasRescheduled === true,
       message: action === 'approve'
-        ? 'Campaign approved and escrow captured.'
+        ? approvedSchedule?.wasRescheduled
+          ? `Campaign approved and queued for the next available ${existingAd.placement} slot (${approvedSchedule.startAt}).`
+          : 'Campaign approved and escrow captured.'
         : settlement?.refundReferenceId
           ? 'Campaign rejected and wallet funds refunded.'
           : 'Campaign rejected.'
     });
+    } finally {
+      if (placementLockKey) activePlacementCreationLocks.delete(placementLockKey);
+    }
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Campaign review failed.' });
   }

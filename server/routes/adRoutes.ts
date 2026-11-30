@@ -723,6 +723,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
 
     const now = new Date();
     const timestamp = now.toISOString().replace('T', ' ').substring(0, 16);
+    const scheduledForLater = Boolean(approvedSchedule && Date.parse(approvedSchedule.startAt) > now.getTime());
     let updates: Record<string, any>;
     if (action === 'approve') {
       if (!approvedSchedule) {
@@ -778,7 +779,11 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
           userId: String(updated.submittedByUserId),
           title: isApproved ? 'Campaign Approved' : 'Campaign Rejected',
           message: isApproved
-            ? `Your campaign "${updated.title}" has been approved. It is scheduled from ${updated.scheduledStartAt || 'now'} until ${updated.scheduledEndAt || 'the configured end date'}.`
+            ? approvedSchedule?.wasRescheduled
+              ? `Your campaign "${updated.title}" has been approved and queued because its placement was full. It is scheduled to start at ${updated.scheduledStartAt}.`
+              : scheduledForLater
+                ? `Your campaign "${updated.title}" has been approved and is scheduled to start at ${updated.scheduledStartAt}.`
+                : `Your campaign "${updated.title}" has been approved and is now live.`
             : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}${settlement?.refundReferenceId ? ` Verified payment of PKR ${amount.toLocaleString()} has been released to your wallet.` : ''}`,
           type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
           metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
@@ -793,10 +798,13 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       refundReferenceId: settlement?.refundReferenceId,
       alreadySettled: settlement?.alreadySettled === true,
       queuedForSlot: action === 'approve' && approvedSchedule?.wasRescheduled === true,
+      scheduledForLater,
       message: action === 'approve'
         ? approvedSchedule?.wasRescheduled
           ? `Campaign approved and queued for the next available ${existingAd.placement} slot (${approvedSchedule.startAt}).`
-          : 'Campaign approved and escrow captured.'
+          : scheduledForLater
+            ? `Campaign approved and scheduled to start at ${approvedSchedule?.startAt}.`
+            : 'Campaign approved and is now live.'
         : settlement?.refundReferenceId
           ? 'Campaign rejected and wallet funds refunded.'
           : 'Campaign rejected.'

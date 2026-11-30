@@ -30,6 +30,18 @@ function isCampaignOwnedBy(ad: any, userId: string): boolean {
     .some((ownerId) => ownerId !== undefined && ownerId !== null && String(ownerId).trim() === userId);
 }
 
+// Legacy feed-inline records may have been saved with an Alerts/CV target even though
+// the only real feed-inline renderer is the Jobs listings feed. Normalize the API
+// response only; do not rewrite or reprice the authoritative MongoDB document.
+function normalizeFeedInlineTargetPages(ad: any): any {
+  if (!ad || ad.placement !== 'feed-inline' || !Array.isArray(ad.targetPages) || ad.targetPages.length === 0) {
+    return ad;
+  }
+  const targetPages = ad.targetPages.map((page: any) => String(page || '').trim()).filter(Boolean);
+  if (targetPages.includes('jobs') || targetPages.includes('all')) return ad;
+  return { ...ad, targetPages: ['jobs'] };
+}
+
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
 adRouter.get('/', authMiddleware, async (req, res) => {
   try {
@@ -89,14 +101,26 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       combinedAds = merged;
     }
 
-    const ads = combinedAds.map((ad: any) => {
-      const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(ad, authUserId));
+    const ads = combinedAds.map((rawAd: any) => {
+      const ad = normalizeFeedInlineTargetPages(rawAd);
+      const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(rawAd, authUserId));
       if (isOwnAd) {
+        const ownerCandidates = [
+          rawAd.submittedByUserId,
+          rawAd.ownerUserId,
+          rawAd.advertiserUserId,
+          rawAd.createdByUserId,
+          rawAd.userId,
+          authUserId
+        ];
+        const resolvedOwnerId = ownerCandidates.find((value) => {
+          if (value === undefined || value === null) return false;
+          const normalized = String(value).trim().toLowerCase();
+          return normalized.length > 0 && normalized !== 'undefined' && normalized !== 'null';
+        });
         return {
           ...ad,
-          submittedByUserId: String(
-            ad.submittedByUserId ?? ad.ownerUserId ?? ad.advertiserUserId ?? ad.createdByUserId ?? ad.userId ?? authUserId
-          )
+          submittedByUserId: String(resolvedOwnerId || authUserId)
         };
       }
       const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { AdRepository } from '../db/repositories/AdRepository';
 import { PaymentRepository } from '../db/repositories/PaymentRepository';
+import { SubscriptionUsageRepository } from '../db/repositories/SubscriptionUsageRepository';
 
 async function run() {
   const previousNodeEnv = process.env.NODE_ENV;
@@ -46,6 +47,17 @@ async function run() {
         }),
         /Transaction storage is temporarily not ready/,
         'production payment transactions must fail clearly instead of silently falling back to transactions.json'
+      );
+
+      await assert.rejects(
+        () => SubscriptionUsageRepository.consumeCampaignCredit(
+          'storage-guard-test-user',
+          'feed-inline',
+          24,
+          'storage-guard-test-campaign'
+        ),
+        /MongoDB is not configured/,
+        'production subscription credits must fail clearly instead of silently mutating users.json'
       );
     }
 

@@ -705,15 +705,16 @@ export class PaymentRepository {
         );
       }
 
-      const allAds = Database.getAds() || [];
-      const linkedAd = allAds.find(
-        (a: any) =>
-          a &&
-          (String(a.walletTxId || '') === String(tx.id) ||
-            String(a.paymentTransactionId || '') === String(tx.id) ||
-            (tx.transactionId && String(a.transactionRef || '') === String(tx.transactionId)) ||
-            (tx.idempotencyKey && String(a.idempotencyKey || '') === String(tx.idempotencyKey)))
-      );
+      // Campaign records may be MongoDB-authoritative in production. Never consult
+      // the local ads.json file when deciding whether a paid campaign already exists.
+      const linkedAd =
+        (await AdRepository.findByWalletTxIdAsync(String(tx.id))) ||
+        (tx.transactionId
+          ? await AdRepository.findByWalletTxIdAsync(String(tx.transactionId))
+          : null) ||
+        (tx.idempotencyKey
+          ? await AdRepository.findByIdempotencyKeyAsync(String(tx.idempotencyKey))
+          : null);
       if (linkedAd) {
         return {
           compensated: false,

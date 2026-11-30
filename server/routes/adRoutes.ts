@@ -108,22 +108,15 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       const ad = normalizeFeedInlineTargetPages(rawAd);
       const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(rawAd, authUserId));
       if (isOwnAd) {
-        const ownerCandidates = [
-          rawAd.submittedByUserId,
-          rawAd.ownerUserId,
-          rawAd.advertiserUserId,
-          rawAd.createdByUserId,
-          rawAd.userId,
-          authUserId
-        ];
-        const resolvedOwnerId = ownerCandidates.find((value) => {
-          if (value === undefined || value === null) return false;
-          const normalized = String(value).trim().toLowerCase();
-          return normalized.length > 0 && normalized !== 'undefined' && normalized !== 'null';
-        });
+        // The authenticated identity is the canonical owner key for this response.
+        // Legacy records can contain conflicting owner aliases (for example, an old
+        // submittedByUserId alongside a matching ownerUserId). Returning the first
+        // stored alias can make the frontend's currentUser.id filter hide a campaign
+        // that the server has already verified belongs to this authenticated user.
+        // Do not rewrite the MongoDB document here; normalize only the API response.
         return {
           ...ad,
-          submittedByUserId: String(resolvedOwnerId || authUserId)
+          submittedByUserId: authUserId
         };
       }
       const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};

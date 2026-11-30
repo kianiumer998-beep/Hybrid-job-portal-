@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { AdRepository } from '../db/repositories/AdRepository';
+import { PaymentRepository } from '../db/repositories/PaymentRepository';
 
 async function run() {
   const previousNodeEnv = process.env.NODE_ENV;
@@ -33,6 +34,18 @@ async function run() {
         () => AdRepository.getAllAsync(),
         /MongoDB is not configured/,
         'production campaign reads must fail clearly instead of silently reading ephemeral ads.json'
+      );
+
+      await assert.rejects(
+        () => PaymentRepository.createAsync({
+          amount: 300,
+          currency: 'PKR',
+          type: 'Wallet Deposit',
+          status: 'Pending',
+          userId: 'storage-guard-test-user'
+        }),
+        /Transaction storage is temporarily not ready/,
+        'production payment transactions must fail clearly instead of silently falling back to transactions.json'
       );
     }
 

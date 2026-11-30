@@ -2148,9 +2148,13 @@ export default function App() {
   }, [isAdminLoggedIn, showAdminView, loadBackendAdminUsers]);
 
   useEffect(() => {
-    // Clear the previous account's in-memory campaign list immediately, then load
-    // only the newly authenticated account's server response.
-    setAdvertisements([]);
+    // Drop private/pending campaigns from the previous account immediately, but keep
+    // public approved ads visible while the authoritative MongoDB list refreshes.
+    // If the request temporarily times out, the public landing ad inventory should
+    // not disappear solely because the visitor logged in or opened Admin view.
+    setAdvertisements((prev) =>
+      prev.filter((ad) => ad && ad.status === 'active' && ad.approvalStatus === 'Approved')
+    );
     void loadBackendAds();
     return () => {
       adsLoadRequestRef.current += 1;

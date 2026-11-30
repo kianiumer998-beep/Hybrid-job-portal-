@@ -666,8 +666,6 @@ export default function App() {
   const loadBackendAds = useCallback(async () => {
     const requestId = ++adsLoadRequestRef.current;
     const requestToken = localStorage.getItem('hybrid_auth_token') || '';
-    const tokenPayload = decodeStoredAuthTokenPayload();
-    const requestUserId = String(tokenPayload?.userId || tokenPayload?.id || '');
 
     try {
       const res = await api.ads.getAll();
@@ -679,9 +677,6 @@ export default function App() {
       ) {
         return;
       }
-      const latestPayload = decodeStoredAuthTokenPayload();
-      const latestUserId = String(latestPayload?.userId || latestPayload?.id || '');
-      if (requestUserId !== latestUserId) return;
 
       if (res && res.success && Array.isArray(res.advertisements)) {
         const seen = new Set<string>();
@@ -3406,6 +3401,7 @@ export default function App() {
     });
     if (sanitized.id) {
       loadBackendUserProfile(sanitized.id);
+      void loadBackendAds();
     }
   };
 
@@ -4865,6 +4861,7 @@ export default function App() {
                 localStorage.setItem('hybrid_admin_view_preference', 'false');
               } catch {}
               setShowAdminView(false);
+              void loadBackendAds();
             }}
             ads={advertisements}
             onAddAd={handleAddAd}
@@ -5276,6 +5273,7 @@ export default function App() {
                   setAppNotifications([]);
                   setAppUnreadNotifCount(0);
                   setActiveTab('jobs');
+                  void loadBackendAds();
                 }}
                 onNotificationsUpdated={loadAppNotifications}
                 onOpenSubscriptionModal={() => {
@@ -5672,6 +5670,7 @@ export default function App() {
           setIsAdminLoggedIn(true);
           setShowAdminView(true);
           loadBackendUserProfile();
+          void loadBackendAds();
         }}
       />
 

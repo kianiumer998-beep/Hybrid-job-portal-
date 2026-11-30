@@ -8,6 +8,28 @@ export const adRouter = Router();
 const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
+function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
+  const startValue = ad?.scheduledStartAt || ad?.startDate;
+  const endValue = ad?.scheduledEndAt || ad?.endDate;
+  const parse = (value: any): number | null => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const timestamp = new Date(value.trim().replace(' ', 'T')).getTime();
+    return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+  };
+  const start = parse(startValue);
+  const end = parse(endValue);
+  if (start === Number.NaN || end === Number.NaN) return false;
+  if (start !== null && now < start) return false;
+  if (end !== null && now >= end) return false;
+  return true;
+}
+
+function isCampaignOwnedBy(ad: any, userId: string): boolean {
+  if (!ad || !userId) return false;
+  return [ad.submittedByUserId, ad.ownerUserId, ad.advertiserUserId, ad.createdByUserId, ad.userId]
+    .some((ownerId) => ownerId !== undefined && ownerId !== null && String(ownerId).trim() === userId);
+}
+
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
 adRouter.get('/', authMiddleware, async (req, res) => {
   try {
@@ -49,14 +71,13 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
-    const publicActiveAds = await AdRepository.getAllAsync({ status: 'active', placement });
+    const publicActiveAds = (await AdRepository.getAllAsync({ status: 'active', placement }))
+      .filter((ad: any) => ad && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad));
 
     let combinedAds: any[] = [...publicActiveAds];
     if (authUserId) {
       const allPlacementAds = await AdRepository.getAllAsync({ status, placement });
-      const ownAds = allPlacementAds.filter(
-        (ad: any) => ad && ad.submittedByUserId && String(ad.submittedByUserId) === authUserId
-      );
+      const ownAds = allPlacementAds.filter((ad: any) => isCampaignOwnedBy(ad, authUserId));
       const seenIds = new Set<string>();
       const merged: any[] = [];
       for (const ad of [...ownAds, ...publicActiveAds]) {
@@ -69,7 +90,7 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const ads = combinedAds.map((ad: any) => {
-      const isOwnAd = Boolean(authUserId && ad?.submittedByUserId && String(ad.submittedByUserId) === authUserId);
+      const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(ad, authUserId));
       if (isOwnAd) {
         return {
           ...ad,

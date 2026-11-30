@@ -661,10 +661,28 @@ export default function App() {
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
   const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
+  const adsLoadRequestRef = useRef(0);
 
   const loadBackendAds = useCallback(async () => {
+    const requestId = ++adsLoadRequestRef.current;
+    const requestToken = localStorage.getItem('hybrid_auth_token') || '';
+    const tokenPayload = decodeStoredAuthTokenPayload();
+    const requestUserId = String(tokenPayload?.userId || tokenPayload?.id || '');
+
     try {
       const res = await api.ads.getAll();
+      // Account switches can overlap requests. Ignore any response from an older
+      // session so a slower previous user's result cannot replace the current view.
+      if (
+        requestId !== adsLoadRequestRef.current ||
+        requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
+      ) {
+        return;
+      }
+      const latestPayload = decodeStoredAuthTokenPayload();
+      const latestUserId = String(latestPayload?.userId || latestPayload?.id || '');
+      if (requestUserId !== latestUserId) return;
+
       if (res && res.success && Array.isArray(res.advertisements)) {
         const seen = new Set<string>();
         const normalizedAds: Advertisement[] = [];
@@ -678,9 +696,13 @@ export default function App() {
         try {
           localStorage.removeItem('hybrid_portal_ads');
         } catch {}
+      } else {
+        console.error('[App] Campaign list was not loaded from the backend:', res?.message || 'Invalid /api/ads response');
       }
     } catch (err) {
-      console.error('[App] Failed to load advertisements from backend /api/ads:', err);
+      if (requestId === adsLoadRequestRef.current) {
+        console.error('[App] Failed to load advertisements from backend /api/ads:', err);
+      }
     }
   }, [normalizeBackendAd]);
 
@@ -2131,7 +2153,13 @@ export default function App() {
   }, [isAdminLoggedIn, showAdminView, loadBackendAdminUsers]);
 
   useEffect(() => {
-    loadBackendAds();
+    // Clear the previous account's in-memory campaign list immediately, then load
+    // only the newly authenticated account's server response.
+    setAdvertisements([]);
+    void loadBackendAds();
+    return () => {
+      adsLoadRequestRef.current += 1;
+    };
   }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn]);
 
   // Chat Messages Loading & Migration

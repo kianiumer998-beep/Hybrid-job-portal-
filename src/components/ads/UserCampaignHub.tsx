@@ -490,15 +490,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
       if (!isSuccess) {
         const resObj = typeof result === 'object' && result !== null ? (result as any) : null;
-        const resMessage = typeof resObj?.message === 'string' ? resObj.message : '';
+        const compensationTransaction = resObj?.transaction;
+        // Reset the draft only when the persisted transaction proves the refund completed.
+        // Never trust a success phrase or an in-progress compensation flag on its own.
         const wasCompensated = Boolean(
-          resObj?.compensated === true ||
-          resObj?.alreadyCompensated === true ||
-          resObj?.transaction?.compensated === true ||
-          resObj?.transaction?.refunded === true ||
-          resObj?.transaction?.status === 'Refunded' ||
-          resMessage.includes('has been safely restored') ||
-          resMessage.includes('already refunded/compensated')
+          compensationTransaction?.status === 'Refunded' &&
+          compensationTransaction?.compensationStatus === 'Compensated' &&
+          (compensationTransaction?.compensated === true || compensationTransaction?.refunded === true)
         );
         if (wasCompensated) {
           setCampaignDraftSeed(`${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`);

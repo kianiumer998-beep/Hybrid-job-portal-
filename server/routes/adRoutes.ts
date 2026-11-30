@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
 import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
+import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
 
 export const adRouter = Router();
 
@@ -654,14 +655,20 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             actorName: req.user?.name || adData.submittedByUserName || adData.clientName
           });
 
-          return res.status(statusCode).json({
+          const compensationConfirmed = isCampaignWalletCompensationConfirmed(compensation.transaction);
+          const compensationMessage = compensationConfirmed
+            ? `${creationErr?.message || 'Error creating advertisement'} Wallet payment of PKR ${verifiedTx.amount} has been confirmed as restored.`
+            : `${creationErr?.message || 'Error creating advertisement'}. Wallet restoration is NOT confirmed yet. Do not pay again; this Purchase ID requires reconciliation. ${compensation.reason || 'Please contact the administrator.'}`;
+
+          return res.status(compensationConfirmed ? statusCode : 503).json({
             success: false,
-            compensated: compensation.compensated,
-            alreadyCompensated: compensation.alreadyCompensated,
-            restoredAmount: compensation.restoredAmount,
-            refundReferenceId: compensation.refundReferenceId,
+            compensated: compensationConfirmed,
+            alreadyCompensated: compensationConfirmed && compensation.alreadyCompensated,
+            compensationPending: !compensationConfirmed,
+            restoredAmount: compensationConfirmed ? compensation.restoredAmount : 0,
+            refundReferenceId: compensationConfirmed ? compensation.refundReferenceId : undefined,
             transaction: compensation.transaction,
-            message: `${creationErr?.message || 'Error creating advertisement'} — Wallet payment of PKR ${verifiedTx.amount} has been safely restored.`,
+            message: compensationMessage,
             ...(compensation.auditPersisted === false
               ? { auditPersisted: false, auditWarning: compensation.auditWarning }
               : {})

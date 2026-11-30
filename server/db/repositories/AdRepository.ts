@@ -81,20 +81,14 @@ async function ensureLegacyAdsMigrated(): Promise<void> {
     migrationPromise = (async () => {
       const collection = await getAdsCollection();
       await collection.createIndex({ id: 1 }, { unique: true });
-      const count = await collection.countDocuments({});
-      if (count > 0) return;
-      // Only migrate a file that already existed on disk. Database.getAds() has seeded defaults,
-      // so it must not be used here; this method returns [] when no real saved file exists.
+      // Only migrate records from an existing saved file, excluding built-in seed ads.
+      // Upsert with $setOnInsert preserves Mongo's current authoritative records.
       const legacyAds = Database.getPersistedAdsForMigration()
         .filter((ad: any) => ad && typeof ad.id === 'string' && ad.id.trim());
       if (!legacyAds.length) return;
-      try {
-        await collection.insertMany(legacyAds.map((ad: any) => ({ ...ad })), { ordered: false });
-      } catch (err: any) {
-        // Duplicate IDs can occur in a legacy file. Preserve successfully inserted records;
-        // never replace or delete Mongo documents during migration.
-        if (err?.code !== 11000 && !Array.isArray(err?.writeErrors)) throw err;
-      }
+      await collection.bulkWrite(legacyAds.map((ad: any) => ({
+        updateOne: { filter: { id: String(ad.id) }, update: { $setOnInsert: { ...ad } }, upsert: true }
+      })), { ordered: false });
     })().catch((err) => {
       migrationPromise = null;
       throw err;
@@ -107,6 +101,7 @@ export class AdRepository {
   // Synchronous methods are retained for legacy/test callers. Production Mongo routes use
   // the async methods below so they never read/write ads.json accidentally.
   static getAll(filters?: { status?: string; placement?: string }): AdvertisementRecord[] {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.getAllAsync for authoritative campaign reads.');
     let ads = Database.getAds() || [];
     if (filters?.status) ads = ads.filter(a => a.status === filters.status);
     if (filters?.placement) ads = ads.filter(a => a.placement === filters.placement);
@@ -114,17 +109,20 @@ export class AdRepository {
   }
 
   static getById(id: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.getByIdAsync for authoritative campaign reads.');
     const ads = Database.getAds() || [];
     return ads.find(a => a.id === id) || null;
   }
 
   static findByWalletTxId(walletTxId: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.findByWalletTxIdAsync.');
     if (!walletTxId) return null;
     return (Database.getAds() || []).find((a: any) => a &&
       [a.walletTxId, a.paymentTransactionId, a.transactionRef].some(v => String(v || '') === String(walletTxId))) || null;
   }
 
   static findByIdempotencyKey(key: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.findByIdempotencyKeyAsync.');
     if (!key) return null;
     return (Database.getAds() || []).find((a: any) => a && String(a.idempotencyKey || '') === String(key)) || null;
   }

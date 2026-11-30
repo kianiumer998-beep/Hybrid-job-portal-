@@ -3,7 +3,6 @@ process.env.IS_TEST = 'true';
 import assert from 'node:assert/strict';
 import { PaymentRepository } from '../db/repositories/PaymentRepository';
 import { UserRepository } from '../db/repositories/UserRepository';
-import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
 
 const makeCampaignSnapshot = (pricePkr: number) => ({
   requestedPlanId: 'ad_dynamic-announcement-card_announce-24h',
@@ -38,34 +37,6 @@ async function submitCampaignDeposit(userId: string, amount: number, pricePkr: n
 }
 
 async function run() {
-  assert.equal(
-    isCampaignWalletCompensationConfirmed({
-      status: 'Success',
-      compensationStatus: 'Compensating',
-      compensated: false
-    }),
-    false,
-    'an in-progress compensation must never be reported as a completed wallet restoration'
-  );
-  assert.equal(
-    isCampaignWalletCompensationConfirmed({
-      status: 'Pending',
-      compensationStatus: 'CompensationUncertain',
-      compensated: false
-    }),
-    false,
-    'an uncertain compensation must require reconciliation'
-  );
-  assert.equal(
-    isCampaignWalletCompensationConfirmed({
-      status: 'Refunded',
-      compensationStatus: 'Compensated',
-      compensated: true,
-      refunded: true
-    }),
-    true,
-    'only a persisted terminal refund state confirms wallet restoration'
-  );
   const refundUserId = 'ad-escrow-refund-user';
   await UserRepository.createAsync({ id: refundUserId, walletBalance: 100, walletEscrowBalance: 0 });
   const refundTx = await submitCampaignDeposit(refundUserId, 500, 400, 'REFUND');

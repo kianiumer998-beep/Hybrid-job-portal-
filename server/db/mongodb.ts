@@ -168,11 +168,6 @@ export async function getUsersCollection(): Promise<Collection<any>> {
   return db.collection('users');
 }
 
-export async function getAdsCollection(): Promise<Collection<any>> {
-  const db = await getMongoDb();
-  return db.collection('ads');
-}
-
 /**
  * Executes a MongoDB operation with automated retry logic on transient failures.
  */

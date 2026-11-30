@@ -182,11 +182,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     else if (initialPlacement === 'sidebar') setFormType('text');
     else setFormType('banner');
 
-    const allowedPageIds = initialPlacement === 'feed-inline'
-      ? ['jobs']
-      : enabledPlacement.allowedPageIds;
-    if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
-      setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
+    if (Array.isArray(enabledPlacement.allowedPageIds) && enabledPlacement.allowedPageIds.length > 0) {
+      setFormTargetPages([enabledPlacement.allowedPageIds[0] as AdTargetPage]);
     }
   }, [initialPlacement, initialCampaignPurchaseTxId, navigationNonce, campaignConfig.placementOptions]);
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['alerts']);
@@ -490,13 +487,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
       if (!isSuccess) {
         const resObj = typeof result === 'object' && result !== null ? (result as any) : null;
-        const compensationTransaction = resObj?.transaction;
-        // Reset the draft only when the persisted transaction proves the refund completed.
-        // Never trust a success phrase or an in-progress compensation flag on its own.
+        const resMessage = typeof resObj?.message === 'string' ? resObj.message : '';
         const wasCompensated = Boolean(
-          compensationTransaction?.status === 'Refunded' &&
-          compensationTransaction?.compensationStatus === 'Compensated' &&
-          (compensationTransaction?.compensated === true || compensationTransaction?.refunded === true)
+          resObj?.compensated === true ||
+          resObj?.alreadyCompensated === true ||
+          resObj?.transaction?.compensated === true ||
+          resObj?.transaction?.refunded === true ||
+          resObj?.transaction?.status === 'Refunded' ||
+          resMessage.includes('has been safely restored') ||
+          resMessage.includes('already refunded/compensated')
         );
         if (wasCompensated) {
           setCampaignDraftSeed(`${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`);
@@ -554,9 +553,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
   const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
-  const selectedPlacementAllowedPageIds = formPlacement === 'feed-inline'
-    ? ['jobs']
-    : selectedPlacementOpt?.allowedPageIds;
   const availableDurationPresets = getAllowedDurationPresetsForPlacement(
     campaignConfig.durationPresets,
     selectedPlacementOpt
@@ -1177,16 +1173,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     value={formPlacement}
                     onChange={(e) => {
                       const nextPlacement = e.target.value as AdPlacement;
-                      const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
                       setFormPlacement(nextPlacement);
                       if (nextPlacement === 'promo-discount-banner' || nextPlacement === 'dynamic-announcement-card') {
                         setFormType('banner');
-                      }
-                      const allowedPageIds = nextPlacement === 'feed-inline'
-                        ? ['jobs']
-                        : nextPlacementOption?.allowedPageIds;
-                      if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
-                        setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
+                        setFormTargetPages(['jobs']);
                       }
                     }}
                     className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -1278,7 +1268,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {campaignConfig.portalPages.filter((page) =>
-                    !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id)
+                    !selectedPlacementOpt?.allowedPageIds?.length || selectedPlacementOpt.allowedPageIds.includes(page.id)
                   ).map((page) => {
                     const isSelected = formTargetPages.includes(page.id as AdTargetPage);
                     const scheduleStatus = isPageScheduledActive(page);

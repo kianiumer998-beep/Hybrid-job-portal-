@@ -49,7 +49,6 @@ export interface PaymentTransaction {
   adTitleRef?: string;
   adminNote?: string;
   proofScreenshotUrl?: string;
-  hasProofScreenshot?: boolean;
   proofNote?: string;
   rejectionReason?: string;
   verifiedAt?: string;

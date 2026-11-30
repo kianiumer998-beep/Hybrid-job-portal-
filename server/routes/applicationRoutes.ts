@@ -608,70 +608,13 @@ applicationRouter.post('/', requireAuth, async (req, res) => {
               applicationId: newApp.id,
               jobId,
               jobTitle: job.title,
-              applicantId: effectiveApplicantId,
-              actionType: 'view_applications',
-              actionLabel: 'View Applications',
-              actionTab: 'my-jobs',
-              targetId: newApp.id
+              applicantId: effectiveApplicantId
             }
           }, 'System - Job Applications');
         }
       }
     } catch (notifErr) {
       console.error(`Failed to dispatch application notification for app ${newApp.id}:`, notifErr);
-    }
-
-    // Dispatch in-app notification to Administrators with direct action button
-    try {
-      const adminAppEventId = `admin-app-submit-${newApp.id}`;
-      await NotificationRepository.createAsync({
-        userId: 'admin',
-        forAdmin: true,
-        recipientRole: 'admin',
-        title: `New Candidate Application: ${jobTitle}`,
-        message: `${applicantName} submitted an application for "${jobTitle}" at "${companyName}".`,
-        type: 'info',
-        channel: 'in-app',
-        eventId: adminAppEventId,
-        idempotencyKey: adminAppEventId,
-        metadata: {
-          actionType: 'view_application',
-          actionLabel: 'Inspect Applicant',
-          actionTab: 'analytics',
-          targetId: newApp.id,
-          applicationId: newApp.id,
-          jobId,
-          jobTitle,
-          applicantId: effectiveApplicantId,
-          userId: effectiveApplicantId,
-          applicantName
-        }
-      }, 'System - Job Applications');
-    } catch (adminAppNotifErr) {
-      console.error('[Admin Notification Application Error]:', adminAppNotifErr);
-    }
-
-    try {
-      const applicantConfirmId = `notif-app-confirmed-${newApp.id}`;
-      await NotificationRepository.createAsync({
-        userId: effectiveApplicantId,
-        title: 'Application Submitted',
-        message: `Your application for "${job.title || jobTitle}" at "${job.company || companyName}" was submitted successfully.`,
-        type: 'success',
-        channel: 'in-app',
-        eventId: applicantConfirmId,
-        idempotencyKey: applicantConfirmId,
-        metadata: {
-          actionType: 'view_applications',
-          actionLabel: 'Track Application',
-          actionTab: 'applications',
-          targetId: newApp.id,
-          applicationId: newApp.id,
-          jobId
-        }
-      }, 'System - Job Applications');
-    } catch (applicantNotifErr) {
-      console.error('[User Notification Application Confirm Error]:', applicantNotifErr);
     }
 
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
@@ -781,11 +724,7 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
                 jobId: existingApplication.jobId,
                 previousStatus,
                 newStatus: status,
-                updatedAt: updated.updatedAt,
-                actionType: 'view_applications',
-                actionLabel: 'Track Application',
-                actionTab: 'applications',
-                targetId: req.params.id
+                updatedAt: updated.updatedAt
               }
             }, 'System - Job Applications');
           }

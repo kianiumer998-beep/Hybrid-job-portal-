@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { PublicPaymentMethodConfig, PublicPaymentSettings } from '../../types/adminPayment';
-import { readAndCompressReceiptImage } from '../../utils/imageCompression';
 
 interface WalletDepositPayload {
   amount: number;
@@ -303,20 +302,21 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
     }
   };
 
-  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       setError('Receipt image must be under 5MB.');
       return;
     }
-    try {
-      const dataUrl = await readAndCompressReceiptImage(file, 5 * 1024 * 1024);
-      setProofScreenshotUrl(dataUrl);
-      setError(null);
-    } catch (err: any) {
-      setError(err?.message || 'Could not read receipt image. Please try another file.');
-    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProofScreenshotUrl(reader.result);
+        setError(null);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSubmitProof = async (e: React.FormEvent) => {

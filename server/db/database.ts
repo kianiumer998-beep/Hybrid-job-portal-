@@ -565,7 +565,9 @@ export class Database {
     if (!fs.existsSync(filePath)) return [];
     try {
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      const seededIds = new Set((INITIAL_ADVERTISEMENTS || []).map((ad: any) => String(ad?.id || '')));
+      return parsed.filter((ad: any) => ad && !seededIds.has(String(ad.id || '')));
     } catch (err) {
       console.error('[Ads Migration] Existing ads.json could not be parsed; migration skipped.', err);
       return [];

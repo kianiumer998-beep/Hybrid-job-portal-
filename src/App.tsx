@@ -1107,6 +1107,11 @@ export default function App() {
   }, [isSeoConfigReady]);
 
   const [isAdDrawerOpen, setIsAdDrawerOpen] = useState<boolean>(false);
+  const [appNotifications, setAppNotifications] = useState<any[]>([]);
+  const [appUnreadNotifCount, setAppUnreadNotifCount] = useState<number>(0);
+  const [isLoadingAppNotifs, setIsLoadingAppNotifs] = useState<boolean>(false);
+  const [initialAdminTab, setInitialAdminTab] = useState<string | null>(null);
+  const [adminNavigationNonce, setAdminNavigationNonce] = useState<number>(0);
 
   const handleAdDestination = (url?: string) => {
     if (!url) return;
@@ -1989,6 +1994,110 @@ export default function App() {
       loadBackendUserProfile(tokenUserId);
     }
   }, [getAuthenticatedUserIdFromToken, loadBackendUserProfile]);
+
+  const loadAppNotifications = useCallback(async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
+    if (!token || (!currentUser?.id && !isAdminLoggedIn)) {
+      setAppNotifications([]);
+      setAppUnreadNotifCount(0);
+      return;
+    }
+    setIsLoadingAppNotifs(true);
+    try {
+      const [listRes, countRes] = await Promise.all([
+        api.notifications.getAll(),
+        api.notifications.getUnreadCount()
+      ]);
+      if (listRes && listRes.success && Array.isArray(listRes.notifications)) {
+        setAppNotifications(listRes.notifications);
+      }
+      if (countRes && countRes.success && typeof countRes.unreadCount === 'number') {
+        setAppUnreadNotifCount(countRes.unreadCount);
+      }
+    } catch (err) {
+      console.error('[App] Failed to load notifications:', err);
+    } finally {
+      setIsLoadingAppNotifs(false);
+    }
+  }, [currentUser?.id, isAdminLoggedIn]);
+
+  useEffect(() => {
+    if (!currentUser?.id && !isAdminLoggedIn) {
+      setAppNotifications([]);
+      setAppUnreadNotifCount(0);
+      return;
+    }
+    loadAppNotifications();
+    const timer = window.setInterval(() => {
+      loadAppNotifications();
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [currentUser?.id, isAdminLoggedIn, loadAppNotifications]);
+
+  const handleMarkAppNotificationRead = useCallback(async (id: string) => {
+    try {
+      const res = await api.notifications.markAsRead(id);
+      if (res && res.success) {
+        setAppNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n))
+        );
+        setAppUnreadNotifCount((c) => Math.max(0, c - 1));
+      }
+    } catch (err) {
+      console.error('[App] Failed to mark notification read:', err);
+    }
+  }, []);
+
+  const handleMarkAllAppNotificationsRead = useCallback(async () => {
+    try {
+      const res = await api.notifications.markAllAsRead();
+      if (res && res.success) {
+        setAppNotifications((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
+        setAppUnreadNotifCount(0);
+      }
+    } catch (err) {
+      console.error('[App] Failed to mark all notifications read:', err);
+    }
+  }, []);
+
+  const handleAppNotificationAction = useCallback(
+    async (notif: any) => {
+      if (!notif) return;
+      if (!(notif.read === true || notif.isRead === true)) {
+        await handleMarkAppNotificationRead(notif.id);
+      }
+      setIsAdDrawerOpen(false);
+      const meta = notif.metadata || {};
+
+      if (notif.forAdmin && isAdminLoggedIn) {
+        try {
+          localStorage.setItem('hybrid_admin_view_preference', 'true');
+        } catch {}
+        setInitialAdminTab(String(meta.actionTab || 'analytics'));
+        setAdminNavigationNonce((n) => n + 1);
+        setShowAdminView(true);
+        return;
+      }
+
+      const rawTab = String(meta.actionTab || 'overview');
+      const allowedUserTabs = ['overview', 'profile', 'applications', 'post-job', 'my-jobs', 'chat', 'campaigns'] as const;
+      const targetTab = (allowedUserTabs as readonly string[]).includes(rawTab)
+        ? (rawTab as typeof allowedUserTabs[number])
+        : 'overview';
+
+      setShowAdminView(false);
+      setUserDashboardInitialTab(targetTab);
+      if (targetTab === 'campaigns') {
+        const subTab = meta.campaignSubTab;
+        setUserDashboardInitialCampaignSubTab(
+          subTab === 'create' || subTab === 'wallet' ? subTab : 'my-campaigns'
+        );
+      }
+      setDashboardNavigationNonce((n) => n + 1);
+      setActiveTab('dashboard');
+    },
+    [handleMarkAppNotificationRead, isAdminLoggedIn]
+  );
 
   const loadBackendAdminUsers = useCallback(async () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
@@ -4641,7 +4750,11 @@ export default function App() {
         }}
         showAdminView={showAdminView}
         activeAdsCount={advertisements.filter((a) => a.status === 'active').length}
-        onOpenAdDrawer={() => setIsAdDrawerOpen(true)}
+        unreadNotificationsCount={appUnreadNotifCount}
+        onOpenAdDrawer={() => {
+          setIsAdDrawerOpen(true);
+          loadAppNotifications();
+        }}
         selectedCountryName={userSelectedCountry?.name || 'All Countries'}
         selectedCountryFlag={userSelectedCountry?.flag || '🌐'}
         onOpenCountryModal={() => setShowCountryModal(true)}
@@ -4758,6 +4871,9 @@ export default function App() {
             onReloadSeoConfig={loadBackendSeoConfig}
             paymentTransactions={paymentTransactions}
             onApprovePaymentTransaction={handleApprovePaymentTransaction}
+            initialAdminTab={initialAdminTab}
+            adminNavigationNonce={adminNavigationNonce}
+            onNotificationsUpdated={loadAppNotifications}
             onRejectPaymentTransaction={handleRejectPaymentTransaction}
             onUpdateChannelAvailability={handleUpdateChannelAvailability}
           />
@@ -5114,8 +5230,11 @@ export default function App() {
                   setUserDocuments([]);
                   setIsAdminLoggedIn(false);
                   setShowAdminView(false);
+                  setAppNotifications([]);
+                  setAppUnreadNotifCount(0);
                   setActiveTab('jobs');
                 }}
+                onNotificationsUpdated={loadAppNotifications}
                 onOpenSubscriptionModal={() => {
                   setSelectedJobTitleForSub('');
                   setSubscriptionInitialCategory(undefined);
@@ -5558,6 +5677,14 @@ export default function App() {
         currentPage={activeTab}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
+        notifications={appNotifications}
+        unreadCount={appUnreadNotifCount}
+        isLoadingNotifications={isLoadingAppNotifs}
+        isAuthenticated={Boolean(currentUser || isAdminLoggedIn)}
+        onMarkAsRead={handleMarkAppNotificationRead}
+        onMarkAllAsRead={handleMarkAllAppNotificationsRead}
+        onNotificationAction={handleAppNotificationAction}
+        onOpenAuthModal={() => setAuthModalOpen(true)}
       />
 
       {/* Persistent Floating WhatsApp Support & Alerts Button */}

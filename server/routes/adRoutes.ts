@@ -260,6 +260,58 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             action: 'Ad Campaign Created Using Subscription Credit', target: created.title, status: 'Success',
             metadata: { adId: created.id, placement: campaignCalc.placement, durationHours: campaignCalc.durationHours, creditValuePkr: campaignCalc.finalPrice }
           }, 'POST /api/ads (subscription credit)');
+
+          try {
+            const adminAdEventId = `admin-ad-pending-${created.id}`;
+            await NotificationRepository.createAsync({
+              userId: 'admin',
+              forAdmin: true,
+              recipientRole: 'admin',
+              title: `New Ad Campaign: ${created.title}`,
+              message: `New advertisement campaign "${created.title}" (${created.placement}) created with subscription credit by ${req.user?.name || 'an advertiser'}. Admin review required.`,
+              type: 'info',
+              channel: 'in-app',
+              eventId: adminAdEventId,
+              idempotencyKey: adminAdEventId,
+              metadata: {
+                actionType: 'review_ad',
+                actionLabel: 'Review Campaign',
+                actionTab: 'campaign-center',
+                targetId: created.id,
+                adId: created.id,
+                adTitle: created.title,
+                placement: created.placement
+              }
+            }, 'System - Campaign Notifications');
+          } catch (e) {
+            console.error('[Admin Notification Ad Error]:', e);
+          }
+
+          if (authUserId) {
+            try {
+              const userAdEventId = `notif-ad-submitted-${created.id}`;
+              await NotificationRepository.createAsync({
+                userId: String(authUserId),
+                title: 'Campaign Submitted for Review',
+                message: `Your campaign "${created.title}" (${created.placement}) was submitted using subscription credit and is pending admin approval.`,
+                type: 'info',
+                channel: 'in-app',
+                eventId: userAdEventId,
+                idempotencyKey: userAdEventId,
+                metadata: {
+                  actionType: 'view_campaigns',
+                  actionLabel: 'View My Campaigns',
+                  actionTab: 'campaigns',
+                  campaignSubTab: 'my-campaigns',
+                  targetId: created.id,
+                  adId: created.id
+                }
+              }, 'System - Campaign Notifications');
+            } catch (e) {
+              console.error('[User Notification Ad Error]:', e);
+            }
+          }
+
           return res.status(201).json({ success: true, advertisement: created,
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
@@ -592,6 +644,58 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
         }, 'POST /api/ads (wallet)');
 
+        try {
+          const adminAdEventId = `admin-ad-pending-${newAd.id}`;
+          await NotificationRepository.createAsync({
+            userId: 'admin',
+            forAdmin: true,
+            recipientRole: 'admin',
+            title: `New Ad Campaign: ${newAd.title}`,
+            message: `Advertisement campaign "${newAd.title}" (${newAd.placement}, PKR ${(newAd.campaignCostPkr || newAd.budget || 0).toLocaleString()}) was created by ${req.user?.name || newAd.submittedByUserName || 'an advertiser'}. Admin review required.`,
+            type: 'info',
+            channel: 'in-app',
+            eventId: adminAdEventId,
+            idempotencyKey: adminAdEventId,
+            metadata: {
+              actionType: 'review_ad',
+              actionLabel: 'Review Campaign',
+              actionTab: 'campaign-center',
+              targetId: newAd.id,
+              adId: newAd.id,
+              adTitle: newAd.title,
+              placement: newAd.placement,
+              costPkr: newAd.campaignCostPkr || newAd.budget
+            }
+          }, 'System - Campaign Notifications');
+        } catch (adminNotifErr) {
+          console.error('[Admin Notification Ad Error]:', adminNotifErr);
+        }
+
+        if (!isAdmin && authUserId) {
+          try {
+            const userAdEventId = `notif-ad-submitted-${newAd.id}`;
+            await NotificationRepository.createAsync({
+              userId: String(authUserId),
+              title: 'Campaign Submitted for Review',
+              message: `Your advertisement campaign "${newAd.title}" (${newAd.placement}) has been submitted and is awaiting administrator review.`,
+              type: 'info',
+              channel: 'in-app',
+              eventId: userAdEventId,
+              idempotencyKey: userAdEventId,
+              metadata: {
+                actionType: 'view_campaigns',
+                actionLabel: 'View My Campaigns',
+                actionTab: 'campaigns',
+                campaignSubTab: 'my-campaigns',
+                targetId: newAd.id,
+                adId: newAd.id
+              }
+            }, 'System - Campaign Notifications');
+          } catch (userAdErr) {
+            console.error('[User Notification Ad Submit Error]:', userAdErr);
+          }
+        }
+
         return res.status(201).json({
           success: true,
           advertisement: newAd,
@@ -608,6 +712,32 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         target: newAd.title,
         status: 'Success'
       }, 'POST /api/ads');
+
+      try {
+        const adminAdEventId = `admin-ad-pending-${newAd.id}`;
+        await NotificationRepository.createAsync({
+          userId: 'admin',
+          forAdmin: true,
+          recipientRole: 'admin',
+          title: `New Ad Campaign: ${newAd.title}`,
+          message: `Advertisement campaign "${newAd.title}" (${newAd.placement}) was created by ${req.user?.name || 'an advertiser'}.`,
+          type: 'info',
+          channel: 'in-app',
+          eventId: adminAdEventId,
+          idempotencyKey: adminAdEventId,
+          metadata: {
+            actionType: 'review_ad',
+            actionLabel: 'Review Campaign',
+            actionTab: 'campaign-center',
+            targetId: newAd.id,
+            adId: newAd.id,
+            adTitle: newAd.title,
+            placement: newAd.placement
+          }
+        }, 'System - Campaign Notifications');
+      } catch (adminNotifErr) {
+        console.error('[Admin Notification Ad Error]:', adminNotifErr);
+      }
 
       return res.status(201).json({
         success: true,
@@ -786,7 +916,22 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
                 : `Your campaign "${updated.title}" has been approved and is now live.`
             : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}${settlement?.refundReferenceId ? ` Verified payment of PKR ${amount.toLocaleString()} has been released to your wallet.` : ''}`,
           type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
-          metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
+          metadata: {
+            campaignId: updated.id,
+            adId: updated.id,
+            action,
+            status: updated.status,
+            approvalStatus: updated.approvalStatus,
+            paymentStatus: updated.paymentStatus,
+            scheduledStartAt: updated.scheduledStartAt,
+            scheduledEndAt: updated.scheduledEndAt,
+            rejectionReason: updated.rejectionReason,
+            actionType: 'view_campaigns',
+            actionLabel: isApproved ? 'View Live Campaign' : 'View Campaigns',
+            actionTab: 'campaigns',
+            campaignSubTab: 'my-campaigns',
+            targetId: updated.id
+          }
         }, 'System - Campaign Review');
       } catch (notificationError) { console.error('[Campaign Review Notification] Failed to notify advertiser:', notificationError); }
     }

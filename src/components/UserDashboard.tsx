@@ -86,6 +86,7 @@ interface UserDashboardProps {
   onDashboardMenuOpen?: () => void;
   navigationNonce?: number;
   initialJobPriorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
+  onNotificationsUpdated?: () => void;
 }
 
 type PaymentStatusPresentation = { label: string; className: string };
@@ -177,7 +178,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onDashboardMenuClose,
   onDashboardMenuOpen,
   navigationNonce,
-  initialJobPriorityTier
+  initialJobPriorityTier,
+  onNotificationsUpdated
 }) => {
   const initialRouteId = typeof window !== 'undefined' ? getUserDashboardRouteId(window.location.pathname) : null;
   const initialRoute = initialRouteId ? USER_DASHBOARD_ROUTES[initialRouteId] : null;
@@ -493,6 +495,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         if (wasUnread) {
           setUnreadNotifCount((count) => Math.max(0, count - 1));
         }
+        onNotificationsUpdated?.();
       }
     } catch (err) {
       if (activeUserIdRef.current === requestUserId) {
@@ -518,6 +521,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       if (res && res.success) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         setUnreadNotifCount(0);
+        onNotificationsUpdated?.();
       }
     } catch (err) {
       if (activeUserIdRef.current === requestUserId) {
@@ -525,6 +529,100 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       }
     } finally {
       isMarkAllInFlight.current = false;
+    }
+  };
+
+  const handleDashboardNotificationAction = async (n: any) => {
+    if (!n) return;
+    if (!n.read) {
+      await handleMarkNotificationRead(n.id);
+    }
+    setShowNotificationDrawer(false);
+    const meta = n.metadata || {};
+    const actionType = String(meta.actionType || '').toLowerCase();
+    const targetTab = String(meta.actionTab || '').toLowerCase();
+
+    if (actionType === 'complete_campaign' && meta.transactionId) {
+      setPendingTopUpPurchaseTxId(null);
+      setPendingCampaignPurchaseTxId(String(meta.transactionId));
+      setCampaignActionNonce((v) => v + 1);
+      setCampaignSubTab('create');
+      setActiveTab('campaigns');
+      setActiveNavId('ads-create');
+      return;
+    }
+    if (actionType === 'topup_campaign' && meta.transactionId) {
+      setPendingCampaignPurchaseTxId(null);
+      setPendingTopUpPurchaseTxId(String(meta.transactionId));
+      setCampaignActionNonce((v) => v + 1);
+      setCampaignSubTab('wallet');
+      setActiveTab('campaigns');
+      setActiveNavId('mem-wallet');
+      return;
+    }
+    if (actionType === 'complete_job' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      if (matchedTx) {
+        setLockedJobPurchase(matchedTx);
+        const tier = (matchedTx as any)?.jobPurchaseSnapshot?.priorityTier;
+        if (tier) setPriorityTier(tier);
+      }
+      setActiveTab('post-job');
+      setActiveNavId('jobs-post');
+      return;
+    }
+    if (actionType === 'topup_job' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      setActiveTab('overview');
+      setActiveNavId(null);
+      if (matchedTx) setJobTopUpTargetTx(matchedTx);
+      return;
+    }
+    if (actionType === 'resubmit_payment' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      setActiveTab('overview');
+      setActiveNavId(null);
+      if (matchedTx) setSelectedPaymentTransaction(matchedTx);
+      return;
+    }
+    if (actionType === 'resubmit_job') {
+      const matchedJob = meta.jobId
+        ? displayUserJobs.find((j) => String(j.id) === String(meta.jobId))
+        : undefined;
+      setActiveTab('my-jobs');
+      setActiveNavId('jobs-my');
+      if (matchedJob && matchedJob.status === 'Rejected') {
+        setResubmissionDraft(matchedJob);
+      }
+      return;
+    }
+
+    if (targetTab === 'campaigns') {
+      setActiveTab('campaigns');
+      setCampaignSubTab(
+        meta.campaignSubTab === 'create' || meta.campaignSubTab === 'wallet'
+          ? meta.campaignSubTab
+          : 'my-campaigns'
+      );
+      setActiveNavId(meta.campaignSubTab === 'create' ? 'ads-create' : 'ads-list');
+    } else if (targetTab === 'post-job') {
+      setActiveTab('post-job');
+      setActiveNavId('jobs-post');
+    } else if (targetTab === 'my-jobs') {
+      setActiveTab('my-jobs');
+      setActiveNavId('jobs-my');
+    } else if (targetTab === 'applications') {
+      setActiveTab('applications');
+      setActiveNavId(null);
+    } else if (targetTab === 'chat') {
+      setActiveTab('chat');
+      setActiveNavId(null);
+    } else if (targetTab === 'profile') {
+      setActiveTab('profile');
+      setActiveNavId('acc-profile');
+    } else {
+      setActiveTab('overview');
+      setActiveNavId(null);
     }
   };
 
@@ -1926,6 +2024,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowNotificationDrawer(true);
+                loadNotifications();
+              }}
+              aria-label={`Open Notifications (${unreadNotifCount} unread)`}
+              className="relative px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Alerts</span>
+              {unreadNotifCount > 0 && (
+                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
+                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
             {/* ADMIN-CONTROLLED MENU MODE SWITCHER */}
             {showMenuModeSwitcher && (
               <div className="bg-slate-950 border border-slate-800 p-0.5 rounded-lg flex flex-wrap items-center shrink-0" role="group" aria-label="Choose dashboard menu">
@@ -5470,16 +5585,30 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                     <p className="text-xs text-slate-300 leading-relaxed">{n.message}</p>
 
-                    {!n.read && (
-                      <div className="pt-1 flex justify-end">
+                    <div className="pt-2 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2">
+                      {(n.metadata?.actionTab || n.metadata?.actionType) ? (
                         <button
+                          type="button"
+                          onClick={() => handleDashboardNotificationAction(n)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <span>{n.metadata?.actionLabel || 'Open Section'}</span>
+                          <ArrowRight className="w-3 h-3 shrink-0" />
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+
+                      {!n.read && (
+                        <button
+                          type="button"
                           onClick={() => handleMarkNotificationRead(n.id)}
-                          className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                          className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Mark as read
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ))
               )}

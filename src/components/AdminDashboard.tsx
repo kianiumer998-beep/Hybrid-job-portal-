@@ -76,9 +76,11 @@ import {
   Link as LinkIcon,
   MoreVertical,
   CreditCard,
-  Save
+  Save,
+  Bell
 } from 'lucide-react';
 import { UserDetailModal } from './UserDetailModal';
+import { AdminNotificationDrawer, AdminNotificationItem, resolveCanonicalAdminNotificationTab } from './admin/AdminNotificationDrawer';
 import { AdminJobDetailModal } from './AdminJobDetailModal';
 import { safeLocalStorageSet, safeLocalStorageGet, safeAlert, clearBulkyStorageCaches } from '../utils/safeStorage';
 import { AdminAdHub } from './ads/AdminAdHub';
@@ -258,6 +260,9 @@ interface AdminDashboardProps {
   onApprovePaymentTransaction?: (transactionId: string, note?: string) => Promise<PaymentVerificationResult>;
   onRejectPaymentTransaction?: (transactionId: string, reason: string) => Promise<PaymentVerificationResult>;
   onUpdateChannelAvailability?: (updates: { email?: boolean; whatsapp?: boolean }) => void;
+  initialAdminTab?: string | null;
+  adminNavigationNonce?: number;
+  onNotificationsUpdated?: () => void;
 }
 
 
@@ -958,7 +963,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   paymentTransactions,
   onApprovePaymentTransaction,
   onRejectPaymentTransaction,
-  onUpdateChannelAvailability
+  onUpdateChannelAvailability,
+  initialAdminTab,
+  adminNavigationNonce,
+  onNotificationsUpdated
 }) => {
   const [adminTab, setAdminTab] = useState<
     | 'analytics'
@@ -1338,6 +1346,82 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         .catch(() => {});
     }
   }, [isVerifiedAdmin, effectiveAdminRole]);
+
+  // Admin In-App Notification Center State & Polling
+  const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>([]);
+  const [adminUnreadCount, setAdminUnreadCount] = useState<number>(0);
+  const [isLoadingAdminNotifs, setIsLoadingAdminNotifs] = useState<boolean>(false);
+  const [isAdminNotifDrawerOpen, setIsAdminNotifDrawerOpen] = useState<boolean>(false);
+
+  const loadAdminNotifications = useCallback(async () => {
+    if (!isVerifiedAdmin) return;
+    setIsLoadingAdminNotifs(true);
+    try {
+      const [listRes, countRes] = await Promise.all([
+        api.notifications.getAll(),
+        api.notifications.getUnreadCount()
+      ]);
+      if (listRes && listRes.success && Array.isArray(listRes.notifications)) {
+        setAdminNotifications(listRes.notifications);
+      }
+      if (countRes && countRes.success && typeof countRes.unreadCount === 'number') {
+        setAdminUnreadCount(countRes.unreadCount);
+      }
+    } catch (err) {
+      console.error('[AdminDashboard] Failed to load admin notifications:', err);
+    } finally {
+      setIsLoadingAdminNotifs(false);
+    }
+  }, [isVerifiedAdmin]);
+
+  useEffect(() => {
+    if (!isVerifiedAdmin) {
+      setAdminNotifications([]);
+      setAdminUnreadCount(0);
+      return;
+    }
+    loadAdminNotifications();
+    const timer = window.setInterval(() => {
+      loadAdminNotifications();
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [isVerifiedAdmin, loadAdminNotifications]);
+
+  const handleMarkAdminNotificationRead = async (id: string) => {
+    const target = adminNotifications.find((n) => n.id === id);
+    if (!target || target.read || target.isRead) return;
+    try {
+      const res = await api.notifications.markAsRead(id);
+      if (res && res.success) {
+        setAdminNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n))
+        );
+        setAdminUnreadCount((c) => Math.max(0, c - 1));
+        onNotificationsUpdated?.();
+      }
+    } catch (err) {
+      console.error('[AdminDashboard] Failed to mark notification read:', err);
+    }
+  };
+
+  const handleMarkAllAdminNotificationsRead = async () => {
+    try {
+      const res = await api.notifications.markAllAsRead();
+      if (res && res.success) {
+        setAdminNotifications((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
+        setAdminUnreadCount(0);
+        onNotificationsUpdated?.();
+      }
+    } catch (err) {
+      console.error('[AdminDashboard] Failed to mark all notifications read:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (!isVerifiedAdmin || !initialAdminTab) return;
+    const resolved = resolveCanonicalAdminNotificationTab(initialAdminTab);
+    handlePermissionAwareNavigateTab(resolved);
+  }, [isVerifiedAdmin, initialAdminTab, adminNavigationNonce]);
 
   useEffect(() => {
     if (!isVerifiedAdmin) return;
@@ -3455,6 +3539,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setIsAdminNotifDrawerOpen(true);
+              loadAdminNotifications();
+            }}
+            aria-label={`Open Admin Notifications (${adminUnreadCount} unread)`}
+            className="relative px-2.5 sm:px-3 py-1 sm:py-2 rounded-lg sm:rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/35 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Bell className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Notifications</span>
+            {adminUnreadCount > 0 && (
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
+                {adminUnreadCount > 99 ? '99+' : adminUnreadCount}
+              </span>
+            )}
+          </button>
           <AdminNavigationModeToggle mode={navMode} onChangeMode={handleChangeNavMode} />
           {navMode === 'classic' && (
             <button
@@ -8451,6 +8552,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClose={() => setSeoPreviewJob(null)}
         />
       )}
+
+      {/* ADMIN ACTIONABLE NOTIFICATIONS DRAWER */}
+      <AdminNotificationDrawer
+        isOpen={isAdminNotifDrawerOpen}
+        onClose={() => setIsAdminNotifDrawerOpen(false)}
+        notifications={adminNotifications}
+        unreadCount={adminUnreadCount}
+        isLoading={isLoadingAdminNotifs}
+        onRefresh={loadAdminNotifications}
+        onMarkAsRead={handleMarkAdminNotificationRead}
+        onMarkAllAsRead={handleMarkAllAdminNotificationsRead}
+        onNavigateTab={(tabId) => handlePermissionAwareNavigateTab(tabId)}
+        onOpenChatWithUser={(userId) => setSelectedChatUserId(userId)}
+        onInspectUser={(user) => setSelectedUserForModal(user)}
+        onInspectJob={(job) => setSelectedJobForModal(job)}
+        onQuickApproveTx={handleApproveTx}
+        onQuickApproveJob={onApproveJob}
+        onQuickApproveAd={onApproveAd}
+        pendingTransactions={currentTransactions}
+        pendingJobs={pendingJobs}
+        liveJobs={jobs}
+        ads={ads}
+        users={users}
+      />
 
     </div>
   );

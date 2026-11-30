@@ -631,7 +631,7 @@ export default function App() {
       placement: rawAd?.placement || 'top-header',
       status: normalizedStatus,
       approvalStatus: normalizedApprovalStatus,
-      submittedByUserId: rawAd?.submittedByUserId,
+      submittedByUserId: rawAd?.submittedByUserId || rawAd?.ownerUserId || rawAd?.advertiserUserId || rawAd?.createdByUserId || rawAd?.userId,
       submittedByUserName: rawAd?.submittedByUserName || rawAd?.clientName,
       submittedByUserEmail: rawAd?.submittedByUserEmail || rawAd?.clientEmail,
       scheduledStartAt: rawAd?.scheduledStartAt || rawAd?.startDate,
@@ -5205,7 +5205,7 @@ export default function App() {
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
-                userAds={advertisements.filter(a => a.submittedByUserId === currentUser.id)}
+                userAds={advertisements.filter(a => String(a.submittedByUserId || a.ownerUserId || a.advertiserUserId || a.createdByUserId || a.userId || '') === String(currentUser.id))}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
                 campaignConfig={campaignConfig}

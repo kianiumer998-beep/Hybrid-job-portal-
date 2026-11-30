@@ -141,10 +141,36 @@ transactionRouter.get('/', requireAuth, async (req, res) => {
       targetUserId = user.userId || user.id;
     }
 
-    const txs = await PaymentRepository.getAllAsync(targetUserId);
+    const txs = await PaymentRepository.getAllAsync(targetUserId, { includeProofScreenshot: false });
     res.json({ success: true, transactions: txs });
   } catch (err: any) {
     return sendSafeTransactionError(res, err, 'Error fetching transactions');
+  }
+});
+
+// 1b. Fetch individual transaction receipt screenshot on demand (owner or authorized finance/admin only)
+transactionRouter.get('/:id/proof', requireAuth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const adminRoles = ['Super Admin', 'Admin', 'Payment Manager', 'Finance Manager'];
+    const isAdmin = Boolean(user && adminRoles.includes(user.role));
+    const authUserId = String(user?.userId || user?.id || '').trim();
+
+    const tx = await PaymentRepository.getByIdAsync(String(req.params.id));
+    if (!tx) {
+      return res.status(404).json({ success: false, message: 'Transaction not found.' });
+    }
+    if (!isAdmin && String(tx.userId || '') !== authUserId) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Cannot access another user payment proof.' });
+    }
+
+    return res.json({
+      success: true,
+      id: tx.id,
+      proofScreenshotUrl: tx.proofScreenshotUrl || null
+    });
+  } catch (err: any) {
+    return sendSafeTransactionError(res, err, 'Error fetching payment proof');
   }
 });
 
@@ -698,7 +724,7 @@ transactionRouter.post('/', async (req, res) => {
           }
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
-          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const pendingPackagePurchase = existingPackageTransactions.find((item: any) => item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId && ['Pending', 'Verifying', 'VerificationUncertain'].includes(String(item.status)));
           if (pendingPackagePurchase) {
             const alreadyGranted = (Array.isArray(cvOwner.cvPackageEntitlements) ? cvOwner.cvPackageEntitlements : [])
@@ -754,7 +780,7 @@ transactionRouter.post('/', async (req, res) => {
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
           const ownedDesigns = Array.isArray(cvOwner.cvDesignEntitlements) ? cvOwner.cvDesignEntitlements : [];
-          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const activePurchase = existingCvTransactions.find((item: any) =>
             item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId &&
             ['Pending', 'Verifying', 'VerificationUncertain', 'Success'].includes(String(item.status))
@@ -960,9 +986,11 @@ transactionRouter.post('/', async (req, res) => {
         if (!matchedPlacement || !matchedPreset || matchedPlacement.isEnabled === false || matchedPreset.isEnabled === false) {
           return res.status(400).json({ success: false, message: 'The selected campaign placement or duration is no longer available. Please select it again.' });
         }
-        const defaultPages = Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
-          ? [String(matchedPlacement.allowedPageIds[0])]
-          : ['all'];
+        const defaultPages = String(matchedPlacement.id) === 'feed-inline'
+          ? ['jobs']
+          : Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
+            ? [String(matchedPlacement.allowedPageIds[0])]
+            : ['all'];
         let campaignCalc: any;
         try {
           campaignCalc = await PricingRepository.calculateAdPrice({
@@ -1118,7 +1146,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Advertisement' && safeAdIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingAdTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1158,7 +1186,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Job Posting' && safeJobIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingJobTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1880,16 +1908,65 @@ transactionRouter.post('/', async (req, res) => {
             type: finalStatus === 'Success' ? 'success' : 'info',
             eventId: finalStatus === 'Success' ? `payment-approved-${newTx.id}` : `payment-submitted-${newTx.id}`,
             idempotencyKey: finalStatus === 'Success' ? `payment-approved-${newTx.id}` : `payment-submitted-${newTx.id}`,
-            metadata: { transactionId: newTx.id, amount: enforcedAmount, type: effectiveType, ...(paymentMethod === 'Wallet Balance' ? { balanceAfter: Number(newTx.balanceAfter || 0) } : {}) }
+            metadata: {
+              transactionId: newTx.id,
+              amount: enforcedAmount,
+              type: effectiveType,
+              actionType: 'view_wallet',
+              actionLabel: 'Open Dashboard',
+              actionTab: 'overview',
+              targetId: newTx.id,
+              ...(paymentMethod === 'Wallet Balance' ? { balanceAfter: Number(newTx.balanceAfter || 0) } : {})
+            }
           });
         } catch (notifErr) {
           console.error('[Notification Submission Trigger Error]:', notifErr);
         }
       }
 
+      // Dispatch real-time activity notification to Administrators with direct action button
+      try {
+        const adminEventId = `admin-tx-notif-${newTx.id}`;
+        const isPendingProof = finalStatus !== 'Success';
+        await NotificationRepository.createAsync({
+          userId: 'admin',
+          forAdmin: true,
+          recipientRole: 'admin',
+          title: isPendingProof
+            ? `New ${effectiveType} Verification Request - PKR ${enforcedAmount.toLocaleString()}`
+            : `Completed ${effectiveType} - PKR ${enforcedAmount.toLocaleString()}`,
+          message: `${effectiveUserName || 'A user'} submitted a ${effectiveType} of PKR ${enforcedAmount.toLocaleString()} via ${resolvedPaymentMethodName}.${effectiveJobTitleRef ? ` Ref Job: "${effectiveJobTitleRef}".` : ''} Ref: ${tid}. ${isPendingProof ? 'Admin approval required.' : 'Completed via wallet balance.'}`,
+          type: isPendingProof ? 'warning' : 'success',
+          channel: 'in-app',
+          eventId: adminEventId,
+          idempotencyKey: adminEventId,
+          metadata: {
+            actionType: 'review_deposit',
+            actionLabel: isPendingProof ? 'Review Payment' : 'View Transaction',
+            actionTab: 'payment-proofs',
+            targetId: newTx.id,
+            transactionId: newTx.id,
+            amount: enforcedAmount,
+            type: effectiveType,
+            userName: effectiveUserName,
+            userId: effectiveUserId
+          }
+        }, 'System - Financial Notifications');
+      } catch (adminNotifErr) {
+        console.error('[Admin Notification Deposit Error]:', adminNotifErr);
+      }
+
+      const hasProof = Boolean(typeof newTx?.proofScreenshotUrl === 'string' && newTx.proofScreenshotUrl.trim().length > 0);
+      const responseTx = hasProof && String(newTx.proofScreenshotUrl).length > 65536
+        ? (() => {
+            const { proofScreenshotUrl: _omittedLargeProof, ...lightTx } = newTx;
+            return { ...lightTx, hasProofScreenshot: true };
+          })()
+        : { ...newTx, hasProofScreenshot: hasProof };
+
       return res.status(201).json({
         success: true,
-        transaction: newTx,
+        transaction: responseTx,
         message: finalStatus === 'Success'
           ? 'Payment processed and verified immediately via wallet balance!'
           : 'Payment proof submitted successfully! Administrator verification is pending.',
@@ -2030,6 +2107,58 @@ transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
       metadata: { transactionId: tx.id, type: tx.type, paymentMethod: tx.paymentMethod }
     }, 'PATCH /api/transactions/:id/resubmit');
 
+    const resubmittedAtKey = String(updated.paymentResubmittedAt || Date.now());
+    try {
+      await NotificationRepository.createAsync({
+        userId,
+        title: 'Payment Proof Resubmitted',
+        message: `New payment proof for Purchase ID ${tx.id} (PKR ${Number(tx.amount || 0).toLocaleString()}) has been submitted for administrator verification.`,
+        type: 'info',
+        channel: 'in-app',
+        eventId: `payment-resubmitted-${tx.id}-${resubmittedAtKey}`,
+        idempotencyKey: `payment-resubmitted-${tx.id}-${resubmittedAtKey}`,
+        metadata: {
+          actionType: 'view_wallet',
+          actionLabel: 'View Payment Status',
+          actionTab: 'overview',
+          targetId: tx.id,
+          transactionId: tx.id,
+          amount: tx.amount,
+          type: tx.type
+        }
+      });
+    } catch (userResubmitNotifErr) {
+      console.error('[User Notification Payment Resubmit Error]:', userResubmitNotifErr);
+    }
+
+    try {
+      const adminResubmitId = `admin-tx-resubmit-${tx.id}-${resubmittedAtKey}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `Resubmitted Payment Proof - PKR ${Number(tx.amount || 0).toLocaleString()}`,
+        message: `${req.user?.name || tx.userName || 'A user'} resubmitted proof for ${tx.type} (Purchase ID: ${tx.id}, Ref: ${updated.transactionId || tx.transactionId || tx.id}). Review required.`,
+        type: 'warning',
+        channel: 'in-app',
+        eventId: adminResubmitId,
+        idempotencyKey: adminResubmitId,
+        metadata: {
+          actionType: 'review_deposit',
+          actionLabel: 'Review Resubmitted Proof',
+          actionTab: 'payment-proofs',
+          targetId: tx.id,
+          transactionId: tx.id,
+          amount: tx.amount,
+          type: tx.type,
+          userName: req.user?.name || tx.userName,
+          userId
+        }
+      }, 'System - Financial Notifications');
+    } catch (adminResubmitNotifErr) {
+      console.error('[Admin Notification Payment Resubmit Error]:', adminResubmitNotifErr);
+    }
+
     return res.json({
       success: true,
       transaction: updated,
@@ -2128,14 +2257,33 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
                           ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
                           : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
 
+          const resubmitSuffix = tx.paymentResubmittedAt ? `-${String(tx.paymentResubmittedAt)}` : '';
+          const verifyEventId = isApprove
+            ? `payment-approved-${tx.id}${resubmitSuffix}`
+            : `payment-rejected-${tx.id}${resubmitSuffix}`;
+          const actionMeta = isCampaignPurchaseReady
+            ? { actionType: 'complete_campaign', actionLabel: 'Complete Campaign', actionTab: 'campaigns', campaignSubTab: 'create', targetId: tx.id }
+            : isCampaignPurchaseShortfall
+              ? { actionType: 'topup_campaign', actionLabel: 'Top Up Wallet', actionTab: 'campaigns', campaignSubTab: 'wallet', targetId: tx.id }
+              : isJobPurchaseReady
+                ? { actionType: 'complete_job', actionLabel: 'Complete Job', actionTab: 'post-job', targetId: tx.id }
+                : isJobPurchaseShortfall
+                  ? { actionType: 'topup_job', actionLabel: 'Top Up Wallet', actionTab: 'overview', targetId: tx.id }
+                  : !isApprove && tx.paymentResubmissionAllowed === true
+                    ? { actionType: 'resubmit_payment', actionLabel: 'Resubmit Payment Proof', actionTab: 'overview', targetId: tx.id }
+                    : isDepositWithActivatedPlan
+                      ? { actionType: 'view_wallet', actionLabel: 'View Active Plan', actionTab: 'overview', targetId: tx.id }
+                      : { actionType: 'view_wallet', actionLabel: 'View Wallet & History', actionTab: 'overview', targetId: tx.id };
+
           await NotificationRepository.createAsync({
             userId: tx.userId,
             title: notifTitle,
             message: notifMessage,
             type: isApprove ? 'success' : 'warning',
-            eventId: isApprove ? `payment-approved-${tx.id}` : `payment-rejected-${tx.id}`,
-            idempotencyKey: isApprove ? `payment-approved-${tx.id}` : `payment-rejected-${tx.id}`,
+            eventId: verifyEventId,
+            idempotencyKey: verifyEventId,
             metadata: {
+              ...actionMeta,
               transactionId: tx.id,
               amount: tx.amount,
               type: tx.type,

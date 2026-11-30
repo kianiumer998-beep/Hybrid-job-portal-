@@ -36,6 +36,7 @@ import {
 import { api } from '../services/api';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { computeAuthoritativeJobTierPricePkr } from '../utils/commercialCatalog';
+import { readAndCompressReceiptImage } from '../utils/imageCompression';
 
 interface SubscriptionModalProps {
   isOpen: boolean;
@@ -861,7 +862,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       idempotencyKey: `dep-${currentUser.id}-${depositData.transactionId || Date.now()}`
     });
     if (txRes && txRes.success && txRes.transaction) {
-      await onWalletPurchaseSuccess?.();
+      void Promise.resolve(onWalletPurchaseSuccess?.()).catch(() => undefined);
       return {
         success: true,
         transaction: txRes.transaction,
@@ -901,21 +902,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       ? enabledMethods[0][1]
       : null;
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       setErrorMessage('Receipt screenshot file size must be under 5MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setProofScreenshotUrl(reader.result);
-        setErrorMessage('');
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const dataUrl = await readAndCompressReceiptImage(file, 5 * 1024 * 1024);
+      setProofScreenshotUrl(dataUrl);
+      setErrorMessage('');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to read receipt screenshot.');
+    }
   };
 
   const handleCopyGuestText = async (value: string, field: 'account' | 'iban') => {

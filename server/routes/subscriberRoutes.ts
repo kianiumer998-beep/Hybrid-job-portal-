@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository } from '../db/repositories/FeatureFlagsRepository';
+import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { requireAdminPermission } from '../auth/authManager';
 
 export const subscriberRouter = Router();
@@ -43,6 +44,31 @@ subscriberRouter.post('/pending', async (req: any, res) => {
       whatsappEnabled: effectiveWhatsappEnabled,
       senderPhoneOrAccount
     });
+
+    try {
+      const adminSubEventId = `admin-sub-pending-${subscriber.id}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `New Pending Subscription: ${subscriber.name || subscriber.email || 'Subscriber'}`,
+        message: `${subscriber.name || subscriber.email || 'A user'} submitted a pending subscription (Plan: ${subscriber.plan || 'Pro'}, Tx: ${paymentTransactionId}). Review required.`,
+        type: 'warning',
+        channel: 'in-app',
+        eventId: adminSubEventId,
+        idempotencyKey: adminSubEventId,
+        metadata: {
+          actionType: 'manage_subscribers',
+          actionLabel: 'Manage Subscribers',
+          actionTab: 'subscribers',
+          targetId: subscriber.id,
+          subscriberId: subscriber.id,
+          transactionId: paymentTransactionId
+        }
+      }, 'System - Subscribers');
+    } catch (adminSubErr) {
+      console.error('[Admin Notification Pending Subscriber Error]:', adminSubErr);
+    }
 
     return res.status(201).json({
       success: true,

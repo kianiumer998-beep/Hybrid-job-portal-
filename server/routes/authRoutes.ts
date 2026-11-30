@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Database } from '../db/database';
-import { UserRepository, AuditRepository } from '../db/repositories';
+import { UserRepository, AuditRepository, NotificationRepository } from '../db/repositories';
 import { 
   hashPassword, 
   verifyPassword, 
@@ -200,6 +200,32 @@ authRouter.post('/register', async (req, res) => {
       target: safeUser.email,
       status: 'Success'
     }, 'POST /api/auth/register');
+
+    try {
+      const adminRegisterEventId = `admin-user-reg-${newUser.id}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `New User Registration: ${safeUser.name}`,
+        message: `${safeUser.name} (${safeUser.email}) joined as ${safeUser.role}.`,
+        type: 'info',
+        channel: 'in-app',
+        eventId: adminRegisterEventId,
+        idempotencyKey: adminRegisterEventId,
+        metadata: {
+          actionType: 'view_users',
+          actionLabel: 'View Users',
+          actionTab: 'user-audit',
+          targetId: newUser.id,
+          userId: newUser.id,
+          userName: safeUser.name,
+          userEmail: safeUser.email
+        }
+      }, 'System - User Management');
+    } catch (adminRegErr) {
+      console.error('[Admin Notification Register Error]:', adminRegErr);
+    }
 
     res.status(201).json({
       success: true,

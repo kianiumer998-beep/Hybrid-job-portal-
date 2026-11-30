@@ -13,6 +13,7 @@ import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 import { UserDashboardNavigation } from './UserDashboardNavigation';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 import { getUserDashboardPath, getUserDashboardRouteId, getUserDashboardRouteIdForState, USER_DASHBOARD_ROUTES } from '../utils/userDashboardRouting';
+import { readAndCompressReceiptImage } from '../utils/imageCompression';
 
 const EMPLOYER_ALLOWED_APP_STATUSES = [
   'Pending',
@@ -86,6 +87,7 @@ interface UserDashboardProps {
   onDashboardMenuOpen?: () => void;
   navigationNonce?: number;
   initialJobPriorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
+  onNotificationsUpdated?: () => void;
 }
 
 type PaymentStatusPresentation = { label: string; className: string };
@@ -177,7 +179,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onDashboardMenuClose,
   onDashboardMenuOpen,
   navigationNonce,
-  initialJobPriorityTier
+  initialJobPriorityTier,
+  onNotificationsUpdated
 }) => {
   const initialRouteId = typeof window !== 'undefined' ? getUserDashboardRouteId(window.location.pathname) : null;
   const initialRoute = initialRouteId ? USER_DASHBOARD_ROUTES[initialRouteId] : null;
@@ -196,6 +199,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
   );
   const [selectedPaymentTransaction, setSelectedPaymentTransaction] = useState<PaymentTransaction | null>(null);
+  const [loadedProofUrls, setLoadedProofUrls] = useState<Record<string, string>>({});
+  const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
   const [paymentTransactionOverrides, setPaymentTransactionOverrides] = useState<Record<string, PaymentTransaction>>({});
   const [paymentResubmitDraft, setPaymentResubmitDraft] = useState({
     transactionId: '', proofScreenshotUrl: '', senderName: '', senderPhoneOrAccount: '', depositBankOrWalletName: '', proofNote: ''
@@ -493,6 +498,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         if (wasUnread) {
           setUnreadNotifCount((count) => Math.max(0, count - 1));
         }
+        onNotificationsUpdated?.();
       }
     } catch (err) {
       if (activeUserIdRef.current === requestUserId) {
@@ -518,6 +524,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       if (res && res.success) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         setUnreadNotifCount(0);
+        onNotificationsUpdated?.();
       }
     } catch (err) {
       if (activeUserIdRef.current === requestUserId) {
@@ -525,6 +532,100 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       }
     } finally {
       isMarkAllInFlight.current = false;
+    }
+  };
+
+  const handleDashboardNotificationAction = async (n: any) => {
+    if (!n) return;
+    if (!n.read) {
+      await handleMarkNotificationRead(n.id);
+    }
+    setShowNotificationDrawer(false);
+    const meta = n.metadata || {};
+    const actionType = String(meta.actionType || '').toLowerCase();
+    const targetTab = String(meta.actionTab || '').toLowerCase();
+
+    if (actionType === 'complete_campaign' && meta.transactionId) {
+      setPendingTopUpPurchaseTxId(null);
+      setPendingCampaignPurchaseTxId(String(meta.transactionId));
+      setCampaignActionNonce((v) => v + 1);
+      setCampaignSubTab('create');
+      setActiveTab('campaigns');
+      setActiveNavId('ads-create');
+      return;
+    }
+    if (actionType === 'topup_campaign' && meta.transactionId) {
+      setPendingCampaignPurchaseTxId(null);
+      setPendingTopUpPurchaseTxId(String(meta.transactionId));
+      setCampaignActionNonce((v) => v + 1);
+      setCampaignSubTab('wallet');
+      setActiveTab('campaigns');
+      setActiveNavId('mem-wallet');
+      return;
+    }
+    if (actionType === 'complete_job' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      if (matchedTx) {
+        setLockedJobPurchase(matchedTx);
+        const tier = (matchedTx as any)?.jobPurchaseSnapshot?.priorityTier;
+        if (tier) setPriorityTier(tier);
+      }
+      setActiveTab('post-job');
+      setActiveNavId('jobs-post');
+      return;
+    }
+    if (actionType === 'topup_job' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      setActiveTab('overview');
+      setActiveNavId(null);
+      if (matchedTx) setJobTopUpTargetTx(matchedTx);
+      return;
+    }
+    if (actionType === 'resubmit_payment' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      setActiveTab('overview');
+      setActiveNavId(null);
+      if (matchedTx) setSelectedPaymentTransaction(matchedTx);
+      return;
+    }
+    if (actionType === 'resubmit_job') {
+      const matchedJob = meta.jobId
+        ? displayUserJobs.find((j) => String(j.id) === String(meta.jobId))
+        : undefined;
+      setActiveTab('my-jobs');
+      setActiveNavId('jobs-my');
+      if (matchedJob && matchedJob.status === 'Rejected') {
+        setResubmissionDraft(matchedJob);
+      }
+      return;
+    }
+
+    if (targetTab === 'campaigns') {
+      setActiveTab('campaigns');
+      setCampaignSubTab(
+        meta.campaignSubTab === 'create' || meta.campaignSubTab === 'wallet'
+          ? meta.campaignSubTab
+          : 'my-campaigns'
+      );
+      setActiveNavId(meta.campaignSubTab === 'create' ? 'ads-create' : 'ads-list');
+    } else if (targetTab === 'post-job') {
+      setActiveTab('post-job');
+      setActiveNavId('jobs-post');
+    } else if (targetTab === 'my-jobs') {
+      setActiveTab('my-jobs');
+      setActiveNavId('jobs-my');
+    } else if (targetTab === 'applications') {
+      setActiveTab('applications');
+      setActiveNavId(null);
+    } else if (targetTab === 'chat') {
+      setActiveTab('chat');
+      setActiveNavId(null);
+    } else if (targetTab === 'profile') {
+      setActiveTab('profile');
+      setActiveNavId('acc-profile');
+    } else {
+      setActiveTab('overview');
+      setActiveNavId(null);
     }
   };
 
@@ -1387,15 +1488,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setJobFeeScreenshotUrl(reader.result as string);
-      setFeePaymentError(null);
-    };
-    reader.onerror = () => {
-      setFeePaymentError('Failed to read image file. Please select a valid receipt screenshot.');
-    };
-    reader.readAsDataURL(file);
+    readAndCompressReceiptImage(file, 5 * 1024 * 1024)
+      .then((dataUrl) => {
+        setJobFeeScreenshotUrl(dataUrl);
+        setFeePaymentError(null);
+      })
+      .catch(() => {
+        setFeePaymentError('Failed to read image file. Please select a valid receipt screenshot.');
+      });
   };
 
   const handleConfirmFeePayment = async () => {
@@ -1926,6 +2026,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowNotificationDrawer(true);
+                loadNotifications();
+              }}
+              aria-label={`Open Notifications (${unreadNotifCount} unread)`}
+              className="relative px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Alerts</span>
+              {unreadNotifCount > 0 && (
+                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
+                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
             {/* ADMIN-CONTROLLED MENU MODE SWITCHER */}
             {showMenuModeSwitcher && (
               <div className="bg-slate-950 border border-slate-800 p-0.5 rounded-lg flex flex-wrap items-center shrink-0" role="group" aria-label="Choose dashboard menu">
@@ -2921,11 +3038,51 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </div>
                       ))}
                     </div>
-                    {selectedPaymentTransaction.proofScreenshotUrl && (
-                      <a href={selectedPaymentTransaction.proofScreenshotUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                        <FileText className="w-4 h-4" /> View submitted payment proof
-                      </a>
-                    )}
+                    {(() => {
+                      const txId = String(selectedPaymentTransaction.id);
+                      const resolvedProofUrl = selectedPaymentTransaction.proofScreenshotUrl || loadedProofUrls[txId];
+                      if (resolvedProofUrl) {
+                        return (
+                          <div className="space-y-2">
+                            <div className="rounded-xl border border-slate-800 bg-slate-950 p-2 flex items-center justify-center">
+                              <img src={resolvedProofUrl} alt="Submitted payment receipt" className="max-h-60 object-contain rounded-lg" />
+                            </div>
+                            <a href={resolvedProofUrl} download={`receipt-${selectedPaymentTransaction.transactionId || txId}.jpg`} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                              <FileText className="w-4 h-4" /> Download submitted payment proof
+                            </a>
+                          </div>
+                        );
+                      }
+                      if (loadingProofId === txId) {
+                        return (
+                          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Loading submitted payment proof...
+                          </div>
+                        );
+                      }
+                      if ((selectedPaymentTransaction as any).hasProofScreenshot) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoadingProofId(txId);
+                              api.transactions.getProof(txId)
+                                .then((res) => {
+                                  if (res?.success && res.proofScreenshotUrl) {
+                                    setLoadedProofUrls((prev) => ({ ...prev, [txId]: res.proofScreenshotUrl as string }));
+                                  }
+                                })
+                                .catch(() => {})
+                                .finally(() => setLoadingProofId((curr) => (curr === txId ? null : curr)));
+                            }}
+                            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4" /> View submitted payment proof
+                          </button>
+                        );
+                      }
+                      return null;
+                    })()}
                     {selectedPaymentTransaction.status === 'Failed' &&
                       (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
                       (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && (Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase) || Boolean((selectedPaymentTransaction as any).requestedJobPurchase)))) &&
@@ -2968,10 +3125,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               event.target.value = '';
                               return;
                             }
-                            const reader = new FileReader();
-                            reader.onload = () => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: String(reader.result || '') }));
-                            reader.onerror = () => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.');
-                            reader.readAsDataURL(file);
+                            readAndCompressReceiptImage(file, 5 * 1024 * 1024)
+                              .then((dataUrl) => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: dataUrl })))
+                              .catch(() => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.'));
                           }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white" />
                         </div>
                         {(enabledPaymentMethods.find((method) => method.name === selectedPaymentTransaction.paymentMethod || method.id === selectedPaymentTransaction.paymentMethod)?.customFields || []).map((field: any) => (
@@ -5470,16 +5626,30 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                     <p className="text-xs text-slate-300 leading-relaxed">{n.message}</p>
 
-                    {!n.read && (
-                      <div className="pt-1 flex justify-end">
+                    <div className="pt-2 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2">
+                      {(n.metadata?.actionTab || n.metadata?.actionType) ? (
                         <button
+                          type="button"
+                          onClick={() => handleDashboardNotificationAction(n)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <span>{n.metadata?.actionLabel || 'Open Section'}</span>
+                          <ArrowRight className="w-3 h-3 shrink-0" />
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+
+                      {!n.read && (
+                        <button
+                          type="button"
                           onClick={() => handleMarkNotificationRead(n.id)}
-                          className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                          className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Mark as read
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ))
               )}

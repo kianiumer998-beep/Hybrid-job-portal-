@@ -443,11 +443,45 @@ jobRouter.post('/:id/resubmit', requireAuth, async (req: any, res: any) => {
         channel: 'in-app',
         eventId: `notif-job-resubmitted-${result.job.id}-${result.job.resubmissionCount || 0}`,
         idempotencyKey: `notif-job-resubmitted-${result.job.id}-${result.job.resubmissionCount || 0}`,
-        metadata: { jobId: result.job.id, jobTitle: result.job.title, resubmissionCount: result.job.resubmissionCount }
+        metadata: {
+          jobId: result.job.id,
+          jobTitle: result.job.title,
+          resubmissionCount: result.job.resubmissionCount,
+          actionType: 'view_my_jobs',
+          actionLabel: 'View My Jobs',
+          actionTab: 'my-jobs',
+          targetId: result.job.id
+        }
       }, 'System - Job Moderation');
       notificationSent = true;
     } catch (notificationError) {
       console.error('Failed to notify job submitter about resubmission:', notificationError);
+    }
+
+    try {
+      const adminResubmitEventId = `admin-job-resubmitted-${result.job.id}-${result.job.resubmissionCount || 0}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `Job Resubmitted: ${result.job.title}`,
+        message: `"${result.job.title}" at "${result.job.company}" was corrected and resubmitted by the employer. Admin review required.`,
+        type: 'info',
+        channel: 'in-app',
+        eventId: adminResubmitEventId,
+        idempotencyKey: adminResubmitEventId,
+        metadata: {
+          actionType: 'review_job',
+          actionLabel: 'Review Job',
+          actionTab: 'pending',
+          targetId: result.job.id,
+          jobId: result.job.id,
+          jobTitle: result.job.title,
+          company: result.job.company
+        }
+      }, 'System - Job Moderation');
+    } catch (adminResubmitErr) {
+      console.error('[Admin Notification Resubmission Error]:', adminResubmitErr);
     }
 
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
@@ -554,7 +588,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     let linkedJobPayment: any = null;
     {
       const linkedJobPaymentId = String(targetJob?.paymentTransactionId || targetJob?.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
       linkedJobPayment = linkedJobPaymentId
         ? allPaymentTransactions.find((item: any) => String(item.id) === linkedJobPaymentId)
         : allPaymentTransactions.find((item: any) =>
@@ -633,7 +667,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     if (approved.submittedByUserId && deriveJobSourceType(approved) === 'user_posted') {
       try {
         const eventId = `notif-job-approved-${approved.id}-${approved.updatedAt || approved.postedAt || 'approved'}`;
-        await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing \"${approved.title}\" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status } }, 'System - Job Moderation');
+        await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing \"${approved.title}\" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status, actionType: 'view_my_jobs', actionLabel: 'View Live Job', actionTab: 'my-jobs', targetId: approved.id } }, 'System - Job Moderation');
       } catch (notificationError) { console.error(`[Job Approval Notification] Failed to notify submitter for ${approved.id}:`, notificationError); }
     }
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
@@ -661,12 +695,14 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
 jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'), async (req, res) => {
   try {
     const { id } = req.params;
-    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 4000) : '';
+    const reason = typeof req.body?.reason === 'string'
+      ? req.body.reason.trim().slice(0, 4000)
+      : 'Details did not meet submission criteria.';
 
     const target = await JobRepository.getPendingById(id);
     const sourceType = deriveJobSourceType(target);
     const isScraped = isScrapedJob(target);
-    if (target && sourceType === 'user_posted' && !reason) {
+    if (target && sourceType === 'user_posted' && req.body && 'reason' in req.body && !req.body.reason?.trim()) {
       return res.status(400).json({ success: false, message: 'Please provide a clear correction reason so the job owner knows what to fix.' });
     }
 
@@ -674,7 +710,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
     let isEscrowJobRefund = false;
     if (target && sourceType === 'user_posted') {
       const linkedPaymentId = String(target.paymentTransactionId || target.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
+      const allPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
       const linkedPayment = linkedPaymentId
         ? allPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
         : allPaymentTransactions.find((item: any) =>
@@ -734,7 +770,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         if (recipient) {
           const rejectionReason = reason || 'Details did not meet submission criteria.';
           const body = `Your job submission "${target.title}" was not approved. Reason: ${rejectionReason}${jobPaymentRefund?.refundReferenceId ? ` Verified payment of PKR ${Number(jobPaymentRefund.transaction?.refundedAmount || 0).toLocaleString()} has been released to your wallet.` : ''}`;
-          const stableEventId = `notif-job-reject-${id}-${Date.now()}`;
+          const stableEventId = `notif-job-reject-${id}`;
 
           await NotificationRepository.createAsync({
             userId: recipientUserId,
@@ -744,7 +780,15 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
             channel: 'in-app',
             eventId: stableEventId,
             idempotencyKey: stableEventId,
-            metadata: { jobId: id, jobTitle: target.title, reason: rejectionReason }
+            metadata: {
+              jobId: id,
+              jobTitle: target.title,
+              reason: rejectionReason,
+              actionType: 'resubmit_job',
+              actionLabel: 'Edit & Resubmit',
+              actionTab: 'my-jobs',
+              targetId: id
+            }
           }, 'System - Job Moderation');
           notificationSent = true;
         }
@@ -901,7 +945,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
     for (const job of paymentPendingJobs) {
       if (job?.id) paymentPendingMap.set(String(job.id), job);
     }
-    const allJobPaymentTransactions = await PaymentRepository.getAllAsync();
+    const allJobPaymentTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     const paymentBlockedIds = new Set<string>();
     const linkedPaymentByJobId = new Map<string, any>();
     for (const id of ids) {
@@ -1061,7 +1105,7 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
       }
     }
     const pendingBeforeRefund = await JobRepository.getJobsByIds(safeIds);
-    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync();
+    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     const bulkJobRefunds: Array<{ jobId: string; title: string; amount: number; refundReferenceId: string; isEscrow: boolean }> = [];
     for (const job of pendingBeforeRefund) {
       if (!job || job.status !== 'Pending' || deriveJobSourceType(job) !== 'user_posted') continue;
@@ -1149,7 +1193,7 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
 
           const rejectionReason = reason || 'Details did not meet submission criteria.';
           const sortedJobIds = Array.from(new Set(userJobs.map(j => j.id))).sort();
-          const hashInput = JSON.stringify(['bulk-reject', userId, sortedJobIds, rejectionReason, Date.now()]);
+          const hashInput = JSON.stringify(['bulk-reject', userId, sortedJobIds, rejectionReason]);
           const hash = crypto.createHash('sha256').update(hashInput).digest('hex');
           const stableEventId = `notif-job-bulk-reject-${hash}`;
 
@@ -1170,7 +1214,15 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
             channel: 'in-app',
             eventId: stableEventId,
             idempotencyKey: stableEventId,
-            metadata: { userJobCount: userJobs.length, jobIds: sortedJobIds, reason: rejectionReason }
+            metadata: {
+              userJobCount: userJobs.length,
+              jobIds: sortedJobIds,
+              reason: rejectionReason,
+              actionType: 'resubmit_job',
+              actionLabel: 'View My Jobs',
+              actionTab: 'my-jobs',
+              targetId: sortedJobIds[0]
+            }
           }, 'System - Job Moderation');
 
           notificationsSent++;
@@ -2885,6 +2937,60 @@ jobRouter.post('/', async (req, res) => {
         target: `${savedJob.title} at ${savedJob.company}`,
         status: 'Success'
       }, 'POST /api/jobs (pending)');
+
+      if (!canCreateApproved) {
+        try {
+          const adminJobEventId = `admin-job-pending-${savedJob.id}`;
+          await NotificationRepository.createAsync({
+            userId: 'admin',
+            forAdmin: true,
+            recipientRole: 'admin',
+            title: `New Job Submitted: ${savedJob.title}`,
+            message: `"${savedJob.title}" at "${savedJob.company}" was submitted by ${user?.name || 'an employer'} (${savedJob.priorityTier || 'Standard'}). Admin review required.`,
+            type: 'info',
+            channel: 'in-app',
+            eventId: adminJobEventId,
+            idempotencyKey: adminJobEventId,
+            metadata: {
+              actionType: 'review_job',
+              actionLabel: 'Review Job',
+              actionTab: 'pending',
+              targetId: savedJob.id,
+              jobId: savedJob.id,
+              jobTitle: savedJob.title,
+              company: savedJob.company,
+              submittedBy: user?.name,
+              submittedByUserId: user?.userId || user?.id
+            }
+          }, 'System - Job Moderation');
+        } catch (adminNotifErr) {
+          console.error('[Admin Notification Job Error]:', adminNotifErr);
+        }
+        if (authUserId) {
+          try {
+            const userJobEventId = `notif-job-submitted-${savedJob.id}`;
+            await NotificationRepository.createAsync({
+              userId: String(authUserId),
+              title: 'Job Submitted for Review',
+              message: `Your job listing "${savedJob.title}" at "${savedJob.company}" has been submitted and is awaiting administrator review.`,
+              type: 'info',
+              channel: 'in-app',
+              eventId: userJobEventId,
+              idempotencyKey: userJobEventId,
+              metadata: {
+                actionType: 'view_my_jobs',
+                actionLabel: 'View My Jobs',
+                actionTab: 'my-jobs',
+                targetId: savedJob.id,
+                jobId: savedJob.id,
+                jobTitle: savedJob.title
+              }
+            }, 'System - Job Moderation');
+          } catch (userJobNotifErr) {
+            console.error('[User Notification Job Submit Error]:', userJobNotifErr);
+          }
+        }
+      }
     }
 
     res.status(201).json({
@@ -2965,10 +3071,42 @@ jobRouter.post('/:id/redeem-subscription-slot', requireAuth, async (req: any, re
         type: 'success',
         channel: 'in-app',
         eventId: `subscription-slot-applied:${userId}:${String(job.id)}:${selected.featureId}`,
-        metadata: { jobId: String(job.id), featureId: selected.featureId, priorityExpiresAt }
+        metadata: {
+          jobId: String(job.id),
+          featureId: selected.featureId,
+          priorityExpiresAt,
+          actionType: 'view_my_jobs',
+          actionLabel: 'View My Jobs',
+          actionTab: 'my-jobs',
+          targetId: String(job.id)
+        }
       });
     } catch (notificationError: any) {
       console.error('[Subscription Posting Slot] Applied but notification could not be saved:', notificationError?.message || notificationError);
+    }
+    try {
+      const adminSlotEventId = `admin-job-slot-${String(job.id)}-${selected.featureId}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `Subscription Job Slot Redeemed: ${String(job.title || 'Pending Job')}`,
+        message: `${req.user?.name || 'An employer'} applied a ${tier} subscription posting slot to pending job "${String(job.title || job.id)}". Review required.`,
+        type: 'info',
+        channel: 'in-app',
+        eventId: adminSlotEventId,
+        idempotencyKey: adminSlotEventId,
+        metadata: {
+          actionType: 'review_job',
+          actionLabel: 'Review Job',
+          actionTab: 'pending',
+          targetId: String(job.id),
+          jobId: String(job.id),
+          featureId: selected.featureId
+        }
+      }, 'System - Job Moderation');
+    } catch (adminSlotNotifErr: any) {
+      console.error('[Admin Notification Slot Error]:', adminSlotNotifErr?.message || adminSlotNotifErr);
     }
     return res.json({
       success: true,

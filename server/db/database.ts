@@ -559,6 +559,19 @@ export class Database {
     return safeReadJson<any[]>('ads.json', INITIAL_ADVERTISEMENTS);
   }
 
+  // Read only an existing persisted file for one-time migration; never create or seed it.
+  static getPersistedAdsForMigration(): any[] {
+    const filePath = path.join(DATA_DIR, 'ads.json');
+    if (!fs.existsSync(filePath)) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      console.error('[Ads Migration] Existing ads.json could not be parsed; migration skipped.', err);
+      return [];
+    }
+  }
+
   static saveAds(ads: any[]): void {
     safeWriteJson('ads.json', ads);
   }

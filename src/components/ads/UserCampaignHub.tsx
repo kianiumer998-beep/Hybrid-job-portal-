@@ -490,7 +490,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
       if (!isSuccess) {
         const resObj = typeof result === 'object' && result !== null ? (result as any) : null;
-        const resMessage = typeof resObj?.message === 'string' ? resObj.message : '';
         const compensationTransaction = resObj?.transaction;
         // Reset the draft only when the persisted transaction proves the refund completed.
         // Never trust a success phrase or an in-progress compensation flag on its own.

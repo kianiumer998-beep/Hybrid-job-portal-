@@ -94,7 +94,9 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       if (isOwnAd) {
         return {
           ...ad,
-          submittedByUserId: String(ad.submittedByUserId)
+          submittedByUserId: String(
+            ad.submittedByUserId ?? ad.ownerUserId ?? ad.advertiserUserId ?? ad.createdByUserId ?? ad.userId ?? authUserId
+          )
         };
       }
       const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};

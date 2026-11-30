@@ -1825,7 +1825,7 @@ export class PaymentRepository {
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
         const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          const linkedAd = AdRepository.getById(String(tx.adIdRef));
+          const linkedAd = await AdRepository.getByIdAsync(String(tx.adIdRef));
           if (!linkedAd) {
             await this.updateAsync(id, {
               status: 'VerificationUncertain',

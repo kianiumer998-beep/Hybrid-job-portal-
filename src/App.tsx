@@ -5205,7 +5205,7 @@ export default function App() {
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
-                userAds={advertisements.filter(a => String(a.submittedByUserId || a.ownerUserId || a.advertiserUserId || a.createdByUserId || a.userId || '') === String(currentUser.id))}
+                userAds={advertisements.filter(a => String(a.submittedByUserId || '') === String(currentUser.id))}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
                 campaignConfig={campaignConfig}

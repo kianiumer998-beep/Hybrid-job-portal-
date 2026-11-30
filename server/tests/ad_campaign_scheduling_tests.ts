@@ -70,6 +70,21 @@ function run() {
   });
   assert.equal(ignoredRecords.startAt, now.toISOString());
 
+  assert.throws(() => resolveCampaignSchedule({
+    ads: [{ id: 'legacy-live', placement: 'top-header', status: 'active' }],
+    campaign: baseCampaign,
+    maxConcurrentSlots: 1,
+    now
+  }), /schedule did not advance safely/, 'an ongoing legacy active ad without an end date must not be overbooked');
+
+  const legacyWithSpareSlot = resolveCampaignSchedule({
+    ads: [{ id: 'legacy-live', placement: 'top-header', status: 'active' }],
+    campaign: baseCampaign,
+    maxConcurrentSlots: 2,
+    now
+  });
+  assert.equal(legacyWithSpareSlot.startAt, now.toISOString(), 'legacy live ads consume one slot, not every slot');
+
   const excludesSelf = resolveCampaignSchedule({
     ads: [{
       id: 'new-campaign',

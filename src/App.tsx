@@ -46,7 +46,6 @@ import {
 } from './components/ads/RotatingPlacementWidgets';
 import { 
   Advertisement, 
-  INITIAL_ADVERTISEMENTS, 
   AdPricingConfig, 
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
@@ -660,7 +659,7 @@ export default function App() {
   }, []);
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
-  const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
   const adsLoadRequestRef = useRef(0);
 
   const loadBackendAds = useCallback(async () => {

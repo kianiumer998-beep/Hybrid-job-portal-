@@ -66,6 +66,28 @@ async function run() {
     true,
     'only a persisted terminal refund state confirms wallet restoration'
   );
+  const walletDraftUserId = 'ad-escrow-wallet-draft-user';
+  await UserRepository.createAsync({ id: walletDraftUserId, walletBalance: 0, walletEscrowBalance: 100 });
+  const walletDraftTx = await PaymentRepository.createAsync({
+    amount: 100, currency: 'PKR', type: 'Advertisement', paymentMethod: 'Wallet Balance',
+    userId: walletDraftUserId, status: 'Success', walletMutationState: 'DEDUCTED',
+    escrowStatus: 'HELD', escrowAmount: 100, adIdRef: 'ad-user-draft-abc',
+    idempotencyKey: 'ad-pay-wallet-draft-abc'
+  });
+  const finalizedDraft = await PaymentRepository.linkAdvertisement(
+    String(walletDraftTx.id), 'ad-server-final-abc', 'Wallet draft campaign', 'ad-user-draft-abc'
+  );
+  assert.equal(finalizedDraft?.adIdRef, 'ad-server-final-abc', 'server campaign ID safely replaces the matching wallet draft reference');
+  const repeatedDraftFinalization = await PaymentRepository.linkAdvertisement(
+    String(walletDraftTx.id), 'ad-server-final-abc', 'Wallet draft campaign', 'ad-user-draft-abc'
+  );
+  assert.equal(repeatedDraftFinalization?.adIdRef, 'ad-server-final-abc', 'finalized campaign payment link remains idempotent');
+  await assert.rejects(
+    () => PaymentRepository.linkAdvertisement(String(walletDraftTx.id), 'ad-server-other-abc', 'Wrong campaign', 'ad-user-draft-abc'),
+    /already linked to a different advertisement campaign/,
+    'a finalized payment cannot be reassigned to a second campaign'
+  );
+
   const refundUserId = 'ad-escrow-refund-user';
   await UserRepository.createAsync({ id: refundUserId, walletBalance: 100, walletEscrowBalance: 0 });
   const refundTx = await submitCampaignDeposit(refundUserId, 500, 400, 'REFUND');
@@ -150,7 +172,7 @@ async function run() {
   assert.equal(normalUser.walletBalance, 125, 'ordinary wallet deposit still credits the full amount');
   assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit remains outside campaign escrow');
 
-  console.log('Ad campaign purchase escrow tests passed (31 assertions).');
+  console.log('Ad campaign purchase escrow tests passed (34+ assertions).');
 }
 
 run().catch((error) => {

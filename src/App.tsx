@@ -4763,6 +4763,8 @@ export default function App() {
         rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.rotationSettings}
         scrollDirection={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarScrollDirection}
         scrollDurationSeconds={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarScrollDurationSeconds}
+        desktopFontSize={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarDesktopFontSize}
+        mobileFontSize={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarMobileFontSize}
         showSponsoredLabel={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarShowSponsoredLabel !== false}
       />
 

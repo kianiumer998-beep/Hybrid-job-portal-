@@ -86,13 +86,17 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
-    const publicActiveAds = (await AdRepository.getAllAsync({ status: 'active', placement }))
-      .filter((ad: any) => ad && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad));
+    // Public placement inventory and the current user's private campaign history are
+    // independent reads. Fetch them concurrently and apply status/owner filtering in
+    // MongoDB rather than downloading every campaign and filtering it in Node.
+    const [rawPublicAds, ownAds] = await Promise.all([
+      AdRepository.getPublicActiveApprovedAsync({ placement }),
+      authUserId ? AdRepository.getOwnedAsync(authUserId, { status, placement }) : Promise.resolve([])
+    ]);
+    const publicActiveAds = rawPublicAds.filter((ad: any) => isCampaignWithinSchedule(ad));
 
     let combinedAds: any[] = [...publicActiveAds];
     if (authUserId) {
-      const allPlacementAds = await AdRepository.getAllAsync({ status, placement });
-      const ownAds = allPlacementAds.filter((ad: any) => isCampaignOwnedBy(ad, authUserId));
       const seenIds = new Set<string>();
       const merged: any[] = [];
       for (const ad of [...ownAds, ...publicActiveAds]) {

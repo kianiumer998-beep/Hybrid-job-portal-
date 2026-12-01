@@ -38,6 +38,13 @@ interface TopBannerAdProps {
   bannerBehavior?: BannerBehaviorSettings;
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
+  miniBarEnabled?: boolean;
+  miniBarRotationSettings?: PlacementRotationConfig;
+  miniBarDesktopMaxWidthPx?: number;
+  miniBarMobileMaxWidthPercent?: number;
+  miniBarDesktopFontSize?: 'compact' | 'standard';
+  miniBarMobileFontSize?: 'compact' | 'standard';
+  miniBarShowSponsoredLabel?: boolean;
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -53,10 +60,18 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   bannerBehavior = DEFAULT_BANNER_BEHAVIOR,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 1,
+  miniBarEnabled = false,
+  miniBarRotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  miniBarDesktopMaxWidthPx = 560,
+  miniBarMobileMaxWidthPercent = 62,
+  miniBarDesktopFontSize = 'compact',
+  miniBarMobileFontSize = 'compact',
+  miniBarShowSponsoredLabel = true,
   adOpportunityDisplay
 }) => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [miniBarIndex, setMiniBarIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 640 : false);
 
@@ -104,6 +119,36 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     const seqMode = rotationEnabled ? (rotationSettings?.sequenceMode || 'sequential_per_visit') : 'fixed';
     return getRotatedItems(filtered, 'ad_top-header', seqMode);
   }, [ads, currentPage, dismissedIds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
+ 
+   const miniBarAds = useMemo(() => ads.filter((ad) =>
+     isAdCurrentlyRunning(ad) &&
+     (ad.placement as string) === 'top-header-mini-bar' &&
+     (ad.targetPages.includes('all') || ad.targetPages.includes(currentPage))
+   ), [ads, currentPage]);
+ 
+   const miniBarSequenceMode = miniBarRotationSettings?.enabled !== false
+     ? (miniBarRotationSettings?.sequenceMode || 'sequential_per_visit')
+     : 'fixed';
+   const rotatedMiniBarAds = useMemo(
+     () => getRotatedItems(miniBarAds, 'ad_top-header-mini-bar', miniBarSequenceMode),
+     [miniBarAds, miniBarSequenceMode]
+   );
+   const miniBarActiveAd = rotatedMiniBarAds.length > 0
+     ? rotatedMiniBarAds[miniBarIndex % rotatedMiniBarAds.length]
+     : null;
+   const miniBarMaxWidth = isMobile
+     ? `${Math.min(90, Math.max(30, Number(miniBarMobileMaxWidthPercent) || 62))}%`
+     : `${Math.min(900, Math.max(160, Number(miniBarDesktopMaxWidthPx) || 560))}px`;
+   const miniBarFontClass = (isMobile ? miniBarMobileFontSize : miniBarDesktopFontSize) === 'standard' ? 'text-[10px]' : 'text-[9px]';
+ 
+   useEffect(() => {
+     const rotationEnabled = miniBarRotationSettings?.enabled !== false && (miniBarRotationSettings?.autoRotateTimed ?? true);
+     if (!rotationEnabled || rotatedMiniBarAds.length <= 1) return;
+     const intervalSeconds = Math.max(2, Math.min(120, Number(miniBarRotationSettings?.intervalSeconds) || 8));
+     const timer = setInterval(() => setMiniBarIndex((previous) => (previous + 1) % rotatedMiniBarAds.length), intervalSeconds * 1000);
+     return () => clearInterval(timer);
+   }, [rotatedMiniBarAds.length, miniBarRotationSettings?.enabled, miniBarRotationSettings?.autoRotateTimed, miniBarRotationSettings?.intervalSeconds]);
+
 
   // A real top-header campaign owns this placement even while pending, scheduled,
   // paused or awaiting its start time. Do not replace it with synthetic demo creative.
@@ -150,7 +195,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     return () => clearInterval(timer);
   }, [activeCount, visibleSlotsCount, stepSize, isPaused, isAutoRotate, isPauseOnHover, effectiveInterval]);
 
-  if (!isEnabled || visibleBanners.length === 0) return null;
+  if ((!isEnabled || visibleBanners.length === 0) && (!miniBarEnabled || miniBarAds.length === 0)) return null;
 
   const handleDismiss = (e: React.MouseEvent, bannerId: string) => {
     e.stopPropagation();
@@ -274,17 +319,41 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       className="relative w-full z-30 mx-auto space-y-0"
     >
       {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
-        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
-          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
+          {miniBarEnabled && miniBarActiveAd && (
+            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className={`min-w-0 flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left ${miniBarFontClass} font-bold text-emerald-200 hover:bg-emerald-400/20`} style={{ maxWidth: miniBarMaxWidth }} title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+              {miniBarShowSponsoredLabel && <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>}{miniBarActiveAd.headline || miniBarActiveAd.title}
+            </button>
+          )}
+          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
         </div>
       )}
-      {visibleBanners.map((activeBanner, slotIdx) => {
+      {miniBarEnabled && miniBarAds.length > 0 && (!isEnabled || visibleBanners.length === 0) && (
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
+          {miniBarActiveAd && (
+            <button type="button" onClick={() => handleAction(miniBarActiveAd)} className={`min-w-0 flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left ${miniBarFontClass} font-bold text-emerald-200 hover:bg-emerald-400/20`} style={{ maxWidth: miniBarMaxWidth }} title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+              {miniBarShowSponsoredLabel && <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>}{miniBarActiveAd.headline || miniBarActiveAd.title}
+            </button>
+          )}
+          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200" aria-label="Advertise in the top banner placement">
+            <Crown className="h-2.5 w-2.5 text-amber-300" />
+            <span>Your Ad Here</span>
+            <ArrowRight className="h-2.5 w-2.5" />
+          </button>
+        </div>
+      )}
+      {isEnabled && visibleBanners.map((activeBanner, slotIdx) => {
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const isDemo = activeBanner.id === 'demo-your-ad-here';
 
         if (isDemo) {
           return (
-            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
+            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
+              {miniBarEnabled && miniBarActiveAd && (
+                <button type="button" onClick={() => handleAction(miniBarActiveAd)} className={`min-w-0 flex-1 truncate rounded-md border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-left ${miniBarFontClass} font-bold text-emerald-200 hover:bg-emerald-400/20`} style={{ maxWidth: miniBarMaxWidth }} title={miniBarActiveAd.headline || miniBarActiveAd.title}>
+                  {miniBarShowSponsoredLabel && <span className="mr-1 uppercase tracking-wide text-emerald-400">Sponsored</span>}{miniBarActiveAd.headline || miniBarActiveAd.title}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleAction(activeBanner); }}

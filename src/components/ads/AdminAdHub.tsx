@@ -1718,6 +1718,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
 
             </>
             )}
@@ -2745,7 +2746,6 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   })}
                 </div>
               </div>
-            </div>
 
             {/* 2. Page Multipliers */}
             <div className="space-y-3 pt-2">

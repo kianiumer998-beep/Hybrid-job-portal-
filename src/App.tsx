@@ -5133,7 +5133,8 @@ export default function App() {
                           onAdDestination={handleAdDestination}
                         />
                           {renderMiniBarAt('below-announcement-campaign')}
-                        </>                      );
+                        </>
+                      );
                     }
 
                     if (section.id === 'jobs-feed') {

@@ -1310,11 +1310,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
           {mode === 'rate-card-only' && (
             <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2" role="tablist" aria-label="Rate card settings">
               <button type="button" role="tab" aria-selected={pricingSubTab === 'matrix'} onClick={() => setPricingSubTab('matrix')}
-                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}>
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
                 Rate Card &amp; Pricing Matrix
               </button>
               <button type="button" role="tab" aria-selected={pricingSubTab === 'mini-bar'} onClick={() => setPricingSubTab('mini-bar')}
-                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}>
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
                 Mini Bar Settings
               </button>
             </div>

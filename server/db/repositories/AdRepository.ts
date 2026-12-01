@@ -109,6 +109,7 @@ export class AdRepository {
     const collection = await adsCollection();
     const now = new Date().toISOString();
     const newAd: AdvertisementRecord = {
+      ...adData,
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title: adData.title || 'Untitled Advertisement',
       placement: adData.placement || 'sidebar',
@@ -116,8 +117,7 @@ export class AdRepository {
       createdAt: adData.createdAt || now,
       updatedAt: now,
       impressions: Number(adData.impressions) || 0,
-      clicks: Number(adData.clicks) || 0,
-      ...adData
+      clicks: Number(adData.clicks) || 0
     } as AdvertisementRecord;
     delete (newAd as any)._id;
     await withMongoTimeout(collection.insertOne(newAd), 12000, 'campaign create');

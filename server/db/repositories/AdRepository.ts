@@ -1,5 +1,5 @@
 import { Collection } from 'mongodb';
-import { getMongoDb, isMongoConfigured, withMongoTimeout } from '../mongodb';
+import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
 export interface AdvertisementRecord {
   id: string;
@@ -45,10 +45,9 @@ function assertMongoConfigured(): void {
   }
 }
 
-async function getAdsCollection(): Promise<Collection<any>> {
+async function adsCollection(): Promise<Collection<any>> {
   assertMongoConfigured();
-  const db = await getMongoDb();
-  return db.collection('ads');
+  return getAdsCollection();
 }
 
 function normalizeAd(doc: any): AdvertisementRecord | null {
@@ -73,7 +72,7 @@ function cleanUpdates(updates: Partial<AdvertisementRecord>): Record<string, any
 
 export class AdRepository {
   static async getAllAsync(filters?: { status?: string; placement?: string }): Promise<AdvertisementRecord[]> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const query: Record<string, any> = {};
     if (filters?.status) query.status = filters.status;
     if (filters?.placement) query.placement = filters.placement;
@@ -86,14 +85,14 @@ export class AdRepository {
   }
 
   static async getById(id: string): Promise<AdvertisementRecord | null> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const doc = await withMongoTimeout(collection.findOne({ id: String(id) }), 10000, 'advertisement campaign lookup');
     return normalizeAd(doc);
   }
 
   static async findByWalletTxId(walletTxId: string): Promise<AdvertisementRecord | null> {
     if (!walletTxId) return null;
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const value = String(walletTxId);
     const doc = await withMongoTimeout(collection.findOne({
       $or: [{ walletTxId: value }, { paymentTransactionId: value }, { transactionRef: value }]
@@ -103,13 +102,13 @@ export class AdRepository {
 
   static async findByIdempotencyKey(key: string): Promise<AdvertisementRecord | null> {
     if (!key) return null;
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const doc = await withMongoTimeout(collection.findOne({ idempotencyKey: String(key) }), 10000, 'campaign idempotency lookup');
     return normalizeAd(doc);
   }
 
   static async createAsync(adData: Partial<AdvertisementRecord>): Promise<AdvertisementRecord> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const now = new Date().toISOString();
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -128,7 +127,7 @@ export class AdRepository {
   }
 
   static async updateAsync(id: string, updates: Partial<AdvertisementRecord>): Promise<AdvertisementRecord | null> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const result = await withMongoTimeout(
       collection.updateOne({ id: String(id) }, { $set: cleanUpdates(updates) }),
       10000,
@@ -139,7 +138,7 @@ export class AdRepository {
   }
 
   static async deleteAsync(id: string): Promise<boolean> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const result = await withMongoTimeout(collection.deleteOne({ id: String(id) }), 10000, 'campaign delete');
     return result.deletedCount === 1;
   }
@@ -157,7 +156,7 @@ export class AdRepository {
     metric: 'clicks' | 'impressions',
     rawIdempotencyKey?: unknown
   ): Promise<AdvertisementRecord | null> {
-    const collection = await getAdsCollection();
+    const collection = await adsCollection();
     const key = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey.trim().slice(0, 200) : '';
     const filter: Record<string, any> = { id: String(id) };
     const update: Record<string, any> = { $inc: { [metric]: 1 }, $set: { updatedAt: new Date().toISOString() } };

@@ -226,12 +226,26 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   };
 
   const handleUpdatePlacementRate = (placementId: AdPlacement, updates: Partial<CampaignCustomizationConfig['placementOptions'][number]>) => {
-    setEditableCampaignConfig((previous) => ({
-      ...previous,
-      placementOptions: previous.placementOptions.map((option) =>
+    setEditableCampaignConfig((previous) => {
+      const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+      const exists = options.some((option) => option.id === placementId);
+      const updatedOptions = options.map((option) =>
         option.id === placementId ? { ...option, ...updates } : option
-      )
-    }));
+      );
+
+      // Older MongoDB pricing documents may not yet contain the newly introduced
+      // Mini Bar option. The dedicated panel can render its default, but mapping
+      // an absent option made every edit a no-op. Upsert it into the config so
+      // changes are editable and included in the next authoritative save.
+      if (!exists && placementId === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (option) => option.id === placementId
+        );
+        if (defaultOption) updatedOptions.push({ ...defaultOption, ...updates });
+      }
+
+      return { ...previous, placementOptions: updatedOptions };
+    });
   };
 
   const handleToggleMiniBarEnabled = (enabled: boolean) => {
@@ -242,9 +256,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements['top-header-mini-bar'];
       return {
         ...previous,
-        placementOptions: previous.placementOptions.map((option) =>
-          option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
-        ),
+        placementOptions: (() => {
+          const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+          const hasMiniBar = options.some((option) => option.id === 'top-header-mini-bar');
+          const updatedOptions = options.map((option) =>
+            option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
+          );
+          if (!hasMiniBar) {
+            const defaultMiniBar = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+              (option) => option.id === 'top-header-mini-bar'
+            );
+            if (defaultMiniBar) updatedOptions.push({ ...defaultMiniBar, isEnabled: enabled });
+          }
+          return updatedOptions;
+        })(),
         adOpportunityDisplay: {
           ...currentDisplay,
           adPlacements: {

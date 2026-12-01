@@ -660,7 +660,7 @@ export default function App() {
   }, []);
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
-  const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
 
   const loadBackendAds = useCallback(async () => {
     try {
@@ -680,6 +680,8 @@ export default function App() {
         } catch {}
       }
     } catch (err) {
+      // Campaign data is backend-owned. Never keep or restore mock/JSON seed campaigns on API failure.
+      setAdvertisements([]);
       console.error('[App] Failed to load advertisements from backend /api/ads:', err);
     }
   }, [normalizeBackendAd]);

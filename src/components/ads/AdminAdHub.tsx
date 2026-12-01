@@ -207,10 +207,13 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     setIsPlacementRatesSaving(true);
     setIsPlacementRatesSaved(false);
     try {
-      await Promise.all([
-        onUpdatePricingConfig ? onUpdatePricingConfig(editablePricing) : Promise.resolve(),
-        onUpdateCampaignConfig(editableCampaignConfig)
-      ]);
+      // These two payloads update the same authoritative pricing document.
+      // Save pricing first and campaign settings second to avoid concurrent PUTs
+      // racing and one response overwriting the other's Mini Bar settings.
+      if (onUpdatePricingConfig) {
+        await onUpdatePricingConfig(editablePricing);
+      }
+      await onUpdateCampaignConfig(editableCampaignConfig);
       setIsPlacementRatesSaved(true);
       setIsPricingSaved(true);
       setTimeout(() => {

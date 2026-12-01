@@ -193,6 +193,24 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
             onChange={(e) => onUpdatePlacement({ miniBarShowSponsoredLabel: e.target.checked })} className="accent-emerald-400" />
           Show “Sponsored” label
         </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <label className={labelClass}>
+            <span>Text scroll direction</span>
+            <select value={placement.miniBarScrollDirection || 'right-to-left'}
+              onChange={(e) => onUpdatePlacement({ miniBarScrollDirection: e.target.value as 'left-to-right' | 'right-to-left' })}
+              className={fieldClass}>
+              <option value="right-to-left">Right to left</option>
+              <option value="left-to-right">Left to right</option>
+            </select>
+          </label>
+          <label className={labelClass}>
+            <span>Text scroll duration (seconds)</span>
+            <input type="number" min={8} max={60} step={1}
+              value={placement.miniBarScrollDurationSeconds ?? 18}
+              onChange={(e) => onUpdatePlacement({ miniBarScrollDurationSeconds: Math.min(60, Math.max(8, Math.floor(Number(e.target.value) || 18))) })}
+              className={fieldClass} />
+          </label>
+        </div>
       </div>
     </section>
   );

@@ -902,6 +902,54 @@ export class PricingRepository {
             }
           }
         }
+        if (option.reminderSchedule !== undefined) {
+          if (!Array.isArray(option.reminderSchedule) || option.reminderSchedule.length > 5) {
+            throw new Error(`Placement ${option.id} reminderSchedule must contain no more than five reminders.`);
+          }
+          const reminderIds = new Set<string>();
+          for (const reminder of option.reminderSchedule) {
+            if (!reminder || typeof reminder.id !== 'string' || !reminder.id.trim() || reminder.id.length > 80 || reminderIds.has(reminder.id)) {
+              throw new Error(`Placement ${option.id} reminderSchedule entries need unique valid IDs.`);
+            }
+            reminderIds.add(reminder.id);
+            if (reminder.trigger !== undefined && !['before_expiry', 'after_previous'].includes(String(reminder.trigger))) {
+              throw new Error(`Placement ${option.id} reminderSchedule trigger must be before_expiry or after_previous.`);
+            }
+            const unit = reminder.offsetUnit === 'days' ? 'days' : 'hours';
+            if (reminder.offsetUnit !== undefined && !['hours', 'days'].includes(String(reminder.offsetUnit))) {
+              throw new Error(`Placement ${option.id} reminderSchedule offsetUnit must be hours or days.`);
+            }
+            const rawValue = Number(reminder.offsetValue ?? reminder.hoursBefore);
+            const maxValue = unit === 'days' ? 30 : 720;
+            if (!Number.isInteger(rawValue) || rawValue < 1 || rawValue > maxValue) {
+              throw new Error(`Placement ${option.id} reminderSchedule offsetValue must be an integer between 1 and ${maxValue} ${unit}.`);
+            }
+            for (const field of ['inAppEnabled', 'emailEnabled', 'whatsappEnabled', 'smsEnabled'] as const) {
+              if (reminder[field] !== undefined && typeof reminder[field] !== 'boolean') {
+                throw new Error(`Placement ${option.id} reminderSchedule.${field} must be a boolean.`);
+              }
+            }
+            if (reminder.customMessage !== undefined && (typeof reminder.customMessage !== 'string' || reminder.customMessage.length > 500)) {
+              throw new Error(`Placement ${option.id} reminderSchedule.customMessage must be text up to 500 characters.`);
+            }
+          }
+        }
+        if (option.miniBarDesktopMaxWidthPx !== undefined) {
+          const width = Number(option.miniBarDesktopMaxWidthPx);
+          if (!Number.isInteger(width) || width < 160 || width > 900) throw new Error(`Placement ${option.id} miniBarDesktopMaxWidthPx must be an integer between 160 and 900.`);
+        }
+        if (option.miniBarMobileMaxWidthPercent !== undefined) {
+          const width = Number(option.miniBarMobileMaxWidthPercent);
+          if (!Number.isInteger(width) || width < 30 || width > 90) throw new Error(`Placement ${option.id} miniBarMobileMaxWidthPercent must be an integer between 30 and 90.`);
+        }
+        for (const field of ['miniBarDesktopFontSize', 'miniBarMobileFontSize'] as const) {
+          if (option[field] !== undefined && !['compact', 'standard'].includes(String(option[field]))) {
+            throw new Error(`Placement ${option.id} ${field} must be compact or standard.`);
+          }
+        }
+        if (option.miniBarShowSponsoredLabel !== undefined && typeof option.miniBarShowSponsoredLabel !== 'boolean') {
+          throw new Error(`Placement ${option.id} miniBarShowSponsoredLabel must be a boolean.`);
+        }
         if (option.rotationSettings !== undefined) {
           if (!option.rotationSettings || typeof option.rotationSettings !== 'object' || Array.isArray(option.rotationSettings)) {
             throw new Error(`Placement ${option.id} rotationSettings must be an object.`);
@@ -1709,6 +1757,7 @@ export class PricingRepository {
 
     const validPlacements: AdPlacement[] = [
       'top-header',
+      'top-header-mini-bar',
       'feed-inline',
       'sidebar',
       'popup-modal',
@@ -1741,7 +1790,7 @@ export class PricingRepository {
     }
 
     const placementOption = campaignConfig.placementOptions?.find((option) => option.id === resolvedPlacement);
-    const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card';
+    const isLandingCommercialPlacement = resolvedPlacement === 'promo-discount-banner' || resolvedPlacement === 'dynamic-announcement-card' || resolvedPlacement === 'top-header-mini-bar';
     if (placementOption?.isEnabled === false || (isLandingCommercialPlacement && !placementOption)) {
       const placementError: any = new Error('This campaign placement is currently disabled or unavailable. Please select another placement.');
       placementError.statusCode = 409;

@@ -13,7 +13,7 @@ export type AdPlacement =
   | 'promo-discount-banner'  // Paid promotional discount banner in landing page promo section
   | 'dynamic-announcement-card'; // Paid announcement card in landing page announcements section
 
-export type MiniBarDisplayLocation = 'top-header' | 'below-announcement' | 'below-promo-banner' | 'before-job-feed' | 'inline-job-feed';
+export type MiniBarDisplayLocation = 'top-header' | 'below-announcement' | 'below-announcement-campaign' | 'below-promo-banner' | 'before-job-feed' | 'inline-job-feed';
 
 export type AdStatus = 'active' | 'paused' | 'pending' | 'pending_approval' | 'rejected' | 'completed' | 'draft';
 

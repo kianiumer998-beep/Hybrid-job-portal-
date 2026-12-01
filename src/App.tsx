@@ -671,7 +671,7 @@ export default function App() {
     // Retry only transient list failures. Auth/permission failures must surface
     // immediately so an expired admin session is never mistaken for an empty list.
     let lastMessage = 'Campaign list could not be loaded.';
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await api.ads.getAll();
         if (
@@ -696,7 +696,7 @@ export default function App() {
 
         lastMessage = String(res?.message || 'Invalid /api/ads response');
         if (/401|403|unauthorized|forbidden|permission/i.test(lastMessage)) break;
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+        if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 900));
       } catch (err: any) {
         if (requestId !== adsLoadRequestRef.current) return;
         lastMessage = err?.message || 'Network error while loading campaigns.';

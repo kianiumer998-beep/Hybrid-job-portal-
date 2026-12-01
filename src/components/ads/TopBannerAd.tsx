@@ -267,9 +267,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     >
       {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
-          {miniBarEnabled && miniBarActiveAd && (
-            
-          )}
+
           <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
         </div>
       )}
@@ -280,9 +278,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
         if (isDemo) {
           return (
             <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
-              {miniBarEnabled && miniBarActiveAd && (
-                
-              )}
+
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleAction(activeBanner); }}

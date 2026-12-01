@@ -240,9 +240,7 @@ export class AdRepository {
     // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
     // prevents every new campaign submission from depending on index-management privileges.
     const now = new Date().toISOString();
-    // Persist one canonical owner identity across the aliases used by older
-    // advertiser dashboards and admin campaign views. The authenticated route
-    // supplies submittedByUserId; never derive ownership from client-only fields.
+    // Store authenticated ownership consistently for both current and legacy account readers.
     const authenticatedOwnerId = String(adData.submittedByUserId || '').trim();
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -262,27 +260,8 @@ export class AdRepository {
         userId: authenticatedOwnerId
       } : {})
     };
-    const insertResult = await withMongoTimeout(
-      collection.insertOne({ ...newAd }, { writeConcern: { w: 'majority' } }),
-      12000,
-      'ad create'
-    );
-    if (!insertResult.acknowledged) {
-      throw new Error('MongoDB did not acknowledge campaign persistence.');
-    }
-
-    // Do not report campaign creation as successful until the exact same ID can
-    // be read back from the authoritative ads collection. This prevents a
-    // response-only/optimistic campaign from being mistaken for a saved record.
-    const persistedAd = await withMongoTimeout(
-      collection.findOne({ id: String(newAd.id) }),
-      10000,
-      'ad create read-back'
-    );
-    if (!persistedAd) {
-      throw new Error(`Campaign ${newAd.id} was inserted but could not be verified in the authoritative ads collection.`);
-    }
-    return withoutMongoId(persistedAd) as AdvertisementRecord;
+    await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
+    return newAd;
   }
 
   static async updateAsync(id: string, updates: Partial<AdvertisementRecord>): Promise<AdvertisementRecord | null> {

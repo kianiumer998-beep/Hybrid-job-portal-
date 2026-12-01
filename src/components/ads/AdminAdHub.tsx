@@ -444,6 +444,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   const getPlacementIcon = (placement: string) => {
     switch (placement) {
       case 'top-header': return '📌';
+      case 'top-header-mini-bar': return '📣';
       case 'feed-inline': return '📰';
       case 'popup-modal': return '🪟';
       case 'toast-float': return '💬';
@@ -1855,6 +1856,51 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           </div>
                         </div>
 
+                        {typedKey === 'top-header-mini-bar' && (
+                          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+                            <div className="text-[11px] font-black text-emerald-200">Compact Bar Responsive Design</div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop max width (px)</span>
+                                <input type="number" min={160} max={900} step={10}
+                                  value={placement.miniBarDesktopMaxWidthPx ?? 560}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopMaxWidthPx: Math.min(900, Math.max(160, Math.floor(Number(e.target.value) || 560))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile max width (%)</span>
+                                <input type="number" min={30} max={90} step={1}
+                                  value={placement.miniBarMobileMaxWidthPercent ?? 62}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileMaxWidthPercent: Math.min(90, Math.max(30, Math.floor(Number(e.target.value) || 62))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop text</span>
+                                <select value={placement.miniBarDesktopFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile text</span>
+                                <select value={placement.miniBarMobileFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-[10px] font-bold text-slate-300 cursor-pointer">
+                              <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}
+                                onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarShowSponsoredLabel: e.target.checked })}
+                                className="h-3.5 w-3.5 accent-emerald-400" />
+                              Show "Sponsored" label
+                            </label>
+                            <p className="text-[10px] text-slate-500">Width and text size are adjustable; row height stays locked to the existing CTA.</p>
+                          </div>
+                        )}
+
                         {/* Row 2: Weight Factor (or Manual Flat Fee) + Uplift + 4 Timeframes */}
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-center">
                           {/* Left: Weight Multiplier OR Manual Simple Fee controls (5 cols) */}
@@ -2325,6 +2371,124 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                             </div>
                           )}
                         </div>
+
+                        {placement.expiryReminder?.enabled === true && (
+                          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[11px] font-bold text-amber-200">Multi-Stage Expiry Reminder Schedule</div>
+                                <div className="text-[10px] text-slate-400">Up to 5 reminders. Har stage ke channels aur message alag set ho sakte hain.</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={(placement.reminderSchedule?.length || 0) >= 5}
+                                onClick={() => handleUpdatePlacementRate(typedKey, {
+                                  reminderSchedule: [
+                                    ...(placement.reminderSchedule || []),
+                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, offsetValue: 24, offsetUnit: 'hours', trigger: (placement.reminderSchedule || []).length === 0 ? 'before_expiry' : 'after_previous' }
+                                  ]
+                                })}
+                                className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40"
+                              >
+                                + Add Reminder
+                              </button>
+                            </div>
+                            {(placement.reminderSchedule || []).map((reminder, reminderIndex) => {
+                              const unit = reminder.offsetUnit || 'hours';
+                              const offset = Number(reminder.offsetValue ?? reminder.hoursBefore ?? 24);
+                              const stageChannels = [
+                                ['inAppEnabled', 'In-App', 'accent-amber-400'],
+                                ['emailEnabled', 'Email', 'accent-sky-400'],
+                                ['whatsappEnabled', 'WhatsApp', 'accent-emerald-400'],
+                                ['smsEnabled', 'SMS', 'accent-indigo-400']
+                              ] as const;
+                              return (
+                                <div key={reminder.id} className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
+                                    <select
+                                      value={reminder.trigger || 'before_expiry'}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, trigger: e.target.value as 'before_expiry' | 'after_previous' } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="before_expiry">Before expiry</option>
+                                      <option value="after_previous" disabled={reminderIndex === 0}>After previous notification</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={unit === 'days' ? 30 : 720}
+                                      value={offset}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id
+                                            ? { ...item, offsetValue: Math.min(unit === 'days' ? 30 : 720, Math.max(1, Math.floor(Number(e.target.value) || 1))), offsetUnit: unit }
+                                            : item
+                                        )
+                                      })}
+                                      className="w-16 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-xs font-mono font-bold text-white"
+                                    />
+                                    <select
+                                      value={unit}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, offsetUnit: e.target.value as 'hours' | 'days', offsetValue: Math.min(e.target.value === 'days' ? 30 : 720, Number(item.offsetValue ?? item.hoursBefore ?? 24)) } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="hours">Hours</option>
+                                      <option value="days">Days</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      aria-label="Remove reminder"
+                                      onClick={() => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).filter((item) => item.id !== reminder.id)
+                                      })}
+                                      className="ml-auto rounded-md px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/10"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {stageChannels.map(([field, label, accent]) => (
+                                      <label key={field} className="flex items-center gap-1 text-[10px] text-slate-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={reminder[field] !== undefined ? reminder[field] === true : (field === 'inAppEnabled' ? placement.expiryReminder?.inAppEnabled !== false : placement.expiryReminder?.[field] === true)}
+                                          onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                            reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                              item.id === reminder.id ? { ...item, [field]: e.target.checked } : item
+                                            )
+                                          })}
+                                          className={accent}
+                                        />
+                                        {label}
+                                      </label>
+                                    ))}
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={reminder.customMessage || ''}
+                                    placeholder="Optional custom message for this reminder stage"
+                                    onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                      reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                        item.id === reminder.id ? { ...item, customMessage: e.target.value.slice(0, 500) } : item
+                                      )
+                                    })}
+                                    className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[10px] text-white placeholder:text-slate-500"
+                                  />
+                                </div>
+                              );
+                            })}
+                            <p className="text-[10px] text-slate-500">Pehli notification ko expiry se pehle schedule karein; aglay stages ko pichli notification ke baad hours/days mein set karein. Har stage ke channels aur message alag hain.</p>
+                          </div>
+                        )}
 
                         {/* Row 5: Multi-Ad Rotation, Interval (Sec) & Sequence-Wise Fair Shuffling */}
                         {typedKey !== 'sms-broadcast' && (() => {
@@ -2837,6 +3001,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                       className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="top-header">Top Header Banner</option>
+                      <option value="top-header-mini-bar">Your Ad Here Mini Bar</option>
                       <option value="feed-inline">Job Feed Inline Card</option>
                       <option value="popup-modal">Popup Modal</option>
                       <option value="toast-float">Toast Float</option>

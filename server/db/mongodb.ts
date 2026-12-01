@@ -168,6 +168,12 @@ export async function getUsersCollection(): Promise<Collection<any>> {
   return db.collection('users');
 }
 
+/** Durable advertisement campaign records; never seeded from data/ads.json. */
+export async function getAdsCollection(): Promise<Collection<any>> {
+  const db = await getMongoDb();
+  return db.collection('ads');
+}
+
 /**
  * Executes a MongoDB operation with automated retry logic on transient failures.
  */

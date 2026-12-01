@@ -1110,6 +1110,18 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     }
 
     const updates = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    // Compare only actual changes. Admin campaign records can legitimately carry a
+    // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
+    // (for example, correcting the title) must not be blocked by finance validation.
+    const changedFields = Object.keys(updates).filter(
+      (key) => key !== 'updatedAt' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
+    );
+    const financeOrLifecycleFieldsWithoutVerifiedPurchase = new Set([
+      'walletTxId', 'paymentTransactionId', 'transactionRef', 'paymentStatus',
+      'campaignCostPkr', 'budget', 'type', 'placement', 'durationUnit',
+      'durationValue', 'durationDisplay', 'durationPresetId', 'selectedDurationId',
+      'targetPages', 'smsRecipientsCount', 'status', 'approvalStatus', 'escrowStatus'
+    ]);
     if (existingAd.subscriptionCreditRedemption && (
       (Object.prototype.hasOwnProperty.call(updates, 'placement') && updates.placement !== existingAd.placement) ||
       (Object.prototype.hasOwnProperty.call(updates, 'durationUnit') && updates.durationUnit !== existingAd.durationUnit) ||
@@ -1133,10 +1145,14 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       Number(existingAd.campaignCostPkr || 0) > 0 &&
       (linkedPaidTransaction || hasPaidPurchaseRecord)
     );
-    if (hasPaidPurchaseRecord && !linkedPaidTransaction) {
+    if (
+      hasPaidPurchaseRecord &&
+      !linkedPaidTransaction &&
+      changedFields.some((key) => financeOrLifecycleFieldsWithoutVerifiedPurchase.has(key))
+    ) {
       return res.status(409).json({
         success: false,
-        message: 'This campaign has a paid financial status but its Purchase ID cannot be verified. All package and payment edits are blocked until finance reconciliation.'
+        message: 'This campaign has a paid financial status but its Purchase ID cannot be verified. Payment, package, approval and escrow changes are blocked until finance reconciliation; title and creative-only edits are allowed.'
       });
     }
     if (paidPurchaseSelectionLocked && (
@@ -1191,9 +1207,6 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       });
     }
     // updatedAt is server-managed by the repository and must never be trusted from the client.
-    const changedFields = Object.keys(updates).filter(
-      (key) => key !== 'updatedAt' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
-    );
     const isFullAdmin = role === 'Admin' || role === 'Super Admin';
 
     // Only fields used by the existing campaign-operation and creative UI are editable

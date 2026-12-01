@@ -401,8 +401,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       return;
     }
 
-    // 1. Mandatory image rule check
-    if (campaignConfig.formRules.requireImage && !formImageUrl.trim()) {
+    if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
+      alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
+      return;
+    }
+
+    // 1. Mandatory image rule check (Mini Bar is intentionally text-only).
+    if (formPlacement !== 'top-header-mini-bar' && campaignConfig.formRules.requireImage && !formImageUrl.trim()) {
       alert('Admin policy requires an image / banner graphic for all self-serve campaigns.');
       return;
     }
@@ -466,8 +471,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       },
       headline: formHeadline.trim(),
       bodyText: formBodyText.trim(),
-      imageUrl: formImageUrl.trim() || undefined,
-      ctaText: formCtaText.trim() || undefined,
+      imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : (formImageUrl.trim() || undefined),
+      ctaText: formPlacement === 'top-header-mini-bar'
+        ? (formCtaUrl.trim() ? (formCtaText.trim() || 'Click Now') : undefined)
+        : (formCtaText.trim() || undefined),
       ctaUrl: formCtaUrl.trim() || undefined,
       badgeText: formBadgeText.trim() || undefined,
       discountPercent: formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
@@ -1184,9 +1191,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       if (nextPlacement === 'promo-discount-banner' || nextPlacement === 'dynamic-announcement-card') {
                         setFormType('banner');
                       }
+                      if (nextPlacement === 'top-header-mini-bar') {
+                        setFormImageUrl('');
+                        setFormType('banner');
+                      }
                       const allowedPageIds = nextPlacement === 'feed-inline'
                         ? ['jobs']
-                        : nextPlacement === 'top-header'
+                        : (nextPlacement === 'top-header' || nextPlacement === 'top-header-mini-bar')
                           ? ['all']
                           : nextPlacementOption?.allowedPageIds;
                       if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
@@ -1512,8 +1523,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   </div>
                 )}
 
-                {/* Banner Graphic URL + Upload */}
-                <div className="space-y-1.5">
+                {/* Mini Bar is text-only; image input is unavailable for this placement. */}
+                {formPlacement === 'top-header-mini-bar' ? (
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-200">
+                    Mini Bar supports text and an optional CTA destination only. Images are disabled; the destination URL is never printed in the ticker.
+                  </div>
+                ) : <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300">Banner Graphic or Logo Image URL</label>
                   <div className="flex items-center space-x-2">
                     <input
@@ -1534,23 +1549,23 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 {/* CTA text & link */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">CTA Button Text</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
                     <input
                       type="text"
                       value={formCtaText}
                       onChange={(e) => setFormCtaText(e.target.value)}
-                      placeholder="e.g. Apply Now, Enroll Today"
+                      placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'e.g. Apply Now, Enroll Today'}
                       className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">CTA Target URL or Tab</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Destination URL (hidden from visitors)' : 'CTA Target URL or Tab'}</label>
                     <input
                       type="text"
                       value={formCtaUrl}
                       onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder="#jobs, #cv, or https://example.com"
+                      placeholder="#jobs, #cv, or https://example.com — only the heading is shown"
                       className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
@@ -1713,7 +1728,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 status: 'active',
                 headline: formHeadline || 'Boost Your Career with Top Verified Recruiters',
                 bodyText: formBodyText || 'Get matched with remote tech and engineering positions across Pakistan & abroad.',
-                imageUrl: formImageUrl,
+                imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : formImageUrl,
                 ctaText: formCtaText || 'Explore Now',
                 ctaUrl: formCtaUrl || '#',
                 badgeText: formBadgeText || 'Featured Opportunity',

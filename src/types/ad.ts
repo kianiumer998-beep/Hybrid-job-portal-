@@ -4,7 +4,7 @@ export type AdTargetPage = 'all' | 'jobs' | 'cv' | 'alerts' | 'dashboard' | 'det
 
 export type AdPlacement = 
   | 'top-header'      // Top Announcement Banner (above header)
-  | 'top-header-mini-bar' // Compact commercial ad beside the existing Your Ad Here CTA
+  | 'top-header-mini-bar' // Independent text-only full-width scrolling commercial ticker
   | 'feed-inline'     // Clean Card between job posts in listings
   | 'sidebar'         // Sidebar / Filter widget
   | 'popup-modal'     // Centered Modal popup overlay

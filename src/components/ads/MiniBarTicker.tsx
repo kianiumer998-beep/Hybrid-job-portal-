@@ -71,11 +71,8 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
     : '';
   const ctaLabel = activeAd.ctaText?.trim() || 'Click Now';
 
-  const renderSegment = (duplicate = false) => (
-    <div
-      className={`mini-bar-ticker-segment mini-bar-ticker-mobile-${mobileFontSize} mini-bar-ticker-desktop-${desktopFontSize}`}
-      aria-hidden={duplicate || undefined}
-    >
+  const renderItem = (duplicate: boolean, index: number) => (
+    <span className="mini-bar-ticker-item" key={index}>
       {showSponsoredLabel && <span className="mini-bar-ticker-sponsored">Sponsored&nbsp;·&nbsp;</span>}
       <span className="mini-bar-ticker-copy">{text}</span>
       {safeUrl && (
@@ -87,6 +84,14 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
           aria-label={duplicate ? undefined : ctaLabel}
         >{ctaLabel}</a>
       )}
+    </span>
+  );
+
+  // Repeat the message inside each track group so even a short campaign fills
+  // the viewport and the loop does not expose a long blank gap.
+  const renderSegment = (duplicate = false) => (
+    <div className="mini-bar-ticker-group" aria-hidden={duplicate || undefined}>
+      {Array.from({ length: 4 }, (_, index) => renderItem(duplicate, index))}
     </div>
   );
 
@@ -100,7 +105,8 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
         .mini-bar-ticker-track { display: flex; width: max-content; height: 100%; align-items: center; white-space: nowrap; will-change: transform; animation-timing-function: linear; animation-iteration-count: infinite; }
         .mini-bar-ticker-rtl { animation-name: miniBarTickerRTL; }
         .mini-bar-ticker-ltr { animation-name: miniBarTickerLTR; }
-        .mini-bar-ticker-segment { display: inline-flex; flex: 0 0 auto; height: 100%; align-items: center; gap: .65rem; padding: 0 1.5rem; white-space: nowrap; }
+        .mini-bar-ticker-group { display: flex; flex: 0 0 auto; width: max-content; height: 100%; align-items: center; gap: 2rem; padding: 0 1rem; white-space: nowrap; }
+        .mini-bar-ticker-item { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .65rem; white-space: nowrap; }
         .mini-bar-ticker-copy { font-weight: 700; line-height: 1.1; }
         .mini-bar-ticker-mobile-compact { font-size: 10px; } .mini-bar-ticker-mobile-standard { font-size: 12px; }
         .mini-bar-ticker-sponsored { color: #6ee7b7; font-size: 9px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }

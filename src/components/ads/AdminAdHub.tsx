@@ -745,7 +745,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
           <div className="font-semibold">Campaign directory could not be fully refreshed</div>
           <p className="mt-1">{adsLoadError}</p>
-          <p className="mt-1">Current entries may be incomplete. Use the campaign refresh action or re-login if this is an authentication issue.</p>
+          <p className="mt-1">Current entries may be incomplete. Refresh this page to retry, or sign in again if this is an authentication issue.</p>
         </div>
       )}
       

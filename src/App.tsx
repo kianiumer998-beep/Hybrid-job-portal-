@@ -4758,7 +4758,6 @@ export default function App() {
         return (
           <TopBannerAd
             ads={advertisements}
-            adsLoadError={adsLoadError}
             currentPage={activeTab}
             onAdClick={handleAdClick}
             onNavigateTab={setActiveTab}
@@ -4882,6 +4881,7 @@ export default function App() {
               void loadBackendAds();
             }}
             ads={advertisements}
+            adsLoadError={adsLoadError}
             onAddAd={handleAddAd}
             onUpdateAd={handleUpdateAd}
             onDeleteAd={handleDeleteAd}

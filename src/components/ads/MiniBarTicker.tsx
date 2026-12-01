@@ -63,13 +63,15 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
     .filter((part, index, parts) => Boolean(part?.trim()) && parts.indexOf(part) === index)
     .join(' · ');
 
-  const segment = (
+  const renderSegment = (duplicate = false) => (
     <button
       type="button"
       onClick={() => onAdClick(activeAd)}
       className={`mini-bar-ticker-segment mini-bar-ticker-mobile-${mobileFontSize} mini-bar-ticker-desktop-${desktopFontSize}`}
       title={activeAd.title}
-      aria-label={`Open sponsored campaign: ${activeAd.title}`}
+      aria-label={duplicate ? undefined : `Open sponsored campaign: ${activeAd.title}`}
+      aria-hidden={duplicate || undefined}
+      tabIndex={duplicate ? -1 : undefined}
     >
       {showSponsoredLabel && <span className="mini-bar-ticker-sponsored">Sponsored&nbsp;·&nbsp;</span>}
       <span>{text}</span>
@@ -97,8 +99,8 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
         @media (prefers-reduced-motion: reduce) { .mini-bar-ticker-track { animation: none !important; transform: translateX(0) !important; } }
       `}</style>
       <div className={`mini-bar-ticker-track ${directionClass}`} style={{ animationDuration: `${duration}s` }}>
-        {segment}
-        {React.cloneElement(segment, { 'aria-hidden': true, tabIndex: -1 })}
+        {renderSegment()}
+        {renderSegment(true)}
       </div>
     </div>
   );

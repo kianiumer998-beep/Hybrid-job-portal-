@@ -209,6 +209,60 @@ export class AdRepository {
     return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
   }
 
+  /**
+   * Reads only approved, currently-active campaign records used by public placements.
+   * Filtering approval status in MongoDB avoids loading pending/rejected campaigns
+   * into the public inventory before the schedule check.
+   */
+  static async getPublicActiveApprovedAsync(filters?: { placement?: string }): Promise<AdvertisementRecord[]> {
+    if (!usesMongo()) {
+      return this.getAll({ status: 'active', placement: filters?.placement })
+        .filter((ad: any) => ad && ad.approvalStatus === 'Approved');
+    }
+    await ensureLegacyAdsMigrated();
+    const query: Record<string, any> = { status: 'active', approvalStatus: 'Approved' };
+    if (filters?.placement) query.placement = filters.placement;
+    const collection = await getAdsCollection();
+    const docs = await withMongoTimeout(
+      collection.find(query, { maxTimeMS: 15000 }).sort({ createdAt: -1 }).toArray(),
+      20000,
+      'public ads list'
+    );
+    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
+  }
+
+  /**
+   * Retrieves campaigns for one authenticated owner with a Mongo-side owner filter.
+   * This replaces fetching the entire campaign collection and filtering it in Node.
+   * All legacy owner aliases are included to preserve older account records.
+   */
+  static async getOwnedAsync(
+    userId: string,
+    filters?: { status?: string; placement?: string }
+  ): Promise<AdvertisementRecord[]> {
+    const ownerId = String(userId || '').trim();
+    if (!ownerId) return [];
+    const ownerFields = ['submittedByUserId', 'ownerUserId', 'advertiserUserId', 'createdByUserId', 'userId'];
+    if (!usesMongo()) {
+      return this.getAll(filters).filter((ad: any) =>
+        ownerFields.some((field) => ad && ad[field] !== undefined && ad[field] !== null && String(ad[field]).trim() === ownerId)
+      );
+    }
+    await ensureLegacyAdsMigrated();
+    const query: Record<string, any> = {
+      $or: ownerFields.map((field) => ({ [field]: ownerId }))
+    };
+    if (filters?.status) query.status = filters.status;
+    if (filters?.placement) query.placement = filters.placement;
+    const collection = await getAdsCollection();
+    const docs = await withMongoTimeout(
+      collection.find(query, { maxTimeMS: 15000 }).sort({ createdAt: -1 }).toArray(),
+      20000,
+      'owner ads list'
+    );
+    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
+  }
+
   static async getByIdAsync(id: string): Promise<AdvertisementRecord | null> {
     if (!id) return null;
     if (!usesMongo()) return this.getById(id);

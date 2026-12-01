@@ -4753,16 +4753,25 @@ export default function App() {
 
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
-      {landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false && (() => {
+      {(landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false || campaignConfig.placementOptions.some((o) => o.id === 'top-header-mini-bar' && o.isEnabled === true)) && (() => {
+        const topSponsorSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
         const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
+        const miniBarCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar');
         return (
           <TopBannerAd
             ads={advertisements}
             currentPage={activeTab}
             onAdClick={handleAdClick}
             onNavigateTab={setActiveTab}
-            showDemoCardIfEmpty={topHeaderCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false && (campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.displayMode !== 'manual' || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnCategory === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnPlacement === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnEachCard === true)}
-            isEnabled={topHeaderCfg?.isEnabled !== false}
+            showDemoCardIfEmpty={topSponsorSectionEnabled && topHeaderCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false && (campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.displayMode !== 'manual' || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnCategory === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnPlacement === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnEachCard === true)}
+            isEnabled={topSponsorSectionEnabled && topHeaderCfg?.isEnabled !== false}
+            miniBarEnabled={miniBarCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
+            miniBarRotationSettings={miniBarCfg?.rotationSettings}
+            miniBarDesktopMaxWidthPx={miniBarCfg?.miniBarDesktopMaxWidthPx}
+            miniBarMobileMaxWidthPercent={miniBarCfg?.miniBarMobileMaxWidthPercent}
+            miniBarDesktopFontSize={miniBarCfg?.miniBarDesktopFontSize}
+            miniBarMobileFontSize={miniBarCfg?.miniBarMobileFontSize}
+            miniBarShowSponsoredLabel={miniBarCfg?.miniBarShowSponsoredLabel}
             bannerDimensions={campaignConfig.bannerDimensions}
             bannerAppearance={campaignConfig.bannerAppearance}
             bannerBehavior={campaignConfig.bannerBehavior}

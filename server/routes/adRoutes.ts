@@ -168,6 +168,26 @@ adRouter.get('/', authMiddleware, async (req, res) => {
 adRouter.post('/', requireAuth, async (req: any, res) => {
   try {
     const adData = { ...(req.body || {}) };
+    if (String(adData.placement || '') === 'top-header-mini-bar') {
+      const submittedImage = [adData.imageUrl, adData.image, adData.imageData, adData.imageBase64, adData.creativeImage]
+        .some((value) => typeof value === 'string' && value.trim().length > 0);
+      if (submittedImage) {
+        return res.status(400).json({ success: false, message: 'Mini Bar campaigns are text-only. Remove the image and submit text with an optional CTA link.' });
+      }
+      const destination = typeof adData.ctaUrl === 'string' ? adData.ctaUrl.trim() : '';
+      if (destination && !/^(https?:\\/\\/|#)/i.test(destination)) {
+        return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
+      }
+      adData.imageUrl = undefined;
+      delete adData.image;
+      delete adData.imageData;
+      delete adData.imageBase64;
+      delete adData.creativeImage;
+      adData.headline = String(adData.headline || adData.title || '').trim().slice(0, 160);
+      adData.bodyText = String(adData.bodyText || '').trim().slice(0, 500);
+      adData.ctaUrl = destination || undefined;
+      adData.ctaText = destination ? String(adData.ctaText || '').trim().slice(0, 40) || 'Click Now' : undefined;
+    }
     const authUserId = req.user?.userId || req.user?.id;
     const isAdmin =
       req.user?.role === 'Admin' ||
@@ -1322,6 +1342,23 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       // Never pass unchanged client-supplied fields to the repository. This prevents
       // full-object UI payloads from writing protected ownership/payment metadata.
       safeUpdates = Object.fromEntries(changedFields.map((key) => [key, updates[key]]));
+    }
+
+    const effectivePlacement = String(safeUpdates.placement ?? existingAd.placement ?? '');
+    if (effectivePlacement === 'top-header-mini-bar') {
+      const destination = typeof safeUpdates.ctaUrl === 'string'
+        ? safeUpdates.ctaUrl.trim()
+        : String(existingAd.ctaUrl || '').trim();
+      if (destination && !/^(https?:\\/\\/|#)/i.test(destination)) {
+        return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
+      }
+      safeUpdates.imageUrl = '';
+      safeUpdates.headline = String(safeUpdates.headline ?? existingAd.headline ?? existingAd.title ?? '').trim().slice(0, 160);
+      safeUpdates.bodyText = String(safeUpdates.bodyText ?? existingAd.bodyText ?? '').trim().slice(0, 500);
+      safeUpdates.ctaUrl = destination || '';
+      safeUpdates.ctaText = destination
+        ? String(safeUpdates.ctaText ?? existingAd.ctaText ?? '').trim().slice(0, 40) || 'Click Now'
+        : '';
     }
 
     const updated = await AdRepository.updateAsync(req.params.id, safeUpdates);

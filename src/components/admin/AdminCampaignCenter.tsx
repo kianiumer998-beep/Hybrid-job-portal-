@@ -443,7 +443,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       ...(editingAd || {}),
       id: editingAd ? editingAd.id : 'ad-' + Date.now(),
       title: formTitle.trim() || 'Untitled Campaign',
-      type: formType,
+      type: formPlacement === 'top-header-mini-bar' ? 'banner' : formType,
       targetPages: formTargetPages.length > 0 ? formTargetPages : ['all'],
       placement: formPlacement,
       status: formStatus,
@@ -1534,7 +1534,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   <div>
                     <label className="text-xs font-bold text-slate-300">Ad Format</label>
                     <select
-                      value={formType}
+                      disabled={formPlacement === 'top-header-mini-bar'}
+                      value={formPlacement === 'top-header-mini-bar' ? 'banner' : formType}
                       onChange={(e) => setFormType(e.target.value as AdType)}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >

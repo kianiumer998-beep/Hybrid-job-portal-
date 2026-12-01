@@ -163,18 +163,7 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
       <div className="space-y-3 border-t border-slate-800 pt-4">
         <h4 className="text-xs font-black uppercase tracking-wide text-slate-300">Mini Bar Responsive Appearance</h4>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <label className={labelClass}>
-            <span>Desktop max width (px)</span>
-            <input type="number" min={160} max={900} step={10} value={placement.miniBarDesktopMaxWidthPx ?? 560}
-              onChange={(e) => onUpdatePlacement({ miniBarDesktopMaxWidthPx: Math.min(900, Math.max(160, Math.floor(Number(e.target.value) || 560))) })}
-              className={fieldClass} />
-          </label>
-          <label className={labelClass}>
-            <span>Mobile max width (%)</span>
-            <input type="number" min={30} max={90} step={1} value={placement.miniBarMobileMaxWidthPercent ?? 62}
-              onChange={(e) => onUpdatePlacement({ miniBarMobileMaxWidthPercent: Math.min(90, Math.max(30, Math.floor(Number(e.target.value) || 62))) })}
-              className={fieldClass} />
-          </label>
+          <div className="col-span-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[10px] text-slate-500">Ticker width is full mobile screen and full responsive desktop row; height is fixed to the compact 32px bar.</div>
           <label className={labelClass}>
             <span>Desktop text size</span>
             <select value={placement.miniBarDesktopFontSize || 'compact'} onChange={(e) => onUpdatePlacement({ miniBarDesktopFontSize: e.target.value as 'compact' | 'standard' })} className={fieldClass}>

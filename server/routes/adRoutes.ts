@@ -175,7 +175,8 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         return res.status(400).json({ success: false, message: 'Mini Bar campaigns are text-only. Remove the image and submit text with an optional CTA link.' });
       }
       const destination = typeof adData.ctaUrl === 'string' ? adData.ctaUrl.trim() : '';
-      if (destination && !/^(https?:\\/\\/|#)/i.test(destination)) {
+      const destinationLower = destination.toLowerCase();
+      if (destination && !(destinationLower.startsWith('https://') || destinationLower.startsWith('http://') || destination.startsWith('#'))) {
         return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
       }
       adData.imageUrl = undefined;
@@ -1349,7 +1350,8 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       const destination = typeof safeUpdates.ctaUrl === 'string'
         ? safeUpdates.ctaUrl.trim()
         : String(existingAd.ctaUrl || '').trim();
-      if (destination && !/^(https?:\\/\\/|#)/i.test(destination)) {
+      const destinationLower = destination.toLowerCase();
+      if (destination && !(destinationLower.startsWith('https://') || destinationLower.startsWith('http://') || destination.startsWith('#'))) {
         return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
       }
       safeUpdates.imageUrl = '';

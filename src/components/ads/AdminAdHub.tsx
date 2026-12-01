@@ -237,7 +237,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   const handleToggleMiniBarEnabled = (enabled: boolean) => {
     setEditableCampaignConfig((previous) => {
       const currentDisplay = previous.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
-      const currentMiniBarRule = currentDisplay.adPlacements['top-header-mini-bar'] ||
+      const currentAdPlacements = currentDisplay.adPlacements || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements;
+      const currentMiniBarRule = currentAdPlacements['top-header-mini-bar'] ||
         DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements['top-header-mini-bar'];
       return {
         ...previous,
@@ -247,7 +248,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         adOpportunityDisplay: {
           ...currentDisplay,
           adPlacements: {
-            ...currentDisplay.adPlacements,
+            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements,
+            ...currentAdPlacements,
             'top-header-mini-bar': { ...currentMiniBarRule, enabled }
           }
         }

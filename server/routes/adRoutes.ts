@@ -452,10 +452,26 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               message: 'Forbidden: Payment transaction is already linked to another campaign.'
             });
           }
+          let repairedLinkedPayment: any = null;
           try {
             const expectedDraftRef = /^ad-user-[a-z0-9-]+$/i.test(String(verifiedTx.adIdRef || '')) ? String(verifiedTx.adIdRef) : undefined;
-            await PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title, expectedDraftRef);
-          } catch {}
+            repairedLinkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title, expectedDraftRef);
+          } catch (linkErr: any) {
+            return res.status(503).json({
+              success: false,
+              advertisement: alreadyLinkedAd,
+              transaction: verifiedTx,
+              message: linkErr?.message || 'Campaign exists, but its Purchase ID link needs finance reconciliation.'
+            });
+          }
+          if (!repairedLinkedPayment || String(repairedLinkedPayment.adIdRef || '') !== String(alreadyLinkedAd.id)) {
+            return res.status(503).json({
+              success: false,
+              advertisement: alreadyLinkedAd,
+              transaction: verifiedTx,
+              message: 'Campaign exists, but its Purchase ID link could not be confirmed. Do not pay again; finance reconciliation is required.'
+            });
+          }
           return res.status(200).json({
             success: true,
             advertisement: alreadyLinkedAd,

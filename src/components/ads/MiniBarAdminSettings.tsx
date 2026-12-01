@@ -4,7 +4,8 @@ import {
   CampaignPlacementOption,
   PlacementRotationConfig,
   PlacementSequenceMode,
-  DEFAULT_PLACEMENT_ROTATION_CONFIG
+  DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  MiniBarDisplayLocation
 } from '../../types/ad';
 
 interface MiniBarAdminSettingsProps {
@@ -54,6 +55,16 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
 
   const fieldClass = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-white';
   const labelClass = 'space-y-1 text-[11px] font-semibold text-slate-400';
+  const selectedLocations: MiniBarDisplayLocation[] = placement.miniBarLocations?.length
+    ? placement.miniBarLocations
+    : ['top-header'];
+  const locations: { id: MiniBarDisplayLocation; label: string; description: string }[] = [
+    { id: 'top-header', label: 'Top / Your Ad Here area', description: 'Compact ticker in the top commercial area; existing Top Header Banner remains untouched.' },
+    { id: 'below-announcement', label: 'Below site announcement', description: 'Immediately after the site-wide announcement message.' },
+    { id: 'below-promo-banner', label: 'Below promotional banner', description: 'After the landing page promotional banner section.' },
+    { id: 'before-job-feed', label: 'Future jobs / before job feed', description: 'At the start of the jobs area, before the job cards.' },
+    { id: 'inline-job-feed', label: 'Inline job feed', description: 'Within the jobs area, between filters / premium access and job cards.' }
+  ];
 
   return (
     <section className="rounded-2xl border border-emerald-500/25 bg-slate-900 p-4 sm:p-6 space-y-5">
@@ -163,7 +174,15 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
       <div className="space-y-3 border-t border-slate-800 pt-4">
         <h4 className="text-xs font-black uppercase tracking-wide text-slate-300">Mini Bar Responsive Appearance</h4>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="col-span-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[10px] text-slate-500">Ticker width is full mobile screen and full responsive desktop row; height is fixed to the compact 32px bar.</div>
+          <label className={labelClass}>
+            <span>Bar height (px)</span>
+            <input type="number" min={20} max={64} step={1}
+              value={placement.miniBarHeightPx ?? 28}
+              onChange={(e) => onUpdatePlacement({ miniBarHeightPx: Math.min(64, Math.max(20, Math.floor(Number(e.target.value) || 28))) })}
+              className={fieldClass} />
+            <span className="text-[10px] text-slate-500">Default 28px — matches the compact Your Ad Here control area.</span>
+          </label>
+          <div className="col-span-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[10px] text-slate-500">Width remains full mobile viewport and responsive desktop row. Height can be adjusted independently.</div>
           <label className={labelClass}>
             <span>Desktop text size</span>
             <select value={placement.miniBarDesktopFontSize || 'compact'} onChange={(e) => onUpdatePlacement({ miniBarDesktopFontSize: e.target.value as 'compact' | 'standard' })} className={fieldClass}>
@@ -176,6 +195,32 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
               <option value="compact">Compact</option><option value="standard">Standard</option>
             </select>
           </label>
+        </div>
+        <div className="space-y-2 border-t border-slate-800 pt-4">
+          <div>
+            <h4 className="text-xs font-black uppercase tracking-wide text-slate-300">Mini Bar Display Locations</h4>
+            <p className="mt-1 text-[10px] text-slate-500">Select where this same placement can appear. Top Header Banner and its existing controls are not changed.</p>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full min-w-[520px] text-left text-[11px]">
+              <thead className="bg-slate-950 text-slate-400"><tr><th className="p-3">Enable</th><th className="p-3">Placement</th><th className="p-3">Description</th></tr></thead>
+              <tbody>
+                {locations.map((location) => (
+                  <tr key={location.id} className="border-t border-slate-800">
+                    <td className="p-3"><input type="checkbox" checked={selectedLocations.includes(location.id)}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? Array.from(new Set([...selectedLocations, location.id]))
+                          : selectedLocations.filter((id) => id !== location.id);
+                        onUpdatePlacement({ miniBarLocations: next.length ? next : ['top-header'] });
+                      }} className="accent-emerald-400" /></td>
+                    <td className="p-3 font-bold text-white">{location.label}</td>
+                    <td className="p-3 text-slate-400">{location.description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
         <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer">
           <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}

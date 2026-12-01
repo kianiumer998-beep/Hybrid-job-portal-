@@ -1,4 +1,5 @@
-import { Database } from '../database';
+import { Collection } from 'mongodb';
+import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
 export interface AdvertisementRecord {
   id: string;
@@ -36,179 +37,135 @@ export interface AdvertisementRecord {
   [key: string]: any;
 }
 
-const processedClickKeys = new Map<string, number>();
-const processedImpressionKeys = new Map<string, number>();
-const MAX_IDEMPOTENCY_ENTRIES = 5000;
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-
-function hasProcessedIdempotencyKey(store: Map<string, number>, key: string): boolean {
-  const timestamp = store.get(key);
-  if (timestamp === undefined) return false;
-  if (Date.now() - timestamp > IDEMPOTENCY_TTL_MS) {
-    store.delete(key);
-    return false;
+function assertMongoConfigured(): void {
+  if (!isMongoConfigured()) {
+    throw new Error('MongoDB is required for advertisement campaigns. Configure MONGODB_URI; JSON/in-memory fallback is disabled.');
   }
-  return true;
 }
 
-function recordBoundedIdempotencyKey(store: Map<string, number>, key: string): void {
-  const now = Date.now();
-  if (store.size >= MAX_IDEMPOTENCY_ENTRIES) {
-    for (const [k, ts] of store.entries()) {
-      if (now - ts > IDEMPOTENCY_TTL_MS) {
-        store.delete(k);
-      }
-    }
-    while (store.size >= MAX_IDEMPOTENCY_ENTRIES) {
-      const oldestKey = store.keys().next().value;
-      if (oldestKey === undefined) break;
-      store.delete(oldestKey);
-    }
-  }
-  store.set(key, now);
+async function adsCollection(): Promise<Collection<any>> {
+  assertMongoConfigured();
+  return getAdsCollection();
+}
+
+function normalizeAd(doc: any): AdvertisementRecord | null {
+  if (!doc) return null;
+  const { _id, ...record } = doc;
+  return {
+    ...record,
+    id: String(record.id || (_id ? _id.toString() : '')),
+    impressions: Number.isFinite(Number(record.impressions)) ? Number(record.impressions) : 0,
+    clicks: Number.isFinite(Number(record.clicks)) ? Number(record.clicks) : 0
+  } as AdvertisementRecord;
+}
+
+function cleanUpdates(updates: Partial<AdvertisementRecord>): Record<string, any> {
+  const safe = { ...(updates as Record<string, any>) };
+  delete safe._id;
+  delete safe.id;
+  delete safe.createdAt;
+  safe.updatedAt = new Date().toISOString();
+  return safe;
 }
 
 export class AdRepository {
-  static getAll(filters?: { status?: string; placement?: string }): AdvertisementRecord[] {
-    let ads = Database.getAds() || [];
-    if (filters?.status) {
-      ads = ads.filter(a => a.status === filters.status);
-    }
-    if (filters?.placement) {
-      ads = ads.filter(a => a.placement === filters.placement);
-    }
-    return ads;
-  }
-
-  static getById(id: string): AdvertisementRecord | null {
-    const ads = Database.getAds() || [];
-    return ads.find(a => a.id === id) || null;
-  }
-
-  static findByWalletTxId(walletTxId: string): AdvertisementRecord | null {
-    if (!walletTxId) return null;
-    const ads = Database.getAds() || [];
-    return (
-      ads.find(
-        (a: any) =>
-          a &&
-          (String(a.walletTxId || '') === String(walletTxId) ||
-            String(a.paymentTransactionId || '') === String(walletTxId) ||
-            String(a.transactionRef || '') === String(walletTxId))
-      ) || null
-    );
-  }
-
-  static findByIdempotencyKey(key: string): AdvertisementRecord | null {
-    if (!key) return null;
-    const ads = Database.getAds() || [];
-    return ads.find((a: any) => a && String(a.idempotencyKey || '') === String(key)) || null;
-  }
-
-  static create(adData: Partial<AdvertisementRecord>): AdvertisementRecord {
-    const ads = Database.getAds() || [];
-    const newAd: AdvertisementRecord = {
-      id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      title: adData.title || 'Untitled Advertisement',
-      placement: adData.placement || 'sidebar',
-      status: adData.status || 'active',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ...adData,
-      clicks: 0,
-      impressions: 0
-    };
-    ads.push(newAd);
-    Database.saveAds(ads);
-    return newAd;
-  }
-
-  static update(id: string, updates: Partial<AdvertisementRecord>): AdvertisementRecord | null {
-    const ads = Database.getAds() || [];
-    const idx = ads.findIndex(a => a.id === id);
-    if (idx === -1) return null;
-
-    const updated = {
-      ...ads[idx],
-      ...updates,
-      updatedAt: new Date().toISOString()
-    };
-    ads[idx] = updated;
-    Database.saveAds(ads);
-    return updated;
-  }
-
-  static delete(id: string): boolean {
-    const ads = Database.getAds() || [];
-    const filtered = ads.filter(a => a.id !== id);
-    if (filtered.length === ads.length) return false;
-    Database.saveAds(filtered);
-    return true;
-  }
-
-  static recordClick(id: string): boolean {
-    const ad = this.getById(id);
-    if (!ad) return false;
-    this.update(id, { clicks: (ad.clicks || 0) + 1 });
-    return true;
-  }
-
-  static recordImpression(id: string): boolean {
-    const ad = this.getById(id);
-    if (!ad) return false;
-    this.update(id, { impressions: (ad.impressions || 0) + 1 });
-    return true;
-  }
-
   static async getAllAsync(filters?: { status?: string; placement?: string }): Promise<AdvertisementRecord[]> {
-    return this.getAll(filters);
+    const collection = await adsCollection();
+    const query: Record<string, any> = {};
+    if (filters?.status) query.status = filters.status;
+    if (filters?.placement) query.placement = filters.placement;
+    const docs = await withMongoTimeout(
+      collection.find(query).sort({ createdAt: -1, _id: -1 }).toArray(),
+      12000,
+      'advertisement campaign list'
+    );
+    return docs.map(normalizeAd).filter(Boolean) as AdvertisementRecord[];
+  }
+
+  static async getById(id: string): Promise<AdvertisementRecord | null> {
+    const collection = await adsCollection();
+    const doc = await withMongoTimeout(collection.findOne({ id: String(id) }), 10000, 'advertisement campaign lookup');
+    return normalizeAd(doc);
+  }
+
+  static async findByWalletTxId(walletTxId: string): Promise<AdvertisementRecord | null> {
+    if (!walletTxId) return null;
+    const collection = await adsCollection();
+    const value = String(walletTxId);
+    const doc = await withMongoTimeout(collection.findOne({
+      $or: [{ walletTxId: value }, { paymentTransactionId: value }, { transactionRef: value }]
+    }), 10000, 'campaign payment lookup');
+    return normalizeAd(doc);
+  }
+
+  static async findByIdempotencyKey(key: string): Promise<AdvertisementRecord | null> {
+    if (!key) return null;
+    const collection = await adsCollection();
+    const doc = await withMongoTimeout(collection.findOne({ idempotencyKey: String(key) }), 10000, 'campaign idempotency lookup');
+    return normalizeAd(doc);
   }
 
   static async createAsync(adData: Partial<AdvertisementRecord>): Promise<AdvertisementRecord> {
-    return this.create(adData);
+    const collection = await adsCollection();
+    const now = new Date().toISOString();
+    const newAd: AdvertisementRecord = {
+      id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: adData.title || 'Untitled Advertisement',
+      placement: adData.placement || 'sidebar',
+      status: adData.status || 'active',
+      createdAt: adData.createdAt || now,
+      updatedAt: now,
+      impressions: Number(adData.impressions) || 0,
+      clicks: Number(adData.clicks) || 0,
+      ...adData
+    } as AdvertisementRecord;
+    delete (newAd as any)._id;
+    await withMongoTimeout(collection.insertOne(newAd), 12000, 'campaign create');
+    return newAd;
   }
 
   static async updateAsync(id: string, updates: Partial<AdvertisementRecord>): Promise<AdvertisementRecord | null> {
-    return this.update(id, updates);
-  }
-
-  static async deleteAsync(id: string): Promise<boolean> {
-    return this.delete(id);
-  }
-
-  static async trackClickAsync(id: string, _options?: any): Promise<AdvertisementRecord | null> {
-    const idempotencyKey = typeof _options?.idempotencyKey === 'string' ? _options.idempotencyKey.trim() : '';
-    if (idempotencyKey) {
-      const compositeKey = `${id}:${idempotencyKey}`;
-      if (hasProcessedIdempotencyKey(processedClickKeys, compositeKey)) {
-        return this.getById(id);
-      }
-      const recorded = this.recordClick(id);
-      if (recorded) {
-        recordBoundedIdempotencyKey(processedClickKeys, compositeKey);
-      }
-      return this.getById(id);
-    }
-
-    this.recordClick(id);
+    const collection = await adsCollection();
+    const result = await withMongoTimeout(
+      collection.updateOne({ id: String(id) }, { $set: cleanUpdates(updates) }),
+      10000,
+      'campaign update'
+    );
+    if (!result.matchedCount) return null;
     return this.getById(id);
   }
 
-  static async trackImpressionAsync(id: string, _options?: any): Promise<AdvertisementRecord | null> {
-    const idempotencyKey = typeof _options?.idempotencyKey === 'string' ? _options.idempotencyKey.trim() : '';
-    if (idempotencyKey) {
-      const compositeKey = `${id}:${idempotencyKey}`;
-      if (hasProcessedIdempotencyKey(processedImpressionKeys, compositeKey)) {
-        return this.getById(id);
-      }
-      const recorded = this.recordImpression(id);
-      if (recorded) {
-        recordBoundedIdempotencyKey(processedImpressionKeys, compositeKey);
-      }
-      return this.getById(id);
-    }
+  static async deleteAsync(id: string): Promise<boolean> {
+    const collection = await adsCollection();
+    const result = await withMongoTimeout(collection.deleteOne({ id: String(id) }), 10000, 'campaign delete');
+    return result.deletedCount === 1;
+  }
 
-    this.recordImpression(id);
+  static async trackClickAsync(id: string, options?: any): Promise<AdvertisementRecord | null> {
+    return this.trackMetricAsync(id, 'clicks', options?.idempotencyKey);
+  }
+
+  static async trackImpressionAsync(id: string, options?: any): Promise<AdvertisementRecord | null> {
+    return this.trackMetricAsync(id, 'impressions', options?.idempotencyKey);
+  }
+
+  private static async trackMetricAsync(
+    id: string,
+    metric: 'clicks' | 'impressions',
+    rawIdempotencyKey?: unknown
+  ): Promise<AdvertisementRecord | null> {
+    const collection = await adsCollection();
+    const key = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey.trim().slice(0, 200) : '';
+    const filter: Record<string, any> = { id: String(id) };
+    const update: Record<string, any> = { $inc: { [metric]: 1 }, $set: { updatedAt: new Date().toISOString() } };
+    if (key) {
+      const keyField = metric === 'clicks' ? 'clickIdempotencyKeys' : 'impressionIdempotencyKeys';
+      filter[keyField] = { $ne: key };
+      update.$push = { [keyField]: { $each: [key], $slice: -500 } };
+    }
+    const result = await withMongoTimeout(collection.updateOne(filter, update), 10000, `campaign ${metric} tracking`);
+    if (!result.matchedCount && key) return this.getById(id);
+    if (!result.matchedCount) return null;
     return this.getById(id);
   }
 }

@@ -423,10 +423,6 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
       return;
     }
-    if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
-      alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
-      return;
-    }
 
     const calc = calculateCampaignCost(
       pricingConfig,

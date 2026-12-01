@@ -184,6 +184,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       delete adData.imageData;
       delete adData.imageBase64;
       delete adData.creativeImage;
+      adData.type = 'banner';
       adData.headline = String(adData.headline || adData.title || '').trim().slice(0, 160);
       adData.bodyText = String(adData.bodyText || '').trim().slice(0, 500);
       adData.ctaUrl = destination || undefined;

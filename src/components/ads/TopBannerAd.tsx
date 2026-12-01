@@ -58,6 +58,14 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  // Preserve the legacy banner's responsive dimension behavior.
+  const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 640 : false);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   // Demo fallback ad if no active banner is available
   const demoBannerAd: Advertisement = useMemo(() => ({
     id: 'demo-your-ad-here',

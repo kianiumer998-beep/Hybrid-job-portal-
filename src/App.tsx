@@ -36,6 +36,7 @@ import { PaymentVerificationResult } from './components/admin/AdminPaymentVerifi
 import { BulkJobImportResult } from './components/admin/AdminDataBackupHub';
 
 import { TopBannerAd } from './components/ads/TopBannerAd';
+import { MiniBarTicker } from './components/ads/MiniBarTicker';
 import { PopupAdModal } from './components/ads/PopupAdModal';
 import { ToastNotificationAd } from './components/ads/ToastNotificationAd';
 import { AdNotificationDrawer } from './components/ads/AdNotificationDrawer';
@@ -4751,12 +4752,25 @@ export default function App() {
         </div>
       )}
 
+      {/* Mini Bar is a separate, text-only ticker. Its own placement settings
+          do not depend on the legacy Top Header banner/customizer settings. */}
+      <MiniBarTicker
+        ads={advertisements}
+        currentPage={activeTab}
+        onAdClick={handleAdClick}
+        enabled={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.isEnabled === true
+          && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
+        rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.rotationSettings}
+        scrollDirection={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarScrollDirection}
+        scrollDurationSeconds={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarScrollDurationSeconds}
+        showSponsoredLabel={campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar')?.miniBarShowSponsoredLabel !== false}
+      />
+
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
-      {(landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false || campaignConfig.placementOptions.some((o) => o.id === 'top-header-mini-bar' && o.isEnabled === true)) && (() => {
+      {landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false && (() => {
         const topSponsorSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
         const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
-        const miniBarCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar');
         return (
           <TopBannerAd
             ads={advertisements}
@@ -4765,13 +4779,6 @@ export default function App() {
             onNavigateTab={setActiveTab}
             showDemoCardIfEmpty={topSponsorSectionEnabled && topHeaderCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false && (campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.displayMode !== 'manual' || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnCategory === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnPlacement === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnEachCard === true)}
             isEnabled={topSponsorSectionEnabled && topHeaderCfg?.isEnabled !== false}
-            miniBarEnabled={miniBarCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
-            miniBarRotationSettings={miniBarCfg?.rotationSettings}
-            miniBarDesktopMaxWidthPx={miniBarCfg?.miniBarDesktopMaxWidthPx}
-            miniBarMobileMaxWidthPercent={miniBarCfg?.miniBarMobileMaxWidthPercent}
-            miniBarDesktopFontSize={miniBarCfg?.miniBarDesktopFontSize}
-            miniBarMobileFontSize={miniBarCfg?.miniBarMobileFontSize}
-            miniBarShowSponsoredLabel={miniBarCfg?.miniBarShowSponsoredLabel}
             bannerDimensions={campaignConfig.bannerDimensions}
             bannerAppearance={campaignConfig.bannerAppearance}
             bannerBehavior={campaignConfig.bannerBehavior}

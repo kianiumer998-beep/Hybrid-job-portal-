@@ -168,6 +168,12 @@ export async function getUsersCollection(): Promise<Collection<any>> {
   return db.collection('users');
 }
 
+/** Durable advertisement campaign records; never seeded from data/ads.json. */
+export async function getAdsCollection(): Promise<Collection<any>> {
+  const db = await getMongoDb();
+  return db.collection('ads');
+}
+
 /**
  * Executes a MongoDB operation with automated retry logic on transient failures.
  */
@@ -197,6 +203,7 @@ async function initMongoIndexes(db: Db): Promise<void> {
     const scraperRunsColl = db.collection('scraper_runs');
     const scraperGroupsColl = db.collection('scraper_groups');
     const usersColl = db.collection('users');
+    const adsColl = db.collection('ads');
 
     await jobsColl.createIndexes([
       { key: { id: 1 }, unique: true },
@@ -227,6 +234,17 @@ async function initMongoIndexes(db: Db): Promise<void> {
 
     await usersColl.createIndex({ id: 1 }, { unique: true })
       .catch(e => console.warn('[MongoDB] Users index note:', e.message));
+
+    // Keep these indexes non-unique to avoid blocking legacy campaign records.
+    await adsColl.createIndexes([
+      { key: { id: 1 } },
+      { key: { status: 1, placement: 1, createdAt: -1 } },
+      { key: { submittedByUserId: 1, createdAt: -1 } },
+      { key: { walletTxId: 1 } },
+      { key: { paymentTransactionId: 1 } },
+      { key: { transactionRef: 1 } },
+      { key: { idempotencyKey: 1 } }
+    ]).catch(e => console.warn('[MongoDB] Advertisement indexes setup note:', e.message));
 
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {

@@ -311,7 +311,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   const handleUpdatePlacementRotation = (placementId: AdPlacement, updates: Partial<PlacementRotationConfig>) => {
     setEditableCampaignConfig((previous) => {
-      const nextPlacementOptions = previous.placementOptions.map((option) => {
+      const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+      const nextPlacementOptions = options.map((option) => {
         if (option.id !== placementId) return option;
         const currentRot: PlacementRotationConfig = {
           ...DEFAULT_PLACEMENT_ROTATION_CONFIG,
@@ -322,6 +323,21 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
           rotationSettings: { ...currentRot, ...updates }
         };
       });
+      if (!options.some((option) => option.id === placementId) && placementId === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (option) => option.id === placementId
+        );
+        if (defaultOption) {
+          nextPlacementOptions.push({
+            ...defaultOption,
+            rotationSettings: {
+              ...DEFAULT_PLACEMENT_ROTATION_CONFIG,
+              ...(defaultOption.rotationSettings || {}),
+              ...updates
+            }
+          });
+        }
+      }
 
       const updatedOpt = nextPlacementOptions.find((o) => o.id === placementId);
       const nextRot = updatedOpt?.rotationSettings;
@@ -485,12 +501,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         [placementKey]: validMultiplier
       }
     }));
-    setEditableCampaignConfig(prev => ({
-      ...prev,
-      placementOptions: prev.placementOptions.map(opt =>
+    setEditableCampaignConfig(prev => {
+      const options = Array.isArray(prev.placementOptions) ? prev.placementOptions : [];
+      const exists = options.some((opt) => opt.id === placementKey);
+      const updatedOptions = options.map(opt =>
         opt.id === placementKey ? { ...opt, multiplier: validMultiplier } : opt
-      )
-    }));
+      );
+      if (!exists && placementKey === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (opt) => opt.id === placementKey
+        );
+        if (defaultOption) updatedOptions.push({ ...defaultOption, multiplier: validMultiplier });
+      }
+      return { ...prev, placementOptions: updatedOptions };
+    });
   };
 
   const getPlacementIcon = (placement: string) => {

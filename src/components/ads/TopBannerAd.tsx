@@ -58,7 +58,6 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  // Preserve the legacy banner's responsive dimension behavior.
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 640 : false);
 
   useEffect(() => {
@@ -66,6 +65,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
   // Demo fallback ad if no active banner is available
   const demoBannerAd: Advertisement = useMemo(() => ({
     id: 'demo-your-ad-here',
@@ -104,8 +104,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     const seqMode = rotationEnabled ? (rotationSettings?.sequenceMode || 'sequential_per_visit') : 'fixed';
     return getRotatedItems(filtered, 'ad_top-header', seqMode);
   }, [ads, currentPage, dismissedIds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
- 
-   // A real top-header campaign owns this placement even while pending, scheduled,
+
+  // A real top-header campaign owns this placement even while pending, scheduled,
   // paused or awaiting its start time. Do not replace it with synthetic demo creative.
   const hasConfiguredBannerCampaign = ads.some((ad) =>
     ad && ad.placement === 'top-header' && Boolean(ad.id) && !String(ad.id).startsWith('demo-')
@@ -274,19 +274,17 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       className="relative w-full z-30 mx-auto space-y-0"
     >
       {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
-        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
-
-          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
+          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
         </div>
       )}
-      {isEnabled && visibleBanners.map((activeBanner, slotIdx) => {
+      {visibleBanners.map((activeBanner, slotIdx) => {
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const isDemo = activeBanner.id === 'demo-your-ad-here';
 
         if (isDemo) {
           return (
-            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-end gap-2 py-1 min-w-0 overflow-hidden">
-
+            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleAction(activeBanner); }}

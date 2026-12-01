@@ -25,6 +25,37 @@ function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
   return true;
 }
 
+
+ 
+async function assertMiniBarPlacementCapacity(): Promise<void> {
+  const placementId = 'top-header-mini-bar';
+  const pricing = await PricingRepository.get();
+  const option = pricing?.campaignCustomizationConfig?.placementOptions?.find((item: any) => item.id === placementId);
+  if (!option || option.isEnabled !== true) {
+    const error: any = new Error('The mini-bar placement is disabled or unavailable.');
+    error.statusCode = 409;
+    throw error;
+  }
+  const maxSlots = Number(option.maxConcurrentSlots || 0);
+  const ads = await AdRepository.getAllAsync();
+  const now = Date.now();
+  const occupied = ads.filter((ad: any) => {
+    if (ad?.placement !== placementId || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
+    if (ad.approvalStatus === 'Rejected' || ad.paymentStatus === 'Refunded') return false;
+    const endValue = ad.scheduledEndAt || ad.endDate;
+    if (endValue) {
+      const endMs = new Date(String(endValue).replace(' ', 'T')).getTime();
+      if (Number.isFinite(endMs) && endMs < now) return false;
+    }
+    return true;
+  }).length;
+  if (!Number.isInteger(maxSlots) || maxSlots < 1 || maxSlots > 50 || occupied >= maxSlots) {
+    const error: any = new Error('All mini-bar campaign slots are currently reserved or the slot limit is not configured.');
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
 function isCampaignOwnedBy(ad: any, userId: string): boolean {
   if (!ad || !userId) return false;
   return [ad.submittedByUserId, ad.ownerUserId, ad.advertiserUserId, ad.createdByUserId, ad.userId]
@@ -260,13 +291,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         let creditPlacementLockKey: string | undefined;
         try {
           const requestedPlacement = String(adPricingInput.placement || adData.placement || '');
-          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card') {
+          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card' || requestedPlacement === 'top-header-mini-bar') {
             creditPlacementLockKey = requestedPlacement;
             if (activePlacementCreationLocks.has(creditPlacementLockKey)) {
               const slotLockError: any = new Error('A campaign for this placement is currently being booked. Please retry in a moment.');
               slotLockError.statusCode = 409; throw slotLockError;
             }
             activePlacementCreationLocks.add(creditPlacementLockKey);
+            if (creditPlacementLockKey === 'top-header-mini-bar') await assertMiniBarPlacementCapacity();
           }
           campaignCalc = await PricingRepository.calculateAdPrice(adPricingInput);
           if (!Number.isInteger(campaignCalc.durationHours)) {
@@ -546,7 +578,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         let placementLockKey: string | undefined;
         try {
           const requestedPlacement = String(adPricingInput.placement || adData.placement || '');
-          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card') {
+          if (requestedPlacement === 'promo-discount-banner' || requestedPlacement === 'dynamic-announcement-card' || requestedPlacement === 'top-header-mini-bar') {
             placementLockKey = requestedPlacement;
             if (activePlacementCreationLocks.has(placementLockKey)) {
               const slotLockError: any = new Error('A campaign for this placement is currently being booked. Please retry in a moment.');
@@ -554,6 +586,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               throw slotLockError;
             }
             activePlacementCreationLocks.add(placementLockKey);
+            if (placementLockKey === 'top-header-mini-bar') await assertMiniBarPlacementCapacity();
           }
           const paidSnapshot = verifiedTx.adPricingSnapshot || (verifiedTx.type === 'Wallet Deposit' ? verifiedTx.campaignPurchaseSnapshot : null);
           const isReservedManualCampaignPurchase = verifiedTx.type === 'Wallet Deposit' && Boolean(verifiedTx.campaignPurchaseSnapshot);
@@ -839,7 +872,24 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         });
       }
 
-      const newAd = await AdRepository.createAsync(adData);
+      let newAd: any;
+      let adminMiniBarLockHeld = false;
+      try {
+        if (String(adData.placement || '') === 'top-header-mini-bar') {
+          const lockKey = 'top-header-mini-bar';
+          if (activePlacementCreationLocks.has(lockKey)) {
+            const lockError: any = new Error('A mini-bar campaign is currently being booked. Please retry in a moment.');
+            lockError.statusCode = 409;
+            throw lockError;
+          }
+          activePlacementCreationLocks.add(lockKey);
+          adminMiniBarLockHeld = true;
+          await assertMiniBarPlacementCapacity();
+        }
+        newAd = await AdRepository.createAsync(adData);
+      } finally {
+        if (adminMiniBarLockHeld) activePlacementCreationLocks.delete('top-header-mini-bar');
+      }
 
       const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
         user: req.user?.name || 'Advertiser',

@@ -566,13 +566,28 @@ export class PaymentRepository {
     return txs[idx];
   }
 
-  static async linkAdvertisement(txId: string, adId: string, adTitle?: string): Promise<any | null> {
+  static async linkAdvertisement(txId: string, adId: string, adTitle?: string, expectedDraftAdId?: string): Promise<any | null> {
     if (!txId || !adId) return null;
     const tx = await this.getByIdAsync(txId);
     if (!tx) return null;
 
     const existingAdId = String(tx.adIdRef || '').trim();
-    if (existingAdId && existingAdId !== String(adId)) {
+    const draftRef = String(expectedDraftAdId || '').trim();
+    const mayFinalizeDraft = Boolean(
+      existingAdId &&
+      existingAdId === draftRef &&
+      existingAdId !== String(adId) &&
+      /^ad-user-[a-z0-9-]+$/i.test(existingAdId) &&
+      tx.type === 'Advertisement' &&
+      tx.paymentMethod === 'Wallet Balance' &&
+      tx.status === 'Success' &&
+      tx.walletMutationState === 'DEDUCTED' &&
+      tx.escrowStatus === 'HELD' &&
+      !tx.campaignId &&
+      tx.campaignPurchaseStatus !== 'CAMPAIGN_SUBMITTED'
+    );
+
+    if (existingAdId && existingAdId !== String(adId) && !mayFinalizeDraft) {
       throw new Error('This payment transaction is already linked to a different advertisement campaign. Finance reconciliation is required.');
     }
 
@@ -586,10 +601,46 @@ export class PaymentRepository {
     };
     if (adTitle) {
       updates.adTitleRef = adTitle;
-      if (!tx.jobTitleRef) {
-        updates.jobTitleRef = adTitle;
+      if (!tx.jobTitleRef) updates.jobTitleRef = adTitle;
+    }
+
+    if (mayFinalizeDraft && isMongoActive()) {
+      await ensureTransactionIndexesReady();
+      try {
+        const coll = await getTransactionsCollection();
+        const result = await coll.updateOne(
+          {
+            id: String(tx.id),
+            adIdRef: draftRef,
+            status: 'Success',
+            paymentMethod: 'Wallet Balance',
+            walletMutationState: 'DEDUCTED',
+            escrowStatus: 'HELD'
+          },
+          { $set: updates }
+        );
+        const current = await this.getByIdAsync(String(tx.id));
+        if (current && String(current.adIdRef || '') === String(adId)) return current;
+        if (!result?.matchedCount && current && String(current.adIdRef || '')) {
+          throw new Error('This payment transaction was finalized by another campaign submission. Finance reconciliation is required.');
+        }
+        throw new Error('Campaign Purchase ID draft reference could not be safely finalized.');
+      } catch (err: any) {
+        if (/Finance reconciliation|draft reference/.test(String(err?.message || ''))) throw err;
+        wrapMongoTransactionError(err);
       }
     }
+
+    if (mayFinalizeDraft && isPureInMemoryTest()) {
+      const current = inMemoryTransactions.get(String(tx.id));
+      if (!current || String(current.adIdRef || '') !== draftRef) {
+        throw new Error('This payment transaction was finalized by another campaign submission. Finance reconciliation is required.');
+      }
+      const finalized = { ...current, ...updates };
+      inMemoryTransactions.set(String(tx.id), finalized);
+      return finalized;
+    }
+
     const linked = await this.updateAsync(String(tx.id), updates);
     if (!linked || String(linked.adIdRef || '') !== String(adId)) {
       throw new Error('Advertisement campaign link could not be confirmed in the payment transaction.');

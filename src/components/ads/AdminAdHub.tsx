@@ -84,6 +84,7 @@ import {
 
 interface AdminAdHubProps {
   ads: Advertisement[];
+  adsLoadError?: string | null;
   onAddAd: (ad: Advertisement) => void;
   onUpdateAd: (ad: Advertisement) => void;
   onDeleteAd: (adId: string) => void;
@@ -102,6 +103,7 @@ interface AdminAdHubProps {
 
 export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   ads,
+  adsLoadError = null,
   onAddAd,
   onUpdateAd,
   onDeleteAd,
@@ -549,6 +551,10 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     const endTimestamp = new Date(Date.now() + calc.durationHours * 60 * 60 * 1000).toISOString().replace('T', ' ').substring(0, 16);
 
     const adData: Advertisement = {
+      // Preserve server-owned payment, transaction, ownership and escrow metadata
+      // when editing an existing campaign. The editor must not reconstruct or drop
+      // fields it does not expose in its form.
+      ...(editingAd || {}),
       id: editingAd ? editingAd.id : 'ad-' + Date.now(),
       title: formTitle.trim() || 'Untitled Campaign',
       type: formType,
@@ -560,7 +566,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       submittedByUserName: editingAd ? editingAd.submittedByUserName : 'System Admin',
       durationUnit: formDurationUnit,
       durationValue: formDurationValue,
-      durationDisplay: calc.durationDisplay,
+      durationDisplay: editingAd &&
+        formDurationUnit === (editingAd.durationUnit || 'days') &&
+        formDurationValue === (editingAd.durationValue || 1)
+          ? editingAd.durationDisplay
+          : calc.durationDisplay,
       scheduledStartAt: editingAd?.scheduledStartAt || nowStr,
       scheduledEndAt: editingAd?.scheduledEndAt || endTimestamp,
       campaignCostPkr: editingAd ? editingAd.campaignCostPkr : calc.totalCostPkr,
@@ -739,6 +749,13 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   return (
     <div className="admin-settings-mobile-compact space-y-6 text-white">
+      {adsLoadError && (mode === 'full' || mode === 'setup-only') && (
+        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="font-semibold">Campaign directory could not be fully refreshed</div>
+          <p className="mt-1">{adsLoadError}</p>
+          <p className="mt-1">Current entries may be incomplete. Refresh this page to retry, or sign in again if this is an authentication issue.</p>
+        </div>
+      )}
       
       {/* Top Metrics Cards */}
       {(mode === 'full' || mode === 'setup-only') && (

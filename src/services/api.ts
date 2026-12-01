@@ -1071,7 +1071,7 @@ export const api = {
       if (status) params.append('status', status);
       if (placement) params.append('placement', placement);
       return safeFetchJson(`${API_BASE}/ads?${params.toString()}`, {
-        // This endpoint is account-scoped. Never reuse another user's cached response.
+        // Account-scoped data must never be served from another user's cache.
         cache: 'no-store',
         headers: getAuthHeader()
       });

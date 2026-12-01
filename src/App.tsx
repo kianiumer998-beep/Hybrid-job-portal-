@@ -660,46 +660,60 @@ export default function App() {
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
   const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
+  const [adsLoadError, setAdsLoadError] = useState<string | null>(null);
   const adsLoadRequestRef = useRef(0);
 
   const loadBackendAds = useCallback(async () => {
     const requestId = ++adsLoadRequestRef.current;
     const requestToken = localStorage.getItem('hybrid_auth_token') || '';
+    setAdsLoadError(null);
 
-    try {
-      const res = await api.ads.getAll();
-      // Account switches can overlap requests. Ignore any response from an older
-      // session so a slower previous user's result cannot replace the current view.
-      if (
-        requestId !== adsLoadRequestRef.current ||
-        requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
-      ) {
-        return;
-      }
+    // Retry only transient list failures. Auth/permission failures must surface
+    // immediately so an expired admin session is never mistaken for an empty list.
+    let lastMessage = 'Campaign list could not be loaded.';
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await api.ads.getAll();
+        if (
+          requestId !== adsLoadRequestRef.current ||
+          requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
+        ) return;
 
-      if (res && res.success && Array.isArray(res.advertisements)) {
-        const seen = new Set<string>();
-        const normalizedAds: Advertisement[] = [];
-        for (const rawAd of res.advertisements) {
-          if (rawAd && rawAd.id && !seen.has(String(rawAd.id))) {
-            seen.add(String(rawAd.id));
-            normalizedAds.push(normalizeBackendAd(rawAd));
+        if (res && res.success && Array.isArray(res.advertisements)) {
+          const seen = new Set<string>();
+          const normalizedAds: Advertisement[] = [];
+          for (const rawAd of res.advertisements) {
+            if (rawAd && rawAd.id && !seen.has(String(rawAd.id))) {
+              seen.add(String(rawAd.id));
+              normalizedAds.push(normalizeBackendAd(rawAd));
+            }
           }
+          setAdvertisements(normalizedAds);
+          try { localStorage.removeItem('hybrid_portal_ads'); } catch {}
+          setAdsLoadError(null);
+          return;
         }
-        setAdvertisements(normalizedAds);
-        try {
-          localStorage.removeItem('hybrid_portal_ads');
-        } catch {}
-      } else {
-        console.error('[App] Campaign list was not loaded from the backend:', res?.message || 'Invalid /api/ads response');
-      }
-    } catch (err) {
-      if (requestId === adsLoadRequestRef.current) {
-        console.error('[App] Failed to load advertisements from backend /api/ads:', err);
+
+        lastMessage = String(res?.message || 'Invalid /api/ads response');
+        if (/401|403|unauthorized|forbidden|permission/i.test(lastMessage)) break;
+        if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 900));
+      } catch (err: any) {
+        if (requestId !== adsLoadRequestRef.current) return;
+        lastMessage = err?.message || 'Network error while loading campaigns.';
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
       }
     }
-  }, [normalizeBackendAd]);
 
+    if (requestId === adsLoadRequestRef.current) {
+      const visibleError = /401|unauthorized/i.test(lastMessage)
+        ? 'Admin session expired. Please sign in again to view all campaigns.'
+        : /403|forbidden|permission/i.test(lastMessage)
+        ? 'Your account does not have permission to view all campaigns.'
+        : 'Campaign list is temporarily unavailable. The visible Active campaigns are not the complete campaign directory. Retry loading.';
+      setAdsLoadError(visibleError);
+      console.error('[App] Campaign list load failed after retries:', lastMessage);
+    }
+  }, [normalizeBackendAd]);
   // Pricing Matrix Configuration State (Authoritative Backend /api/pricing)
   const [pricingConfig, setPricingConfig] = useState<AdPricingConfig>(DEFAULT_AD_PRICING_CONFIG);
 
@@ -4867,6 +4881,7 @@ export default function App() {
               void loadBackendAds();
             }}
             ads={advertisements}
+            adsLoadError={adsLoadError}
             onAddAd={handleAddAd}
             onUpdateAd={handleUpdateAd}
             onDeleteAd={handleDeleteAd}

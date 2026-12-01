@@ -139,6 +139,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       req.user?.role === 'Super Admin' ||
       Boolean(req.user && hasAdminPermission(req.user.role, 'advertisements.manage'));
 
+    const requestedDraftAdId = typeof adData.id === 'string' ? adData.id.trim() : '';
     const walletTxId = adData.walletTxId || adData.paymentTransactionId || adData.transactionId;
     const idempotencyKey =
       (typeof adData.idempotencyKey === 'string' && adData.idempotencyKey.trim()) ||
@@ -170,10 +171,13 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
           // A previous request may have saved the campaign but failed before linking the
           // payment record. Repair that link and verify it before reporting idempotent success.
+          const linkedTx = await PaymentRepository.getByIdAsync(String(existingByTx.walletTxId || existingByTx.paymentTransactionId || walletTxId));
+          const expectedDraftRef = /^ad-user-[a-z0-9-]+$/i.test(String(linkedTx?.adIdRef || '')) ? String(linkedTx.adIdRef) : undefined;
           const repairedPayment = await PaymentRepository.linkAdvertisement(
             String(existingByTx.walletTxId || existingByTx.paymentTransactionId || walletTxId),
             existingByTx.id,
-            existingByTx.title
+            existingByTx.title,
+            expectedDraftRef
           );
           if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByTx.id)) {
             return res.status(503).json({
@@ -201,7 +205,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
           const existingPaymentId = String(existingByKey.walletTxId || existingByKey.paymentTransactionId || '').trim();
           if (existingPaymentId) {
-            const repairedPayment = await PaymentRepository.linkAdvertisement(existingPaymentId, existingByKey.id, existingByKey.title);
+            const linkedTx = await PaymentRepository.getByIdAsync(existingPaymentId);
+            const expectedDraftRef = /^ad-user-[a-z0-9-]+$/i.test(String(linkedTx?.adIdRef || '')) ? String(linkedTx.adIdRef) : undefined;
+            const repairedPayment = await PaymentRepository.linkAdvertisement(existingPaymentId, existingByKey.id, existingByKey.title, expectedDraftRef);
             if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByKey.id)) {
               return res.status(503).json({
                 success: false,
@@ -446,13 +452,61 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               message: 'Forbidden: Payment transaction is already linked to another campaign.'
             });
           }
+          let repairedLinkedPayment: any = null;
           try {
-            await PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title);
-          } catch {}
+            const expectedDraftRef = /^ad-user-[a-z0-9-]+$/i.test(String(verifiedTx.adIdRef || '')) ? String(verifiedTx.adIdRef) : undefined;
+            repairedLinkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, alreadyLinkedAd.id, alreadyLinkedAd.title, expectedDraftRef);
+          } catch (linkErr: any) {
+            return res.status(503).json({
+              success: false,
+              advertisement: alreadyLinkedAd,
+              transaction: verifiedTx,
+              message: linkErr?.message || 'Campaign exists, but its Purchase ID link needs finance reconciliation.'
+            });
+          }
+          if (!repairedLinkedPayment || String(repairedLinkedPayment.adIdRef || '') !== String(alreadyLinkedAd.id)) {
+            return res.status(503).json({
+              success: false,
+              advertisement: alreadyLinkedAd,
+              transaction: verifiedTx,
+              message: 'Campaign exists, but its Purchase ID link could not be confirmed. Do not pay again; finance reconciliation is required.'
+            });
+          }
           return res.status(200).json({
             success: true,
             advertisement: alreadyLinkedAd,
             message: 'Advertisement campaign already created for this transaction (idempotent result).'
+          });
+        }
+
+        // Wallet Balance transactions initially reserve escrow against the client draft ID.
+        // Only that exact unfinalized draft reference may be replaced by the server-created
+        // campaign ID. A finalized/unknown reference must be reconciled before creating another ad.
+        const paymentAdRef = String(verifiedTx.adIdRef || '').trim();
+        const isExpectedDraftRef = Boolean(
+          requestedDraftAdId &&
+          paymentAdRef === requestedDraftAdId &&
+          /^ad-user-[a-z0-9-]+$/i.test(requestedDraftAdId) &&
+          verifiedTx.type === 'Advertisement' &&
+          verifiedTx.paymentMethod === 'Wallet Balance' &&
+          verifiedTx.status === 'Success' &&
+          verifiedTx.walletMutationState === 'DEDUCTED' &&
+          verifiedTx.escrowStatus === 'HELD' &&
+          !verifiedTx.campaignId &&
+          verifiedTx.campaignPurchaseStatus !== 'CAMPAIGN_SUBMITTED'
+        );
+        if (paymentAdRef && paymentAdRef !== requestedDraftAdId && !alreadyLinkedAd) {
+          return res.status(409).json({
+            success: false,
+            transaction: verifiedTx,
+            message: 'This Purchase ID already has a finalized or unknown campaign reference. No new campaign was created; finance reconciliation is required.'
+          });
+        }
+        if (paymentAdRef && paymentAdRef === requestedDraftAdId && !isExpectedDraftRef) {
+          return res.status(409).json({
+            success: false,
+            transaction: verifiedTx,
+            message: 'The campaign draft reference cannot be safely finalized from this payment. No new campaign was created; finance reconciliation is required.'
           });
         }
 
@@ -599,7 +653,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
 
           if (!isAdmin) {
-            delete adData.id;
+            // The Wallet Balance transaction is reserved against this exact draft ID.
+            // Keep that server-validated ID as the campaign's canonical ID so the
+            // payment's initial reference and final campaign reference cannot diverge.
+            if (isExpectedDraftRef) {
+              adData.id = requestedDraftAdId;
+            } else {
+              delete adData.id;
+            }
             adData.submittedByUserId = authUserId;
             adData.submittedByUserName = req.user.name || adData.submittedByUserName;
             adData.submittedByUserEmail = req.user.email || adData.submittedByUserEmail;
@@ -692,7 +753,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           if (placementLockKey) activePlacementCreationLocks.delete(placementLockKey);
         }
 
-        const linkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title);
+        const linkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title, isExpectedDraftRef ? requestedDraftAdId : undefined);
         if (!linkedPayment || String(linkedPayment.adIdRef || '') !== String(newAd.id)) {
           return res.status(503).json({
             success: false,
@@ -1049,6 +1110,18 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     }
 
     const updates = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    // Compare only actual changes. Admin campaign records can legitimately carry a
+    // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
+    // (for example, correcting the title) must not be blocked by finance validation.
+    const changedFields = Object.keys(updates).filter(
+      (key) => key !== 'updatedAt' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
+    );
+    const financeOrLifecycleFieldsWithoutVerifiedPurchase = new Set([
+      'walletTxId', 'paymentTransactionId', 'transactionRef', 'paymentStatus',
+      'campaignCostPkr', 'budget', 'type', 'placement', 'durationUnit',
+      'durationValue', 'durationDisplay', 'durationPresetId', 'selectedDurationId',
+      'targetPages', 'smsRecipientsCount', 'status', 'approvalStatus', 'escrowStatus'
+    ]);
     if (existingAd.subscriptionCreditRedemption && (
       (Object.prototype.hasOwnProperty.call(updates, 'placement') && updates.placement !== existingAd.placement) ||
       (Object.prototype.hasOwnProperty.call(updates, 'durationUnit') && updates.durationUnit !== existingAd.durationUnit) ||
@@ -1072,10 +1145,14 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       Number(existingAd.campaignCostPkr || 0) > 0 &&
       (linkedPaidTransaction || hasPaidPurchaseRecord)
     );
-    if (hasPaidPurchaseRecord && !linkedPaidTransaction) {
+    if (
+      hasPaidPurchaseRecord &&
+      !linkedPaidTransaction &&
+      changedFields.some((key) => financeOrLifecycleFieldsWithoutVerifiedPurchase.has(key))
+    ) {
       return res.status(409).json({
         success: false,
-        message: 'This campaign has a paid financial status but its Purchase ID cannot be verified. All package and payment edits are blocked until finance reconciliation.'
+        message: 'This campaign has a paid financial status but its Purchase ID cannot be verified. Payment, package, approval and escrow changes are blocked until finance reconciliation; title and creative-only edits are allowed.'
       });
     }
     if (paidPurchaseSelectionLocked && (
@@ -1130,9 +1207,6 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       });
     }
     // updatedAt is server-managed by the repository and must never be trusted from the client.
-    const changedFields = Object.keys(updates).filter(
-      (key) => key !== 'updatedAt' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
-    );
     const isFullAdmin = role === 'Admin' || role === 'Super Admin';
 
     // Only fields used by the existing campaign-operation and creative UI are editable
@@ -1148,7 +1222,12 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     ]);
     const financeWaiverFields = new Set(['paymentStatus', 'campaignCostPkr']);
 
-    let safeUpdates: Record<string, any> = updates;
+    // Apply only fields that actually changed against the authoritative stored
+    // campaign. Admin edit forms submit a complete campaign object; forwarding that
+    // entire object can rewrite payment/escrow metadata or stale legacy fields.
+    let safeUpdates: Record<string, any> = Object.fromEntries(
+      changedFields.map((key) => [key, updates[key]])
+    );
     if (!isFullAdmin) {
       const unsupportedFields = changedFields.filter((key) =>
         canManageAds

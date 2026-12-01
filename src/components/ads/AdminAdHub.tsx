@@ -11,6 +11,7 @@ import {
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
+  DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG,
   PopupDisplaySettings,
   PopupAppearanceSettings,
   DEFAULT_POPUP_APPEARANCE,
@@ -231,6 +232,27 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         option.id === placementId ? { ...option, ...updates } : option
       )
     }));
+  };
+
+  const handleToggleMiniBarEnabled = (enabled: boolean) => {
+    setEditableCampaignConfig((previous) => {
+      const currentDisplay = previous.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+      const currentMiniBarRule = currentDisplay.adPlacements['top-header-mini-bar'] ||
+        DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements['top-header-mini-bar'];
+      return {
+        ...previous,
+        placementOptions: previous.placementOptions.map((option) =>
+          option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
+        ),
+        adOpportunityDisplay: {
+          ...currentDisplay,
+          adPlacements: {
+            ...currentDisplay.adPlacements,
+            'top-header-mini-bar': { ...currentMiniBarRule, enabled }
+          }
+        }
+      };
+    });
   };
 
   const handleUpdatePopupSettings = (updates: Partial<PopupDisplaySettings>) => {
@@ -1733,7 +1755,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   placement={editableCampaignConfig.placementOptions.find((option) => option.id === 'top-header-mini-bar') || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find((option) => option.id === 'top-header-mini-bar')!}
                   pricing={editablePricing}
                   onUpdatePlacement={(updates) => handleUpdatePlacementRate('top-header-mini-bar', updates)}
-                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)}
+                  onToggleEnabled={handleToggleMiniBarEnabled}
+                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)
                   onUpdateRotation={(updates) => handleUpdatePlacementRotation('top-header-mini-bar', updates)}
                   onSave={handleSavePlacementRates}
                   isSaving={isPlacementRatesSaving}

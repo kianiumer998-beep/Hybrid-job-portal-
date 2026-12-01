@@ -1,6 +1,7 @@
 import express from 'express';
 import { KycRepository } from '../db/repositories/KycRepository';
 import { UserRepository } from '../db/repositories/UserRepository';
+import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { EmployerKycRequest } from '../../src/types/adminSuite';
@@ -139,6 +140,33 @@ kycRouter.post('/requests', requireAuth, async (req: any, res: any) => {
     }
 
     const created = await KycRepository.createRequest(newReq);
+
+    try {
+      const adminKycEventId = `admin-kyc-submit-${created.id}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `New KYC Verification Request: ${created.companyName}`,
+        message: `${created.companyName} (${created.contactPerson}) submitted an employer verification request (NTN: ${created.ntnOrTaxNumber}). Review required.`,
+        type: 'warning',
+        channel: 'in-app',
+        eventId: adminKycEventId,
+        idempotencyKey: adminKycEventId,
+        metadata: {
+          actionType: 'review_kyc',
+          actionLabel: 'Review KYC',
+          actionTab: 'employer-kyc',
+          targetId: created.id,
+          kycId: created.id,
+          companyName: created.companyName,
+          userId: created.userId
+        }
+      }, 'System - KYC Moderation');
+    } catch (adminKycErr) {
+      console.error('[Admin Notification KYC Error]:', adminKycErr);
+    }
+
     res.status(201).json({ success: true, request: created });
   } catch (err: any) {
     if (err.message && err.message.includes('Duplicate Request Error')) {
@@ -183,7 +211,35 @@ kycRouter.patch('/requests/:id', requireAdminPermission('users.manage'), async (
 
     const updated = await KycRepository.updateRequest(req.params.id, updateData);
     if (!updated) return res.status(409).json({ success: false, message: 'Request finalized or not found' });
-    
+
+    if (updated.userId) {
+      try {
+        const isVerified = status === 'Verified';
+        const kycEventId = `notif-kyc-status-${updated.id}-${status}`;
+        await NotificationRepository.createAsync({
+          userId: String(updated.userId),
+          title: isVerified ? 'Employer KYC Verified' : 'Employer KYC Request Rejected',
+          message: isVerified
+            ? `Congratulations! "${updated.companyName}" has been verified (${badgeLevel}). You now hold verified employer status.`
+            : `Your KYC verification request for "${updated.companyName}" was rejected. Reason: ${updateData.rejectionReason}`,
+          type: isVerified ? 'success' : 'warning',
+          channel: 'in-app',
+          eventId: kycEventId,
+          idempotencyKey: kycEventId,
+          metadata: {
+            actionType: isVerified ? 'post_job' : 'view_kyc',
+            actionLabel: isVerified ? 'Post a Job Now' : 'View Profile & KYC',
+            actionTab: isVerified ? 'post-job' : 'profile',
+            targetId: updated.id,
+            kycId: updated.id,
+            status
+          }
+        }, 'System - KYC Moderation');
+      } catch (kycUserNotifErr) {
+        console.error('[User Notification KYC Status Error]:', kycUserNotifErr);
+      }
+    }
+
     res.json({ success: true, request: updated });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });

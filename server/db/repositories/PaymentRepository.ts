@@ -12,7 +12,13 @@ const isTest = () => process.env.IS_TEST === 'true';
 let mockTransactionsCollection: any = null;
 const isMockMongoActive = () =>
   isTest() && process.env.NODE_ENV !== 'production' && mockTransactionsCollection !== null;
-const isMongoActive = () => isMockMongoActive() || (isMongoConfigured() && !isTest());
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
+const isMongoActive = () =>
+  isMockMongoActive() || (!isTest() && (isMongoConfigured() || isProductionRuntime()));
 const isPureInMemoryTest = () => isTest() && !isMockMongoActive();
 const inMemoryTransactions = new Map<string, any>();
 
@@ -137,6 +143,86 @@ async function getTransactionsCollection() {
 let indexInitializationPromise: Promise<void> | null = null;
 let indexesReady = false;
 
+type TransactionUniqueField = 'id' | 'transactionId' | 'idempotencyKey';
+
+function isPlainRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function hasExactSingleFieldKey(index: any, field: TransactionUniqueField): boolean {
+  if (!index || !isPlainRecord(index.key)) return false;
+  const keys = Object.entries(index.key);
+  return keys.length === 1 && keys[0][0] === field && keys[0][1] === 1;
+}
+
+function isExactStringPartialFilter(filter: unknown, field: TransactionUniqueField): boolean {
+  if (!isPlainRecord(filter)) return false;
+  const topKeys = Object.keys(filter);
+  if (topKeys.length !== 1 || topKeys[0] !== field) return false;
+  const condition = filter[field];
+  if (!isPlainRecord(condition)) return false;
+  const condKeys = Object.keys(condition);
+  return condKeys.length === 1 && condKeys[0] === '$type' && condition.$type === 'string';
+}
+
+function isCompatibleTransactionIndex(index: any, field: TransactionUniqueField): boolean {
+  if (!hasExactSingleFieldKey(index, field)) return false;
+  if (index.unique !== true) return false;
+  if (field === 'id') {
+    return !index.partialFilterExpression;
+  }
+  if (index.sparse === true) {
+    return false;
+  }
+  return isExactStringPartialFilter(index.partialFilterExpression, field);
+}
+
+function getTargetIndexOptions(field: TransactionUniqueField): Record<string, any> {
+  if (field === 'id') {
+    return { unique: true, sparse: true };
+  }
+  return {
+    unique: true,
+    partialFilterExpression: { [field]: { $type: 'string' } }
+  };
+}
+
+async function ensureUniqueTransactionIndex(coll: any, field: TransactionUniqueField): Promise<void> {
+  const keyPattern = { [field]: 1 };
+  const indexes = await coll.listIndexes().toArray();
+  const matching = (Array.isArray(indexes) ? indexes : []).filter((index: any) =>
+    hasExactSingleFieldKey(index, field)
+  );
+
+  if (matching.length > 0) {
+    const compatible = matching.length === 1 && isCompatibleTransactionIndex(matching[0], field);
+    if (compatible) return;
+    const reason = matching.some((index: any) => index?.unique !== true)
+      ? 'is not unique'
+      : 'has an incompatible index definition or partialFilterExpression';
+    const conflict: any = new Error(
+      `Existing transactions index for "${field}" ${reason}. A safe index migration is required; no index was dropped.`
+    );
+    conflict.code = 86;
+    conflict.keyPattern = keyPattern;
+    throw conflict;
+  }
+
+  try {
+    await coll.createIndex(keyPattern, getTargetIndexOptions(field));
+  } catch (createError: any) {
+    // Another server instance may have created the index between listIndexes
+    // and createIndex. Re-check before treating the operation as a failure.
+    const refreshed = await coll.listIndexes().toArray();
+    const refreshedMatching = (Array.isArray(refreshed) ? refreshed : []).filter((index: any) =>
+      hasExactSingleFieldKey(index, field)
+    );
+    const compatible =
+      refreshedMatching.length === 1 && isCompatibleTransactionIndex(refreshedMatching[0], field);
+    if (!compatible) throw createError;
+  }
+}
+
 export async function ensureTransactionIndexesReady(): Promise<void> {
   if (isPureInMemoryTest() || !isMongoActive()) {
     indexesReady = true;
@@ -151,16 +237,24 @@ export async function ensureTransactionIndexesReady(): Promise<void> {
   const currentInit = (async () => {
     try {
       const coll = await getTransactionsCollection();
-      await coll.createIndex({ id: 1 }, { unique: true, sparse: true });
-      await coll.createIndex({ transactionId: 1 }, { unique: true, sparse: true });
-      await coll.createIndex({ idempotencyKey: 1 }, { unique: true, sparse: true });
+      // Verify existing MongoDB indexes before creating any index:
+      // - `id` uses a global unique index.
+      // - `transactionId` and `idempotencyKey` use Option B partial unique indexes
+      //   scoped to `{ [field]: { $type: 'string' } }` so omitted/null keys do not collide.
+      await ensureUniqueTransactionIndex(coll, 'id');
+      await ensureUniqueTransactionIndex(coll, 'transactionId');
+      await ensureUniqueTransactionIndex(coll, 'idempotencyKey');
       indexesReady = true;
       console.log('[PaymentRepository] MongoDB unique indexes verified successfully on transactions collection.');
     } catch (err: any) {
       indexesReady = false;
       console.error(
         '[PaymentRepository] Error: Transaction index initialization failed:',
-        err?.code ?? err?.name ?? 'INDEX_INIT_FAILED'
+        {
+          code: err?.code ?? 'INDEX_INIT_FAILED',
+          name: err?.name ?? 'Error',
+          message: typeof err?.message === 'string' ? err.message : 'No error message provided'
+        }
       );
       throw new TransactionIndexInitializationError();
     } finally {
@@ -217,37 +311,84 @@ export class PaymentRepository {
     );
   }
 
-  static getAll(userId?: string): any[] {
-    if (isPureInMemoryTest()) {
-      const txs = Array.from(inMemoryTransactions.values());
-      if (userId) {
-        return txs.filter(t => t && String(t.userId || '') === String(userId));
-      }
-      return txs;
-    }
-    let txs = Database.getTransactions();
+  static getAll(userId?: string, options?: { includeProofScreenshot?: boolean }): any[] {
+    const includeProof = options?.includeProofScreenshot !== false;
+    let txs = isPureInMemoryTest()
+      ? Array.from(inMemoryTransactions.values())
+      : Database.getTransactions();
     if (userId) {
       txs = txs.filter(t => t && String(t.userId || '') === String(userId));
+    }
+    if (!includeProof) {
+      return txs.map((t: any) => {
+        if (!t) return t;
+        const { proofScreenshotUrl, ...rest } = t;
+        return {
+          ...rest,
+          hasProofScreenshot: Boolean(
+            t.hasProofScreenshot ||
+            (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
+          )
+        };
+      });
     }
     return txs;
   }
 
-  static async getAllAsync(userId?: string): Promise<any[]> {
-    if (isPureInMemoryTest()) return this.getAll(userId);
+  static async getAllAsync(userId?: string, options?: { includeProofScreenshot?: boolean }): Promise<any[]> {
+    const includeProof = options?.includeProofScreenshot !== false;
+    if (isPureInMemoryTest()) return this.getAll(userId, options);
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
         const query = userId ? { userId: String(userId) } : {};
-        const docs = await coll.find(query).sort({ createdAt: -1 }).toArray();
+        if (!includeProof && !isMockMongoActive()) {
+          let cursor = coll.find(query, { projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
+          if (typeof (cursor as any).allowDiskUse === 'function') {
+            cursor = (cursor as any).allowDiskUse(true);
+          }
+          const proofCursor = coll.find(
+            { ...query, proofScreenshotUrl: { $type: 'string', $ne: '' } },
+            { projection: { _id: 0, id: 1 } }
+          );
+          const [docs, proofDocs] = await Promise.all([
+            cursor.toArray(),
+            proofCursor.toArray()
+          ]);
+          const proofIdSet = new Set((proofDocs || []).map((d: any) => String(d?.id || '')));
+          return (docs || []).map((d: any) => {
+            const { _id, ...safe } = d;
+            return {
+              ...safe,
+              hasProofScreenshot: Boolean(safe.hasProofScreenshot || proofIdSet.has(String(safe.id || '')))
+            };
+          });
+        }
+
+        let cursor = coll.find(query).sort({ createdAt: -1 });
+        if (typeof (cursor as any).allowDiskUse === 'function') {
+          cursor = (cursor as any).allowDiskUse(true);
+        }
+        const docs = await cursor.toArray();
         return (docs || []).map((d: any) => {
           const { _id, ...safe } = d;
+          if (!includeProof) {
+            const { proofScreenshotUrl, ...withoutProof } = safe;
+            return {
+              ...withoutProof,
+              hasProofScreenshot: Boolean(
+                safe.hasProofScreenshot ||
+                (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
+              )
+            };
+          }
           return safe;
         });
       } catch (err: any) {
         wrapMongoTransactionError(err);
       }
     }
-    return this.getAll(userId);
+    return this.getAll(userId, options);
   }
 
   static getById(id: string): any | null {
@@ -430,8 +571,17 @@ export class PaymentRepository {
     const tx = await this.getByIdAsync(txId);
     if (!tx) return null;
 
+    const existingAdId = String(tx.adIdRef || '').trim();
+    if (existingAdId && existingAdId !== String(adId)) {
+      throw new Error('This payment transaction is already linked to a different advertisement campaign. Finance reconciliation is required.');
+    }
+
+    const hasCampaignPurchaseSnapshot = Boolean(tx.requestedCampaignPurchase || tx.campaignPurchaseSnapshot);
     const updates: Record<string, any> = {
-      adIdRef: adId,
+      adIdRef: String(adId),
+      ...(tx.type === 'Wallet Deposit' && hasCampaignPurchaseSnapshot
+        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: String(adId) }
+        : {}),
       updatedAt: new Date().toISOString()
     };
     if (adTitle) {
@@ -439,6 +589,28 @@ export class PaymentRepository {
       if (!tx.jobTitleRef) {
         updates.jobTitleRef = adTitle;
       }
+    }
+    const linked = await this.updateAsync(String(tx.id), updates);
+    if (!linked || String(linked.adIdRef || '') !== String(adId)) {
+      throw new Error('Advertisement campaign link could not be confirmed in the payment transaction.');
+    }
+    return linked;
+  }
+
+  static async linkJob(txId: string, jobId: string, jobTitle?: string): Promise<any | null> {
+    if (!txId || !jobId) return null;
+    const tx = await this.getByIdAsync(txId);
+    if (!tx) return null;
+
+    const updates: Record<string, any> = {
+      jobIdRef: jobId,
+      ...(tx.type === 'Wallet Deposit' && tx.requestedJobPurchase
+        ? { jobPurchaseStatus: 'JOB_SUBMITTED', jobId }
+        : {}),
+      updatedAt: new Date().toISOString()
+    };
+    if (jobTitle) {
+      updates.jobTitleRef = jobTitle;
     }
     return await this.updateAsync(txId, updates);
   }
@@ -549,15 +721,16 @@ export class PaymentRepository {
         );
       }
 
-      const allAds = Database.getAds() || [];
-      const linkedAd = allAds.find(
-        (a: any) =>
-          a &&
-          (String(a.walletTxId || '') === String(tx.id) ||
-            String(a.paymentTransactionId || '') === String(tx.id) ||
-            (tx.transactionId && String(a.transactionRef || '') === String(tx.transactionId)) ||
-            (tx.idempotencyKey && String(a.idempotencyKey || '') === String(tx.idempotencyKey)))
-      );
+      // Campaign records may be MongoDB-authoritative in production. Never consult
+      // the local ads.json file when deciding whether a paid campaign already exists.
+      const linkedAd =
+        (await AdRepository.findByWalletTxIdAsync(String(tx.id))) ||
+        (tx.transactionId
+          ? await AdRepository.findByWalletTxIdAsync(String(tx.transactionId))
+          : null) ||
+        (tx.idempotencyKey
+          ? await AdRepository.findByIdempotencyKeyAsync(String(tx.idempotencyKey))
+          : null);
       if (linkedAd) {
         return {
           compensated: false,
@@ -722,14 +895,66 @@ export class PaymentRepository {
     activeEscrowSettlementLocks.add(cleanId);
     try {
       const tx = await this.getByIdAsync(cleanId);
-      if (!tx || tx.type !== 'Advertisement' || tx.paymentMethod !== 'Wallet Balance') {
-        throw new Error('The linked campaign wallet transaction could not be verified.');
+      const isReservedManualCampaignPurchase =
+        tx?.type === 'Wallet Deposit' &&
+        tx?.campaignPurchaseSnapshot &&
+        ['READY_FOR_CAMPAIGN', 'CAMPAIGN_SUBMITTED'].includes(String(tx?.campaignPurchaseStatus || '')) &&
+        ['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE', 'CAPTURED', 'RELEASED'].includes(String(tx?.escrowStatus || ''));
+      if (!tx || (!['Advertisement', 'Ad Campaign Fee'].includes(String(tx.type)) && !isReservedManualCampaignPurchase)) {
+        throw new Error('The linked campaign payment transaction could not be verified.');
       }
-      if (!tx.userId) throw new Error('Campaign wallet transaction is missing its user account reference.');
+      if (!tx.userId) throw new Error('Campaign payment transaction is missing its user account reference.');
       const amount = Number(tx.escrowAmount ?? tx.amount);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign escrow amount is invalid.');
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Campaign payment amount is invalid.');
       const now = new Date().toISOString();
       const isRefund = action === 'refund';
+
+      // Legacy manual campaign payments without an escrow hold were externally received:
+      // rejection credits their verified amount to the wallet once. New Your Ad Here deposit
+      // purchases carry escrowStatus=HELD and are settled through the escrow path below.
+      if (!isReservedManualCampaignPurchase && tx.paymentMethod !== 'Wallet Balance' && !['HELD', 'SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(tx.escrowStatus || ''))) {
+        if (tx.status !== 'Success' && !(isRefund && tx.status === 'Refunded')) {
+          throw new Error(`Campaign payment is not verified (transaction status: ${tx.status}).`);
+        }
+        if (isRefund && tx.status === 'Refunded') {
+          return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+        }
+        if (!isRefund) {
+          const approvedTx = await this.updateAsync(cleanId, {
+            campaignContentApprovedAt: now,
+            campaignContentApprovedBy: actorName || 'Administrator',
+            updatedAt: now
+          });
+          if (!approvedTx) throw new Error('Campaign approval was saved but payment transaction metadata could not be updated.');
+          return { transaction: approvedTx, alreadySettled: false };
+        }
+        const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+          String(tx.userId), amount, `ad-manual-content-refund-${cleanId}`
+        );
+        if (!restoredUser) throw new Error('Verified campaign payment could not be released to the user wallet. Manual reconciliation is required.');
+        const refundReferenceId = `AD-REF-${tx.transactionId || cleanId}`;
+        const refundedTx = await this.updateAsync(cleanId, {
+          status: 'Refunded',
+          refunded: true,
+          refundedAmount: amount,
+          refundedAt: now,
+          refundReferenceId,
+          compensationReason: reason || 'Campaign content rejected by administrator; verified payment released to wallet.',
+          compensationBalanceAfter: Number(restoredUser.walletBalance),
+          adminNote: `Campaign payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+          updatedAt: now
+        });
+        if (!refundedTx) throw new Error('Wallet refund completed but transaction finalization failed. Retry the same review action to reconcile safely.');
+        await AuditRepository.addAfterPrimaryOperation({
+          user: actorName || 'Administrator', role: actorRole || 'Admin',
+          action: 'Campaign Manual Payment Released to Wallet',
+          target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+          status: 'Warning',
+          metadata: { transactionId: cleanId, userId: tx.userId, adId: tx.adIdRef, amount, refundReferenceId }
+        }, 'PaymentRepository.resolveAdvertisementEscrow');
+        return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+      }
+
       const settledState = isRefund ? 'RELEASED' : 'CAPTURED';
       const settlingState = isRefund ? 'SETTLING_RELEASE' : 'SETTLING_CAPTURE';
 
@@ -1012,6 +1237,7 @@ export class PaymentRepository {
         const requestedSnap = tx.requestedPackageSnapshot;
         let depositAdminNote = note || 'Verified and approved by administrator';
         let attachedPlanUpdates: Record<string, any> = {};
+        let balanceAfterVerification = balanceAfterDeposit;
 
         if (requestedSnap && typeof requestedSnap === 'object' && !Array.isArray(requestedSnap)) {
           const snapPrice = Number(requestedSnap.pricePkr);
@@ -1143,16 +1369,165 @@ export class PaymentRepository {
           }
         }
 
-        await this.updateAsync(id, {
+        const campaignPurchase = tx.requestedCampaignPurchase;
+        if (campaignPurchase && typeof campaignPurchase === 'object') {
+          const campaignAmount = Number(campaignPurchase.totalCostPkr);
+          if (!Number.isFinite(campaignAmount) || campaignAmount <= 0) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              verificationState: 'CreditUncertain' as DepositVerificationState,
+              rejectionReason: 'The linked campaign purchase snapshot has an invalid authoritative amount; manual reconciliation is required.',
+              updatedAt: new Date().toISOString()
+            });
+            throw new Error('Campaign purchase amount is invalid. Wallet credit completed but escrow reservation requires administrator reconciliation.');
+          }
+          if (balanceAfterDeposit >= campaignAmount) {
+            const heldUser = await UserRepository.holdWalletBalanceInEscrowAsync(
+              user.id,
+              campaignAmount,
+              `ad-purchase-${id}`
+            );
+            if (heldUser) {
+              balanceAfterVerification = Number(heldUser.walletBalance || 0);
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'READY_FOR_CAMPAIGN',
+                campaignPurchaseSnapshot: campaignPurchase,
+                campaignPurchaseReservedAt: verifiedAtIso,
+                campaignPurchaseReservedAmount: campaignAmount,
+                adPricingSnapshot: campaignPurchase,
+                escrowStatus: 'HELD',
+                escrowAmount: campaignAmount,
+                escrowBalanceAfter: Number(heldUser.walletEscrowBalance || 0)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase reserved: PKR ${campaignAmount.toLocaleString()} held in escrow for ${String(campaignPurchase.placement)} / ${String(campaignPurchase.durationPresetId)}. Available wallet after reservation: PKR ${balanceAfterVerification.toLocaleString()}.`;
+            } else {
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                campaignPurchaseStatus: 'NEEDS_TOP_UP',
+                campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - Number((await UserRepository.getByIdAsync(user.id))?.walletBalance || 0)) * 100) / 100)
+              };
+              depositAdminNote = `${depositAdminNote} Campaign purchase needs additional wallet funds before its reserved amount can be held.`;
+            }
+          } else {
+            attachedPlanUpdates = {
+              ...attachedPlanUpdates,
+              campaignPurchaseStatus: 'NEEDS_TOP_UP',
+              campaignPurchaseShortfallPkr: Math.max(0, Math.round((campaignAmount - balanceAfterDeposit) * 100) / 100)
+            };
+            depositAdminNote = `${depositAdminNote} Campaign package requires PKR ${Number(attachedPlanUpdates.campaignPurchaseShortfallPkr).toLocaleString()} more before escrow reservation.`;
+          }
+        }
+
+        const jobPurchase = tx.requestedJobPurchase;
+        if (jobPurchase && typeof jobPurchase === 'object') {
+          const jobAmount = Number(jobPurchase.totalCostPkr);
+          if (!Number.isFinite(jobAmount) || jobAmount <= 0) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              verificationState: 'CreditUncertain' as DepositVerificationState,
+              rejectionReason: 'The linked job posting purchase snapshot has an invalid authoritative amount; manual reconciliation is required.',
+              updatedAt: new Date().toISOString()
+            });
+            throw new Error('Job posting purchase amount is invalid. Wallet credit completed but escrow reservation requires administrator reconciliation.');
+          }
+          if (balanceAfterVerification >= jobAmount) {
+            const heldUser = await UserRepository.holdWalletBalanceInEscrowAsync(
+              user.id,
+              jobAmount,
+              `job-purchase-${id}`
+            );
+            if (heldUser) {
+              balanceAfterVerification = Number(heldUser.walletBalance || 0);
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                jobPurchaseStatus: 'READY_FOR_JOB',
+                jobPurchaseSnapshot: jobPurchase,
+                jobPurchaseReservedAt: verifiedAtIso,
+                jobPurchaseReservedAmount: jobAmount,
+                jobPricingSnapshot: jobPurchase,
+                escrowStatus: 'HELD',
+                escrowAmount: jobAmount,
+                escrowBalanceAfter: Number(heldUser.walletEscrowBalance || 0)
+              };
+              depositAdminNote = `${depositAdminNote} Job tier purchase reserved: PKR ${jobAmount.toLocaleString()} held in escrow for ${String(jobPurchase.tierName || jobPurchase.priorityTier || 'Paid Job Tier')}. Available wallet after reservation: PKR ${balanceAfterVerification.toLocaleString()}.`;
+            } else {
+              attachedPlanUpdates = {
+                ...attachedPlanUpdates,
+                jobPurchaseStatus: 'NEEDS_TOP_UP',
+                jobPurchaseShortfallPkr: Math.max(0, Math.round((jobAmount - Number((await UserRepository.getByIdAsync(user.id))?.walletBalance || 0)) * 100) / 100)
+              };
+              depositAdminNote = `${depositAdminNote} Job tier purchase needs additional wallet funds before its reserved amount can be held.`;
+            }
+          } else {
+            attachedPlanUpdates = {
+              ...attachedPlanUpdates,
+              jobPurchaseStatus: 'NEEDS_TOP_UP',
+              jobPurchaseShortfallPkr: Math.max(0, Math.round((jobAmount - balanceAfterVerification) * 100) / 100)
+            };
+            depositAdminNote = `${depositAdminNote} Job tier package requires PKR ${Number(attachedPlanUpdates.jobPurchaseShortfallPkr).toLocaleString()} more before escrow reservation.`;
+          }
+        }
+
+        const finalizedDeposit = await this.updateAsync(id, {
           walletCredited: true,
           verificationState: 'Completed' as DepositVerificationState,
           balanceBefore: balanceBeforeDeposit,
-          balanceAfter: balanceAfterDeposit,
+          balanceAfter: balanceAfterVerification,
           status: 'Success',
           verifiedAt: verifiedAtIso,
           adminNote: depositAdminNote,
           ...attachedPlanUpdates
         });
+        if (!finalizedDeposit) {
+          // The external deposit has already been credited and a campaign/job escrow may already
+          // be held. Mark the purchase uncertain so a retry cannot credit the same proof twice.
+          await this.updateAsync(id, {
+            walletCredited: true,
+            verificationState: 'CreditUncertain' as DepositVerificationState,
+            status: 'VerificationUncertain',
+            balanceBefore: balanceBeforeDeposit,
+            balanceAfter: balanceAfterVerification,
+            ...attachedPlanUpdates,
+            rejectionReason: 'Deposit credit completed but final transaction persistence failed. Wallet and escrow require reconciliation before reuse.',
+            updatedAt: new Date().toISOString()
+          });
+          throw new Error('Deposit credit completed, but its final transaction record could not be saved. The Purchase ID is locked for safe administrator reconciliation; do not submit another payment.');
+        }
+        if (campaignPurchase?.requestedPlanId) {
+          const relatedCampaignPurchases = await this.getAllAsync(String(user.id));
+          for (const priorPurchase of relatedCampaignPurchases) {
+            if (
+              String(priorPurchase?.id || '') !== String(id) &&
+              priorPurchase?.status === 'Success' &&
+              priorPurchase?.campaignPurchaseStatus === 'NEEDS_TOP_UP' &&
+              String(priorPurchase?.requestedPlanId || '') === String(campaignPurchase.requestedPlanId)
+            ) {
+              await this.updateAsync(String(priorPurchase.id), {
+                campaignPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
+                supersededByTransactionId: String(id),
+                supersededAt: verifiedAtIso
+              });
+            }
+          }
+        }
+        if (jobPurchase?.requestedPlanId) {
+          const relatedJobPurchases = await this.getAllAsync(String(user.id));
+          for (const priorPurchase of relatedJobPurchases) {
+            if (
+              String(priorPurchase?.id || '') !== String(id) &&
+              priorPurchase?.status === 'Success' &&
+              priorPurchase?.jobPurchaseStatus === 'NEEDS_TOP_UP' &&
+              String(priorPurchase?.requestedPlanId || '') === String(jobPurchase.requestedPlanId)
+            ) {
+              await this.updateAsync(String(priorPurchase.id), {
+                jobPurchaseStatus: 'SUPERSEDED_BY_PURCHASE',
+                supersededByTransactionId: String(id),
+                supersededAt: verifiedAtIso
+              });
+            }
+          }
+        }
       } else if (tx.type === 'Subscription') {
         let user: any = null;
         if (tx.userId) {
@@ -1433,44 +1808,71 @@ export class PaymentRepository {
           throw new Error('Cannot approve Job Posting: transaction is missing jobIdRef.');
         }
 
-        let approvedJob: any = null;
-        try {
-          approvedJob = await JobRepository.approvePending(String(tx.jobIdRef));
-        } catch (jobErr: any) {
+        const pendingJob = await JobRepository.getById(String(tx.jobIdRef));
+        if (!pendingJob || String(pendingJob.status || '').toLowerCase() !== 'pending') {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: jobErr?.message || 'Job activation uncertain',
+            rejectionReason: 'Linked job is missing or is no longer awaiting content review.',
             updatedAt: new Date().toISOString()
           });
-          throw jobErr;
+          throw new Error('Cannot approve Job Posting payment: linked job is missing or no longer pending content review.');
         }
 
-        if (!approvedJob) {
+        const paymentVerifiedAt = new Date().toISOString();
+        const paymentMarkedJob = await JobRepository.update(String(tx.jobIdRef), {
+          paymentStatus: 'Paid',
+          paymentTransactionId: String(tx.id),
+          paymentVerifiedAt,
+          ...(tx.jobPricingSnapshot ? { paidJobPricingSnapshot: tx.jobPricingSnapshot } : {})
+        });
+        if (!paymentMarkedJob) {
           await this.updateAsync(id, {
             status: 'VerificationUncertain',
-            rejectionReason: 'Failed to activate pending job.',
+            rejectionReason: 'Payment was verified but the linked job payment state could not be saved.',
             updatedAt: new Date().toISOString()
           });
-          throw new Error('Cannot approve Job Posting: failed to activate pending job.');
+          throw new Error('Job payment was verified but its linked job record could not be updated. Manual reconciliation is required.');
         }
 
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Job remains pending separate content approval.'
         });
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
+        const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          AdRepository.update(String(tx.adIdRef), {
+          const linkedAd = await AdRepository.getByIdAsync(String(tx.adIdRef));
+          if (!linkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Linked campaign was not found during payment verification.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Cannot approve campaign payment: linked campaign was not found.');
+          }
+          // Payment verification is not content approval. Keep the campaign's existing
+          // moderation status and let the dedicated campaign review action start its duration.
+          const paymentMarkedAd = await AdRepository.updateAsync(String(tx.adIdRef), {
             paymentStatus: 'Paid',
-            approvalStatus: 'Approved',
-            status: 'active'
+            paymentTransactionId: String(tx.id),
+            transactionRef: String(tx.transactionId || tx.id),
+            paymentVerifiedAt,
+            ...(tx.adPricingSnapshot ? { paidAdPricingSnapshot: tx.adPricingSnapshot } : {})
           });
+          if (!paymentMarkedAd) {
+            await this.updateAsync(id, {
+              status: 'VerificationUncertain',
+              rejectionReason: 'Payment was verified but the linked campaign payment state could not be saved.',
+              updatedAt: paymentVerifiedAt
+            });
+            throw new Error('Campaign payment was verified but its linked campaign record could not be updated. Manual reconciliation is required.');
+          }
         }
         await this.updateAsync(id, {
           status: 'Success',
-          verifiedAt: new Date().toISOString(),
-          adminNote: note || 'Verified and approved by administrator'
+          verifiedAt: paymentVerifiedAt,
+          adminNote: note || 'Payment verified. Campaign remains subject to separate content approval.'
         });
       } else {
         await this.updateAsync(id, {
@@ -1481,21 +1883,175 @@ export class PaymentRepository {
         throw new Error(`Cannot approve transaction: unsupported transaction type "${tx.type}".`);
       }
     } else {
-      if ((tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') && tx.adIdRef) {
-        AdRepository.update(String(tx.adIdRef), {
-          paymentStatus: 'Refunded',
-          approvalStatus: 'Rejected',
-          status: 'rejected'
-        });
-      }
+      // Payment-proof rejection is separate from content rejection. Keep the linked
+      // job/campaign pending so the same Purchase ID can be submitted again.
       await this.updateAsync(id, {
         status: 'Failed',
         rejectionReason: reason || 'Payment proof verification rejected.',
+        ...((['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) || (tx.type === 'Wallet Deposit' && (Boolean(tx.requestedCampaignPurchase) || Boolean(tx.requestedJobPurchase)))) && tx.paymentMethod !== 'Wallet Balance'
+          ? { paymentResubmissionAllowed: true, paymentRejectedAt: new Date().toISOString() }
+          : {}),
         updatedAt: new Date().toISOString()
       });
     }
 
     return await this.getByIdAsync(id);
+  }
+
+  static async resolveJobPostingPayment(
+    txId: string,
+    action: 'approve' | 'refund',
+    actorName: string,
+    actorRole: string,
+    reason?: string
+  ): Promise<{ transaction: any; alreadySettled: boolean; refundReferenceId?: string }> {
+    const cleanId = String(txId || '').trim();
+    if (!cleanId) throw new Error('Job posting payment transaction reference is required.');
+    const tx = await this.getByIdAsync(cleanId);
+    const isEscrowJobPurchase = Boolean(tx && tx.type === 'Wallet Deposit' && tx.jobPurchaseSnapshot);
+    if (!tx || (!['Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && !isEscrowJobPurchase)) {
+      throw new Error('The linked job posting payment transaction could not be verified.');
+    }
+    if (!tx.userId) throw new Error('Job posting payment is missing its user account reference.');
+    const amount = isEscrowJobPurchase
+      ? Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr)
+      : Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Job posting payment amount is invalid.');
+    const now = new Date().toISOString();
+
+    if (isEscrowJobPurchase) {
+      if (action === 'approve') {
+        if (tx.escrowStatus === 'CAPTURED') {
+          return { transaction: tx, alreadySettled: true };
+        }
+        if (tx.status !== 'Success') {
+          throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);
+        }
+        if (tx.escrowStatus !== 'HELD') {
+          throw new Error(`Job escrow is not currently held (escrow status: ${tx.escrowStatus || 'NONE'}).`);
+        }
+        const settledUser = await UserRepository.settleWalletEscrowAsync(
+          String(tx.userId),
+          amount,
+          `settle-job-${cleanId}`,
+          false
+        );
+        if (!settledUser) {
+          throw new Error('Job escrow capture failed. Manual reconciliation is required.');
+        }
+        const approvedTx = await this.updateAsync(cleanId, {
+          escrowStatus: 'CAPTURED',
+          escrowSettledAt: now,
+          escrowSettledAction: 'CAPTURED',
+          escrowBalanceAfter: Number(settledUser.walletEscrowBalance || 0),
+          jobContentApprovedAt: now,
+          jobContentApprovedBy: actorName || 'Administrator',
+          adminNote: `Job listing approved; PKR ${amount.toLocaleString()} captured from job escrow.`,
+          updatedAt: now
+        });
+        if (!approvedTx) throw new Error('Job escrow was captured but the transaction record could not be updated.');
+        await AuditRepository.addAfterPrimaryOperation({
+          user: actorName || 'Administrator',
+          role: actorRole || 'Admin',
+          action: 'Job Escrow Captured on Content Approval',
+          target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+          status: 'Success',
+          metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount }
+        }, 'PaymentRepository.resolveJobPostingPayment');
+        return { transaction: approvedTx, alreadySettled: false };
+      }
+
+      if (tx.status === 'Refunded' || tx.escrowStatus === 'RELEASED' || tx.jobContentRefunded === true) {
+        return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+      }
+      if (tx.status !== 'Success' || tx.escrowStatus !== 'HELD') {
+        throw new Error(`Job escrow is not held and cannot be released (status: ${tx.status}, escrow: ${tx.escrowStatus || 'NONE'}).`);
+      }
+
+      const restoredUser = await UserRepository.settleWalletEscrowAsync(
+        String(tx.userId),
+        amount,
+        `settle-job-${cleanId}`,
+        true
+      );
+      if (!restoredUser) throw new Error('Verified job escrow could not be released to the user wallet. Manual reconciliation is required.');
+      const refundReferenceId = `JOB-REF-${tx.transactionId || cleanId}`;
+      const refundedTx = await this.updateAsync(cleanId, {
+        status: 'Refunded',
+        escrowStatus: 'RELEASED',
+        escrowSettledAt: now,
+        escrowSettledAction: 'RELEASED',
+        escrowBalanceAfter: Number(restoredUser.walletEscrowBalance || 0),
+        balanceAfter: Number(restoredUser.walletBalance),
+        refunded: true,
+        refundedAmount: amount,
+        refundedAt: now,
+        refundReferenceId,
+        jobContentRefunded: true,
+        compensationReason: reason || 'Job content rejected by administrator; verified escrow released to wallet.',
+        compensationBalanceAfter: Number(restoredUser.walletBalance),
+        adminNote: `Job escrow of ${amount} PKR released back to wallet. Ref: ${refundReferenceId}`,
+        updatedAt: now
+      });
+      if (!refundedTx) throw new Error('Wallet escrow release completed but job payment transaction finalization failed. Retry the same action to reconcile safely.');
+      await AuditRepository.addAfterPrimaryOperation({
+        user: actorName || 'Administrator',
+        role: actorRole || 'Admin',
+        action: 'Job Escrow Released to Wallet',
+        target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+        status: 'Warning',
+        metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount, refundReferenceId }
+      }, 'PaymentRepository.resolveJobPostingPayment');
+      return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
+    }
+
+    if (action === 'approve') {
+      if (tx.status !== 'Success') throw new Error(`Job posting payment is not verified (transaction status: ${tx.status}).`);
+      const approvedTx = await this.updateAsync(cleanId, {
+        jobContentApprovedAt: now,
+        jobContentApprovedBy: actorName || 'Administrator',
+        updatedAt: now
+      });
+      if (!approvedTx) throw new Error('Job content approval could not be recorded against its payment transaction.');
+      return { transaction: approvedTx, alreadySettled: Boolean(tx.jobContentApprovedAt) };
+    }
+
+    if (tx.status === 'Refunded' || tx.jobContentRefunded === true) {
+      return { transaction: tx, alreadySettled: true, ...(tx.refundReferenceId ? { refundReferenceId: tx.refundReferenceId } : {}) };
+    }
+    if (tx.status !== 'Success') {
+      throw new Error(`Job posting payment is not verified and cannot be refunded (transaction status: ${tx.status}).`);
+    }
+
+    // Both wallet-deducted and externally verified job payments are released to the
+    // wallet after content rejection. The operation key makes retries exactly-once.
+    const restoredUser = await UserRepository.creditWalletBalanceOnceAsync(
+      String(tx.userId), amount, `job-content-refund-${cleanId}`
+    );
+    if (!restoredUser) throw new Error('Verified job payment could not be released to the user wallet. Manual reconciliation is required.');
+    const refundReferenceId = `JOB-REF-${tx.transactionId || cleanId}`;
+    const refundedTx = await this.updateAsync(cleanId, {
+      status: 'Refunded',
+      refunded: true,
+      refundedAmount: amount,
+      refundedAt: now,
+      refundReferenceId,
+      jobContentRefunded: true,
+      compensationReason: reason || 'Job content rejected by administrator; verified payment released to wallet.',
+      compensationBalanceAfter: Number(restoredUser.walletBalance),
+      adminNote: `Job posting payment of ${amount} PKR released to wallet. Ref: ${refundReferenceId}`,
+      updatedAt: now
+    });
+    if (!refundedTx) throw new Error('Wallet refund completed but job payment transaction finalization failed. Retry the same action to reconcile safely.');
+    await AuditRepository.addAfterPrimaryOperation({
+      user: actorName || 'Administrator',
+      role: actorRole || 'Admin',
+      action: 'Job Posting Payment Released to Wallet',
+      target: `Transaction ${tx.transactionId || cleanId} (${amount} PKR)`,
+      status: 'Warning',
+      metadata: { transactionId: cleanId, userId: tx.userId, jobId: tx.jobIdRef, amount, refundReferenceId }
+    }, 'PaymentRepository.resolveJobPostingPayment');
+    return { transaction: refundedTx, alreadySettled: false, refundReferenceId };
   }
 
   static async getUserWalletAsync(userId: string): Promise<any> {

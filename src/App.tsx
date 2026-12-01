@@ -46,7 +46,6 @@ import {
 } from './components/ads/RotatingPlacementWidgets';
 import { 
   Advertisement, 
-  INITIAL_ADVERTISEMENTS, 
   AdPricingConfig, 
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
@@ -631,7 +630,7 @@ export default function App() {
       placement: rawAd?.placement || 'top-header',
       status: normalizedStatus,
       approvalStatus: normalizedApprovalStatus,
-      submittedByUserId: rawAd?.submittedByUserId,
+      submittedByUserId: rawAd?.submittedByUserId || rawAd?.ownerUserId || rawAd?.advertiserUserId || rawAd?.createdByUserId || rawAd?.userId,
       submittedByUserName: rawAd?.submittedByUserName || rawAd?.clientName,
       submittedByUserEmail: rawAd?.submittedByUserEmail || rawAd?.clientEmail,
       scheduledStartAt: rawAd?.scheduledStartAt || rawAd?.startDate,
@@ -660,11 +659,24 @@ export default function App() {
   }, []);
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
-  const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
+  const adsLoadRequestRef = useRef(0);
 
   const loadBackendAds = useCallback(async () => {
+    const requestId = ++adsLoadRequestRef.current;
+    const requestToken = localStorage.getItem('hybrid_auth_token') || '';
+
     try {
       const res = await api.ads.getAll();
+      // Account switches can overlap requests. Ignore any response from an older
+      // session so a slower previous user's result cannot replace the current view.
+      if (
+        requestId !== adsLoadRequestRef.current ||
+        requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
+      ) {
+        return;
+      }
+
       if (res && res.success && Array.isArray(res.advertisements)) {
         const seen = new Set<string>();
         const normalizedAds: Advertisement[] = [];
@@ -678,9 +690,13 @@ export default function App() {
         try {
           localStorage.removeItem('hybrid_portal_ads');
         } catch {}
+      } else {
+        console.error('[App] Campaign list was not loaded from the backend:', res?.message || 'Invalid /api/ads response');
       }
     } catch (err) {
-      console.error('[App] Failed to load advertisements from backend /api/ads:', err);
+      if (requestId === adsLoadRequestRef.current) {
+        console.error('[App] Failed to load advertisements from backend /api/ads:', err);
+      }
     }
   }, [normalizeBackendAd]);
 
@@ -1107,6 +1123,11 @@ export default function App() {
   }, [isSeoConfigReady]);
 
   const [isAdDrawerOpen, setIsAdDrawerOpen] = useState<boolean>(false);
+  const [appNotifications, setAppNotifications] = useState<any[]>([]);
+  const [appUnreadNotifCount, setAppUnreadNotifCount] = useState<number>(0);
+  const [isLoadingAppNotifs, setIsLoadingAppNotifs] = useState<boolean>(false);
+  const [initialAdminTab, setInitialAdminTab] = useState<string | null>(null);
+  const [adminNavigationNonce, setAdminNavigationNonce] = useState<number>(0);
 
   const handleAdDestination = (url?: string) => {
     if (!url) return;
@@ -1142,11 +1163,24 @@ export default function App() {
                   : placement === 'sms-broadcast'
                     ? 'SMS Broadcast Campaign'
                     : 'Inline Job Feed Advertisement';
+
+      if (!currentUser) {
+        setPendingPostLoginAction({
+          type: 'your_ad_here',
+          placement,
+          jobTitle: placementLabel,
+          openCheckout: false
+        });
+        setAuthModalOpen(true);
+        return;
+      }
+
       setSelectedJobTitleForSub(placementLabel);
       setSubscriptionInitialCategory('ads_campaigns');
       setSubscriptionInitialFeatureId('campaign_credits');
       setSubscriptionInitialPlacement(placement);
       setSubscriptionInitialPackageId(undefined);
+      setSubscriptionInitialDurationPresetId(undefined);
       setSubscriptionInitialOpenCheckout(false);
       setSubscriptionModalOpen(true);
       return;
@@ -1263,7 +1297,6 @@ export default function App() {
       if (!targetAd) return;
       try {
         const res = await api.ads.update(adId, {
-          ...targetAd,
           impressions: 0,
           clicks: 0
         });
@@ -1286,7 +1319,6 @@ export default function App() {
           advertisements.map(async (ad) => {
             try {
               const res = await api.ads.update(ad.id, {
-                ...ad,
                 impressions: 0,
                 clicks: 0
               });
@@ -1432,7 +1464,8 @@ export default function App() {
       ...rawTx,
       id: rawTx?.id || rawTx?._id,
       dateTime: rawTx?.dateTime || fallbackDate,
-      type: mappedType
+      type: mappedType,
+      hasProofScreenshot: Boolean(rawTx?.hasProofScreenshot || rawTx?.proofScreenshotUrl)
     };
   }, []);
 
@@ -1737,6 +1770,7 @@ export default function App() {
   const [subscriptionInitialPlacement, setSubscriptionInitialPlacement] = useState<string | undefined>(undefined);
   const [subscriptionInitialPackageId, setSubscriptionInitialPackageId] = useState<string | undefined>(undefined);
   const [subscriptionInitialOpenCheckout, setSubscriptionInitialOpenCheckout] = useState<boolean>(false);
+  const [subscriptionInitialDurationPresetId, setSubscriptionInitialDurationPresetId] = useState<string | undefined>(undefined);
   const [premiumUpgradeModalOpen, setPremiumUpgradeModalOpen] = useState<boolean>(false);
   const [selectedGate, setSelectedGate] = useState<any>(null);
   const [selectedJobTitleForSub, setSelectedJobTitleForSub] = useState<string>('');
@@ -1772,9 +1806,36 @@ export default function App() {
   >(undefined);
   const [dashboardNavigationNonce, setDashboardNavigationNonce] = useState<number>(0);
   const [pendingPostLoginAction, setPendingPostLoginAction] = useState<
-    | { type: 'campaign'; placement?: import('./types/ad').AdPlacement; durationPresetId?: string }
-    | { type: 'post-job'; priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle' }
-    | { type: 'subscription_checkout'; packageId: string; category: string; placement?: string; jobTitle?: string }
+    | {
+        type: 'your_ad_here';
+        placement?: string;
+        durationPresetId?: string;
+        packageId?: string;
+        openCheckout?: boolean;
+        jobTitle?: string;
+      }
+    | {
+        type: 'campaign';
+        placement?: import('./types/ad').AdPlacement;
+        durationPresetId?: string;
+        jobTitle?: string;
+        openCheckout?: boolean;
+        packageId?: string;
+      }
+    | {
+        type: 'post-job';
+        priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
+      }
+    | {
+        type: 'subscription_checkout';
+        packageId?: string;
+        category?: string;
+        placement?: string;
+        durationPresetId?: string;
+        priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
+        jobTitle?: string;
+        openCheckout?: boolean;
+      }
     | null
   >(null);
 
@@ -1951,6 +2012,110 @@ export default function App() {
     }
   }, [getAuthenticatedUserIdFromToken, loadBackendUserProfile]);
 
+  const loadAppNotifications = useCallback(async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
+    if (!token || (!currentUser?.id && !isAdminLoggedIn)) {
+      setAppNotifications([]);
+      setAppUnreadNotifCount(0);
+      return;
+    }
+    setIsLoadingAppNotifs(true);
+    try {
+      const [listRes, countRes] = await Promise.all([
+        api.notifications.getAll(),
+        api.notifications.getUnreadCount()
+      ]);
+      if (listRes && listRes.success && Array.isArray(listRes.notifications)) {
+        setAppNotifications(listRes.notifications);
+      }
+      if (countRes && countRes.success && typeof countRes.unreadCount === 'number') {
+        setAppUnreadNotifCount(countRes.unreadCount);
+      }
+    } catch (err) {
+      console.error('[App] Failed to load notifications:', err);
+    } finally {
+      setIsLoadingAppNotifs(false);
+    }
+  }, [currentUser?.id, isAdminLoggedIn]);
+
+  useEffect(() => {
+    if (!currentUser?.id && !isAdminLoggedIn) {
+      setAppNotifications([]);
+      setAppUnreadNotifCount(0);
+      return;
+    }
+    loadAppNotifications();
+    const timer = window.setInterval(() => {
+      loadAppNotifications();
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [currentUser?.id, isAdminLoggedIn, loadAppNotifications]);
+
+  const handleMarkAppNotificationRead = useCallback(async (id: string) => {
+    try {
+      const res = await api.notifications.markAsRead(id);
+      if (res && res.success) {
+        setAppNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n))
+        );
+        setAppUnreadNotifCount((c) => Math.max(0, c - 1));
+      }
+    } catch (err) {
+      console.error('[App] Failed to mark notification read:', err);
+    }
+  }, []);
+
+  const handleMarkAllAppNotificationsRead = useCallback(async () => {
+    try {
+      const res = await api.notifications.markAllAsRead();
+      if (res && res.success) {
+        setAppNotifications((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
+        setAppUnreadNotifCount(0);
+      }
+    } catch (err) {
+      console.error('[App] Failed to mark all notifications read:', err);
+    }
+  }, []);
+
+  const handleAppNotificationAction = useCallback(
+    async (notif: any) => {
+      if (!notif) return;
+      if (!(notif.read === true || notif.isRead === true)) {
+        await handleMarkAppNotificationRead(notif.id);
+      }
+      setIsAdDrawerOpen(false);
+      const meta = notif.metadata || {};
+
+      if (notif.forAdmin && isAdminLoggedIn) {
+        try {
+          localStorage.setItem('hybrid_admin_view_preference', 'true');
+        } catch {}
+        setInitialAdminTab(String(meta.actionTab || 'analytics'));
+        setAdminNavigationNonce((n) => n + 1);
+        setShowAdminView(true);
+        return;
+      }
+
+      const rawTab = String(meta.actionTab || 'overview');
+      const allowedUserTabs = ['overview', 'profile', 'applications', 'post-job', 'my-jobs', 'chat', 'campaigns'] as const;
+      const targetTab = (allowedUserTabs as readonly string[]).includes(rawTab)
+        ? (rawTab as typeof allowedUserTabs[number])
+        : 'overview';
+
+      setShowAdminView(false);
+      setUserDashboardInitialTab(targetTab);
+      if (targetTab === 'campaigns') {
+        const subTab = meta.campaignSubTab;
+        setUserDashboardInitialCampaignSubTab(
+          subTab === 'create' || subTab === 'wallet' ? subTab : 'my-campaigns'
+        );
+      }
+      setDashboardNavigationNonce((n) => n + 1);
+      setActiveTab('dashboard');
+    },
+    [handleMarkAppNotificationRead, isAdminLoggedIn]
+  );
+
   const loadBackendAdminUsers = useCallback(async () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
     if (!token || !isAdminLoggedIn) {
@@ -1982,8 +2147,18 @@ export default function App() {
   }, [isAdminLoggedIn, showAdminView, loadBackendAdminUsers]);
 
   useEffect(() => {
-    loadBackendAds();
-  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn]);
+    // Drop private/pending campaigns from the previous account immediately, but keep
+    // public approved ads visible while the authoritative MongoDB list refreshes.
+    // If the request temporarily times out, the public landing ad inventory should
+    // not disappear solely because the visitor logged in or opened Admin view.
+    setAdvertisements((prev) =>
+      prev.filter((ad) => ad && ad.status === 'active' && ad.approvalStatus === 'Approved')
+    );
+    void loadBackendAds();
+    return () => {
+      adsLoadRequestRef.current += 1;
+    };
+  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn, showAdminView]);
 
   // Chat Messages Loading & Migration
   const loadChatMessages = useCallback(async () => {
@@ -2338,7 +2513,11 @@ export default function App() {
     }
 
     try {
-      const res = await api.transactions.getAll();
+      const targetUserId = activeUserId ?? currentUser?.id;
+      const [res, meRes] = await Promise.all([
+        api.transactions.getAll(),
+        targetUserId ? api.auth.me().catch(() => null) : Promise.resolve(null)
+      ]);
       if (res && res.success && Array.isArray(res.transactions)) {
         const seen = new Set<string>();
         const uniqueTxs: PaymentTransaction[] = [];
@@ -2350,18 +2529,14 @@ export default function App() {
         }
         setPaymentTransactions(uniqueTxs);
 
-        const targetUserId = activeUserId ?? currentUser?.id;
         if (targetUserId) {
           const userOwnedTxs = uniqueTxs.filter(
             (t) => !t.userId || String(t.userId) === String(targetUserId)
           );
-          let latestBackendUser: any = null;
-          try {
-            const meRes = await api.auth.me();
-            if (meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)) {
-              latestBackendUser = meRes.user;
-            }
-          } catch {}
+          const latestBackendUser =
+            meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)
+              ? meRes.user
+              : null;
 
           setCurrentUser((prev) => {
             if (!prev || String(prev.id) !== String(targetUserId)) return prev;
@@ -2369,6 +2544,10 @@ export default function App() {
               latestBackendUser && typeof latestBackendUser.walletBalance === 'number'
                 ? latestBackendUser.walletBalance
                 : prev.walletBalance;
+            const nextWalletEscrowBalance =
+              latestBackendUser && typeof latestBackendUser.walletEscrowBalance === 'number'
+                ? latestBackendUser.walletEscrowBalance
+                : prev.walletEscrowBalance;
             const nextMembershipStatus = latestBackendUser?.membershipStatus || prev.membershipStatus;
             const nextPlan =
               latestBackendUser?.membershipTier && latestBackendUser.membershipStatus === 'Active'
@@ -2377,6 +2556,7 @@ export default function App() {
             return {
               ...prev,
               walletBalance: nextWalletBalance,
+              walletEscrowBalance: nextWalletEscrowBalance,
               membershipStatus: nextMembershipStatus,
               plan: nextPlan,
               transactions: userOwnedTxs
@@ -3165,16 +3345,42 @@ export default function App() {
     const pending = pendingPostLoginAction;
     setPendingPostLoginAction(null);
 
-    if (pending?.type === 'campaign') {
-      setUserDashboardInitialTab('campaigns');
-      setUserDashboardInitialCampaignSubTab('create');
-      setUserDashboardInitialCampaignPlacement(pending.placement);
-      setUserDashboardInitialCampaignDurationPresetId(pending.durationPresetId);
-      setDashboardNavigationNonce((n) => n + 1);
-      if (window.location.pathname.startsWith('/user/dashboard')) {
-        window.history.replaceState({}, '', '/user/dashboard/ads-create');
-      }
-      setActiveTab('dashboard');
+    if (pending?.type === 'your_ad_here') {
+      setSelectedJobTitleForSub(pending.jobTitle || 'Paid Advertisement');
+      setSubscriptionInitialCategory('ads_campaigns');
+      setSubscriptionInitialFeatureId('campaign_credits');
+      setSubscriptionInitialPlacement(pending.placement);
+      setSubscriptionInitialPackageId(pending.packageId);
+      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
+      setSubscriptionInitialOpenCheckout(Boolean(pending.openCheckout));
+      setSubscriptionModalOpen(true);
+    } else if (pending?.type === 'campaign') {
+      setSelectedJobTitleForSub(pending.jobTitle || 'Paid Advertisement');
+      setSubscriptionInitialCategory('ads_campaigns');
+      setSubscriptionInitialFeatureId('campaign_credits');
+      setSubscriptionInitialPlacement(pending.placement);
+      setSubscriptionInitialPackageId(pending.packageId);
+      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
+      setSubscriptionInitialOpenCheckout(pending.openCheckout !== false);
+      setSubscriptionModalOpen(true);
+    } else if (pending?.type === 'subscription_checkout') {
+      const category = pending.category || 'ads_campaigns';
+      setSelectedJobTitleForSub(
+        pending.jobTitle || (category === 'ads_campaigns' ? 'Paid Advertisement' : 'Membership Plan')
+      );
+      setSubscriptionInitialCategory(category);
+      setSubscriptionInitialFeatureId(
+        pending.priorityTier
+          ? `job_tier:${pending.priorityTier}`
+          : category === 'ads_campaigns'
+            ? 'campaign_credits'
+            : undefined
+      );
+      setSubscriptionInitialPlacement(pending.placement);
+      setSubscriptionInitialPackageId(pending.packageId);
+      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
+      setSubscriptionInitialOpenCheckout(pending.openCheckout !== false);
+      setSubscriptionModalOpen(true);
     } else if (pending?.type === 'post-job') {
       setUserDashboardInitialTab('post-job');
       setUserDashboardInitialJobTier(pending.priorityTier);
@@ -3183,14 +3389,6 @@ export default function App() {
         window.history.replaceState({}, '', '/user/dashboard/jobs-post');
       }
       setActiveTab('dashboard');
-    } else if (pending?.type === 'subscription_checkout') {
-      setSelectedJobTitleForSub(pending.jobTitle || '');
-      setSubscriptionInitialCategory(pending.category);
-      setSubscriptionInitialFeatureId(undefined);
-      setSubscriptionInitialPlacement(pending.placement);
-      setSubscriptionInitialPackageId(pending.packageId);
-      setSubscriptionInitialOpenCheckout(true);
-      setSubscriptionModalOpen(true);
     } else {
       setActiveTab('dashboard');
     }
@@ -3206,6 +3404,7 @@ export default function App() {
     });
     if (sanitized.id) {
       loadBackendUserProfile(sanitized.id);
+      void loadBackendAds();
     }
   };
 
@@ -3492,6 +3691,16 @@ export default function App() {
       }
     }
 
+    const escrowWalletTxId = String((newJob as any).walletTxId || (newJob as any).paymentTransactionId || '').trim();
+    if (escrowWalletTxId && createdJob?.id) {
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
+      await loadBackendFeeLogs();
+      await loadBackendJobs();
+      return { success: true, job: createdJob };
+    }
+
     if (feePayment && currentUser && createdJob?.id) {
       try {
         const txRes = await api.transactions.submit({
@@ -3582,6 +3791,9 @@ export default function App() {
         alert(`Approval notice: ${res?.message || 'Failed to approve job. Database may be temporarily unavailable.'}`);
       }
       await loadBackendJobs();
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
       return res;
     } catch (err: any) {
       console.error('Error approving job on backend:', err);
@@ -3601,6 +3813,9 @@ export default function App() {
         return { success: false, message: result?.message || 'The job could not be rejected.' };
       }
       await loadBackendJobs();
+      if (currentUser?.id) {
+        await loadBackendTransactions(currentUser.id);
+      }
 
       // Keep the existing chat-thread notice in addition to the authoritative in-app notification.
       if (rejectedJob && rejectedJob.submittedByUserId) {
@@ -3983,40 +4198,58 @@ export default function App() {
         return { success: false, message: creditError, compensated: Boolean((creditRes as any)?.compensated) };
       }
 
-      // 1. Create and complete Advertisement wallet transaction via authoritative backend pricing & wallet balance
-      const txRes = await api.transactions.submit({
-        currency: 'PKR',
-        type: 'Advertisement',
-        paymentMethod: 'Wallet Balance',
-        adIdRef: newAd.id,
-        adTitleRef: newAd.title,
-        jobTitleRef: newAd.title,
-        adPricingOptions,
-        senderName: currentUser.name,
-        userName: currentUser.name,
-        userEmail: currentUser.email,
-        idempotencyKey: stableIdempotencyKey
-      });
+      // A previously approved Your Ad Here purchase already has its exact amount in escrow.
+      // Reuse that Purchase ID; never charge the wallet a second time.
+      let verifiedTx: any;
+      let normalizedTx: PaymentTransaction | null = null;
+      let authoritativeCost = 0;
+      if (adAny.paymentTransactionId || adAny.walletTxId) {
+        const purchaseId = String(adAny.paymentTransactionId || adAny.walletTxId);
+        verifiedTx = {
+          id: purchaseId,
+          transactionId: String(adAny.transactionRef || purchaseId),
+          amount: Number(adAny.campaignCostPkr || 0),
+          escrowAmount: Number(adAny.campaignCostPkr || 0),
+          escrowStatus: 'HELD',
+          status: 'Success',
+          type: 'Wallet Deposit',
+          paymentMethod: 'Manual Payment'
+        };
+        authoritativeCost = Number(verifiedTx.escrowAmount || 0);
+      } else {
+        // 1. Standard wallet-funded campaign purchase (existing behavior).
+        const txRes = await api.transactions.submit({
+          currency: 'PKR',
+          type: 'Advertisement',
+          paymentMethod: 'Wallet Balance',
+          adIdRef: newAd.id,
+          adTitleRef: newAd.title,
+          jobTitleRef: newAd.title,
+          adPricingOptions,
+          senderName: currentUser.name,
+          userName: currentUser.name,
+          userEmail: currentUser.email,
+          idempotencyKey: stableIdempotencyKey
+        });
 
-      if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
-        const errMsg =
-          txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
-        await Promise.all([
-          loadBackendTransactions(currentUser.id),
-          loadBackendUserProfile(currentUser.id)
+        if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
+          const errMsg =
+            txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
+          await Promise.all([
+            loadBackendTransactions(currentUser.id),
+            loadBackendUserProfile(currentUser.id)
+          ]);
+          alert(errMsg);
+          return { success: false, message: errMsg };
+        }
+        verifiedTx = txRes.transaction;
+        normalizedTx = normalizeBackendTransaction(verifiedTx);
+        authoritativeCost = Number(verifiedTx.amount ?? 0);
+        setPaymentTransactions((prev) => [
+          normalizedTx!,
+          ...prev.filter((t) => t.id !== normalizedTx!.id)
         ]);
-        alert(errMsg);
-        return { success: false, message: errMsg };
       }
-
-      const verifiedTx = txRes.transaction;
-      const normalizedTx = normalizeBackendTransaction(verifiedTx);
-      const authoritativeCost = Number(verifiedTx.amount ?? 0);
-
-      setPaymentTransactions((prev) => [
-        normalizedTx,
-        ...prev.filter((t) => t.id !== normalizedTx.id)
-      ]);
 
       // 2. Only after verified wallet payment transaction success, create Advertisement linked to the transaction
       const {
@@ -4075,7 +4308,7 @@ export default function App() {
         return {
           success: true,
           advertisement: createdAd,
-          transaction: normalizedTx,
+          ...(normalizedTx ? { transaction: normalizedTx } : {}),
           chargedAmount: finalCost
         };
       } else {
@@ -4150,9 +4383,23 @@ export default function App() {
         const normalizedTx = normalizeBackendTransaction(txRes.transaction);
         setPaymentTransactions((prev) => [
           normalizedTx,
-          ...prev.filter((t) => t.id !== normalizedTx.id)
+          ...prev.filter((t) => String(t.id) !== String(normalizedTx.id))
         ]);
-        await loadBackendTransactions(currentUser.id);
+        setCurrentUser((prev) => {
+          if (!prev || String(prev.id) !== String(currentUser.id)) return prev;
+          const prevTxs = Array.isArray(prev.transactions) ? prev.transactions : [];
+          return {
+            ...prev,
+            transactions: [
+              normalizedTx,
+              ...prevTxs.filter((t) => String(t.id) !== String(normalizedTx.id))
+            ]
+          };
+        });
+        void Promise.allSettled([
+          loadBackendTransactions(currentUser.id),
+          loadAppNotifications()
+        ]);
 
         return {
           success: true,
@@ -4545,7 +4792,11 @@ export default function App() {
         }}
         showAdminView={showAdminView}
         activeAdsCount={advertisements.filter((a) => a.status === 'active').length}
-        onOpenAdDrawer={() => setIsAdDrawerOpen(true)}
+        unreadNotificationsCount={appUnreadNotifCount}
+        onOpenAdDrawer={() => {
+          setIsAdDrawerOpen(true);
+          loadAppNotifications();
+        }}
         selectedCountryName={userSelectedCountry?.name || 'All Countries'}
         selectedCountryFlag={userSelectedCountry?.flag || '🌐'}
         onOpenCountryModal={() => setShowCountryModal(true)}
@@ -4613,6 +4864,7 @@ export default function App() {
                 localStorage.setItem('hybrid_admin_view_preference', 'false');
               } catch {}
               setShowAdminView(false);
+              void loadBackendAds();
             }}
             ads={advertisements}
             onAddAd={handleAddAd}
@@ -4662,6 +4914,9 @@ export default function App() {
             onReloadSeoConfig={loadBackendSeoConfig}
             paymentTransactions={paymentTransactions}
             onApprovePaymentTransaction={handleApprovePaymentTransaction}
+            initialAdminTab={initialAdminTab}
+            adminNavigationNonce={adminNavigationNonce}
+            onNotificationsUpdated={loadAppNotifications}
             onRejectPaymentTransaction={handleRejectPaymentTransaction}
             onUpdateChannelAvailability={handleUpdateChannelAvailability}
           />
@@ -4726,7 +4981,11 @@ export default function App() {
                       const promoOpt = campaignConfig.placementOptions.find((option) => option.id === 'promo-discount-banner');
                       const promoPlacementEnabled = Boolean(promoOpt?.isEnabled);
                       const paidPromoAds = promoPlacementEnabled
-                        ? advertisements.filter((ad) => ad.placement === 'promo-discount-banner' && isAdCurrentlyRunning(ad))
+                        ? advertisements.filter((ad) =>
+                          ad.placement === 'promo-discount-banner' &&
+                          isAdCurrentlyRunning(ad) &&
+                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+                        )
                         : [];
                       return (
                         <RotatingPromoBannersSection
@@ -4799,7 +5058,11 @@ export default function App() {
                       const annOpt = campaignConfig.placementOptions.find((option) => option.id === 'dynamic-announcement-card');
                       const announcementPlacementEnabled = Boolean(annOpt?.isEnabled);
                       const paidAnnouncementAds = announcementPlacementEnabled
-                        ? advertisements.filter((ad) => ad.placement === 'dynamic-announcement-card' && isAdCurrentlyRunning(ad))
+                        ? advertisements.filter((ad) =>
+                          ad.placement === 'dynamic-announcement-card' &&
+                          isAdCurrentlyRunning(ad) &&
+                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+                        )
                         : [];
                       const activePromo = (campaignConfig.promoBanners || []).find((promo) =>
                         promo.isEnabled && (!promo.validUntil || new Date(promo.validUntil + 'T23:59:59').getTime() >= Date.now())
@@ -4954,6 +5217,7 @@ export default function App() {
               <UserDashboard
                 key={currentUser.id}
                 currentUser={currentUser}
+                 paymentTransactions={paymentTransactions}
                 userJobs={userJobs}
                 chatMessages={chatMessages}
                 jobPostingFeePkr={jobPostingFeePkr}
@@ -4969,7 +5233,7 @@ export default function App() {
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
-                userAds={advertisements.filter(a => a.submittedByUserId === currentUser.id)}
+                userAds={advertisements.filter(a => String(a.submittedByUserId || '') === String(currentUser.id))}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
                 campaignConfig={campaignConfig}
@@ -5009,8 +5273,12 @@ export default function App() {
                   setUserDocuments([]);
                   setIsAdminLoggedIn(false);
                   setShowAdminView(false);
+                  setAppNotifications([]);
+                  setAppUnreadNotifCount(0);
                   setActiveTab('jobs');
+                  void loadBackendAds();
                 }}
+                onNotificationsUpdated={loadAppNotifications}
                 onOpenSubscriptionModal={() => {
                   setSelectedJobTitleForSub('');
                   setSubscriptionInitialCategory(undefined);
@@ -5254,6 +5522,7 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
         }}
         onSubscribeSuccess={handleSubscribeSuccess}
@@ -5262,6 +5531,7 @@ export default function App() {
         initialFeatureId={subscriptionInitialFeatureId}
         initialPlacement={subscriptionInitialPlacement}
         initialPackageId={subscriptionInitialPackageId}
+        initialDurationPresetId={subscriptionInitialDurationPresetId}
         initialOpenCheckout={subscriptionInitialOpenCheckout}
         currentUser={currentUser}
         whatsappEnabledGlobal={channelAvailability.whatsapp}
@@ -5271,6 +5541,7 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           if (currentUser) {
             setUserDashboardInitialTab('campaigns');
@@ -5284,23 +5555,30 @@ export default function App() {
             setActiveTab('dashboard');
           } else {
             setPendingPostLoginAction({
-              type: 'campaign',
+              type: 'subscription_checkout',
+              category: 'ads_campaigns',
               placement: targetPlacement,
-              durationPresetId
+              durationPresetId,
+              openCheckout: true,
+              jobTitle: selectedJobTitleForSub || 'Paid Advertisement'
             });
             setAuthModalOpen(true);
           }
         }}
-        onRequestLoginForPackage={(packageId, category, placement) => {
+        onRequestLoginForPackage={(packageId, category, placement, durationPresetId, priorityTier) => {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           setPendingPostLoginAction({
             type: 'subscription_checkout',
             packageId,
             category,
             placement,
+            durationPresetId,
+            priorityTier,
+            openCheckout: true,
             jobTitle: selectedJobTitleForSub
           });
           setAuthModalOpen(true);
@@ -5309,13 +5587,26 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
-          handlePostJobClick(priorityTier);
+          if (currentUser) {
+            handlePostJobClick(priorityTier);
+          } else {
+            setPendingPostLoginAction({
+              type: 'subscription_checkout',
+              category: 'job_posting',
+              priorityTier,
+              openCheckout: true,
+              jobTitle: 'Job Posting'
+            });
+            setAuthModalOpen(true);
+          }
         }}
         onNavigateToCv={() => {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
+          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           setActiveTab('cv');
         }}
@@ -5382,6 +5673,7 @@ export default function App() {
           setIsAdminLoggedIn(true);
           setShowAdminView(true);
           loadBackendUserProfile();
+          void loadBackendAds();
         }}
       />
 
@@ -5427,8 +5719,17 @@ export default function App() {
         isOpen={isAdDrawerOpen}
         onClose={() => setIsAdDrawerOpen(false)}
         ads={advertisements}
+        currentPage={activeTab}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
+        notifications={appNotifications}
+        unreadCount={appUnreadNotifCount}
+        isLoadingNotifications={isLoadingAppNotifs}
+        isAuthenticated={Boolean(currentUser || isAdminLoggedIn)}
+        onMarkAsRead={handleMarkAppNotificationRead}
+        onMarkAllAsRead={handleMarkAllAppNotificationsRead}
+        onNotificationAction={handleAppNotificationAction}
+        onOpenAuthModal={() => setAuthModalOpen(true)}
       />
 
       {/* Persistent Floating WhatsApp Support & Alerts Button */}

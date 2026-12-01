@@ -27,6 +27,7 @@ import {
   X
 } from 'lucide-react';
 import { PaymentTransaction, Currency, UserAccount, Job } from '../../types/job';
+import { api } from '../../services/api';
 
 export interface PaymentVerificationResult {
   success: boolean;
@@ -117,6 +118,8 @@ export const AdminPaymentVerificationHub: React.FC<AdminPaymentVerificationHubPr
   const [showApproveBox, setShowApproveBox] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<string | null>(null);
   const [copiedTid, setCopiedTid] = useState<boolean>(false);
+  const [loadedProofs, setLoadedProofs] = useState<Record<string, string>>({});
+  const [isLoadingProof, setIsLoadingProof] = useState<boolean>(false);
 
   // Filtered list
   const filteredTransactions = useMemo(() => {
@@ -177,6 +180,43 @@ export const AdminPaymentVerificationHub: React.FC<AdminPaymentVerificationHubPr
       }
     }
   }, [transactions, selectedTx]);
+
+  // Lazy-load receipt screenshot on demand when inspecting a transaction whose list payload omitted large Base64 proof
+  useEffect(() => {
+    if (!selectedTx) {
+      setIsLoadingProof(false);
+      return;
+    }
+    const txId = String(selectedTx.id);
+    if (selectedTx.proofScreenshotUrl || !(selectedTx as any).hasProofScreenshot || loadedProofs[txId]) {
+      setIsLoadingProof(false);
+      return;
+    }
+
+    let active = true;
+    setIsLoadingProof(true);
+    api.transactions.getProof(txId)
+      .then((res) => {
+        if (!active) return;
+        if (res && res.success && res.proofScreenshotUrl) {
+          setLoadedProofs((prev) => ({ ...prev, [txId]: res.proofScreenshotUrl as string }));
+        }
+      })
+      .catch((err) => {
+        console.warn('[AdminPaymentVerificationHub] Failed to load proof screenshot:', err);
+      })
+      .finally(() => {
+        if (active) setIsLoadingProof(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTx, loadedProofs]);
+
+  const selectedProofUrl = selectedTx
+    ? (selectedTx.proofScreenshotUrl || loadedProofs[String(selectedTx.id)] || '')
+    : '';
 
   const handleCopyTid = (tid: string) => {
     navigator.clipboard.writeText(tid);
@@ -485,7 +525,7 @@ export const AdminPaymentVerificationHub: React.FC<AdminPaymentVerificationHubPr
                           </div>
                         )}
 
-                        {tx.proofScreenshotUrl ? (
+                        {(tx.proofScreenshotUrl || (tx as any).hasProofScreenshot) ? (
                           <button
                             onClick={() => {
                               setSelectedTx(tx);
@@ -852,11 +892,11 @@ export const AdminPaymentVerificationHub: React.FC<AdminPaymentVerificationHubPr
                     <span>Payment Receipt / Slip Proof</span>
                   </div>
 
-                  {selectedTx.proofScreenshotUrl ? (
+                  {selectedProofUrl ? (
                     <div className="mt-8 flex flex-col items-center w-full">
                       <div className="relative overflow-hidden rounded-xl border border-slate-700 bg-slate-900 max-h-[320px] flex items-center justify-center w-full">
                         <img 
-                          src={selectedTx.proofScreenshotUrl} 
+                          src={selectedProofUrl} 
                           alt="Payment Receipt" 
                           style={{
                             transform: `scale(${zoomLevel}) rotate(${rotation}deg)`,
@@ -890,15 +930,19 @@ export const AdminPaymentVerificationHub: React.FC<AdminPaymentVerificationHubPr
                           <RotateCw className="w-4 h-4" />
                         </button>
                         <a
-                          href={selectedTx.proofScreenshotUrl}
-                          target="_blank"
-                          rel="noreferrer"
+                          href={selectedProofUrl}
+                          download={`receipt-${selectedTx.transactionId || selectedTx.id}.jpg`}
                           className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 transition-colors"
-                          title="Open Original in New Tab"
+                          title="Download Receipt Image"
                         >
                           <ExternalLink className="w-4 h-4" />
                         </a>
                       </div>
+                    </div>
+                  ) : isLoadingProof ? (
+                    <div className="text-center text-slate-400 py-12 space-y-2">
+                      <RefreshCw className="w-8 h-8 mx-auto text-cyan-400 animate-spin" />
+                      <p className="text-xs font-bold text-slate-300">Loading receipt screenshot...</p>
                     </div>
                   ) : (
                     <div className="text-center text-slate-500 py-12">

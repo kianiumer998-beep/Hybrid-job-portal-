@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { PublicPaymentMethodConfig, PublicPaymentSettings } from '../../types/adminPayment';
+import { readAndCompressReceiptImage } from '../../utils/imageCompression';
 
 interface WalletDepositPayload {
   amount: number;
@@ -302,21 +303,20 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
     }
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       setError('Receipt image must be under 5MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setProofScreenshotUrl(reader.result);
-        setError(null);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const dataUrl = await readAndCompressReceiptImage(file, 5 * 1024 * 1024);
+      setProofScreenshotUrl(dataUrl);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Could not read receipt image. Please try another file.');
+    }
   };
 
   const handleSubmitProof = async (e: React.FormEvent) => {
@@ -461,9 +461,11 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white">Deposit Proof Received</div>
                 <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
-                  {attachedPlan
-                    ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
-                    : 'Wallet will be credited after admin verification.'}
+                  {attachedPlan?.id?.startsWith('ad_')
+                    ? `Your campaign payment proof is submitted for admin verification. Once approved, PKR ${attachedPlan.pricePkr.toLocaleString()} will be reserved in campaign escrow. Then open Dashboard → Campaigns and tap "Complete Campaign" to submit your ad creative. Your purchased placement and duration will be locked.`
+                    : attachedPlan
+                      ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
+                      : 'Wallet will be credited after admin verification.'}
                 </p>
               </div>
             </div>

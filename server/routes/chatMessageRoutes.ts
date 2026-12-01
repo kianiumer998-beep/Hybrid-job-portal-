@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireAdminPermission } from '../auth/authManager';
 import { ChatMessageRepository } from '../db/repositories/ChatMessageRepository';
 import { UserRepository } from '../db/repositories/UserRepository';
+import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { ChatMessage } from '../../src/types/job';
 
 const router = Router();
@@ -56,6 +57,31 @@ router.post('/', requireAuth, async (req: any, res) => {
         success: false,
         message: 'Message with this ID already exists with conflicting content.'
       });
+    }
+
+    try {
+      const adminChatEventId = `admin-chat-${newMessage.id}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `New Support Message from ${newMessage.userName}`,
+        message: newMessage.text.length > 90 ? `${newMessage.text.slice(0, 90)}...` : newMessage.text,
+        type: 'info',
+        channel: 'in-app',
+        eventId: adminChatEventId,
+        idempotencyKey: adminChatEventId,
+        metadata: {
+          actionType: 'view_chat',
+          actionLabel: 'Open Chat',
+          actionTab: 'chat-hub',
+          targetId: newMessage.userId,
+          chatUserId: newMessage.userId,
+          chatUserName: newMessage.userName
+        }
+      }, 'System - Support Chat');
+    } catch (adminChatErr) {
+      console.error('[Admin Notification Chat Error]:', adminChatErr);
     }
 
     res.json({ success: true, message: saveResult.message });
@@ -143,6 +169,28 @@ router.post('/admin/reply', requireAdminPermission('users.manage'), async (req: 
         success: false,
         message: 'Message with this ID already exists with conflicting content.'
       });
+    }
+
+    try {
+      const chatReplyEventId = `notif-chat-reply-${adminMessage.id}`;
+      await NotificationRepository.createAsync({
+        userId: targetUserId,
+        title: 'New Support Reply from Admin',
+        message: adminMessage.text.length > 100 ? `${adminMessage.text.slice(0, 100)}...` : adminMessage.text,
+        type: 'info',
+        channel: 'in-app',
+        eventId: chatReplyEventId,
+        idempotencyKey: chatReplyEventId,
+        metadata: {
+          actionType: 'open_chat',
+          actionLabel: 'Open Support Chat',
+          actionTab: 'chat',
+          targetId: adminMessage.id,
+          messageId: adminMessage.id
+        }
+      }, 'System - Support Chat');
+    } catch (userChatErr) {
+      console.error('[User Notification Chat Reply Error]:', userChatErr);
     }
 
     res.json({ success: true, message: saveResult.message });

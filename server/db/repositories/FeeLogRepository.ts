@@ -151,7 +151,7 @@ export class FeeLogRepository {
     // 1. Fetch authoritative transactions from PaymentRepository
     let allTransactions: any[] = [];
     try {
-      allTransactions = await PaymentRepository.getAllAsync();
+      allTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     } catch (err: any) {
       if (!isTest()) {
         throw new Error(`Failed to load authoritative transactions: ${err?.message || err}`);
@@ -457,7 +457,7 @@ export class FeeLogRepository {
     // Crucial: Do not swallow lookup failures with an assumed empty list.
     let allTransactions: any[];
     try {
-      allTransactions = await PaymentRepository.getAllAsync();
+      allTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
     } catch (err: any) {
       throw new Error(
         `Authoritative transaction lookup failed during legacy fee logs import: ${err?.message || err}`

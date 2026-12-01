@@ -151,19 +151,34 @@ export async function authMiddleware(req: any, res: any, next: any) {
   }
 
   const payload = verifyToken(token);
-  if (payload && (ADMIN_ROLES as readonly string[]).includes(payload.role)) {
+  // An invalid/expired supplied token must not silently become an anonymous request.
+  // Otherwise account-scoped GET routes can return public-only data with HTTP 200,
+  // making private campaign history and admin approval queues appear to disappear.
+  if (!payload) {
+    return res.status(401).json({
+      success: false,
+      message: 'Your session is invalid or expired. Please log in again.'
+    });
+  }
+
+  if ((ADMIN_ROLES as readonly string[]).includes(payload.role)) {
     try {
       const userId = payload.userId || payload.id;
       const dbUser = userId ? await UserRepository.getByIdAsync(userId) : null;
       if (!dbUser || dbUser.role !== payload.role) {
-        req.user = null;
-        return next();
+        return res.status(401).json({
+          success: false,
+          message: 'Your administrative session is no longer valid. Please log in again.'
+        });
       }
       payload.role = dbUser.role;
       payload.permissions = getPermissionsForRole(dbUser.role);
     } catch (err) {
-      req.user = null;
-      return next();
+      console.error('[Auth] Could not verify administrative session against the user repository:', err);
+      return res.status(503).json({
+        success: false,
+        message: 'Administrative session verification is temporarily unavailable. Please retry shortly.'
+      });
     }
   }
 

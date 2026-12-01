@@ -25,6 +25,37 @@ async function run() {
   };
 
   try {
+    setPricing(makeCampaignConfig({ isEnabled: false }));
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'top-header',
+        durationUnit: 'hours',
+        durationValue: 1,
+        targetPages: ['jobs']
+      }),
+      /placement is currently disabled or unavailable/,
+      'server rejects a disabled placement even when it is not a landing-page placement'
+    );
+
+    const disabledDurationConfig = makeCampaignConfig({
+      minDurationHours: 1,
+      allowedDurationIds: ['fullday-24h']
+    });
+    const disabledDuration = disabledDurationConfig.durationPresets.find((item: any) => item.id === 'fullday-24h');
+    disabledDuration.isEnabled = false;
+    setPricing(disabledDurationConfig);
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'top-header',
+        durationPresetId: 'fullday-24h',
+        durationUnit: 'days',
+        durationValue: 1,
+        targetPages: ['jobs']
+      }),
+      /duration package is no longer enabled/,
+      'server rejects a globally disabled duration even if the placement allowlist still contains it'
+    );
+
     setPricing(makeCampaignConfig({ minDurationHours: 24, percentageUpliftPercent: 25 }));
     const calculated = await PricingRepository.calculateAdPrice({
       placement: 'top-header',
@@ -63,6 +94,38 @@ async function run() {
       targetPages: ['jobs']
     });
     assert.equal(free.finalPrice, 0, 'free placement override remains higher priority than fixed pricing');
+
+    const legacyCampaignConfig = JSON.parse(JSON.stringify(DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG));
+    const legacyFeedInline = legacyCampaignConfig.placementOptions.find((item: any) => item.id === 'feed-inline');
+    delete legacyFeedInline.allowedPageIds;
+    setPricing(legacyCampaignConfig);
+    const feedInlineJobs = await PricingRepository.calculateAdPrice({
+      placement: 'feed-inline',
+      durationUnit: 'hours',
+      durationValue: 24,
+      targetPages: ['jobs']
+    });
+    assert.deepEqual(feedInlineJobs.targetPages, ['jobs'], 'feed-inline campaigns retain the Jobs feed as their supported target');
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'feed-inline',
+        durationUnit: 'hours',
+        durationValue: 24,
+        targetPages: ['alerts']
+      }),
+      /placement is only available on the landing page jobs section/,
+      'server rejects an Alerts target for a placement rendered only in the Jobs feed'
+    );
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'feed-inline',
+        durationUnit: 'hours',
+        durationValue: 24,
+        targetPages: ['all']
+      }),
+      /placement is only available on the landing page jobs section/,
+      'server rejects a site-wide target that has no feed-inline slot outside Jobs'
+    );
 
     setPricing(makeCampaignConfig());
     await assert.rejects(

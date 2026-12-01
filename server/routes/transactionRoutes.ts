@@ -141,10 +141,36 @@ transactionRouter.get('/', requireAuth, async (req, res) => {
       targetUserId = user.userId || user.id;
     }
 
-    const txs = await PaymentRepository.getAllAsync(targetUserId);
+    const txs = await PaymentRepository.getAllAsync(targetUserId, { includeProofScreenshot: false });
     res.json({ success: true, transactions: txs });
   } catch (err: any) {
     return sendSafeTransactionError(res, err, 'Error fetching transactions');
+  }
+});
+
+// 1b. Fetch individual transaction receipt screenshot on demand (owner or authorized finance/admin only)
+transactionRouter.get('/:id/proof', requireAuth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const adminRoles = ['Super Admin', 'Admin', 'Payment Manager', 'Finance Manager'];
+    const isAdmin = Boolean(user && adminRoles.includes(user.role));
+    const authUserId = String(user?.userId || user?.id || '').trim();
+
+    const tx = await PaymentRepository.getByIdAsync(String(req.params.id));
+    if (!tx) {
+      return res.status(404).json({ success: false, message: 'Transaction not found.' });
+    }
+    if (!isAdmin && String(tx.userId || '') !== authUserId) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Cannot access another user payment proof.' });
+    }
+
+    return res.json({
+      success: true,
+      id: tx.id,
+      proofScreenshotUrl: tx.proofScreenshotUrl || null
+    });
+  } catch (err: any) {
+    return sendSafeTransactionError(res, err, 'Error fetching payment proof');
   }
 });
 
@@ -698,7 +724,7 @@ transactionRouter.post('/', async (req, res) => {
           }
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
-          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingPackageTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const pendingPackagePurchase = existingPackageTransactions.find((item: any) => item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId && ['Pending', 'Verifying', 'VerificationUncertain'].includes(String(item.status)));
           if (pendingPackagePurchase) {
             const alreadyGranted = (Array.isArray(cvOwner.cvPackageEntitlements) ? cvOwner.cvPackageEntitlements : [])
@@ -754,7 +780,7 @@ transactionRouter.post('/', async (req, res) => {
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
           if (!cvOwner) return res.status(404).json({ success: false, message: 'Your account could not be found.' });
           const ownedDesigns = Array.isArray(cvOwner.cvDesignEntitlements) ? cvOwner.cvDesignEntitlements : [];
-          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId);
+          const existingCvTransactions = await PaymentRepository.getAllAsync(effectiveUserId, { includeProofScreenshot: false });
           const activePurchase = existingCvTransactions.find((item: any) =>
             item && item.type === 'CV Design Purchase' && item.cvTemplateId === purchaseId &&
             ['Pending', 'Verifying', 'VerificationUncertain', 'Success'].includes(String(item.status))
@@ -863,7 +889,13 @@ transactionRouter.post('/', async (req, res) => {
         const rawRequestedPlan = typeof requestedPlanId === 'string' && requestedPlanId.trim()
           ? requestedPlanId.trim()
           : (typeof plan === 'string' && plan.trim() ? plan.trim() : '');
-        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan) {
+        // Ad placement/duration and paid job-tier selections are checkout purchase
+        // contexts, not subscription package IDs. Keep them out of subscription
+        // package resolution; their authoritative purchase snapshots are handled
+        // by their dedicated payment/fulfilment flow.
+        const isCampaignPlacementIntent = rawRequestedPlan.startsWith('ad_');
+        const isJobTierIntent = rawRequestedPlan.startsWith('job_tier_');
+        if (effectiveType === 'Wallet Deposit' && rawRequestedPlan && !isCampaignPlacementIntent && !isJobTierIntent) {
           const pricingConfig = (await PricingRepository.get()) || {};
           const packages = pricingConfig.subscriptionPackages || [];
           let targetPackage: any = packages.find((p: any) => p.id === rawRequestedPlan && p.enabled === true);
@@ -930,6 +962,149 @@ transactionRouter.post('/', async (req, res) => {
         }
       }
 
+      // Your Ad Here checkout is a reserved campaign purchase, not a generic wallet top-up.
+      // Resolve the ad_<placement>_<durationPresetId> token against current admin settings;
+      // never trust the client-supplied amount or campaign configuration.
+      if (effectiveType === 'Wallet Deposit' && typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('ad_')) {
+        const requestedAdPlanId = requestedPlanId.trim();
+        const pricingConfig = (await PricingRepository.get()) || {};
+        const campaignConfig = pricingConfig.campaignCustomizationConfig || {};
+        const placements = Array.isArray(campaignConfig.placementOptions) ? campaignConfig.placementOptions : [];
+        const presets = Array.isArray(campaignConfig.durationPresets) ? campaignConfig.durationPresets : [];
+        let matchedPlacement: any = null;
+        let matchedPreset: any = null;
+        for (const placement of placements) {
+          for (const preset of presets) {
+            if (requestedAdPlanId === `ad_${String(placement?.id || '')}_${String(preset?.id || '')}`) {
+              matchedPlacement = placement;
+              matchedPreset = preset;
+              break;
+            }
+          }
+          if (matchedPlacement) break;
+        }
+        if (!matchedPlacement || !matchedPreset || matchedPlacement.isEnabled === false || matchedPreset.isEnabled === false) {
+          return res.status(400).json({ success: false, message: 'The selected campaign placement or duration is no longer available. Please select it again.' });
+        }
+        const defaultPages = String(matchedPlacement.id) === 'feed-inline'
+          ? ['jobs']
+          : Array.isArray(matchedPlacement.allowedPageIds) && matchedPlacement.allowedPageIds.length
+            ? [String(matchedPlacement.allowedPageIds[0])]
+            : ['all'];
+        let campaignCalc: any;
+        try {
+          campaignCalc = await PricingRepository.calculateAdPrice({
+            placement: String(matchedPlacement.id),
+            durationPresetId: String(matchedPreset.id),
+            targetPages: defaultPages,
+            type: String(matchedPlacement.id) === 'sms-broadcast' ? 'sms' : 'banner',
+            smsRecipientsCount: 0
+          });
+        } catch (campaignPricingError: any) {
+          return res.status(campaignPricingError?.statusCode || 400).json({
+            success: false,
+            message: campaignPricingError?.message || 'The selected campaign package could not be priced.'
+          });
+        }
+        if (!Number.isFinite(Number(campaignCalc.finalPrice)) || Number(campaignCalc.finalPrice) <= 0) {
+          return res.status(400).json({ success: false, message: 'This campaign package does not have a valid paid price.' });
+        }
+        (req as any).requestedCampaignPurchase = {
+          requestedPlanId: requestedAdPlanId,
+          placement: campaignCalc.placement,
+          durationPresetId: String(matchedPreset.id),
+          durationUnit: campaignCalc.durationUnit,
+          durationValue: campaignCalc.durationValue,
+          durationHours: campaignCalc.durationHours,
+          durationDays: campaignCalc.durationDays,
+          durationDisplay: campaignCalc.durationDisplay,
+          targetPages: campaignCalc.targetPages,
+          smsRecipientsCount: campaignCalc.smsRecipientsCount,
+          totalCostPkr: campaignCalc.finalPrice,
+          placementMultiplier: campaignCalc.placementMultiplier,
+          pageMultiplier: campaignCalc.pageMultiplier,
+          baseCost: campaignCalc.baseCost,
+          smsFee: campaignCalc.smsFee,
+          isFreeOverride: campaignCalc.isFreeOverride === true,
+          pricingBreakdown: campaignCalc.breakdown,
+          purchasedAt: new Date().toISOString()
+        };
+      }
+
+      // Your Job Here checkout is a reserved paid job tier purchase, not a generic wallet top-up.
+      // Resolve the job_tier_<priorityTier> token against authoritative admin job pricing;
+      // never trust the client-supplied amount or job tier flags.
+      if (effectiveType === 'Wallet Deposit' && typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('job_tier_')) {
+        const requestedJobPlanId = requestedPlanId.trim();
+        const tierId = requestedJobPlanId.slice('job_tier_'.length).trim();
+        const validJobTiers = ['standard', 'urgent', 'featured', 'featured_top', 'future_job', 'vip_bundle'];
+        if (!validJobTiers.includes(tierId)) {
+          return res.status(400).json({ success: false, message: 'Invalid job posting tier selection.' });
+        }
+        const pricingConfig = (await PricingRepository.get()) || {};
+        const jp = pricingConfig.jobPosting || {};
+        const enabledByTier: Record<string, boolean> = {
+          standard: jp.enableStandard !== false,
+          urgent: jp.enableUrgent !== false,
+          featured: jp.enableFeatured !== false,
+          featured_top: jp.enableFeaturedTop !== false,
+          future_job: jp.enableFutureJob !== false,
+          vip_bundle: jp.enableVipBundle !== false
+        };
+        if (!enabledByTier[tierId]) {
+          return res.status(400).json({ success: false, message: 'The selected job posting tier is currently disabled by administrator.' });
+        }
+        let jobCalc: any;
+        try {
+          jobCalc = await PricingRepository.calculateJobPostingPrice({
+            priorityTier: tierId as any,
+            userEmail: effectiveUserEmail,
+            userId: effectiveUserId
+          });
+        } catch (jobPricingError: any) {
+          return res.status(jobPricingError?.statusCode || 400).json({
+            success: false,
+            message: jobPricingError?.message || 'The selected job posting tier could not be priced.'
+          });
+        }
+        if (!Number.isFinite(Number(jobCalc.finalPrice)) || Number(jobCalc.finalPrice) <= 0) {
+          return res.status(400).json({ success: false, message: 'This job posting tier is currently free and does not require a paid deposit.' });
+        }
+        const tierNames: Record<string, string> = {
+          standard: 'Standard Job Post',
+          urgent: 'Urgent Job Post',
+          featured: 'Featured Job Post',
+          featured_top: 'Pinned Top #1 Job Post',
+          future_job: 'Future Job (Advance Intake)',
+          vip_bundle: 'VIP Ultimate Job Bundle'
+        };
+        const tierDurations: Record<string, number> = {
+          standard: Number(jp.standardDurationDays || 30),
+          urgent: Number(jp.urgentDurationDays || 15),
+          featured: Number(jp.featuredDurationDays || 30),
+          featured_top: Number(jp.featuredTopDurationDays || 30),
+          future_job: Number(jp.futureJobDurationDays || 60),
+          vip_bundle: Number(jp.vipBundleDurationDays || 45)
+        };
+        (req as any).requestedJobPurchase = {
+          requestedPlanId: requestedJobPlanId,
+          priorityTier: tierId,
+          tierName: tierNames[tierId] || tierId,
+          durationDays: tierDurations[tierId] || 30,
+          featured: tierId === 'featured' || tierId === 'featured_top' || tierId === 'vip_bundle',
+          urgent: tierId === 'urgent' || tierId === 'vip_bundle',
+          isPinnedTop: tierId === 'featured_top' || tierId === 'vip_bundle',
+          isFutureJob: tierId === 'future_job' || tierId === 'vip_bundle',
+          vipBundle: tierId === 'vip_bundle',
+          totalCostPkr: jobCalc.finalPrice,
+          basePrice: jobCalc.basePrice,
+          discountAmount: jobCalc.discountAmount,
+          currency: jobCalc.currency || 'PKR',
+          pricingBreakdown: jobCalc.breakdown,
+          purchasedAt: new Date().toISOString()
+        };
+      }
+
       if (!Number.isFinite(enforcedAmount) || (enforcedAmount <= 0 && !isAdFreeOverride && !isJobFreeOverride)) {
         return res.status(400).json({
           success: false,
@@ -971,7 +1146,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Advertisement' && safeAdIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingAdTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1011,7 +1186,7 @@ transactionRouter.post('/', async (req, res) => {
       }
 
       if (effectiveType === 'Job Posting' && safeJobIdRef) {
-        const allTxs = await PaymentRepository.getAllAsync();
+        const allTxs = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
         const existingJobTx = allTxs.find(
           (t: any) =>
             t &&
@@ -1324,6 +1499,20 @@ transactionRouter.post('/', async (req, res) => {
           requestedPlanName: requestedPlanDetails.requestedPlanName,
           requestedPackageSnapshot: requestedPlanDetails.requestedPackageSnapshot
         } : {}),
+        ...(effectiveType === 'Wallet Deposit' && (req as any).requestedCampaignPurchase ? {
+          requestedPlanId: (req as any).requestedCampaignPurchase.requestedPlanId,
+          requestedPlanName: `${String((req as any).requestedCampaignPurchase.placement || 'Campaign')} (${String((req as any).requestedCampaignPurchase.durationDisplay || (req as any).requestedCampaignPurchase.durationPresetId || 'Selected package')})`,
+          adTitleRef: `Your Ad Here — ${String((req as any).requestedCampaignPurchase.placement || 'Campaign')}`,
+          requestedCampaignPurchase: (req as any).requestedCampaignPurchase,
+          campaignPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION'
+        } : {}),
+        ...(effectiveType === 'Wallet Deposit' && (req as any).requestedJobPurchase ? {
+          requestedPlanId: (req as any).requestedJobPurchase.requestedPlanId,
+          requestedPlanName: `${String((req as any).requestedJobPurchase.tierName || 'Job Posting')} (${Number((req as any).requestedJobPurchase.durationDays || 30)} days)`,
+          jobTitleRef: `Your Job Here — ${String((req as any).requestedJobPurchase.tierName || 'Paid Job Tier')}`,
+          requestedJobPurchase: (req as any).requestedJobPurchase,
+          jobPurchaseStatus: 'AWAITING_PAYMENT_VERIFICATION'
+        } : {}),
         ...(effectiveType === 'CV Design Purchase' ? {
           cvTemplateId: (req as any).cvPurchaseSnapshot.templateId,
           cvPurchaseSnapshot: (req as any).cvPurchaseSnapshot
@@ -1352,6 +1541,23 @@ transactionRouter.post('/', async (req, res) => {
         pricingBreakdown,
         createdAt: new Date().toISOString()
       });
+
+      // Record the exact pending job Purchase ID before a manual proof enters review.
+      // This blocks content approval until PaymentRepository.verify marks this same purchase Paid.
+      if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0 && paymentMethod !== 'Wallet Balance') {
+        const pendingPaymentJob = await JobRepository.update(safeJobIdRef, {
+          paymentStatus: 'Pending',
+          paymentTransactionId: String(newTx.id),
+          pendingJobPricingSnapshot: resolvedJobPricingSnapshot
+        });
+        if (!pendingPaymentJob) {
+          return res.status(503).json({
+            success: false,
+            transaction: newTx,
+            message: 'Payment proof was recorded, but the linked job payment state needs reconciliation. Job content approval remains blocked until this Purchase ID is reconciled.'
+          });
+        }
+      }
 
       let finalStatus: 'Pending' | 'Success' = 'Pending';
 
@@ -1590,71 +1796,18 @@ transactionRouter.post('/', async (req, res) => {
               newTx.walletMutationState = 'DEDUCTED';
             }
 
-            if (effectiveType === 'Job Posting' && safeJobIdRef) {
-              let approvedJob: any = null;
-              let jobApproveErrorToThrow: any = null;
-
-              try {
-                approvedJob = await JobRepository.approvePending(safeJobIdRef);
-              } catch (jobApproveErr) {
-                try {
-                  const verifyJobs = await JobRepository.getJobsByIds([String(safeJobIdRef)]);
-                  const verifiedJob = verifyJobs[0] || null;
-                  if (verifiedJob && verifiedJob.status === 'Approved') {
-                    approvedJob = verifiedJob;
-                  } else {
-                    jobApproveErrorToThrow = jobApproveErr;
-                  }
-                } catch {
-                  if (walletMutationState === 'DEDUCTED') {
-                    walletMutationState = 'UNCERTAIN';
-                  }
-                  throw jobApproveErr;
-                }
-              }
-
-              if (!approvedJob) {
-                if (walletMutationState === 'DEDUCTED' && enforcedAmount > 0) {
-                  walletMutationState = 'ROLLING_BACK';
-                  try {
-                    await persistTransactionState(
-                      newTx.id,
-                      { walletMutationState: 'ROLLING_BACK', updatedAt: new Date().toISOString() },
-                      { key: 'walletMutationState', expected: 'ROLLING_BACK' }
-                    );
-                    newTx.walletMutationState = 'ROLLING_BACK';
-
-                    const restoredUser = await UserRepository.creditWalletBalanceAsync(
-                      effectiveUserId,
-                      enforcedAmount
-                    );
-                    if (restoredUser) {
-                      walletMutationState = 'ROLLED_BACK';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLED_BACK',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLED_BACK';
-                    } else {
-                      walletMutationState = 'ROLLBACK_FAILED';
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                      newTx.walletMutationState = 'ROLLBACK_FAILED';
-                    }
-                  } catch {
-                    walletMutationState = 'ROLLBACK_FAILED';
-                    try {
-                      await persistTransactionState(newTx.id, {
-                        walletMutationState: 'ROLLBACK_FAILED',
-                        updatedAt: new Date().toISOString()
-                      });
-                    } catch {}
-                    newTx.walletMutationState = 'ROLLBACK_FAILED';
-                  }
-                }
-                throw jobApproveErrorToThrow || new Error('Failed to activate job posting after wallet deduction.');
+            if (effectiveType === 'Job Posting' && safeJobIdRef && enforcedAmount > 0) {
+              // Wallet payment completes the payment leg only. Keep the job pending
+              // moderation until its content is separately approved by an administrator.
+              const paymentVerifiedAt = new Date().toISOString();
+              const paymentMarkedJob = await JobRepository.update(safeJobIdRef, {
+                paymentStatus: 'Paid',
+                paymentTransactionId: String(newTx.id),
+                paymentVerifiedAt,
+                ...(resolvedJobPricingSnapshot ? { paidJobPricingSnapshot: resolvedJobPricingSnapshot } : {})
+              });
+              if (!paymentMarkedJob) {
+                throw new Error('Wallet payment was deducted but the linked pending job payment state could not be saved. Wallet reconciliation is required.');
               }
             }
           }
@@ -1755,16 +1908,65 @@ transactionRouter.post('/', async (req, res) => {
             type: finalStatus === 'Success' ? 'success' : 'info',
             eventId: finalStatus === 'Success' ? `payment-approved-${newTx.id}` : `payment-submitted-${newTx.id}`,
             idempotencyKey: finalStatus === 'Success' ? `payment-approved-${newTx.id}` : `payment-submitted-${newTx.id}`,
-            metadata: { transactionId: newTx.id, amount: enforcedAmount, type: effectiveType, ...(paymentMethod === 'Wallet Balance' ? { balanceAfter: Number(newTx.balanceAfter || 0) } : {}) }
+            metadata: {
+              transactionId: newTx.id,
+              amount: enforcedAmount,
+              type: effectiveType,
+              actionType: 'view_wallet',
+              actionLabel: 'Open Dashboard',
+              actionTab: 'overview',
+              targetId: newTx.id,
+              ...(paymentMethod === 'Wallet Balance' ? { balanceAfter: Number(newTx.balanceAfter || 0) } : {})
+            }
           });
         } catch (notifErr) {
           console.error('[Notification Submission Trigger Error]:', notifErr);
         }
       }
 
+      // Dispatch real-time activity notification to Administrators with direct action button
+      try {
+        const adminEventId = `admin-tx-notif-${newTx.id}`;
+        const isPendingProof = finalStatus !== 'Success';
+        await NotificationRepository.createAsync({
+          userId: 'admin',
+          forAdmin: true,
+          recipientRole: 'admin',
+          title: isPendingProof
+            ? `New ${effectiveType} Verification Request - PKR ${enforcedAmount.toLocaleString()}`
+            : `Completed ${effectiveType} - PKR ${enforcedAmount.toLocaleString()}`,
+          message: `${effectiveUserName || 'A user'} submitted a ${effectiveType} of PKR ${enforcedAmount.toLocaleString()} via ${resolvedPaymentMethodName}.${effectiveJobTitleRef ? ` Ref Job: "${effectiveJobTitleRef}".` : ''} Ref: ${tid}. ${isPendingProof ? 'Admin approval required.' : 'Completed via wallet balance.'}`,
+          type: isPendingProof ? 'warning' : 'success',
+          channel: 'in-app',
+          eventId: adminEventId,
+          idempotencyKey: adminEventId,
+          metadata: {
+            actionType: 'review_deposit',
+            actionLabel: isPendingProof ? 'Review Payment' : 'View Transaction',
+            actionTab: 'payment-proofs',
+            targetId: newTx.id,
+            transactionId: newTx.id,
+            amount: enforcedAmount,
+            type: effectiveType,
+            userName: effectiveUserName,
+            userId: effectiveUserId
+          }
+        }, 'System - Financial Notifications');
+      } catch (adminNotifErr) {
+        console.error('[Admin Notification Deposit Error]:', adminNotifErr);
+      }
+
+      const hasProof = Boolean(typeof newTx?.proofScreenshotUrl === 'string' && newTx.proofScreenshotUrl.trim().length > 0);
+      const responseTx = hasProof && String(newTx.proofScreenshotUrl).length > 65536
+        ? (() => {
+            const { proofScreenshotUrl: _omittedLargeProof, ...lightTx } = newTx;
+            return { ...lightTx, hasProofScreenshot: true };
+          })()
+        : { ...newTx, hasProofScreenshot: hasProof };
+
       return res.status(201).json({
         success: true,
-        transaction: newTx,
+        transaction: responseTx,
         message: finalStatus === 'Success'
           ? 'Payment processed and verified immediately via wallet balance!'
           : 'Payment proof submitted successfully! Administrator verification is pending.',
@@ -1778,7 +1980,196 @@ transactionRouter.post('/', async (req, res) => {
   }
 });
 
-// 3. Admin Approve / Reject Payment Verification Proof
+// 3. Resubmit rejected proof against the same immutable purchase transaction.
+transactionRouter.patch('/:id/resubmit', requireAuth, async (req: any, res) => {
+  try {
+    const userId = String(req.user?.userId || req.user?.id || '').trim();
+    if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
+
+    const tx = await PaymentRepository.getByIdAsync(String(req.params.id));
+    if (!tx) return res.status(404).json({ success: false, message: 'Purchase transaction not found.' });
+    if (String(tx.userId || '') !== userId) {
+      return res.status(403).json({ success: false, message: 'You cannot resubmit proof for another account.' });
+    }
+    if (tx.status !== 'Failed' || tx.paymentResubmissionAllowed !== true) {
+      return res.status(409).json({ success: false, message: 'This Purchase ID is not eligible for payment-proof resubmission.' });
+    }
+    if ((!['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && !(tx.type === 'Wallet Deposit' && (Boolean(tx.requestedCampaignPurchase) || Boolean(tx.requestedJobPurchase)))) || tx.paymentMethod === 'Wallet Balance') {
+      return res.status(409).json({ success: false, message: 'Only rejected manual Ad Here or Job Posting payments can be resubmitted through this action.' });
+    }
+
+    const settingsResult = await PaymentSettingsRepository.getPublicSettings();
+    const settings = settingsResult?.settings || null;
+    if (!settingsResult?.isConfigured || !settings) {
+      return res.status(503).json({ success: false, message: 'Payment instructions are temporarily unavailable. Your Purchase ID has not been changed.' });
+    }
+    const resolvedMethod = resolvePaymentMethod(String(tx.paymentMethod || ''), settings);
+    if (!resolvedMethod.method) {
+      return res.status(409).json({ success: false, message: resolvedMethod.error || 'The original payment method is no longer enabled. Contact support before paying again.' });
+    }
+    const methodConfig = resolvedMethod.method;
+
+    const rawTid = typeof req.body?.transactionId === 'string' ? req.body.transactionId.trim().slice(0, 160) : '';
+    const cleanScreenshot = typeof req.body?.proofScreenshotUrl === 'string' ? req.body.proofScreenshotUrl.trim() : '';
+    const cleanSenderName = typeof req.body?.senderName === 'string' ? req.body.senderName.trim().slice(0, 120) : '';
+    const cleanSenderPhone = typeof req.body?.senderPhoneOrAccount === 'string' ? req.body.senderPhoneOrAccount.trim().slice(0, 80) : '';
+    const cleanBank = typeof req.body?.depositBankOrWalletName === 'string' ? req.body.depositBankOrWalletName.trim().slice(0, 120) : '';
+    let cleanProofNote = typeof req.body?.proofNote === 'string' ? req.body.proofNote.trim().slice(0, 2000) : '';
+
+    if (methodConfig.transactionIdRequired && !rawTid) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.transactionIdLabel || 'Transaction ID (TID)'}.` });
+    }
+    if (methodConfig.screenshotRequired && !cleanScreenshot) {
+      return res.status(400).json({ success: false, message: `Please upload a ${methodConfig.screenshotLabel || 'Payment Receipt Screenshot'}.` });
+    }
+    if (!rawTid && !cleanScreenshot) {
+      return res.status(400).json({ success: false, message: 'Please provide a new transaction reference or payment receipt screenshot.' });
+    }
+    if (cleanScreenshot) {
+      const validation = validateJobPostingReceiptScreenshot(cleanScreenshot);
+      if (!validation.isValid) return res.status(validation.status).json({ success: false, message: validation.message });
+    }
+    if (methodConfig.senderNameRequired && !cleanSenderName) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.senderNameLabel || 'Sender Name / Account Holder'}.` });
+    }
+    if (methodConfig.senderPhoneRequired && !cleanSenderPhone) {
+      return res.status(400).json({ success: false, message: `Please enter the ${methodConfig.senderPhoneLabel || 'Sender Mobile / Account Number'}.` });
+    }
+    if (methodConfig.proofNoteRequired && !cleanProofNote) {
+      return res.status(400).json({ success: false, message: `Please provide ${methodConfig.proofNoteLabel || 'a payment note'}.` });
+    }
+
+    const resubmissionAnswers = extractCustomFieldAnswers(cleanProofNote, req.body?.customFieldValues, req.body?.customFields);
+    if (Array.isArray(methodConfig.customFields) && methodConfig.customFields.length > 0) {
+      for (const field of methodConfig.customFields) {
+        if (!field?.required) continue;
+        const fieldId = String(field.id || '').trim().toLowerCase();
+        const fieldLabel = String(field.label || '').trim().toLowerCase();
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? '';
+        if (!String(answer || '').trim()) {
+          return res.status(400).json({ success: false, message: `Please enter the required field "${field.label}".` });
+        }
+      }
+    }
+
+    if (rawTid) {
+      const existingReference = await PaymentRepository.findByTransactionIdAsync(rawTid);
+      if (existingReference && String(existingReference.id) !== String(tx.id)) {
+        return res.status(409).json({ success: false, message: 'This payment reference is already recorded against another transaction.' });
+      }
+    }
+
+    cleanProofNote = cleanProofNote
+      .replace(/-{2,}\s*Custom Proof Details\s*-{2,}/gi, '[Custom Proof Details]')
+      .trim();
+
+    // Persist custom proof answers using the administrator-defined labels, just as the
+    // original payment submission does. Validation alone is not enough: finance reviewers
+    // must be able to see the resubmitted custom details in Payment History.
+    const authoritativeCustomLines = (Array.isArray(methodConfig.customFields) ? [...methodConfig.customFields] : [])
+      .sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((field: any) => {
+        const fieldId = String(field?.id || '').trim().toLowerCase();
+        const fieldLabel = String(field?.label || '').trim().toLowerCase();
+        const strippedLabel = String(field?.label || '').replace(/[:\r\n]+/g, ' ').trim().toLowerCase();
+        const answer = resubmissionAnswers.get(fieldId) ?? resubmissionAnswers.get(fieldLabel) ?? resubmissionAnswers.get(strippedLabel) ?? '';
+        const safeLabel = String(field?.label || '').replace(/[\r\n:]+/g, ' ').trim();
+        const safeValue = String(answer || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
+        return safeLabel && safeValue && safeValue !== 'N/A' ? `${safeLabel}: ${safeValue}` : '';
+      })
+      .filter(Boolean);
+    if (authoritativeCustomLines.length > 0) {
+      const userNote = cleanProofNote.replace(/^User Note:\s*/i, '').trim();
+      cleanProofNote = `${userNote ? `User Note: ${userNote}` : 'User Note:'}\n\n--- Custom Proof Details ---\n${authoritativeCustomLines.join('\n')}`;
+    }
+
+    const updated = await PaymentRepository.updateAsync(String(tx.id), {
+      status: 'Pending',
+      ...(rawTid ? { transactionId: rawTid } : {}),
+      ...(cleanScreenshot ? { proofScreenshotUrl: cleanScreenshot } : {}),
+      ...(cleanSenderName ? { senderName: cleanSenderName } : {}),
+      ...(cleanSenderPhone ? { senderPhoneOrAccount: cleanSenderPhone } : {}),
+      ...(cleanBank ? { depositBankOrWalletName: cleanBank } : {}),
+      ...(cleanProofNote ? { proofNote: cleanProofNote } : {}),
+      paymentResubmissionAllowed: false,
+      paymentResubmittedAt: new Date().toISOString(),
+      rejectionReason: undefined,
+      updatedAt: new Date().toISOString()
+    });
+    if (!updated) return res.status(503).json({ success: false, message: 'Your proof could not be saved. Please retry; the original Purchase ID is unchanged.' });
+
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || 'Customer',
+      role: req.user?.role || 'Member',
+      action: 'Payment Proof Resubmitted',
+      target: `Purchase ID ${tx.id} (${tx.amount} ${tx.currency || 'PKR'})`,
+      status: 'Success',
+      metadata: { transactionId: tx.id, type: tx.type, paymentMethod: tx.paymentMethod }
+    }, 'PATCH /api/transactions/:id/resubmit');
+
+    const resubmittedAtKey = String(updated.paymentResubmittedAt || Date.now());
+    try {
+      await NotificationRepository.createAsync({
+        userId,
+        title: 'Payment Proof Resubmitted',
+        message: `New payment proof for Purchase ID ${tx.id} (PKR ${Number(tx.amount || 0).toLocaleString()}) has been submitted for administrator verification.`,
+        type: 'info',
+        channel: 'in-app',
+        eventId: `payment-resubmitted-${tx.id}-${resubmittedAtKey}`,
+        idempotencyKey: `payment-resubmitted-${tx.id}-${resubmittedAtKey}`,
+        metadata: {
+          actionType: 'view_wallet',
+          actionLabel: 'View Payment Status',
+          actionTab: 'overview',
+          targetId: tx.id,
+          transactionId: tx.id,
+          amount: tx.amount,
+          type: tx.type
+        }
+      });
+    } catch (userResubmitNotifErr) {
+      console.error('[User Notification Payment Resubmit Error]:', userResubmitNotifErr);
+    }
+
+    try {
+      const adminResubmitId = `admin-tx-resubmit-${tx.id}-${resubmittedAtKey}`;
+      await NotificationRepository.createAsync({
+        userId: 'admin',
+        forAdmin: true,
+        recipientRole: 'admin',
+        title: `Resubmitted Payment Proof - PKR ${Number(tx.amount || 0).toLocaleString()}`,
+        message: `${req.user?.name || tx.userName || 'A user'} resubmitted proof for ${tx.type} (Purchase ID: ${tx.id}, Ref: ${updated.transactionId || tx.transactionId || tx.id}). Review required.`,
+        type: 'warning',
+        channel: 'in-app',
+        eventId: adminResubmitId,
+        idempotencyKey: adminResubmitId,
+        metadata: {
+          actionType: 'review_deposit',
+          actionLabel: 'Review Resubmitted Proof',
+          actionTab: 'payment-proofs',
+          targetId: tx.id,
+          transactionId: tx.id,
+          amount: tx.amount,
+          type: tx.type,
+          userName: req.user?.name || tx.userName,
+          userId
+        }
+      }, 'System - Financial Notifications');
+    } catch (adminResubmitNotifErr) {
+      console.error('[Admin Notification Payment Resubmit Error]:', adminResubmitNotifErr);
+    }
+
+    return res.json({
+      success: true,
+      transaction: updated,
+      message: 'New payment proof has been submitted against the same Purchase ID. Administrator verification is pending.'
+    });
+  } catch (err: any) {
+    return sendSafeTransactionError(res, err, 'Could not resubmit payment proof.');
+  }
+});
+
+// 4. Admin Approve / Reject Payment Verification Proof
 transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage'), async (req, res) => {
   try {
     const { action, note, reason } = req.body;
@@ -1825,40 +2216,80 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
           const rejReason = reason || note || tx.rejectionReason || 'No reason specified';
           const isDepositWithActivatedPlan = isApprove && tx.type === 'Wallet Deposit' && tx.attachedPlanActivated === true;
           const isDepositWithShortfallPlan = isApprove && tx.type === 'Wallet Deposit' && tx.requestedPlanName && tx.attachedPlanActivated === false;
+          const isCampaignPurchaseReady = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'READY_FOR_CAMPAIGN';
+          const isCampaignPurchaseShortfall = isApprove && tx.type === 'Wallet Deposit' && tx.campaignPurchaseStatus === 'NEEDS_TOP_UP';
+          const isJobPurchaseReady = isApprove && tx.type === 'Wallet Deposit' && tx.jobPurchaseStatus === 'READY_FOR_JOB';
+          const isJobPurchaseShortfall = isApprove && tx.type === 'Wallet Deposit' && tx.jobPurchaseStatus === 'NEEDS_TOP_UP';
           const attachedPlanTitle = tx.requestedPlanName || tx.requestedPackageSnapshot?.name || 'selected plan';
           const attachedPlanPrice = Number(tx.requestedPackageSnapshot?.pricePkr || 0);
 
-          const notifTitle = isDepositWithActivatedPlan
-            ? 'Deposit Verified & Plan Activated'
-            : isDepositWithShortfallPlan
-              ? 'Wallet Credited (Plan Needs Top-up)'
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? 'Wallet Balance Credited'
-                : (isApprove ? 'Payment Approved' : 'Payment Rejected');
+          const notifTitle = isCampaignPurchaseReady
+            ? 'Campaign Payment Verified — Complete Your Ad'
+            : isCampaignPurchaseShortfall
+              ? 'Wallet Credited — Campaign Needs Top-up'
+              : isJobPurchaseReady
+                ? 'Job Payment Verified — Complete Your Job Listing'
+                : isJobPurchaseShortfall
+                  ? 'Wallet Credited — Job Tier Needs Top-up'
+                  : isDepositWithActivatedPlan
+                    ? 'Deposit Verified & Plan Activated'
+                    : isDepositWithShortfallPlan
+                      ? 'Wallet Credited (Plan Needs Top-up)'
+                      : isApprove && tx.type === 'Wallet Deposit'
+                        ? 'Wallet Balance Credited'
+                        : (isApprove ? 'Payment Approved' : 'Payment Rejected');
 
-          const notifMessage = isDepositWithActivatedPlan
-            ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
-            : isDepositWithShortfallPlan
-              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
-              : isApprove && tx.type === 'Wallet Deposit'
-                ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
-                : isApprove
-                  ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
-                  : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}`;
+          const notifMessage = isCampaignPurchaseReady
+            ? `Your campaign payment of PKR ${Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0).toLocaleString()} has been verified and reserved in campaign escrow. Open Dashboard → Campaigns and select "Complete Campaign" to submit your creative for admin approval. Your placement and duration are locked.`
+            : isCampaignPurchaseShortfall
+              ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited to your wallet. Add PKR ${Number(tx.campaignPurchaseShortfallPkr || 0).toLocaleString()} more to reserve your selected campaign package.`
+              : isJobPurchaseReady
+                ? `Your job posting payment of PKR ${Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr || 0).toLocaleString()} has been verified and reserved in escrow. Open Dashboard → Overview or Post Job and select "Complete Job" to submit your listing for admin approval. Your placement tier is locked.`
+                : isJobPurchaseShortfall
+                  ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited to your wallet. Add PKR ${Number(tx.jobPurchaseShortfallPkr || 0).toLocaleString()} more to reserve your selected job posting tier.`
+                  : isDepositWithActivatedPlan
+                    ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified, and "${attachedPlanTitle}" (PKR ${attachedPlanPrice.toLocaleString()}) has been activated from your wallet.`
+                    : isDepositWithShortfallPlan
+                      ? `Your deposit of PKR ${Number(tx.amount).toLocaleString()} was verified and credited (Wallet: PKR ${Number(tx.balanceAfter || 0).toLocaleString()}). Add PKR ${Number(tx.attachedPlanShortfallPkr || 0).toLocaleString()} more to activate "${attachedPlanTitle}".`
+                      : isApprove && tx.type === 'Wallet Deposit'
+                        ? `Your wallet deposit of PKR ${Number(tx.amount).toLocaleString()} has been verified and credited. ${Number.isFinite(Number(tx.balanceAfter)) ? `Your new wallet balance is PKR ${Number(tx.balanceAfter).toLocaleString()}. ` : ''}You can now use your wallet balance to purchase available subscriptions and packages.`
+                        : isApprove
+                          ? `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} has been approved.`
+                          : `Your payment of ${tx.amount} ${tx.currency || 'PKR'} for ${tx.type} was rejected. Reason: ${rejReason}${tx.paymentResubmissionAllowed === true ? ' You can submit new proof for the same Purchase ID from Payment History.' : ''}`;
+
+          const resubmitSuffix = tx.paymentResubmittedAt ? `-${String(tx.paymentResubmittedAt)}` : '';
+          const verifyEventId = isApprove
+            ? `payment-approved-${tx.id}${resubmitSuffix}`
+            : `payment-rejected-${tx.id}${resubmitSuffix}`;
+          const actionMeta = isCampaignPurchaseReady
+            ? { actionType: 'complete_campaign', actionLabel: 'Complete Campaign', actionTab: 'campaigns', campaignSubTab: 'create', targetId: tx.id }
+            : isCampaignPurchaseShortfall
+              ? { actionType: 'topup_campaign', actionLabel: 'Top Up Wallet', actionTab: 'campaigns', campaignSubTab: 'wallet', targetId: tx.id }
+              : isJobPurchaseReady
+                ? { actionType: 'complete_job', actionLabel: 'Complete Job', actionTab: 'post-job', targetId: tx.id }
+                : isJobPurchaseShortfall
+                  ? { actionType: 'topup_job', actionLabel: 'Top Up Wallet', actionTab: 'overview', targetId: tx.id }
+                  : !isApprove && tx.paymentResubmissionAllowed === true
+                    ? { actionType: 'resubmit_payment', actionLabel: 'Resubmit Payment Proof', actionTab: 'overview', targetId: tx.id }
+                    : isDepositWithActivatedPlan
+                      ? { actionType: 'view_wallet', actionLabel: 'View Active Plan', actionTab: 'overview', targetId: tx.id }
+                      : { actionType: 'view_wallet', actionLabel: 'View Wallet & History', actionTab: 'overview', targetId: tx.id };
 
           await NotificationRepository.createAsync({
             userId: tx.userId,
             title: notifTitle,
             message: notifMessage,
             type: isApprove ? 'success' : 'warning',
-            eventId: isApprove ? `payment-approved-${tx.id}` : `payment-rejected-${tx.id}`,
-            idempotencyKey: isApprove ? `payment-approved-${tx.id}` : `payment-rejected-${tx.id}`,
+            eventId: verifyEventId,
+            idempotencyKey: verifyEventId,
             metadata: {
+              ...actionMeta,
               transactionId: tx.id,
               amount: tx.amount,
               type: tx.type,
               action,
               reason: rejReason,
+              paymentResubmissionAllowed: tx.paymentResubmissionAllowed === true,
               ...(tx.type === 'Wallet Deposit' ? {
                 balanceAfter: tx.balanceAfter,
                 attachedPlanActivated: tx.attachedPlanActivated,

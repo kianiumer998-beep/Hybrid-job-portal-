@@ -1,4 +1,15 @@
 import { Database } from '../database';
+import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
+
+const isTest = () => process.env.IS_TEST === 'true';
+const isProductionRuntime = () =>
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(process.env.RENDER_SERVICE_ID) ||
+  process.env.VERCEL === '1';
+// In production, never silently fall back to ephemeral JSON storage when MongoDB is missing.
+// Tests and local development retain the existing JSON fallback behavior.
+const usesMongo = () => !isTest() && (isMongoConfigured() || isProductionRuntime());
 
 export interface AdvertisementRecord {
   id: string;
@@ -39,7 +50,7 @@ export interface AdvertisementRecord {
 const processedClickKeys = new Map<string, number>();
 const processedImpressionKeys = new Map<string, number>();
 const MAX_IDEMPOTENCY_ENTRIES = 5000;
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 function hasProcessedIdempotencyKey(store: Map<string, number>, key: string): boolean {
   const timestamp = store.get(key);
@@ -54,11 +65,7 @@ function hasProcessedIdempotencyKey(store: Map<string, number>, key: string): bo
 function recordBoundedIdempotencyKey(store: Map<string, number>, key: string): void {
   const now = Date.now();
   if (store.size >= MAX_IDEMPOTENCY_ENTRIES) {
-    for (const [k, ts] of store.entries()) {
-      if (now - ts > IDEMPOTENCY_TTL_MS) {
-        store.delete(k);
-      }
-    }
+    for (const [k, ts] of store.entries()) if (now - ts > IDEMPOTENCY_TTL_MS) store.delete(k);
     while (store.size >= MAX_IDEMPOTENCY_ENTRIES) {
       const oldestKey = store.keys().next().value;
       if (oldestKey === undefined) break;
@@ -68,44 +75,74 @@ function recordBoundedIdempotencyKey(store: Map<string, number>, key: string): v
   store.set(key, now);
 }
 
+function withoutMongoId<T extends Record<string, any>>(doc: T | null): T | null {
+  if (!doc) return null;
+  const { _id, ...safe } = doc;
+  return safe as T;
+}
+
+let migrationPromise: Promise<void> | null = null;
+async function ensureLegacyAdsMigrated(): Promise<void> {
+  if (!usesMongo()) return;
+  if (!migrationPromise) {
+    migrationPromise = (async () => {
+      const collection = await getAdsCollection();
+      // Do not create or rename indexes during a campaign read. Production Atlas already
+      // owns the ads indexes (including id_1 and the status/placement + createdAt indexes).
+      // Recreating equivalent indexes here with custom names can raise
+      // IndexOptionsConflict when Atlas has the same key pattern under its canonical
+      // generated name. Because this migration promise gates every ads read, that error
+      // makes public, advertiser, and admin campaign lists all fail before querying data.
+      // Keep index provisioning out of this request path; only perform the safe,
+      // insert-only legacy JSON migration below.
+      // Only migrate records from an existing saved file, excluding built-in seed ads.
+      // Upsert with $setOnInsert preserves Mongo's current authoritative records.
+      const legacyAds = Database.getPersistedAdsForMigration()
+        .filter((ad: any) => ad && typeof ad.id === 'string' && ad.id.trim());
+      if (!legacyAds.length) return;
+      await collection.bulkWrite(legacyAds.map((ad: any) => ({
+        updateOne: { filter: { id: String(ad.id) }, update: { $setOnInsert: { ...ad } }, upsert: true }
+      })), { ordered: false });
+    })().catch((err) => {
+      migrationPromise = null;
+      throw err;
+    });
+  }
+  await migrationPromise;
+}
+
 export class AdRepository {
+  // Synchronous methods are retained for legacy/test callers. Production Mongo routes use
+  // the async methods below so they never read/write ads.json accidentally.
   static getAll(filters?: { status?: string; placement?: string }): AdvertisementRecord[] {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.getAllAsync for authoritative campaign reads.');
     let ads = Database.getAds() || [];
-    if (filters?.status) {
-      ads = ads.filter(a => a.status === filters.status);
-    }
-    if (filters?.placement) {
-      ads = ads.filter(a => a.placement === filters.placement);
-    }
+    if (filters?.status) ads = ads.filter(a => a.status === filters.status);
+    if (filters?.placement) ads = ads.filter(a => a.placement === filters.placement);
     return ads;
   }
 
   static getById(id: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.getByIdAsync for authoritative campaign reads.');
     const ads = Database.getAds() || [];
     return ads.find(a => a.id === id) || null;
   }
 
   static findByWalletTxId(walletTxId: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.findByWalletTxIdAsync.');
     if (!walletTxId) return null;
-    const ads = Database.getAds() || [];
-    return (
-      ads.find(
-        (a: any) =>
-          a &&
-          (String(a.walletTxId || '') === String(walletTxId) ||
-            String(a.paymentTransactionId || '') === String(walletTxId) ||
-            String(a.transactionRef || '') === String(walletTxId))
-      ) || null
-    );
+    return (Database.getAds() || []).find((a: any) => a &&
+      [a.walletTxId, a.paymentTransactionId, a.transactionRef].some(v => String(v || '') === String(walletTxId))) || null;
   }
 
   static findByIdempotencyKey(key: string): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.findByIdempotencyKeyAsync.');
     if (!key) return null;
-    const ads = Database.getAds() || [];
-    return ads.find((a: any) => a && String(a.idempotencyKey || '') === String(key)) || null;
+    return (Database.getAds() || []).find((a: any) => a && String(a.idempotencyKey || '') === String(key)) || null;
   }
 
   static create(adData: Partial<AdvertisementRecord>): AdvertisementRecord {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.createAsync for authoritative campaign persistence.');
     const ads = Database.getAds() || [];
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -115,8 +152,8 @@ export class AdRepository {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...adData,
-      clicks: 0,
-      impressions: 0
+      clicks: adData.clicks ?? 0,
+      impressions: adData.impressions ?? 0
     };
     ads.push(newAd);
     Database.saveAds(ads);
@@ -124,21 +161,18 @@ export class AdRepository {
   }
 
   static update(id: string, updates: Partial<AdvertisementRecord>): AdvertisementRecord | null {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.updateAsync for authoritative campaign persistence.');
     const ads = Database.getAds() || [];
     const idx = ads.findIndex(a => a.id === id);
     if (idx === -1) return null;
-
-    const updated = {
-      ...ads[idx],
-      ...updates,
-      updatedAt: new Date().toISOString()
-    };
+    const updated = { ...ads[idx], ...updates, updatedAt: new Date().toISOString() };
     ads[idx] = updated;
     Database.saveAds(ads);
     return updated;
   }
 
   static delete(id: string): boolean {
+    if (usesMongo()) throw new Error('MongoDB is configured. Use AdRepository.deleteAsync for authoritative campaign persistence.');
     const ads = Database.getAds() || [];
     const filtered = ads.filter(a => a.id !== id);
     if (filtered.length === ads.length) return false;
@@ -161,54 +195,131 @@ export class AdRepository {
   }
 
   static async getAllAsync(filters?: { status?: string; placement?: string }): Promise<AdvertisementRecord[]> {
-    return this.getAll(filters);
+    if (!usesMongo()) return this.getAll(filters);
+    await ensureLegacyAdsMigrated();
+    const query: Record<string, any> = {};
+    if (filters?.status) query.status = filters.status;
+    if (filters?.placement) query.placement = filters.placement;
+    const collection = await getAdsCollection();
+    const docs = await withMongoTimeout(collection.find(query).sort({ createdAt: -1 }).toArray(), 12000, 'ads list');
+    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
+  }
+
+  static async getByIdAsync(id: string): Promise<AdvertisementRecord | null> {
+    if (!id) return null;
+    if (!usesMongo()) return this.getById(id);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    return withoutMongoId(await withMongoTimeout(collection.findOne({ id: String(id) }), 10000, 'ad lookup'));
+  }
+
+  static async findByWalletTxIdAsync(walletTxId: string): Promise<AdvertisementRecord | null> {
+    if (!walletTxId) return null;
+    if (!usesMongo()) return this.findByWalletTxId(walletTxId);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    const doc = await withMongoTimeout(collection.findOne({ $or: [
+      { walletTxId: String(walletTxId) }, { paymentTransactionId: String(walletTxId) }, { transactionRef: String(walletTxId) }
+    ] }), 10000, 'ad transaction lookup');
+    return withoutMongoId(doc);
+  }
+
+  static async findByIdempotencyKeyAsync(key: string): Promise<AdvertisementRecord | null> {
+    if (!key) return null;
+    if (!usesMongo()) return this.findByIdempotencyKey(key);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    return withoutMongoId(await withMongoTimeout(collection.findOne({ idempotencyKey: String(key) }), 10000, 'ad idempotency lookup'));
   }
 
   static async createAsync(adData: Partial<AdvertisementRecord>): Promise<AdvertisementRecord> {
-    return this.create(adData);
+    if (!usesMongo()) return this.create(adData);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    // The unique id index is provisioned in MongoDB, not created during campaign submission.
+    // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
+    // prevents every new campaign submission from depending on index-management privileges.
+    const now = new Date().toISOString();
+    // Store authenticated ownership consistently for both current and legacy account readers.
+    const authenticatedOwnerId = String(adData.submittedByUserId || '').trim();
+    const newAd: AdvertisementRecord = {
+      id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      title: adData.title || 'Untitled Advertisement',
+      placement: adData.placement || 'sidebar',
+      status: adData.status || 'active',
+      createdAt: now,
+      updatedAt: now,
+      clicks: adData.clicks ?? 0,
+      impressions: adData.impressions ?? 0,
+      ...adData,
+      ...(authenticatedOwnerId ? {
+        submittedByUserId: authenticatedOwnerId,
+        ownerUserId: authenticatedOwnerId,
+        advertiserUserId: authenticatedOwnerId,
+        createdByUserId: authenticatedOwnerId,
+        userId: authenticatedOwnerId
+      } : {})
+    };
+    await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
+    return newAd;
   }
 
   static async updateAsync(id: string, updates: Partial<AdvertisementRecord>): Promise<AdvertisementRecord | null> {
-    return this.update(id, updates);
+    if (!usesMongo()) return this.update(id, updates);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    const safeUpdates: Record<string, any> = { ...updates };
+    delete safeUpdates._id;
+    delete safeUpdates.id;
+    const updated = await withMongoTimeout(collection.findOneAndUpdate(
+      { id: String(id) }, { $set: { ...safeUpdates, updatedAt: new Date().toISOString() } }, { returnDocument: 'after' }
+    ), 12000, 'ad update');
+    return withoutMongoId(updated as any);
   }
 
   static async deleteAsync(id: string): Promise<boolean> {
-    return this.delete(id);
+    if (!usesMongo()) return this.delete(id);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    const result = await withMongoTimeout(collection.deleteOne({ id: String(id) }), 12000, 'ad delete');
+    return result.deletedCount === 1;
   }
 
-  static async trackClickAsync(id: string, _options?: any): Promise<AdvertisementRecord | null> {
-    const idempotencyKey = typeof _options?.idempotencyKey === 'string' ? _options.idempotencyKey.trim() : '';
-    if (idempotencyKey) {
-      const compositeKey = `${id}:${idempotencyKey}`;
-      if (hasProcessedIdempotencyKey(processedClickKeys, compositeKey)) {
-        return this.getById(id);
-      }
-      const recorded = this.recordClick(id);
-      if (recorded) {
-        recordBoundedIdempotencyKey(processedClickKeys, compositeKey);
-      }
-      return this.getById(id);
+  static async trackClickAsync(id: string, options?: any): Promise<AdvertisementRecord | null> {
+    const key = typeof options?.idempotencyKey === 'string' ? options.idempotencyKey.trim() : '';
+    const composite = key ? `${id}:${key}` : '';
+    if (composite && hasProcessedIdempotencyKey(processedClickKeys, composite)) return this.getByIdAsync(id);
+    if (!usesMongo()) {
+      this.recordClick(id);
+      if (composite) recordBoundedIdempotencyKey(processedClickKeys, composite);
+      return this.getByIdAsync(id);
     }
-
-    this.recordClick(id);
-    return this.getById(id);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    const result = await withMongoTimeout(collection.findOneAndUpdate(
+      { id: String(id) }, { $inc: { clicks: 1 }, $set: { updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after' }
+    ), 10000, 'ad click');
+    if (result && composite) recordBoundedIdempotencyKey(processedClickKeys, composite);
+    return withoutMongoId(result as any);
   }
 
-  static async trackImpressionAsync(id: string, _options?: any): Promise<AdvertisementRecord | null> {
-    const idempotencyKey = typeof _options?.idempotencyKey === 'string' ? _options.idempotencyKey.trim() : '';
-    if (idempotencyKey) {
-      const compositeKey = `${id}:${idempotencyKey}`;
-      if (hasProcessedIdempotencyKey(processedImpressionKeys, compositeKey)) {
-        return this.getById(id);
-      }
-      const recorded = this.recordImpression(id);
-      if (recorded) {
-        recordBoundedIdempotencyKey(processedImpressionKeys, compositeKey);
-      }
-      return this.getById(id);
+  static async trackImpressionAsync(id: string, options?: any): Promise<AdvertisementRecord | null> {
+    const key = typeof options?.idempotencyKey === 'string' ? options.idempotencyKey.trim() : '';
+    const composite = key ? `${id}:${key}` : '';
+    if (composite && hasProcessedIdempotencyKey(processedImpressionKeys, composite)) return this.getByIdAsync(id);
+    if (!usesMongo()) {
+      this.recordImpression(id);
+      if (composite) recordBoundedIdempotencyKey(processedImpressionKeys, composite);
+      return this.getByIdAsync(id);
     }
-
-    this.recordImpression(id);
-    return this.getById(id);
+    await ensureLegacyAdsMigrated();
+    const collection = await getAdsCollection();
+    const result = await withMongoTimeout(collection.findOneAndUpdate(
+      { id: String(id) }, { $inc: { impressions: 1 }, $set: { updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after' }
+    ), 10000, 'ad impression');
+    if (result && composite) recordBoundedIdempotencyKey(processedImpressionKeys, composite);
+    return withoutMongoId(result as any);
   }
 }

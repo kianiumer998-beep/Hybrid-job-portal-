@@ -1789,8 +1789,27 @@ export class PricingRepository {
         ? Number(req.durationDays)
         : 1;
 
+    const durationPresetAliases: Record<string, string> = {
+      '6h': 'flash-6h',
+      '12h': 'halfday-12h',
+      '24h': 'fullday-24h',
+      '3d': 'weekend-3d',
+      '1w': 'week-1w',
+      '2w': 'biweekly-2w',
+      '1m': 'month-1m',
+      '2m': 'quarter-2m'
+    };
+    const canonicalPresetId = presetId ? (durationPresetAliases[presetId] || presetId) : undefined;
+    if (canonicalPresetId && canonicalPresetId !== 'custom') {
+      const selectedPreset = campaignConfig.durationPresets?.find((preset) => String(preset.id) === canonicalPresetId);
+      if (!selectedPreset || selectedPreset.isEnabled === false) {
+        const durationDisabledError: any = new Error('The selected campaign duration package is no longer enabled. Please choose an enabled duration.');
+        durationDisabledError.statusCode = 400;
+        throw durationDisabledError;
+      }
+    }
     const resolvedDuration = resolveCampaignDuration(presetId, rawUnit, rawValue, campaignConfig);
-    if (presetId && Array.isArray(placementOption?.allowedDurationIds) && !placementOption.allowedDurationIds.includes(presetId)) {
+    if (canonicalPresetId && Array.isArray(placementOption.allowedDurationIds) && !placementOption.allowedDurationIds.includes(canonicalPresetId)) {
       const allowlistError: any = new Error('The selected duration package is not enabled for this ad placement.');
       allowlistError.statusCode = 400;
       throw allowlistError;
@@ -1816,13 +1835,15 @@ export class PricingRepository {
     if (resolvedTargetPages.length === 0) {
       resolvedTargetPages.push('all');
     }
-    if (placementOption?.allowedPageIds?.length) {
-      const allowedPages = placementOption.allowedPageIds;
-      if (resolvedTargetPages.includes('all') || resolvedTargetPages.some((page) => !allowedPages.includes(page))) {
-        const pageError: any = new Error('This placement is only available on the landing page jobs section. Please select the permitted page.');
-        pageError.statusCode = 400;
-        throw pageError;
-      }
+    // feed-inline is physically rendered only inside the Jobs listings feed. Keep this
+    // invariant even for older persisted placement configs that have no allowedPageIds.
+    const allowedPages = resolvedPlacement === 'feed-inline'
+      ? ['jobs']
+      : (placementOption?.allowedPageIds?.length ? placementOption.allowedPageIds : undefined);
+    if (allowedPages?.length && resolvedTargetPages.some((page) => !allowedPages.includes(page))) {
+      const pageError: any = new Error('This placement is only available on the landing page jobs section. Please select the permitted page.');
+      pageError.statusCode = 400;
+      throw pageError;
     }
 
     const resolvedSmsRecipientsCount =

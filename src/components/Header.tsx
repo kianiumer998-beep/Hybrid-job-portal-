@@ -14,6 +14,7 @@ interface HeaderProps {
   onToggleAdminView: () => void;
   showAdminView: boolean;
   activeAdsCount?: number;
+  unreadNotificationsCount?: number;
   onOpenAdDrawer?: () => void;
   selectedCountryName?: string;
   selectedCountryFlag?: string;
@@ -34,6 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleAdminView,
   showAdminView,
   activeAdsCount = 0,
+  unreadNotificationsCount = 0,
   onOpenAdDrawer,
   selectedCountryName,
   selectedCountryFlag,
@@ -42,6 +44,11 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleDashboardMenu
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const bellBadgeCount = unreadNotificationsCount > 0 ? unreadNotificationsCount : activeAdsCount;
+  const bellBadgeClass =
+    unreadNotificationsCount > 0
+      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/40'
+      : 'bg-amber-500 text-slate-950';
 
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
@@ -145,16 +152,22 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Live Announcements / Ads Bell */}
+            {/* Notifications & Live Announcements Bell */}
             <button
+              type="button"
               onClick={onOpenAdDrawer}
               className="relative p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 hover:border-amber-500/40 transition-all cursor-pointer"
-              title="View Live Announcements & Alerts"
+              title={
+                unreadNotificationsCount > 0
+                  ? `${unreadNotificationsCount} unread notifications`
+                  : 'View Notifications & Live Announcements'
+              }
+              aria-label={`Notifications (${unreadNotificationsCount} unread)`}
             >
               <Bell className="w-4 h-4" />
-              {activeAdsCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center animate-pulse shadow-md shadow-rose-500/50">
-                  {activeAdsCount}
+              {bellBadgeCount > 0 && (
+                <span className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black font-mono tabular-nums flex items-center justify-center ring-2 ring-slate-900 ${bellBadgeClass}`}>
+                  {bellBadgeCount > 99 ? '99+' : bellBadgeCount}
                 </span>
               )}
             </button>
@@ -238,18 +251,24 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Mobile / Tablet Announcement Bell */}
+            {/* Mobile / Tablet Notifications & Announcement Bell */}
             {onOpenAdDrawer && (
               <button
                 type="button"
                 onClick={onOpenAdDrawer}
                 className="relative p-1.5 sm:p-2 rounded-xl bg-slate-800 text-amber-400 border border-slate-700 hover:border-amber-500/40 transition-all cursor-pointer shrink-0"
-                title="View Live Announcements"
-                aria-label="View Live Announcements"
+                title={
+                  unreadNotificationsCount > 0
+                    ? `${unreadNotificationsCount} unread notifications`
+                    : 'View Notifications & Live Announcements'
+                }
+                aria-label={`Notifications (${unreadNotificationsCount} unread)`}
               >
                 <Bell className="w-4 h-4" />
-                {activeAdsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-slate-900" />
+                {bellBadgeCount > 0 && (
+                  <span className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-black font-mono tabular-nums flex items-center justify-center ring-2 ring-slate-900 ${bellBadgeClass}`}>
+                    {bellBadgeCount > 99 ? '99+' : bellBadgeCount}
+                  </span>
                 )}
               </button>
             )}

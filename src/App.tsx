@@ -5053,7 +5053,8 @@ export default function App() {
                           }}
                         />
                           {renderMiniBarAt('below-promo-banner')}
-                        </>                      );
+                        </>
+                      );
                     }
 
                     if (section.id === 'top-sponsor-ads') {

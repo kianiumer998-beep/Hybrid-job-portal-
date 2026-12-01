@@ -116,7 +116,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
     try {
       // 1. Idempotency protection: check if campaign was already created for this transaction or idempotency key
       if (walletTxId) {
-        const existingByTx = AdRepository.findByWalletTxId(String(walletTxId));
+        const existingByTx = await AdRepository.findByWalletTxId(String(walletTxId));
         if (existingByTx) {
           if (!isAdmin && existingByTx.submittedByUserId && String(existingByTx.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -136,7 +136,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
 
       if (idempotencyKey) {
-        const existingByKey = AdRepository.findByIdempotencyKey(idempotencyKey);
+        const existingByKey = await AdRepository.findByIdempotencyKey(idempotencyKey);
         if (existingByKey) {
           if (!isAdmin && existingByKey.submittedByUserId && String(existingByKey.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -260,7 +260,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
           if (!createdCreditCampaign) {
-            createdCreditCampaign = AdRepository.findByIdempotencyKey(idempotencyKey);
+            createdCreditCampaign = await AdRepository.findByIdempotencyKey(idempotencyKey);
           }
           if (createdCreditCampaign?.id) {
             return res.status(201).json({ success: true, advertisement: createdCreditCampaign, auditPersisted: false,
@@ -317,7 +317,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        const alreadyLinkedAd = AdRepository.findByWalletTxId(String(verifiedTx.id));
+        const alreadyLinkedAd = await AdRepository.findByWalletTxId(String(verifiedTx.id));
         if (alreadyLinkedAd) {
           if (!isAdmin && alreadyLinkedAd.submittedByUserId && String(alreadyLinkedAd.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -554,7 +554,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Advertisement or Finance permission is required to reject and refund campaigns.' });
     }
 
-    const existingAd = AdRepository.getById(String(req.params.id));
+    const existingAd = await AdRepository.getById(String(req.params.id));
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
     const amount = Number(existingAd.campaignCostPkr || 0);
@@ -676,7 +676,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Access denied: Advertisement or Finance permission required.' });
     }
 
-    const existingAd = AdRepository.getById(req.params.id);
+    const existingAd = await AdRepository.getById(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
@@ -809,7 +809,7 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
       user.role === 'Super Admin' ||
       Boolean(hasAdminPermission(user.role, 'advertisements.manage'));
 
-    const existingAd = AdRepository.getById(req.params.id);
+    const existingAd = await AdRepository.getById(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }

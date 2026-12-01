@@ -13,6 +13,8 @@ export type AdPlacement =
   | 'promo-discount-banner'  // Paid promotional discount banner in landing page promo section
   | 'dynamic-announcement-card'; // Paid announcement card in landing page announcements section
 
+export type MiniBarDisplayLocation = 'top-header' | 'below-announcement' | 'below-promo-banner' | 'before-job-feed' | 'inline-job-feed';
+
 export type AdStatus = 'active' | 'paused' | 'pending' | 'pending_approval' | 'rejected' | 'completed' | 'draft';
 
 export type AdDurationUnit = 'hours' | 'days' | 'weeks' | 'months';
@@ -268,6 +270,8 @@ export interface CampaignPlacementOption {
   allowedDurationIds?: string[]; // Optional admin allowlist of duration packages for this placement
   expiryReminder?: PlacementExpiryReminderConfig;
   reminderSchedule?: PlacementExpiryReminderScheduleItem[]; // Optional multi-stage reminders; legacy expiryReminder remains supported
+  miniBarHeightPx?: number; // Admin adjustable compact height; defaults to the Your Ad Here control height (28px)
+  miniBarLocations?: MiniBarDisplayLocation[]; // Mini Bar locations; defaults to top-header only
   miniBarDesktopMaxWidthPx?: number; // Mini-bar only; horizontal size, never changes row height
   miniBarMobileMaxWidthPercent?: number; // Mini-bar only; responsive horizontal size
   miniBarDesktopFontSize?: 'compact' | 'standard';
@@ -536,6 +540,8 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     badge: 'Compact Header Slot',
     isEnabled: false,
     maxConcurrentSlots: 1,
+    miniBarHeightPx: 28,
+    miniBarLocations: ['top-header'],
     miniBarScrollDirection: 'right-to-left',
     miniBarScrollDurationSeconds: 18,
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }

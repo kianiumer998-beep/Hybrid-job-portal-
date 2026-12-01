@@ -1222,7 +1222,12 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     ]);
     const financeWaiverFields = new Set(['paymentStatus', 'campaignCostPkr']);
 
-    let safeUpdates: Record<string, any> = updates;
+    // Apply only fields that actually changed against the authoritative stored
+    // campaign. Admin edit forms submit a complete campaign object; forwarding that
+    // entire object can rewrite payment/escrow metadata or stale legacy fields.
+    let safeUpdates: Record<string, any> = Object.fromEntries(
+      changedFields.map((key) => [key, updates[key]])
+    );
     if (!isFullAdmin) {
       const unsupportedFields = changedFields.filter((key) =>
         canManageAds

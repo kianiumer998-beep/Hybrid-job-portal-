@@ -52,49 +52,6 @@ function resolveCategoryFromFeatureIds(featureIds: string[], textCorpus: string,
   return 'mega_packages';
 }
 
-export function computeAuthoritativeJobTierPricePkr(
-  jp: JobPostingPricingConfig | null | undefined,
-  priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle',
-  userEmail?: string | null
-): number {
-  const cfg = jp || DEFAULT_JOB_POSTING_PRICING_CONFIG;
-  const cleanEmail = String(userEmail || '').toLowerCase().trim();
-  if (cleanEmail && Array.isArray(cfg.exemptUserEmails)) {
-    const isExempt = cfg.exemptUserEmails.some((e) => String(e || '').toLowerCase().trim() === cleanEmail);
-    if (isExempt) return 0;
-  }
-  const isMasterFree = Boolean(cfg.isFreeAllPostings);
-  if (isMasterFree) return 0;
-
-  let baseStandardFee = Number(cfg.standardFeePkr ?? 1000);
-  if (cfg.freePostingAllowed && baseStandardFee === 0) {
-    baseStandardFee = 0;
-  }
-
-  let basePrice = 0;
-  if (priorityTier === 'vip_bundle') {
-    basePrice = Number(cfg.vipBundleFeePkr ?? 2500);
-  } else if (priorityTier === 'featured_top') {
-    basePrice = baseStandardFee + Number(cfg.featuredTopFeePkr ?? 1500);
-  } else if (priorityTier === 'featured') {
-    basePrice = baseStandardFee + Number(cfg.featuredFeePkr ?? 1000);
-  } else if (priorityTier === 'urgent') {
-    basePrice = baseStandardFee + Number(cfg.urgentFeePkr ?? 500);
-  } else if (priorityTier === 'future_job') {
-    basePrice = baseStandardFee + Number(cfg.futureJobFeePkr ?? 800);
-  } else {
-    basePrice = baseStandardFee;
-  }
-
-  const globalDiscount = Math.min(100, Math.max(0, Number(cfg.globalDiscount ?? 0)));
-  let discountAmount = 0;
-  if (globalDiscount > 0 && basePrice > 0) {
-    discountAmount = Math.round(basePrice * (globalDiscount / 100));
-  }
-
-  return Math.max(0, Math.round(basePrice - discountAmount));
-}
-
 export function buildActivatedCommercialCatalog(params: {
   subscriptionPackages?: any[];
   subscriptionFeatureCatalog?: any[];
@@ -217,7 +174,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'Standard Job Post',
       subtitle: jp.standardDescription || 'Listed in main live job feed',
       badge: 'Job Post',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'standard'),
+      pricePkr: Number(jp.standardFeePkr || 0),
       days: Number(jp.standardDurationDays || 30)
     },
     {
@@ -227,7 +184,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'Urgent Job Post',
       subtitle: jp.urgentDescription || 'Priority urgent hiring highlight',
       badge: jp.urgentBadgeText || 'Urgent Tier',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'urgent'),
+      pricePkr: Number(jp.urgentFeePkr || 0),
       days: Number(jp.urgentDurationDays || 15)
     },
     {
@@ -237,7 +194,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'Featured Job Post',
       subtitle: jp.featuredDescription || 'Highlighted featured placement on homepage',
       badge: jp.featuredBadgeText || 'Featured Tier',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured'),
+      pricePkr: Number(jp.featuredFeePkr || 0),
       days: Number(jp.featuredDurationDays || 30)
     },
     {
@@ -247,7 +204,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'Pinned Top #1 Job Post',
       subtitle: jp.featuredTopDescription || 'Locks top slot on homepage & search results',
       badge: jp.pinnedBadgeText || 'Pinned Top',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured_top'),
+      pricePkr: Number(jp.featuredTopFeePkr || 0),
       days: Number(jp.featuredTopDurationDays || 30)
     },
     {
@@ -257,7 +214,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'Future Job (Advance Intake)',
       subtitle: jp.futureJobDescription || 'Upcoming hiring pipeline slot',
       badge: jp.futureBadgeText || 'Future Job',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'future_job'),
+      pricePkr: Number(jp.futureJobFeePkr || 0),
       days: Number(jp.futureJobDurationDays || 60)
     },
     {
@@ -267,7 +224,7 @@ export function buildActivatedCommercialCatalog(params: {
       title: 'VIP Ultimate Job Bundle',
       subtitle: jp.vipBundleDescription || 'Top Pinned + Urgent + Featured highlight',
       badge: jp.vipBadgeText || 'VIP Bundle',
-      pricePkr: computeAuthoritativeJobTierPricePkr(jp, 'vip_bundle'),
+      pricePkr: Number(jp.vipBundleFeePkr || 0),
       days: Number(jp.vipBundleDurationDays || 45)
     }
   ];

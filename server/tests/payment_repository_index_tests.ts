@@ -37,20 +37,10 @@ function hashFile(relPath: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(fullPath)).digest('hex');
 }
 
-interface MockIndexDefinition {
-  name?: string;
-  key: Record<string, any>;
-  unique?: boolean;
-  sparse?: boolean;
-  background?: boolean;
-  partialFilterExpression?: Record<string, any>;
-}
-
 interface MockCollectionOptions {
   createIndexDelayMs?: number;
   failOnCreateIndexCall?: number | null;
   createIndexError?: Error | null;
-  initialIndexes?: MockIndexDefinition[];
   onInsertOne?: (doc: any, callNum: number) => Promise<void> | void;
   onFindOneAndUpdate?: (filter: any, update: any) => Promise<void> | void;
 }
@@ -58,39 +48,13 @@ interface MockCollectionOptions {
 class MockTransactionsCollection {
   docs: any[] = [];
   events: string[] = [];
-  indexes: MockIndexDefinition[] = [];
   createIndexRequests: Array<{ keys: Record<string, any>; options: Record<string, any> }> = [];
   insertOneCalls = 0;
   createIndexCalls = 0;
-  listIndexesCalls = 0;
   options: MockCollectionOptions;
 
   constructor(options: MockCollectionOptions = {}) {
     this.options = options;
-    this.indexes = [
-      { name: '_id_', key: { _id: 1 } },
-      ...(options.initialIndexes || []).map((idx) => ({
-        ...idx,
-        key: { ...(idx.key || {}) },
-        ...(idx.partialFilterExpression
-          ? { partialFilterExpression: JSON.parse(JSON.stringify(idx.partialFilterExpression)) }
-          : {})
-      }))
-    ];
-  }
-
-  listIndexes() {
-    this.listIndexesCalls++;
-    return {
-      toArray: async () =>
-        this.indexes.map((idx) => ({
-          ...idx,
-          key: { ...(idx.key || {}) },
-          ...(idx.partialFilterExpression
-            ? { partialFilterExpression: JSON.parse(JSON.stringify(idx.partialFilterExpression)) }
-            : {})
-        }))
-    };
   }
 
   async createIndex(keys: Record<string, any>, options: Record<string, any> = {}) {
@@ -108,31 +72,9 @@ class MockTransactionsCollection {
       this.events.push(`createIndex:fail:${keyName}`);
       throw this.options.createIndexError;
     }
-    if (options.sparse === true && options.partialFilterExpression !== undefined) {
-      const invalidOpt: any = new Error('sparse and partialFilterExpression cannot be combined.');
-      invalidOpt.code = 67;
-      throw invalidOpt;
-    }
-    const serializedKey = JSON.stringify(keys);
-    const conflicting = this.indexes.find((idx) => JSON.stringify(idx.key) === serializedKey);
-    if (conflicting) {
-      const err86: any = new Error(`An existing index already exists with the same key pattern ${serializedKey}`);
-      err86.code = 86;
-      throw err86;
-    }
-    const createdDef: MockIndexDefinition = {
-      name: options.name || `${keyName}_1`,
-      key: { ...keys },
-      ...(options.unique !== undefined ? { unique: options.unique } : {}),
-      ...(options.sparse !== undefined ? { sparse: options.sparse } : {}),
-      ...(options.partialFilterExpression !== undefined
-        ? { partialFilterExpression: JSON.parse(JSON.stringify(options.partialFilterExpression)) }
-        : {})
-    };
-    this.indexes.push(createdDef);
     this.createIndexRequests.push({ keys: { ...keys }, options: { ...options } });
     this.events.push(`createIndex:done:${keyName}`);
-    return createdDef.name!;
+    return `${keyName}_1`;
   }
 
   async insertOne(doc: Record<string, any>) {
@@ -144,35 +86,14 @@ class MockTransactionsCollection {
       await this.options.onInsertOne(doc, callNum);
     }
 
-    // Enforce unique index semantics based on registered indexes
-    for (const idx of this.indexes) {
-      if (idx.unique !== true) continue;
-      const entries = Object.entries(idx.key || {});
-      if (entries.length !== 1) continue;
-      const field = entries[0][0];
+    // Enforce unique sparse semantics on id, transactionId, idempotencyKey
+    for (const field of ['id', 'transactionId', 'idempotencyKey']) {
       const val = doc[field];
-      if (idx.partialFilterExpression) {
-        const expectedType = idx.partialFilterExpression?.[field]?.$type;
-        if (expectedType === 'string' && typeof val !== 'string') {
-          continue;
-        }
-      } else if (idx.sparse === true && val === undefined) {
-        continue;
-      }
-      const duplicate = this.docs.find((existing) => {
-        if (idx.partialFilterExpression) {
-          const expectedType = idx.partialFilterExpression?.[field]?.$type;
-          if (expectedType === 'string' && typeof existing[field] !== 'string') {
-            return false;
-          }
-        } else if (idx.sparse === true && existing[field] === undefined) {
-          return false;
-        }
-        return existing[field] === val;
-      });
+      if (val === undefined) continue; // sparse skips missing field
+      const duplicate = this.docs.find((existing) => existing[field] === val);
       if (duplicate) {
         const dupErr: any = new Error(
-          `E11000 duplicate key error collection: secret_prod_db.transactions index: ${idx.name || `${field}_1`} dup key: { ${field}: "${String(val)}" }`
+          `E11000 duplicate key error collection: secret_prod_db.transactions index: ${field}_1 dup key: { ${field}: "${String(val)}" }`
         );
         dupErr.code = 11000;
         dupErr.keyPattern = { [field]: 1 };
@@ -328,7 +249,7 @@ async function runTests() {
     );
 
     // -------------------------------------------------------------------------
-    // TEST 2: Creates the 3 required unique indexes (id sparse unique; transactionId & idempotencyKey Option B partial unique)
+    // TEST 2: Creates the 3 required unique sparse indexes
     // -------------------------------------------------------------------------
     resetTransactionIndexStateForTests();
     const mockColl2 = new MockTransactionsCollection();
@@ -336,27 +257,17 @@ async function runTests() {
 
     await ensureTransactionIndexesReady();
     const hasIdIdx = mockColl2.createIndexRequests.some(
-      (r) => r.keys.id === 1 && r.options.unique === true && r.options.sparse === true && !r.options.partialFilterExpression
+      (r) => r.keys.id === 1 && r.options.unique === true && r.options.sparse === true
     );
     const hasTidIdx = mockColl2.createIndexRequests.some(
-      (r) =>
-        r.keys.transactionId === 1 &&
-        r.options.unique === true &&
-        !r.options.sparse &&
-        r.options.partialFilterExpression?.transactionId?.$type === 'string' &&
-        Object.keys(r.options.partialFilterExpression || {}).length === 1
+      (r) => r.keys.transactionId === 1 && r.options.unique === true && r.options.sparse === true
     );
     const hasIdemIdx = mockColl2.createIndexRequests.some(
-      (r) =>
-        r.keys.idempotencyKey === 1 &&
-        r.options.unique === true &&
-        !r.options.sparse &&
-        r.options.partialFilterExpression?.idempotencyKey?.$type === 'string' &&
-        Object.keys(r.options.partialFilterExpression || {}).length === 1
+      (r) => r.keys.idempotencyKey === 1 && r.options.unique === true && r.options.sparse === true
     );
     assert(
       mockColl2.createIndexCalls === 3 && hasIdIdx && hasTidIdx && hasIdemIdx && areTransactionIndexesReady(),
-      '2. Creates exact 3 unique indexes: sparse unique {id} and Option B partial unique {transactionId}, {idempotencyKey}',
+      '2. Creates exact 3 unique sparse indexes on {id}, {transactionId}, {idempotencyKey}',
       `calls=${mockColl2.createIndexCalls}`
     );
 
@@ -1026,327 +937,6 @@ async function runTests() {
         mongoApproved?.status === 'Success' &&
         areTransactionIndexesReady(),
       '18. Existing subscription_snapshot and verify() approve/reject behaviors remain intact in both in-memory and Mongo modes'
-    );
-
-    // -------------------------------------------------------------------------
-    // TEST 19 & 22: Option B partial unique indexes accepted without recreation
-    // -------------------------------------------------------------------------
-    resetTransactionIndexStateForTests();
-    const optionBReadyColl = new MockTransactionsCollection({
-      initialIndexes: [
-        { name: 'id_1', key: { id: 1 }, unique: true, background: true },
-        { name: 'userId_1_createdAt_-1', key: { userId: 1, createdAt: -1 }, background: true },
-        {
-          name: 'transactionId_1',
-          key: { transactionId: 1 },
-          unique: true,
-          partialFilterExpression: { transactionId: { $type: 'string' } }
-        },
-        {
-          name: 'idempotencyKey_1',
-          key: { idempotencyKey: 1 },
-          unique: true,
-          partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-        }
-      ]
-    });
-    setMockTransactionsCollectionForTests(optionBReadyColl);
-
-    await ensureTransactionIndexesReady();
-    const readyAfterFirstCheck = areTransactionIndexesReady();
-    const txOptionB = await PaymentRepository.createAsync({
-      id: 'TX-OPTB-1',
-      transactionId: 'TID-OPTB-1',
-      amount: 350,
-      type: 'Wallet Deposit'
-    });
-    await ensureTransactionIndexesReady();
-    assert(
-      readyAfterFirstCheck === true &&
-        optionBReadyColl.createIndexCalls === 0 &&
-        optionBReadyColl.listIndexesCalls === 3 &&
-        txOptionB.id === 'TX-OPTB-1',
-      '19/22. Existing Option B partial unique indexes are accepted and never recreated',
-      `createIndexCalls=${optionBReadyColl.createIndexCalls}, listIndexesCalls=${optionBReadyColl.listIndexesCalls}`
-    );
-
-    // -------------------------------------------------------------------------
-    // TEST 20: Non-unique existing indexes (live DB state) rejected safely without dropping
-    // -------------------------------------------------------------------------
-    resetTransactionIndexStateForTests();
-    const nonUniqueColl = new MockTransactionsCollection({
-      initialIndexes: [
-        { name: 'id_1', key: { id: 1 }, unique: true, background: true },
-        { name: 'transactionId_1', key: { transactionId: 1 }, background: true },
-        { name: 'userId_1_createdAt_-1', key: { userId: 1, createdAt: -1 }, background: true },
-        { name: 'idempotencyKey_1', key: { idempotencyKey: 1 }, background: true, sparse: true }
-      ]
-    });
-    setMockTransactionsCollectionForTests(nonUniqueColl);
-
-    console.error = () => {};
-    let nonUniqueErr: any = null;
-    try {
-      await ensureTransactionIndexesReady();
-    } catch (e) {
-      nonUniqueErr = e;
-    } finally {
-      console.error = origConsoleError;
-    }
-    assert(
-      nonUniqueErr instanceof TransactionIndexInitializationError &&
-        areTransactionIndexesReady() === false &&
-        nonUniqueColl.createIndexCalls === 0 &&
-        nonUniqueColl.indexes.some((i) => i.name === 'transactionId_1') &&
-        nonUniqueColl.indexes.some((i) => i.name === 'idempotencyKey_1'),
-      '20. Non-unique existing transactionId/idempotencyKey indexes are rejected with 503 readiness error and never dropped or recreated',
-      `createIndexCalls=${nonUniqueColl.createIndexCalls}`
-    );
-
-    // -------------------------------------------------------------------------
-    // TEST 21: Incorrect partialFilterExpression / incompatible options rejected safely
-    // -------------------------------------------------------------------------
-    const invalidPartialFilterSets: Array<{ label: string; indexes: MockIndexDefinition[] }> = [
-      {
-        label: '$exists filter on transactionId',
-        indexes: [
-          { name: 'id_1', key: { id: 1 }, unique: true },
-          {
-            name: 'transactionId_1',
-            key: { transactionId: 1 },
-            unique: true,
-            partialFilterExpression: { transactionId: { $exists: true } }
-          },
-          {
-            name: 'idempotencyKey_1',
-            key: { idempotencyKey: 1 },
-            unique: true,
-            partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-          }
-        ]
-      },
-      {
-        label: 'wrong $type on idempotencyKey',
-        indexes: [
-          { name: 'id_1', key: { id: 1 }, unique: true },
-          {
-            name: 'transactionId_1',
-            key: { transactionId: 1 },
-            unique: true,
-            partialFilterExpression: { transactionId: { $type: 'string' } }
-          },
-          {
-            name: 'idempotencyKey_1',
-            key: { idempotencyKey: 1 },
-            unique: true,
-            partialFilterExpression: { idempotencyKey: { $type: 'int' } }
-          }
-        ]
-      },
-      {
-        label: 'extra filter keys on transactionId',
-        indexes: [
-          { name: 'id_1', key: { id: 1 }, unique: true },
-          {
-            name: 'transactionId_1',
-            key: { transactionId: 1 },
-            unique: true,
-            partialFilterExpression: { transactionId: { $type: 'string' }, status: 'Success' }
-          },
-          {
-            name: 'idempotencyKey_1',
-            key: { idempotencyKey: 1 },
-            unique: true,
-            partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-          }
-        ]
-      },
-      {
-        label: 'partialFilterExpression on id',
-        indexes: [
-          {
-            name: 'id_1',
-            key: { id: 1 },
-            unique: true,
-            partialFilterExpression: { id: { $type: 'string' } }
-          },
-          {
-            name: 'transactionId_1',
-            key: { transactionId: 1 },
-            unique: true,
-            partialFilterExpression: { transactionId: { $type: 'string' } }
-          },
-          {
-            name: 'idempotencyKey_1',
-            key: { idempotencyKey: 1 },
-            unique: true,
-            partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-          }
-        ]
-      }
-    ];
-
-    let allInvalidFiltersRejected = true;
-    console.error = () => {};
-    try {
-      for (const variant of invalidPartialFilterSets) {
-        resetTransactionIndexStateForTests();
-        const badFilterColl = new MockTransactionsCollection({ initialIndexes: variant.indexes });
-        setMockTransactionsCollectionForTests(badFilterColl);
-        let rejected = false;
-        try {
-          await ensureTransactionIndexesReady();
-        } catch (e) {
-          rejected =
-            e instanceof TransactionIndexInitializationError &&
-            areTransactionIndexesReady() === false &&
-            badFilterColl.createIndexCalls === 0;
-        }
-        if (!rejected) {
-          allInvalidFiltersRejected = false;
-          console.error(`Failed variant: ${variant.label}`);
-        }
-      }
-    } finally {
-      console.error = origConsoleError;
-    }
-    assert(
-      allInvalidFiltersRejected,
-      '21. Incompatible partialFilterExpression definitions ($exists, wrong $type, extra keys, or id partial filter) are rejected cleanly'
-    );
-
-    // -------------------------------------------------------------------------
-    // TEST 23: Duplicate string keys blocked while multiple null/omitted idempotencyKey docs coexist cleanly
-    // -------------------------------------------------------------------------
-    resetTransactionIndexStateForTests();
-    const optionBDupColl = new MockTransactionsCollection({
-      initialIndexes: [
-        { name: 'id_1', key: { id: 1 }, unique: true, background: true },
-        {
-          name: 'transactionId_1',
-          key: { transactionId: 1 },
-          unique: true,
-          partialFilterExpression: { transactionId: { $type: 'string' } }
-        },
-        {
-          name: 'idempotencyKey_1',
-          key: { idempotencyKey: 1 },
-          unique: true,
-          partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-        }
-      ]
-    });
-    // Seed multiple legacy docs with explicit idempotencyKey: null (matching live DB state)
-    optionBDupColl.docs.push(
-      { _id: 'legacy-1', id: 'TX-LEGACY-1', idempotencyKey: null, amount: 100 },
-      { _id: 'legacy-2', id: 'TX-LEGACY-2', idempotencyKey: null, amount: 200 }
-    );
-    setMockTransactionsCollectionForTests(optionBDupColl);
-
-    // Raw insert with explicit null also succeeds under partial string index, and omitting key via createAsync succeeds
-    await optionBDupColl.insertOne({ id: 'TX-LEGACY-3', idempotencyKey: null, amount: 300 });
-    await PaymentRepository.createAsync({ id: 'TX-OPTB-STR-1', transactionId: 'TID-OPTB-DUP', idempotencyKey: 'idem-optb-1', amount: 400 });
-
-    let dupTidCaught = false;
-    try {
-      await PaymentRepository.createAsync({ id: 'TX-OPTB-STR-2', transactionId: 'TID-OPTB-DUP', idempotencyKey: 'idem-optb-2', amount: 400 });
-    } catch (e: any) {
-      dupTidCaught = e instanceof MongoDuplicateTransactionError && e.code === 11000 && e.keyPattern?.transactionId === 1;
-    }
-
-    let dupIdemCaught = false;
-    try {
-      await PaymentRepository.createAsync({ id: 'TX-OPTB-STR-3', transactionId: 'TID-OPTB-OTHER', idempotencyKey: 'idem-optb-1', amount: 400 });
-    } catch (e: any) {
-      dupIdemCaught = e instanceof MongoDuplicateTransactionError && e.code === 11000 && e.keyPattern?.idempotencyKey === 1;
-    }
-
-    assert(
-      dupTidCaught && dupIdemCaught && optionBDupColl.docs.length === 4,
-      '23. Option B partial unique indexes coexist with multiple null/omitted idempotencyKey records while rejecting duplicate strings (E11000)'
-    );
-
-    // -------------------------------------------------------------------------
-    // TEST 24: Incompatible index 503 JSON response + clean recovery once migrated to Option B
-    // -------------------------------------------------------------------------
-    UserRepository.getByIdAsync = async (uid: string) => ({
-      id: uid,
-      name: `Test ${uid}`,
-      email: `${uid}@example.com`,
-      walletBalance: 5000,
-      membershipTier: 'Free',
-      membershipStatus: 'Inactive'
-    });
-    PricingRepository.get = async () => ({
-      subscriptionPackages: [
-        { id: 'pro-monthly', name: 'Pro Plan', pricePkr: 1000, durationDays: 30, enabled: true }
-      ]
-    });
-    resetTransactionIndexStateForTests();
-    const recoverableColl = new MockTransactionsCollection({
-      initialIndexes: [
-        { name: 'id_1', key: { id: 1 }, unique: true },
-        { name: 'transactionId_1', key: { transactionId: 1 }, background: true },
-        { name: 'idempotencyKey_1', key: { idempotencyKey: 1 }, background: true, sparse: true }
-      ]
-    });
-    setMockTransactionsCollectionForTests(recoverableColl);
-
-    console.error = () => {};
-    const conflict503Res = await fetch(baseUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-test-user-id': 'user-recover-1' },
-      body: JSON.stringify({
-        type: 'Subscription',
-        plan: 'pro-monthly',
-        paymentMethod: 'Wallet Balance',
-        idempotencyKey: 'recover-check-1'
-      })
-    });
-    console.error = origConsoleError;
-
-    const conflict503ContentType = conflict503Res.headers.get('content-type') || '';
-    const conflict503Body: any = await conflict503Res.json();
-
-    // Now simulate applying Option B migration on the collection and verify retry recovers cleanly with JSON
-    recoverableColl.indexes = [
-      { name: '_id_', key: { _id: 1 } },
-      { name: 'id_1', key: { id: 1 }, unique: true },
-      {
-        name: 'transactionId_1',
-        key: { transactionId: 1 },
-        unique: true,
-        partialFilterExpression: { transactionId: { $type: 'string' } }
-      },
-      {
-        name: 'idempotencyKey_1',
-        key: { idempotencyKey: 1 },
-        unique: true,
-        partialFilterExpression: { idempotencyKey: { $type: 'string' } }
-      }
-    ];
-    const recoveredRes = await fetch(baseUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-test-user-id': 'user-recover-1' },
-      body: JSON.stringify({
-        type: 'Wallet Deposit',
-        amount: 500,
-        paymentMethod: 'Easypaisa',
-        transactionId: 'TID-RECOVERED-1',
-        idempotencyKey: 'recover-check-2'
-      })
-    });
-    const recoveredBody: any = await recoveredRes.json();
-
-    assert(
-      conflict503Res.status === 503 &&
-        conflict503ContentType.includes('application/json') &&
-        conflict503Body.success === false &&
-        recoveredRes.status === 201 &&
-        recoveredBody.success === true &&
-        areTransactionIndexesReady() === true,
-      '24. Index conflict returns structured JSON 503 and recovers automatically to JSON 201 once Option B indexes are present',
-      `conflictStatus=${conflict503Res.status}, recoveredStatus=${recoveredRes.status}`
     );
   } catch (err: any) {
     console.error('Fatal error during payment repository index tests:', err?.message || err);

@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { Database, generateJobSlug } from '../db/database';
 import { detectJobDuplicate, mergeJobRecords } from '../services/duplicateEngine';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
-import { JobRepository, AuditRepository, NotificationRepository, UserRepository, PaymentRepository } from '../db/repositories';
+import { JobRepository, AuditRepository, NotificationRepository, UserRepository } from '../db/repositories';
 import { calculateJobMissingFields, isScrapedJob, deriveJobSourceType, isNonJobRecord, isNeedsReviewRecord } from '../services/jobValidation';
 import { withMongoRetry, isTransientMongoError } from '../db/repositories/ScraperRepository';
 import { isMongoConfigured } from '../db/mongodb';
@@ -22,27 +22,6 @@ import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlemen
 import { dispatchPremiumInstantJobAlerts } from '../services/premiumJobAlertService';
 import { maybeNotifyEarlyAccessUnlock } from '../services/subscriptionReminderScheduler';
 import { evaluateApplyAccess } from '../services/applyAccessPolicy';
-
-const activeEscrowJobCreationLocks = new Set<string>();
-
-function isMatchingJobPaymentTx(tx: any, jobId: string, submittedByUserId?: string): boolean {
-  if (!tx) return false;
-  const isLegacyJobTx = ['Job Posting', 'Job Posting Fee'].includes(String(tx.type));
-  const isEscrowJobTx = tx.type === 'Wallet Deposit' && Boolean(tx.jobPurchaseSnapshot);
-  if (!isLegacyJobTx && !isEscrowJobTx) return false;
-  if (String(tx.jobIdRef || '') !== String(jobId)) return false;
-  if (submittedByUserId && String(tx.userId || '') !== String(submittedByUserId)) return false;
-  return true;
-}
-
-function isJobPaymentType(tx: any): boolean {
-  return Boolean(
-    tx && (
-      ['Job Posting', 'Job Posting Fee'].includes(String(tx.type)) ||
-      (tx.type === 'Wallet Deposit' && Boolean(tx.jobPurchaseSnapshot))
-    )
-  );
-}
 
 // 1. Get Live Approved Jobs with Query Filters & Pagination
 jobRouter.get('/', async (req, res) => {
@@ -551,35 +530,6 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
     }
 
-    let linkedJobPayment: any = null;
-    {
-      const linkedJobPaymentId = String(targetJob?.paymentTransactionId || targetJob?.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
-      linkedJobPayment = linkedJobPaymentId
-        ? allPaymentTransactions.find((item: any) => String(item.id) === linkedJobPaymentId)
-        : allPaymentTransactions.find((item: any) =>
-            isJobPaymentType(item) &&
-            String(item.jobIdRef || '') === String(req.params.id)
-          );
-      const linkedPaymentMatchesJob = Boolean(
-        linkedJobPayment &&
-        isMatchingJobPaymentTx(linkedJobPayment, String(req.params.id), targetJob?.submittedByUserId)
-      );
-      if (linkedJobPayment && !linkedPaymentMatchesJob) {
-        return res.status(409).json({ success: false, message: 'The linked payment does not belong to this job submission. Finance reconciliation is required.' });
-      }
-      if (targetJob?.paymentStatus === 'Pending' ||
-        targetJob?.paymentStatus === 'Refunded' ||
-        (targetJob?.paymentStatus === 'Paid' && !linkedJobPayment) ||
-        (targetJob?.paymentStatus === 'Escrow' && (!linkedJobPayment || linkedJobPayment.escrowStatus !== 'HELD')) ||
-        (linkedJobPayment && linkedJobPayment.status !== 'Success')) {
-        return res.status(409).json({
-          success: false,
-          message: 'This job purchase has not been successfully paid, or its payment was refunded. Verify the payment before approving the job content.'
-        });
-      }
-    }
-
     if (targetJob && !force) {
       if (isScrapedJob(targetJob)) {
         const missingFields = calculateJobMissingFields(targetJob);
@@ -606,29 +556,9 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
       }
     }
 
-    let settledEscrowJob = false;
-    if (linkedJobPayment && linkedJobPayment.status === 'Success') {
-      const isEscrowJobPurchase = linkedJobPayment.type === 'Wallet Deposit' && Boolean(linkedJobPayment.jobPurchaseSnapshot);
-      if (isEscrowJobPurchase || Number(linkedJobPayment.amount || 0) > 0) {
-        await PaymentRepository.resolveJobPostingPayment(
-          String(linkedJobPayment.id),
-          'approve',
-          (req as any).user?.name || 'Administrator',
-          (req as any).user?.role || 'Job Moderator'
-        );
-        settledEscrowJob = isEscrowJobPurchase;
-      }
-    }
-
-    let approved = await JobRepository.approvePending(req.params.id);
+    const approved = await JobRepository.approvePending(req.params.id);
     if (!approved) {
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
-    }
-    if (settledEscrowJob) {
-      approved = await JobRepository.update(approved.id, {
-        paymentStatus: 'Paid',
-        escrowStatus: 'CAPTURED'
-      }) || approved;
     }
     if (approved.submittedByUserId && deriveJobSourceType(approved) === 'user_posted') {
       try {
@@ -670,58 +600,12 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
       return res.status(400).json({ success: false, message: 'Please provide a clear correction reason so the job owner knows what to fix.' });
     }
 
-    let jobPaymentRefund: any = null;
-    let isEscrowJobRefund = false;
-    if (target && sourceType === 'user_posted') {
-      const linkedPaymentId = String(target.paymentTransactionId || target.walletTxId || '').trim();
-      const allPaymentTransactions = await PaymentRepository.getAllAsync();
-      const linkedPayment = linkedPaymentId
-        ? allPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
-        : allPaymentTransactions.find((item: any) =>
-            isJobPaymentType(item) &&
-            String(item.jobIdRef || '') === String(target.id)
-          );
-      if (linkedPayment && !isMatchingJobPaymentTx(linkedPayment, String(target.id), target.submittedByUserId)) {
-        return res.status(409).json({ success: false, message: 'The linked payment does not belong to this job submission. Finance reconciliation is required.' });
-      }
-      if ((target.paymentStatus === 'Paid' || target.paymentStatus === 'Escrow') && !linkedPayment) {
-        return res.status(409).json({
-          success: false,
-          message: 'This job has a paid/escrow status but no verifiable payment transaction. Finance reconciliation is required before rejection/refund.'
-        });
-      }
-      isEscrowJobRefund = Boolean(linkedPayment && linkedPayment.type === 'Wallet Deposit' && linkedPayment.jobPurchaseSnapshot);
-      if (linkedPayment?.status === 'Success') {
-        jobPaymentRefund = await PaymentRepository.resolveJobPostingPayment(
-          String(linkedPayment.id),
-          'refund',
-          (req as any).user?.name || 'Administrator',
-          (req as any).user?.role || 'Job Moderator',
-          reason || 'Job content rejected by administrator.'
-        );
-      } else if (linkedPayment?.status === 'Refunded') {
-        jobPaymentRefund = {
-          transaction: linkedPayment,
-          alreadySettled: true,
-          refundReferenceId: linkedPayment.refundReferenceId
-        };
-      }
-    }
-
     const rejected = await JobRepository.rejectPending(id, reason, {
       name: (req as any).user?.name || 'Administrator',
       role: (req as any).user?.role || 'Job Moderator'
     });
     if (!rejected) {
       return res.status(404).json({ success: false, message: 'Pending job not found.' });
-    }
-    if (jobPaymentRefund?.refundReferenceId) {
-      await JobRepository.update(id, {
-        paymentStatus: 'Refunded',
-        ...(isEscrowJobRefund ? { escrowStatus: 'RELEASED' } : {}),
-        paymentRefundReferenceId: jobPaymentRefund.refundReferenceId,
-        paymentRefundedAt: new Date().toISOString()
-      });
     }
 
     let notificationSent = false;
@@ -733,7 +617,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         const recipient = await UserRepository.getByIdAsync(recipientUserId);
         if (recipient) {
           const rejectionReason = reason || 'Details did not meet submission criteria.';
-          const body = `Your job submission "${target.title}" was not approved. Reason: ${rejectionReason}${jobPaymentRefund?.refundReferenceId ? ` Verified payment of PKR ${Number(jobPaymentRefund.transaction?.refundedAmount || 0).toLocaleString()} has been released to your wallet.` : ''}`;
+          const body = `Your job submission "${target.title}" was not approved. Reason: ${rejectionReason}`;
           const stableEventId = `notif-job-reject-${id}-${Date.now()}`;
 
           await NotificationRepository.createAsync({
@@ -763,8 +647,6 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         jobId: id,
         sourceType: isScraped ? 'scraped' : sourceType,
         notificationSent,
-        paymentRefundReferenceId: jobPaymentRefund?.refundReferenceId,
-        paymentRefunded: Boolean(jobPaymentRefund?.refundReferenceId),
         notificationSkipped: !notificationSent
       }
     }, 'POST /api/jobs/queue/pending/:id/reject');
@@ -773,8 +655,6 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
       success: true,
       message: 'Job rejected.',
       notificationSent,
-      paymentRefundReferenceId: jobPaymentRefund?.refundReferenceId,
-      paymentRefunded: Boolean(jobPaymentRefund?.refundReferenceId),
       sourceType: isScraped ? 'scraped' : sourceType,
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
     });
@@ -895,41 +775,6 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
     let missingFieldWarnings: any[] = [];
     let unresolvedErrors: { id: string; error: string }[] = [];
 
-    // Payment checks are unconditional: force may bypass duplicate detection, never payment verification.
-    const paymentPendingJobs = await JobRepository.getPendingByIds(ids.map(String));
-    const paymentPendingMap = new Map<string, any>();
-    for (const job of paymentPendingJobs) {
-      if (job?.id) paymentPendingMap.set(String(job.id), job);
-    }
-    const allJobPaymentTransactions = await PaymentRepository.getAllAsync();
-    const paymentBlockedIds = new Set<string>();
-    const linkedPaymentByJobId = new Map<string, any>();
-    for (const id of ids) {
-      const job = paymentPendingMap.get(String(id));
-      const linkedPaymentId = String(job?.paymentTransactionId || job?.walletTxId || '').trim();
-      const tx = linkedPaymentId
-        ? allJobPaymentTransactions.find((item: any) => String(item.id) === linkedPaymentId)
-        : allJobPaymentTransactions.find((item: any) =>
-            isJobPaymentType(item) &&
-            String(item.jobIdRef || '') === String(id)
-          );
-      if (tx && !isMatchingJobPaymentTx(tx, String(id), job?.submittedByUserId)) {
-        paymentBlockedIds.add(String(id));
-        unresolvedErrors.push({ id: String(id), error: 'Linked job payment does not match this job/user. Finance reconciliation is required.' });
-        continue;
-      }
-      if (job?.paymentStatus === 'Pending' || job?.paymentStatus === 'Refunded' ||
-        (job?.paymentStatus === 'Paid' && !tx) ||
-        (job?.paymentStatus === 'Escrow' && (!tx || tx.escrowStatus !== 'HELD')) ||
-        (tx && tx.status !== 'Success')) {
-        paymentBlockedIds.add(String(id));
-        unresolvedErrors.push({ id: String(id), error: 'Job payment is pending, rejected or refunded. Verify the linked Purchase ID before approving job content.' });
-        continue;
-      }
-      if (tx) linkedPaymentByJobId.set(String(id), tx);
-    }
-    idsToApprove = ids.filter((id: string) => !paymentBlockedIds.has(String(id)));
-
     if (!force) {
       const liveJobs = (await JobRepository.getAll({ limit: 10000 })).jobs;
       const allPending = await JobRepository.getPending();
@@ -949,7 +794,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
       const allPendingItems = Array.from(pendingMap.values());
       const validIds: string[] = [];
 
-      for (const id of idsToApprove) {
+      for (const id of ids) {
         const pendingJob = pendingMap.get(id);
         if (!pendingJob) {
           unresolvedErrors.push({ id, error: `Pending job with ID "${id}" could not be found or processed.` });
@@ -974,42 +819,10 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
       idsToApprove = validIds;
     }
 
-    const bulkApproveReadyIds: string[] = [];
-    const settledEscrowJobIds = new Set<string>();
-    for (const id of idsToApprove) {
-      const linkedTx = linkedPaymentByJobId.get(String(id));
-      if (linkedTx && linkedTx.status === 'Success') {
-        const isEscrowJobPurchase = linkedTx.type === 'Wallet Deposit' && Boolean(linkedTx.jobPurchaseSnapshot);
-        if (isEscrowJobPurchase || Number(linkedTx.amount || 0) > 0) {
-          try {
-            await PaymentRepository.resolveJobPostingPayment(
-              String(linkedTx.id),
-              'approve',
-              (req as any).user?.name || 'Administrator',
-              (req as any).user?.role || 'Admin'
-            );
-            if (isEscrowJobPurchase) settledEscrowJobIds.add(String(id));
-          } catch (settleErr: any) {
-            unresolvedErrors.push({ id: String(id), error: settleErr?.message || 'Escrow settlement failed during approval.' });
-            continue;
-          }
-        }
-      }
-      bulkApproveReadyIds.push(id);
-    }
-
-    const result = await JobRepository.bulkApprovePending(bulkApproveReadyIds);
-    for (let idx = 0; idx < (result.approvedJobs || []).length; idx++) {
-      const approvedJob = result.approvedJobs[idx];
-      if (settledEscrowJobIds.has(String(approvedJob?.id))) {
-        const updatedApproved = await JobRepository.update(String(approvedJob.id), {
-          paymentStatus: 'Paid',
-          escrowStatus: 'CAPTURED'
-        });
-        if (updatedApproved) result.approvedJobs[idx] = updatedApproved;
-      }
-      try { await dispatchPremiumInstantJobAlerts(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[Premium Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
-      try { await maybeNotifyEarlyAccessUnlock(result.approvedJobs[idx]); } catch (eaErr: any) { console.error('[Early Access Alert] Bulk approval dispatch failed:', eaErr?.message || eaErr); }
+    const result = await JobRepository.bulkApprovePending(idsToApprove);
+    for (const approvedJob of (result.approvedJobs || [])) {
+      try { await dispatchPremiumInstantJobAlerts(approvedJob); } catch (alertError: any) { console.error('[Premium Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
+      try { await maybeNotifyEarlyAccessUnlock(approvedJob); } catch (eaErr: any) { console.error('[Early Access Alert] Bulk approval dispatch failed:', eaErr?.message || eaErr); }
     }
     const combinedErrors = [...unresolvedErrors, ...result.errors];
     const totalFailureCount = combinedErrors.length;
@@ -1060,68 +873,10 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
         return res.status(400).json({ success: false, message: 'Please provide a clear correction reason before bulk-rejecting user-submitted jobs.' });
       }
     }
-    const pendingBeforeRefund = await JobRepository.getJobsByIds(safeIds);
-    const allPaymentTransactionsForRefund = await PaymentRepository.getAllAsync();
-    const bulkJobRefunds: Array<{ jobId: string; title: string; amount: number; refundReferenceId: string; isEscrow: boolean }> = [];
-    for (const job of pendingBeforeRefund) {
-      if (!job || job.status !== 'Pending' || deriveJobSourceType(job) !== 'user_posted') continue;
-      const paymentId = String(job.paymentTransactionId || job.walletTxId || '').trim();
-      const paymentTx = paymentId
-        ? allPaymentTransactionsForRefund.find((item: any) => String(item.id) === paymentId)
-        : allPaymentTransactionsForRefund.find((item: any) =>
-            isJobPaymentType(item) &&
-            String(item.jobIdRef || '') === String(job.id)
-          );
-      if (paymentTx && !isMatchingJobPaymentTx(paymentTx, String(job.id), job.submittedByUserId)) {
-        return res.status(409).json({ success: false, message: `Job "${job.title}" has a payment reference that does not belong to this job/user. Finance reconciliation is required.` });
-      }
-      if ((job.paymentStatus === 'Paid' || job.paymentStatus === 'Escrow') && !paymentTx) {
-        return res.status(409).json({
-          success: false,
-          message: `Job "${job.title}" has a paid/escrow status but no verifiable payment transaction. Finance reconciliation is required before bulk rejection.`
-        });
-      }
-      const isEscrowJob = Boolean(paymentTx && paymentTx.type === 'Wallet Deposit' && paymentTx.jobPurchaseSnapshot);
-      if (paymentTx?.status === 'Success') {
-        const refund = await PaymentRepository.resolveJobPostingPayment(
-          String(paymentTx.id),
-          'refund',
-          (req as any).user?.name || 'Administrator',
-          (req as any).user?.role || 'Job Moderator',
-          reason || 'Job content rejected in bulk by administrator.'
-        );
-        if (refund.refundReferenceId) {
-          bulkJobRefunds.push({
-            jobId: String(job.id),
-            title: String(job.title || ''),
-            amount: Number(refund.transaction?.refundedAmount || paymentTx.escrowAmount || paymentTx.amount || 0),
-            refundReferenceId: refund.refundReferenceId,
-            isEscrow: isEscrowJob
-          });
-        }
-      } else if (paymentTx?.status === 'Refunded' && paymentTx.refundReferenceId) {
-        bulkJobRefunds.push({
-          jobId: String(job.id),
-          title: String(job.title || ''),
-          amount: Number(paymentTx.refundedAmount || paymentTx.escrowAmount || paymentTx.amount || 0),
-          refundReferenceId: String(paymentTx.refundReferenceId),
-          isEscrow: isEscrowJob
-        });
-      }
-    }
-
     const result = await JobRepository.bulkRejectPendingWithClassification(safeIds, reason, {
       name: (req as any).user?.name || 'Administrator',
       role: (req as any).user?.role || 'Job Moderator'
     });
-    for (const refund of bulkJobRefunds) {
-      await JobRepository.update(refund.jobId, {
-        paymentStatus: 'Refunded',
-        ...(refund.isEscrow ? { escrowStatus: 'RELEASED' } : {}),
-        paymentRefundReferenceId: refund.refundReferenceId,
-        paymentRefundedAt: new Date().toISOString()
-      });
-    }
 
     let notificationsSent = 0;
     let notificationsSkipped = result.scrapedCount;
@@ -1155,12 +910,9 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
 
           const titles = userJobs.map(j => `"${j.title}"`).slice(0, 3).join(', ');
           const extra = userJobs.length > 3 ? ` and ${userJobs.length - 3} more` : '';
-          const refundedForUser = bulkJobRefunds.filter((refund) => userJobs.some((job) => String(job.id) === refund.jobId));
-          const refundTotal = refundedForUser.reduce((sum, refund) => sum + refund.amount, 0);
-          const refundNotice = refundTotal > 0 ? ` Verified payments totaling PKR ${refundTotal.toLocaleString()} have been released to your wallet.` : '';
           const body = userJobs.length === 1
-            ? `Your job submission "${userJobs[0].title}" was not approved. Reason: ${rejectionReason}${refundNotice}`
-            : `${userJobs.length} of your job submissions (${titles}${extra}) were not approved. Reason: ${rejectionReason}${refundNotice}`;
+            ? `Your job submission "${userJobs[0].title}" was not approved. Reason: ${rejectionReason}`
+            : `${userJobs.length} of your job submissions (${titles}${extra}) were not approved. Reason: ${rejectionReason}`;
 
           await NotificationRepository.createAsync({
             userId,
@@ -1193,7 +945,6 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
         userPostedRejectedCount: result.userPostedCount,
         notificationsSent,
         notificationsSkipped,
-        paymentRefunds: bulkJobRefunds,
         failureCount: result.failureCount
       }
     }, 'POST /api/jobs/bulk-reject');
@@ -1206,7 +957,6 @@ jobRouter.post('/bulk-reject', requireAdminPermission('jobs.manage'), async (req
       userPostedRejectedCount: result.userPostedCount,
       notificationsSent,
       notificationsSkipped,
-      paymentRefunds: bulkJobRefunds,
       failureCount: result.failureCount,
       errors: result.errors,
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
@@ -2737,7 +2487,7 @@ jobRouter.post('/', async (req, res) => {
       }, 'POST /api/jobs (admin)');
     } else {
       // Non-admin / guest / user / employer submissions MUST always become Pending -> MongoDB.pending_jobs
-      // Strictly ignore any client-supplied status: 'Approved' and strip client-controlled ID / owner-alias / payment / scraper fields
+      // Strictly ignore any client-supplied status: 'Approved' and strip client-controlled ID / owner-alias / scraper fields
       delete newJob.id;
       delete newJob.postedByUserId;
       delete newJob.userId;
@@ -2753,14 +2503,6 @@ jobRouter.post('/', async (req, res) => {
       delete newJob.sourceJobId;
       delete newJob.pdfSourceUrl;
       delete newJob.pdfFileName;
-      delete newJob.paymentStatus;
-      delete newJob.escrowStatus;
-      delete newJob.escrowAmountPkr;
-      delete newJob.paymentTransactionId;
-      delete newJob.walletTxId;
-      delete newJob.transactionRef;
-      delete newJob.paidJobPricingSnapshot;
-      delete newJob.vipBundle;
       newJob.sourceType = 'user_posted';
       newJob.slug = generateJobSlug(jobData.title, jobData.city);
       newJob.status = 'Pending';
@@ -2770,118 +2512,11 @@ jobRouter.post('/', async (req, res) => {
       newJob.isFutureJob = false;
       newJob.priorityTier = 'standard';
       newJob.isVerified = false;
-
-      const requestedEscrowTxRef = String(jobData?.walletTxId || jobData?.paymentTransactionId || '').trim();
-      let escrowPurchaseTx: any = null;
-      let txLockKey = '';
-
-      if (requestedEscrowTxRef) {
-        if (!authUserId) {
-          return res.status(401).json({ success: false, message: 'Authentication is required to submit a job using a verified purchase.' });
-        }
-        escrowPurchaseTx =
-          (await PaymentRepository.getByIdAsync(requestedEscrowTxRef)) ||
-          (await PaymentRepository.findByTransactionIdAsync(requestedEscrowTxRef));
-        if (!escrowPurchaseTx) {
-          return res.status(404).json({ success: false, message: 'The selected job tier Purchase ID could not be found.' });
-        }
-        if (String(escrowPurchaseTx.userId || '') !== String(authUserId)) {
-          return res.status(403).json({ success: false, message: 'This job tier Purchase ID belongs to a different account.' });
-        }
-
-        if (escrowPurchaseTx.jobIdRef) {
-          const existingLinkedJob =
-            (await JobRepository.getPendingById(String(escrowPurchaseTx.jobIdRef))) ||
-            (await JobRepository.getById(String(escrowPurchaseTx.jobIdRef)));
-          if (existingLinkedJob) {
-            return res.status(201).json({
-              success: true,
-              idempotent: true,
-              job: existingLinkedJob,
-              message: 'Job listing already submitted for this purchase.'
-            });
-          }
-        }
-
-        if (
-          escrowPurchaseTx.type !== 'Wallet Deposit' ||
-          escrowPurchaseTx.status !== 'Success' ||
-          escrowPurchaseTx.jobPurchaseStatus !== 'READY_FOR_JOB' ||
-          escrowPurchaseTx.escrowStatus !== 'HELD' ||
-          !escrowPurchaseTx.jobPurchaseSnapshot
-        ) {
-          return res.status(409).json({
-            success: false,
-            message: 'This Purchase ID is not ready for job submission or has already been used.'
-          });
-        }
-
-        const snap = escrowPurchaseTx.jobPurchaseSnapshot;
-        const snapshotAmount = Number(snap.totalCostPkr);
-        if (!Number.isFinite(snapshotAmount) || snapshotAmount <= 0 ||
-          Number(escrowPurchaseTx.escrowAmount ?? escrowPurchaseTx.amount) !== snapshotAmount) {
-          return res.status(409).json({
-            success: false,
-            message: 'The held escrow amount does not match the immutable job tier purchase snapshot.'
-          });
-        }
-        if (jobData.priorityTier && String(jobData.priorityTier) !== String(snap.priorityTier || 'standard')) {
-          return res.status(409).json({
-            success: false,
-            message: 'The selected job placement tier does not match the paid Purchase ID. The purchased tier is locked.'
-          });
-        }
-
-        txLockKey = String(escrowPurchaseTx.id);
-        if (activeEscrowJobCreationLocks.has(txLockKey)) {
-          return res.status(409).json({ success: false, message: 'A job submission for this Purchase ID is already in progress. Please wait.' });
-        }
-        activeEscrowJobCreationLocks.add(txLockKey);
-
-        newJob.priorityTier = String(snap.priorityTier || 'standard');
-        newJob.featured = Boolean(snap.featured);
-        newJob.urgent = Boolean(snap.urgent);
-        newJob.isPinnedTop = Boolean(snap.isPinnedTop);
-        newJob.isFutureJob = Boolean(snap.isFutureJob);
-        newJob.vipBundle = Boolean(snap.vipBundle);
-        if (!newJob.isFutureJob) {
-          delete newJob.futureIntakeDate;
-        }
-        newJob.paymentStatus = 'Escrow';
-        newJob.escrowStatus = 'HELD';
-        newJob.escrowAmountPkr = snapshotAmount;
-        newJob.paymentTransactionId = String(escrowPurchaseTx.id);
-        newJob.walletTxId = String(escrowPurchaseTx.id);
-        newJob.transactionRef = String(escrowPurchaseTx.transactionId || escrowPurchaseTx.id);
-        newJob.paidJobPricingSnapshot = snap;
-      }
-
-      try {
-        savedJob = await JobRepository.addPending(newJob);
-        if (escrowPurchaseTx) {
-          const linked = await PaymentRepository.linkJob(
-            String(escrowPurchaseTx.id),
-            String(savedJob.id),
-            String(savedJob.title || '')
-          );
-          if (!linked) {
-            await JobRepository.delete(String(savedJob.id)).catch(() => null);
-            return res.status(500).json({
-              success: false,
-              message: 'Could not link your verified escrow purchase to the job submission. Your escrow funds remain safely reserved; please retry.'
-            });
-          }
-        }
-      } finally {
-        if (txLockKey) {
-          activeEscrowJobCreationLocks.delete(txLockKey);
-        }
-      }
-
+      savedJob = await JobRepository.addPending(newJob);
       auditOutcome = await AuditRepository.addAfterPrimaryOperation({
         user: user?.name || 'Guest Employer',
         role: user?.role || 'Employer',
-        action: escrowPurchaseTx ? 'Paid Escrow Job Submitted for Review' : 'Job Submitted for Review',
+        action: 'Job Submitted for Review',
         target: `${savedJob.title} at ${savedJob.company}`,
         status: 'Success'
       }, 'POST /api/jobs (pending)');

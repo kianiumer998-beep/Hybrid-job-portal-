@@ -1142,24 +1142,11 @@ export default function App() {
                   : placement === 'sms-broadcast'
                     ? 'SMS Broadcast Campaign'
                     : 'Inline Job Feed Advertisement';
-
-      if (!currentUser) {
-        setPendingPostLoginAction({
-          type: 'your_ad_here',
-          placement,
-          jobTitle: placementLabel,
-          openCheckout: false
-        });
-        setAuthModalOpen(true);
-        return;
-      }
-
       setSelectedJobTitleForSub(placementLabel);
       setSubscriptionInitialCategory('ads_campaigns');
       setSubscriptionInitialFeatureId('campaign_credits');
       setSubscriptionInitialPlacement(placement);
       setSubscriptionInitialPackageId(undefined);
-      setSubscriptionInitialDurationPresetId(undefined);
       setSubscriptionInitialOpenCheckout(false);
       setSubscriptionModalOpen(true);
       return;
@@ -1750,7 +1737,6 @@ export default function App() {
   const [subscriptionInitialPlacement, setSubscriptionInitialPlacement] = useState<string | undefined>(undefined);
   const [subscriptionInitialPackageId, setSubscriptionInitialPackageId] = useState<string | undefined>(undefined);
   const [subscriptionInitialOpenCheckout, setSubscriptionInitialOpenCheckout] = useState<boolean>(false);
-  const [subscriptionInitialDurationPresetId, setSubscriptionInitialDurationPresetId] = useState<string | undefined>(undefined);
   const [premiumUpgradeModalOpen, setPremiumUpgradeModalOpen] = useState<boolean>(false);
   const [selectedGate, setSelectedGate] = useState<any>(null);
   const [selectedJobTitleForSub, setSelectedJobTitleForSub] = useState<string>('');
@@ -1786,36 +1772,9 @@ export default function App() {
   >(undefined);
   const [dashboardNavigationNonce, setDashboardNavigationNonce] = useState<number>(0);
   const [pendingPostLoginAction, setPendingPostLoginAction] = useState<
-    | {
-        type: 'your_ad_here';
-        placement?: string;
-        durationPresetId?: string;
-        packageId?: string;
-        openCheckout?: boolean;
-        jobTitle?: string;
-      }
-    | {
-        type: 'campaign';
-        placement?: import('./types/ad').AdPlacement;
-        durationPresetId?: string;
-        jobTitle?: string;
-        openCheckout?: boolean;
-        packageId?: string;
-      }
-    | {
-        type: 'post-job';
-        priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
-      }
-    | {
-        type: 'subscription_checkout';
-        packageId?: string;
-        category?: string;
-        placement?: string;
-        durationPresetId?: string;
-        priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
-        jobTitle?: string;
-        openCheckout?: boolean;
-      }
+    | { type: 'campaign'; placement?: import('./types/ad').AdPlacement; durationPresetId?: string }
+    | { type: 'post-job'; priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle' }
+    | { type: 'subscription_checkout'; packageId: string; category: string; placement?: string; jobTitle?: string }
     | null
   >(null);
 
@@ -2410,10 +2369,6 @@ export default function App() {
               latestBackendUser && typeof latestBackendUser.walletBalance === 'number'
                 ? latestBackendUser.walletBalance
                 : prev.walletBalance;
-            const nextWalletEscrowBalance =
-              latestBackendUser && typeof latestBackendUser.walletEscrowBalance === 'number'
-                ? latestBackendUser.walletEscrowBalance
-                : prev.walletEscrowBalance;
             const nextMembershipStatus = latestBackendUser?.membershipStatus || prev.membershipStatus;
             const nextPlan =
               latestBackendUser?.membershipTier && latestBackendUser.membershipStatus === 'Active'
@@ -2422,7 +2377,6 @@ export default function App() {
             return {
               ...prev,
               walletBalance: nextWalletBalance,
-              walletEscrowBalance: nextWalletEscrowBalance,
               membershipStatus: nextMembershipStatus,
               plan: nextPlan,
               transactions: userOwnedTxs
@@ -3211,42 +3165,16 @@ export default function App() {
     const pending = pendingPostLoginAction;
     setPendingPostLoginAction(null);
 
-    if (pending?.type === 'your_ad_here') {
-      setSelectedJobTitleForSub(pending.jobTitle || 'Paid Advertisement');
-      setSubscriptionInitialCategory('ads_campaigns');
-      setSubscriptionInitialFeatureId('campaign_credits');
-      setSubscriptionInitialPlacement(pending.placement);
-      setSubscriptionInitialPackageId(pending.packageId);
-      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
-      setSubscriptionInitialOpenCheckout(Boolean(pending.openCheckout));
-      setSubscriptionModalOpen(true);
-    } else if (pending?.type === 'campaign') {
-      setSelectedJobTitleForSub(pending.jobTitle || 'Paid Advertisement');
-      setSubscriptionInitialCategory('ads_campaigns');
-      setSubscriptionInitialFeatureId('campaign_credits');
-      setSubscriptionInitialPlacement(pending.placement);
-      setSubscriptionInitialPackageId(pending.packageId);
-      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
-      setSubscriptionInitialOpenCheckout(pending.openCheckout !== false);
-      setSubscriptionModalOpen(true);
-    } else if (pending?.type === 'subscription_checkout') {
-      const category = pending.category || 'ads_campaigns';
-      setSelectedJobTitleForSub(
-        pending.jobTitle || (category === 'ads_campaigns' ? 'Paid Advertisement' : 'Membership Plan')
-      );
-      setSubscriptionInitialCategory(category);
-      setSubscriptionInitialFeatureId(
-        pending.priorityTier
-          ? `job_tier:${pending.priorityTier}`
-          : category === 'ads_campaigns'
-            ? 'campaign_credits'
-            : undefined
-      );
-      setSubscriptionInitialPlacement(pending.placement);
-      setSubscriptionInitialPackageId(pending.packageId);
-      setSubscriptionInitialDurationPresetId(pending.durationPresetId);
-      setSubscriptionInitialOpenCheckout(pending.openCheckout !== false);
-      setSubscriptionModalOpen(true);
+    if (pending?.type === 'campaign') {
+      setUserDashboardInitialTab('campaigns');
+      setUserDashboardInitialCampaignSubTab('create');
+      setUserDashboardInitialCampaignPlacement(pending.placement);
+      setUserDashboardInitialCampaignDurationPresetId(pending.durationPresetId);
+      setDashboardNavigationNonce((n) => n + 1);
+      if (window.location.pathname.startsWith('/user/dashboard')) {
+        window.history.replaceState({}, '', '/user/dashboard/ads-create');
+      }
+      setActiveTab('dashboard');
     } else if (pending?.type === 'post-job') {
       setUserDashboardInitialTab('post-job');
       setUserDashboardInitialJobTier(pending.priorityTier);
@@ -3255,6 +3183,14 @@ export default function App() {
         window.history.replaceState({}, '', '/user/dashboard/jobs-post');
       }
       setActiveTab('dashboard');
+    } else if (pending?.type === 'subscription_checkout') {
+      setSelectedJobTitleForSub(pending.jobTitle || '');
+      setSubscriptionInitialCategory(pending.category);
+      setSubscriptionInitialFeatureId(undefined);
+      setSubscriptionInitialPlacement(pending.placement);
+      setSubscriptionInitialPackageId(pending.packageId);
+      setSubscriptionInitialOpenCheckout(true);
+      setSubscriptionModalOpen(true);
     } else {
       setActiveTab('dashboard');
     }
@@ -3556,16 +3492,6 @@ export default function App() {
       }
     }
 
-    const escrowWalletTxId = String((newJob as any).walletTxId || (newJob as any).paymentTransactionId || '').trim();
-    if (escrowWalletTxId && createdJob?.id) {
-      if (currentUser?.id) {
-        await loadBackendTransactions(currentUser.id);
-      }
-      await loadBackendFeeLogs();
-      await loadBackendJobs();
-      return { success: true, job: createdJob };
-    }
-
     if (feePayment && currentUser && createdJob?.id) {
       try {
         const txRes = await api.transactions.submit({
@@ -3656,9 +3582,6 @@ export default function App() {
         alert(`Approval notice: ${res?.message || 'Failed to approve job. Database may be temporarily unavailable.'}`);
       }
       await loadBackendJobs();
-      if (currentUser?.id) {
-        await loadBackendTransactions(currentUser.id);
-      }
       return res;
     } catch (err: any) {
       console.error('Error approving job on backend:', err);
@@ -3678,9 +3601,6 @@ export default function App() {
         return { success: false, message: result?.message || 'The job could not be rejected.' };
       }
       await loadBackendJobs();
-      if (currentUser?.id) {
-        await loadBackendTransactions(currentUser.id);
-      }
 
       // Keep the existing chat-thread notice in addition to the authoritative in-app notification.
       if (rejectedJob && rejectedJob.submittedByUserId) {
@@ -4063,58 +3983,40 @@ export default function App() {
         return { success: false, message: creditError, compensated: Boolean((creditRes as any)?.compensated) };
       }
 
-      // A previously approved Your Ad Here purchase already has its exact amount in escrow.
-      // Reuse that Purchase ID; never charge the wallet a second time.
-      let verifiedTx: any;
-      let normalizedTx: PaymentTransaction | null = null;
-      let authoritativeCost = 0;
-      if (adAny.paymentTransactionId || adAny.walletTxId) {
-        const purchaseId = String(adAny.paymentTransactionId || adAny.walletTxId);
-        verifiedTx = {
-          id: purchaseId,
-          transactionId: String(adAny.transactionRef || purchaseId),
-          amount: Number(adAny.campaignCostPkr || 0),
-          escrowAmount: Number(adAny.campaignCostPkr || 0),
-          escrowStatus: 'HELD',
-          status: 'Success',
-          type: 'Wallet Deposit',
-          paymentMethod: 'Manual Payment'
-        };
-        authoritativeCost = Number(verifiedTx.escrowAmount || 0);
-      } else {
-        // 1. Standard wallet-funded campaign purchase (existing behavior).
-        const txRes = await api.transactions.submit({
-          currency: 'PKR',
-          type: 'Advertisement',
-          paymentMethod: 'Wallet Balance',
-          adIdRef: newAd.id,
-          adTitleRef: newAd.title,
-          jobTitleRef: newAd.title,
-          adPricingOptions,
-          senderName: currentUser.name,
-          userName: currentUser.name,
-          userEmail: currentUser.email,
-          idempotencyKey: stableIdempotencyKey
-        });
+      // 1. Create and complete Advertisement wallet transaction via authoritative backend pricing & wallet balance
+      const txRes = await api.transactions.submit({
+        currency: 'PKR',
+        type: 'Advertisement',
+        paymentMethod: 'Wallet Balance',
+        adIdRef: newAd.id,
+        adTitleRef: newAd.title,
+        jobTitleRef: newAd.title,
+        adPricingOptions,
+        senderName: currentUser.name,
+        userName: currentUser.name,
+        userEmail: currentUser.email,
+        idempotencyKey: stableIdempotencyKey
+      });
 
-        if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
-          const errMsg =
-            txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
-          await Promise.all([
-            loadBackendTransactions(currentUser.id),
-            loadBackendUserProfile(currentUser.id)
-          ]);
-          alert(errMsg);
-          return { success: false, message: errMsg };
-        }
-        verifiedTx = txRes.transaction;
-        normalizedTx = normalizeBackendTransaction(verifiedTx);
-        authoritativeCost = Number(verifiedTx.amount ?? 0);
-        setPaymentTransactions((prev) => [
-          normalizedTx!,
-          ...prev.filter((t) => t.id !== normalizedTx!.id)
+      if (!txRes || !txRes.success || !txRes.transaction || txRes.transaction.status !== 'Success') {
+        const errMsg =
+          txRes?.message || 'Campaign wallet payment could not be completed. Please verify your wallet balance.';
+        await Promise.all([
+          loadBackendTransactions(currentUser.id),
+          loadBackendUserProfile(currentUser.id)
         ]);
+        alert(errMsg);
+        return { success: false, message: errMsg };
       }
+
+      const verifiedTx = txRes.transaction;
+      const normalizedTx = normalizeBackendTransaction(verifiedTx);
+      const authoritativeCost = Number(verifiedTx.amount ?? 0);
+
+      setPaymentTransactions((prev) => [
+        normalizedTx,
+        ...prev.filter((t) => t.id !== normalizedTx.id)
+      ]);
 
       // 2. Only after verified wallet payment transaction success, create Advertisement linked to the transaction
       const {
@@ -4173,7 +4075,7 @@ export default function App() {
         return {
           success: true,
           advertisement: createdAd,
-          ...(normalizedTx ? { transaction: normalizedTx } : {}),
+          transaction: normalizedTx,
           chargedAmount: finalCost
         };
       } else {
@@ -5052,7 +4954,6 @@ export default function App() {
               <UserDashboard
                 key={currentUser.id}
                 currentUser={currentUser}
-                 paymentTransactions={paymentTransactions}
                 userJobs={userJobs}
                 chatMessages={chatMessages}
                 jobPostingFeePkr={jobPostingFeePkr}
@@ -5353,7 +5254,6 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
-          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
         }}
         onSubscribeSuccess={handleSubscribeSuccess}
@@ -5362,7 +5262,6 @@ export default function App() {
         initialFeatureId={subscriptionInitialFeatureId}
         initialPlacement={subscriptionInitialPlacement}
         initialPackageId={subscriptionInitialPackageId}
-        initialDurationPresetId={subscriptionInitialDurationPresetId}
         initialOpenCheckout={subscriptionInitialOpenCheckout}
         currentUser={currentUser}
         whatsappEnabledGlobal={channelAvailability.whatsapp}
@@ -5372,7 +5271,6 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
-          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           if (currentUser) {
             setUserDashboardInitialTab('campaigns');
@@ -5386,30 +5284,23 @@ export default function App() {
             setActiveTab('dashboard');
           } else {
             setPendingPostLoginAction({
-              type: 'subscription_checkout',
-              category: 'ads_campaigns',
+              type: 'campaign',
               placement: targetPlacement,
-              durationPresetId,
-              openCheckout: true,
-              jobTitle: selectedJobTitleForSub || 'Paid Advertisement'
+              durationPresetId
             });
             setAuthModalOpen(true);
           }
         }}
-        onRequestLoginForPackage={(packageId, category, placement, durationPresetId, priorityTier) => {
+        onRequestLoginForPackage={(packageId, category, placement) => {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
-          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           setPendingPostLoginAction({
             type: 'subscription_checkout',
             packageId,
             category,
             placement,
-            durationPresetId,
-            priorityTier,
-            openCheckout: true,
             jobTitle: selectedJobTitleForSub
           });
           setAuthModalOpen(true);
@@ -5418,26 +5309,13 @@ export default function App() {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
-          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
-          if (currentUser) {
-            handlePostJobClick(priorityTier);
-          } else {
-            setPendingPostLoginAction({
-              type: 'subscription_checkout',
-              category: 'job_posting',
-              priorityTier,
-              openCheckout: true,
-              jobTitle: 'Job Posting'
-            });
-            setAuthModalOpen(true);
-          }
+          handlePostJobClick(priorityTier);
         }}
         onNavigateToCv={() => {
           setSubscriptionModalOpen(false);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
-          setSubscriptionInitialDurationPresetId(undefined);
           setSubscriptionInitialOpenCheckout(false);
           setActiveTab('cv');
         }}

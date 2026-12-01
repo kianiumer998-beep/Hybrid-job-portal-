@@ -883,21 +883,6 @@ export const api = {
         headers: getAuthHeader(),
         body: JSON.stringify({ action, note, reason })
       });
-    },
-    async resubmit(id: string, proof: {
-      transactionId?: string;
-      proofScreenshotUrl?: string;
-      senderName?: string;
-      senderPhoneOrAccount?: string;
-      depositBankOrWalletName?: string;
-      proofNote?: string;
-      customFieldValues?: Record<string, string>;
-    }) {
-      return safeFetchJson(`${API_BASE}/transactions/${encodeURIComponent(id)}/resubmit`, {
-        method: 'PATCH',
-        headers: getAuthHeader(),
-        body: JSON.stringify(proof)
-      });
     }
   },
 

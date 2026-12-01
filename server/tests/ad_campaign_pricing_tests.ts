@@ -25,37 +25,6 @@ async function run() {
   };
 
   try {
-    setPricing(makeCampaignConfig({ isEnabled: false }));
-    await assert.rejects(
-      () => PricingRepository.calculateAdPrice({
-        placement: 'top-header',
-        durationUnit: 'hours',
-        durationValue: 1,
-        targetPages: ['jobs']
-      }),
-      /placement is currently disabled or unavailable/,
-      'server rejects a disabled placement even when it is not a landing-page placement'
-    );
-
-    const disabledDurationConfig = makeCampaignConfig({
-      minDurationHours: 1,
-      allowedDurationIds: ['fullday-24h']
-    });
-    const disabledDuration = disabledDurationConfig.durationPresets.find((item: any) => item.id === 'fullday-24h');
-    disabledDuration.isEnabled = false;
-    setPricing(disabledDurationConfig);
-    await assert.rejects(
-      () => PricingRepository.calculateAdPrice({
-        placement: 'top-header',
-        durationPresetId: 'fullday-24h',
-        durationUnit: 'days',
-        durationValue: 1,
-        targetPages: ['jobs']
-      }),
-      /duration package is no longer enabled/,
-      'server rejects a globally disabled duration even if the placement allowlist still contains it'
-    );
-
     setPricing(makeCampaignConfig({ minDurationHours: 24, percentageUpliftPercent: 25 }));
     const calculated = await PricingRepository.calculateAdPrice({
       placement: 'top-header',

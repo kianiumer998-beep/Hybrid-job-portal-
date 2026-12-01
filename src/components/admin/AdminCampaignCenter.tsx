@@ -419,6 +419,10 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       alert('Please provide a headline or message for the advertisement.');
       return;
     }
+    if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
+      alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
+      return;
+    }
 
     const calc = calculateCampaignCost(
       pricingConfig,
@@ -460,8 +464,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       paymentStatus: editingAd ? editingAd.paymentStatus : 'Paid',
       headline: formHeadline.trim(),
       bodyText: formBodyText.trim(),
-      imageUrl: formImageUrl.trim() || undefined,
-      ctaText: formCtaText.trim() || undefined,
+      imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : (formImageUrl.trim() || undefined),
+      ctaText: formPlacement === 'top-header-mini-bar' ? (formCtaText.trim() || 'Click Now') : (formCtaText.trim() || undefined),
       ctaUrl: formCtaUrl.trim() || undefined,
       badgeText: formBadgeText.trim() || undefined,
       theme: formTheme,
@@ -697,6 +701,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
           >
             <option value="all">All Placements</option>
             <option value="top-header">Top Header Banner</option>
+            <option value="top-header-mini-bar">Mini Bar Ticker (Text + CTA Link)</option>
             <option value="feed-inline">Native Feed Card</option>
             <option value="popup-modal">Popup Lightbox</option>
             <option value="toast-float">Toast Notification</option>
@@ -1680,7 +1685,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   </div>
                 </div>
 
-                <div>
+                {formPlacement !== 'top-header-mini-bar' && <div>
                   <label className="text-xs font-bold text-slate-300">Image URL / Upload</label>
                   <div className="flex items-center space-x-2">
                     <input
@@ -1710,17 +1715,17 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       type="text"
                       value={formCtaText}
                       onChange={(e) => setFormCtaText(e.target.value)}
-                      placeholder="Apply Now / Learn More"
+                      placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'Apply Now / Learn More'}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-300">CTA Destination URL</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Destination URL (hidden in ticker)' : 'CTA Destination URL'}</label>
                     <input
                       type="text"
                       value={formCtaUrl}
                       onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder="#jobs or https://..."
+                      placeholder="#jobs or https://... (URL itself is not displayed)"}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
@@ -1746,7 +1751,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       formBodyText ||
                       'Your campaign description and call-to-action details will be highlighted here.'
                     }
-                    imageUrl={formImageUrl}
+                    imageUrl={formPlacement === 'top-header-mini-bar' ? '' : formImageUrl}
                     ctaText={formCtaText || 'Learn More'}
                     ctaUrl={formCtaUrl || '#jobs'}
                     badgeText={formBadgeText || 'Sponsored'}

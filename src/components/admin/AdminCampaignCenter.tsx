@@ -1715,11 +1715,11 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       />
                     </label>
                   </div>
-                </div>
+                </div>}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-slate-300">CTA Button Text</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
                     <input
                       type="text"
                       value={formCtaText}

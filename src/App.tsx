@@ -2172,7 +2172,7 @@ export default function App() {
     return () => {
       adsLoadRequestRef.current += 1;
     };
-  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn, showAdminView]);
+  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn]);
 
   // Chat Messages Loading & Migration
   const loadChatMessages = useCallback(async () => {
@@ -3418,7 +3418,8 @@ export default function App() {
     });
     if (sanitized.id) {
       loadBackendUserProfile(sanitized.id);
-      void loadBackendAds();
+      // The auth-state effect loads campaigns after currentUser changes.
+      // Avoid issuing a second identical full campaign request here.
     }
   };
 

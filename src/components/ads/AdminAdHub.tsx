@@ -126,9 +126,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       : mode === 'customizer-only'
       ? 'customizer'
       : mode === 'setup-only'
-      ? (initialTab === 'customizer' ? 'customizer' : 'pricing')
+      ? (initialTab === 'customizer' ? 'customizer' : 'performance')
       : initialTab
   );
+
+  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar'>('matrix');
 
   // Filters for Directory
   const [filterType, setFilterType] = useState<string>('all');
@@ -816,7 +818,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* Main Admin Sub-Tabs Navigation */}
       {(mode === 'full' || mode === 'setup-only') && (
       <div className="flex flex-nowrap items-center space-x-2 border-b border-slate-800 pb-3 overflow-x-auto overscroll-x-contain touch-pan-x text-xs font-bold">
-        {(mode === 'full' || mode === 'setup-only') && canManageAdConfiguration && isPricingReady && <button
+        {mode === 'full' && canManageAdConfiguration && isPricingReady && <button
           onClick={() => setActiveTab('pricing')}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === 'pricing'
@@ -1305,6 +1307,18 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {activeTab === 'pricing' && canManageAdConfiguration && isPricingReady && (
         <div className="space-y-6">
+          {mode === 'rate-card-only' && (
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2" role="tablist" aria-label="Rate card settings">
+              <button type="button" role="tab" aria-selected={pricingSubTab === 'matrix'} onClick={() => setPricingSubTab('matrix')}
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}>
+                Rate Card &amp; Pricing Matrix
+              </button>
+              <button type="button" role="tab" aria-selected={pricingSubTab === 'mini-bar'} onClick={() => setPricingSubTab('mini-bar')}
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}>
+                Mini Bar Settings
+              </button>
+            </div>
+          )}
           <form onSubmit={handleSavePricingConfig} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-7 shadow-2xl space-y-6">
             
             {/* Header */}
@@ -1342,6 +1356,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               </div>
             </div>
 
+            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            <>
             {/* 1. Base Duration Rates (Compact PKR inputs, Timeframe Weights & Integrated Placement Multipliers Matrix) */}
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
@@ -1703,6 +1719,9 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
               </div>
 
+            </>
+            )}
+
               {/* Integrated Placement Multipliers (Weight Factors), Manual Simple Rates, Min Duration & Slot Occupancy */}
               <div className="mt-4 p-3.5 sm:p-5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5 shadow-inner">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-3">
@@ -1732,7 +1751,13 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  {editableCampaignConfig.placementOptions.map((placement) => {
+                  {editableCampaignConfig.placementOptions
+                    .filter((placement) => mode !== 'rate-card-only'
+                      ? true
+                      : pricingSubTab === 'mini-bar'
+                        ? placement.id === 'top-header-mini-bar'
+                        : placement.id !== 'top-header-mini-bar')
+                    .map((placement) => {
                     const typedKey = placement.id;
                     const val = Number(editablePricing.placementMultipliers?.[typedKey] ?? placement.multiplier ?? 1.0);
                     const occupied = getOccupiedPlacementCount(typedKey);

@@ -925,7 +925,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
           const activeAdsList = getRotatedItems(eligibleAds, 'ad_feed-inline', seqMode);
 
           const configuredMaxAds = Number(feedInlineSettings?.maxAdsPerPage ?? 3);
-          const maxAds = Number.isInteger(configuredMaxAds) ? Math.max(0, Math.min(10, configuredMaxAds)) : 3;
+          const configuredMaxAdsPerPage = Number.isInteger(configuredMaxAds) ? Math.max(0, Math.min(10, configuredMaxAds)) : 3;
+          // Never render the same campaign repeatedly to fill multiple feed positions.
+          const maxAds = Math.min(configuredMaxAdsPerPage, activeAdsList.length);
           const isCustomMode = feedInlineSettings?.insertionMode === 'custom_indices';
           const targetIndices = (safePage === 1 && feedInlineSettings?.page1SpecificIndices && feedInlineSettings.page1SpecificIndices.length > 0)
             ? feedInlineSettings.page1SpecificIndices

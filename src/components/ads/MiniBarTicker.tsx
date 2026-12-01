@@ -78,7 +78,7 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
     >
       {showSponsoredLabel && <span className="mini-bar-ticker-sponsored">Sponsored&nbsp;·&nbsp;</span>}
       <span className="mini-bar-ticker-copy">{text}</span>
-      {safeUrl ? (
+      {safeUrl && (
         <a
           href={safeUrl}
           onClick={(e) => { e.preventDefault(); if (!duplicate) onAdClick(activeAd); }}
@@ -86,9 +86,6 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
           className="mini-bar-ticker-cta"
           aria-label={duplicate ? undefined : ctaLabel}
         >{ctaLabel}</a>
-      ) : (
-        <button type="button" onClick={() => { if (!duplicate) onAdClick(activeAd); }}
-          tabIndex={duplicate ? -1 : undefined} className="mini-bar-ticker-cta">{ctaLabel}</button>
       )}
     </div>
   );

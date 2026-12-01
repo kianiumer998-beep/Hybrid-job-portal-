@@ -1544,7 +1544,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
                     </label>
                   </div>
-                </div>
+                </div>}
 
                 {/* CTA text & link */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

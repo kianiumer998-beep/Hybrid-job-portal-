@@ -80,6 +80,14 @@ async function run() {
   await PaymentRepository.linkAdvertisement(String(refundTx.id), 'ad-escrow-refund-1', 'Refund test campaign');
   const linkedRefundTx = await PaymentRepository.getByIdAsync(String(refundTx.id));
   assert.equal(linkedRefundTx.campaignPurchaseStatus, 'CAMPAIGN_SUBMITTED', 'campaign link advances the purchase to content review');
+  assert.equal(linkedRefundTx.adIdRef, 'ad-escrow-refund-1', 'campaign link is durably written back to its payment transaction');
+  const repeatedCampaignLink = await PaymentRepository.linkAdvertisement(String(refundTx.id), 'ad-escrow-refund-1', 'Refund test campaign');
+  assert.equal(repeatedCampaignLink?.adIdRef, 'ad-escrow-refund-1', 'repeating the same campaign link is idempotent');
+  await assert.rejects(
+    () => PaymentRepository.linkAdvertisement(String(refundTx.id), 'ad-escrow-other-campaign', 'Wrong campaign'),
+    /already linked to a different advertisement campaign/,
+    'a payment transaction cannot silently be reassigned to another campaign'
+  );
 
   const refunded = await PaymentRepository.resolveAdvertisementEscrow(
     String(refundTx.id), 'refund', 'Test Admin', 'Admin', 'Campaign content rejected'

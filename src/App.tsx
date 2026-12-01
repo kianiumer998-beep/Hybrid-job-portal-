@@ -36,6 +36,7 @@ import { PaymentVerificationResult } from './components/admin/AdminPaymentVerifi
 import { BulkJobImportResult } from './components/admin/AdminDataBackupHub';
 
 import { TopBannerAd } from './components/ads/TopBannerAd';
+import { MiniBarTicker } from './components/ads/MiniBarTicker';
 import { PopupAdModal } from './components/ads/PopupAdModal';
 import { ToastNotificationAd } from './components/ads/ToastNotificationAd';
 import { AdNotificationDrawer } from './components/ads/AdNotificationDrawer';
@@ -50,6 +51,7 @@ import {
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
+  MiniBarDisplayLocation,
   isAdCurrentlyRunning
 } from './types/ad';
 
@@ -4701,9 +4703,34 @@ export default function App() {
     [handlePostJobClick]
   );
 
+  const miniBarOption = campaignConfig.placementOptions.find((o) => o.id === 'top-header-mini-bar');
+  const miniBarLocations: MiniBarDisplayLocation[] = miniBarOption?.miniBarLocations?.length
+    ? miniBarOption.miniBarLocations
+    : ['top-header'];
+  const miniBarEnabled = miniBarOption?.isEnabled === true
+    && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false;
+  const renderMiniBarAt = (location: MiniBarDisplayLocation) => miniBarEnabled && miniBarLocations.includes(location) ? (
+    <MiniBarTicker
+      key={`mini-bar-${location}`}
+      ads={advertisements}
+      currentPage={activeTab}
+      onAdClick={handlePaidAdCta}
+      enabled={miniBarEnabled}
+      rotationSettings={miniBarOption?.rotationSettings}
+      scrollDirection={miniBarOption?.miniBarScrollDirection}
+      scrollDurationSeconds={miniBarOption?.miniBarScrollDurationSeconds}
+      desktopFontSize={miniBarOption?.miniBarDesktopFontSize}
+      mobileFontSize={miniBarOption?.miniBarMobileFontSize}
+      showSponsoredLabel={miniBarOption?.miniBarShowSponsoredLabel !== false}
+      heightPx={miniBarOption?.miniBarHeightPx ?? 28}
+    />
+  ) : null;
+
   return (
     <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-slate-950 ${activeTab === 'jobs' && (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? 'pb-20 md:pb-0' : ''}`}>
       
+      {renderMiniBarAt('top-header')}
+
       {/* Dynamic Global Admin Announcement Banner */}
       {siteSeoConfig.announcementBanner?.enabled && !dismissAnnouncement && (
         <div
@@ -4750,6 +4777,8 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {renderMiniBarAt('below-announcement')}
 
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
@@ -5003,7 +5032,8 @@ export default function App() {
                         )
                         : [];
                       return (
-                        <RotatingPromoBannersSection
+                        <>
+                          <RotatingPromoBannersSection
                           key="section-promo"
                           ads={paidPromoAds}
                           activeBanners={activeBanners}
@@ -5022,6 +5052,8 @@ export default function App() {
                             setSubscriptionModalOpen(true);
                           }}
                         />
+                          {renderMiniBarAt('below-promo-banner')}
+                        </>
                       );
                     }
 
@@ -5085,7 +5117,8 @@ export default function App() {
                       const showPromoDesktop = landingConfig.showLandingPromoCardDesktop === true;
                       const showPromoMobile = landingConfig.showLandingPromoCardMobile === true && Boolean(activePromo);
                       return (
-                        <RotatingAnnouncementCardsSection
+                        <>
+                          <RotatingAnnouncementCardsSection
                           key="section-cards"
                           activeCards={activeCards}
                           paidAnnouncementAds={paidAnnouncementAds}
@@ -5099,6 +5132,8 @@ export default function App() {
                           onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
                           onAdDestination={handleAdDestination}
                         />
+                          {renderMiniBarAt('below-announcement-campaign')}
+                        </>
                       );
                     }
 
@@ -5115,6 +5150,7 @@ export default function App() {
                       const showAsideColumn = landingDesignSystem.activeDesignId === 'design-4' || hasSidebarAds;
                       return (
                         <div key="section-jobs-feed" id="jobs-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+                          {renderMiniBarAt('before-job-feed')}
                           {/* Filters Bar */}
                           <Filters
                             filters={filters}
@@ -5134,6 +5170,7 @@ export default function App() {
                             onUpgrade={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
                             onExplore={() => { const el = document.getElementById('jobs-section'); el?.scrollIntoView({ behavior: 'smooth' }); }}
                           />
+                          {renderMiniBarAt('inline-job-feed')}
                           {/* Two-column feed when Design 4 or active Sidebar widget ads are present; preserves full width otherwise. */}
                           <div className={showAsideColumn ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start' : ''}>
                             <div className="min-w-0">

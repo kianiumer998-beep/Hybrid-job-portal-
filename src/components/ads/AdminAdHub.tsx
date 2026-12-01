@@ -11,6 +11,7 @@ import {
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
+  DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG,
   PopupDisplaySettings,
   PopupAppearanceSettings,
   DEFAULT_POPUP_APPEARANCE,
@@ -35,6 +36,7 @@ import {
   AD_BANNER_PRESETS 
 } from '../../types/ad';
 import { AdminCampaignCustomizer } from './AdminCampaignCustomizer';
+import MiniBarAdminSettings from './MiniBarAdminSettings';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { AdminAdPerformanceCharts } from './AdminAdPerformanceCharts';
 import { api } from '../../services/api';
@@ -130,6 +132,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       : initialTab
   );
 
+  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar'>('matrix');
+
   // Filters for Directory
   const [filterType, setFilterType] = useState<string>('all');
   const [filterPage, setFilterPage] = useState<string>('all');
@@ -203,10 +207,13 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     setIsPlacementRatesSaving(true);
     setIsPlacementRatesSaved(false);
     try {
-      await Promise.all([
-        onUpdatePricingConfig ? onUpdatePricingConfig(editablePricing) : Promise.resolve(),
-        onUpdateCampaignConfig(editableCampaignConfig)
-      ]);
+      // These two payloads update the same authoritative pricing document.
+      // Save pricing first and campaign settings second to avoid concurrent PUTs
+      // racing and one response overwriting the other's Mini Bar settings.
+      if (onUpdatePricingConfig) {
+        await onUpdatePricingConfig(editablePricing);
+      }
+      await onUpdateCampaignConfig(editableCampaignConfig);
       setIsPlacementRatesSaved(true);
       setIsPricingSaved(true);
       setTimeout(() => {
@@ -222,12 +229,60 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   };
 
   const handleUpdatePlacementRate = (placementId: AdPlacement, updates: Partial<CampaignCustomizationConfig['placementOptions'][number]>) => {
-    setEditableCampaignConfig((previous) => ({
-      ...previous,
-      placementOptions: previous.placementOptions.map((option) =>
+    setEditableCampaignConfig((previous) => {
+      const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+      const exists = options.some((option) => option.id === placementId);
+      const updatedOptions = options.map((option) =>
         option.id === placementId ? { ...option, ...updates } : option
-      )
-    }));
+      );
+
+      // Older MongoDB pricing documents may not yet contain the newly introduced
+      // Mini Bar option. The dedicated panel can render its default, but mapping
+      // an absent option made every edit a no-op. Upsert it into the config so
+      // changes are editable and included in the next authoritative save.
+      if (!exists && placementId === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (option) => option.id === placementId
+        );
+        if (defaultOption) updatedOptions.push({ ...defaultOption, ...updates });
+      }
+
+      return { ...previous, placementOptions: updatedOptions };
+    });
+  };
+
+  const handleToggleMiniBarEnabled = (enabled: boolean) => {
+    setEditableCampaignConfig((previous) => {
+      const currentDisplay = previous.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+      const currentAdPlacements = currentDisplay.adPlacements || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements;
+      const currentMiniBarRule = currentAdPlacements['top-header-mini-bar'] ||
+        DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements['top-header-mini-bar'];
+      return {
+        ...previous,
+        placementOptions: (() => {
+          const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+          const hasMiniBar = options.some((option) => option.id === 'top-header-mini-bar');
+          const updatedOptions = options.map((option) =>
+            option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
+          );
+          if (!hasMiniBar) {
+            const defaultMiniBar = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+              (option) => option.id === 'top-header-mini-bar'
+            );
+            if (defaultMiniBar) updatedOptions.push({ ...defaultMiniBar, isEnabled: enabled });
+          }
+          return updatedOptions;
+        })(),
+        adOpportunityDisplay: {
+          ...currentDisplay,
+          adPlacements: {
+            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements,
+            ...currentAdPlacements,
+            'top-header-mini-bar': { ...currentMiniBarRule, enabled }
+          }
+        }
+      };
+    });
   };
 
   const handleUpdatePopupSettings = (updates: Partial<PopupDisplaySettings>) => {
@@ -259,7 +314,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   const handleUpdatePlacementRotation = (placementId: AdPlacement, updates: Partial<PlacementRotationConfig>) => {
     setEditableCampaignConfig((previous) => {
-      const nextPlacementOptions = previous.placementOptions.map((option) => {
+      const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+      const nextPlacementOptions = options.map((option) => {
         if (option.id !== placementId) return option;
         const currentRot: PlacementRotationConfig = {
           ...DEFAULT_PLACEMENT_ROTATION_CONFIG,
@@ -270,6 +326,21 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
           rotationSettings: { ...currentRot, ...updates }
         };
       });
+      if (!options.some((option) => option.id === placementId) && placementId === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (option) => option.id === placementId
+        );
+        if (defaultOption) {
+          nextPlacementOptions.push({
+            ...defaultOption,
+            rotationSettings: {
+              ...DEFAULT_PLACEMENT_ROTATION_CONFIG,
+              ...(defaultOption.rotationSettings || {}),
+              ...updates
+            }
+          });
+        }
+      }
 
       const updatedOpt = nextPlacementOptions.find((o) => o.id === placementId);
       const nextRot = updatedOpt?.rotationSettings;
@@ -433,17 +504,26 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         [placementKey]: validMultiplier
       }
     }));
-    setEditableCampaignConfig(prev => ({
-      ...prev,
-      placementOptions: prev.placementOptions.map(opt =>
+    setEditableCampaignConfig(prev => {
+      const options = Array.isArray(prev.placementOptions) ? prev.placementOptions : [];
+      const exists = options.some((opt) => opt.id === placementKey);
+      const updatedOptions = options.map(opt =>
         opt.id === placementKey ? { ...opt, multiplier: validMultiplier } : opt
-      )
-    }));
+      );
+      if (!exists && placementKey === 'top-header-mini-bar') {
+        const defaultOption = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+          (opt) => opt.id === placementKey
+        );
+        if (defaultOption) updatedOptions.push({ ...defaultOption, multiplier: validMultiplier });
+      }
+      return { ...prev, placementOptions: updatedOptions };
+    });
   };
 
   const getPlacementIcon = (placement: string) => {
     switch (placement) {
       case 'top-header': return '📌';
+      case 'top-header-mini-bar': return '📣';
       case 'feed-inline': return '📰';
       case 'popup-modal': return '🪟';
       case 'toast-float': return '💬';
@@ -1304,6 +1384,18 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {activeTab === 'pricing' && canManageAdConfiguration && isPricingReady && (
         <div className="space-y-6">
+          {mode === 'rate-card-only' && (
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2" role="tablist" aria-label="Rate card settings">
+              <button type="button" role="tab" aria-selected={pricingSubTab === 'matrix'} onClick={() => setPricingSubTab('matrix')}
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+                Rate Card &amp; Pricing Matrix
+              </button>
+              <button type="button" role="tab" aria-selected={pricingSubTab === 'mini-bar'} onClick={() => setPricingSubTab('mini-bar')}
+                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+                Mini Bar Settings
+              </button>
+            </div>
+          )}
           <form onSubmit={handleSavePricingConfig} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-7 shadow-2xl space-y-6">
             
             {/* Header */}
@@ -1311,15 +1403,17 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               <div>
                 <div className="flex items-center space-x-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                    Live Rate Card · Single Source of Truth
+                    {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Placement Settings' : 'Live Rate Card · Single Source of Truth'}
                   </span>
                 </div>
                 <h3 className="text-lg font-black text-white flex items-center space-x-2 mt-1">
                   <Settings className="w-5 h-5 text-emerald-400" />
-                  <span>Advertising Rate Card &amp; Matrix Configuration</span>
+                  <span>{mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Global Configuration' : 'Advertising Rate Card & Matrix Configuration'}</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Configure base duration rates, placement multipliers, slot caps, and page distribution charges. Updates take effect immediately in the user campaign calculator.
+                  {mode === 'rate-card-only' && pricingSubTab === 'mini-bar'
+                    ? 'Configure only Mini Bar enable/disable, its own rates, active slots, rotation and desktop/mobile appearance. Campaign start/end dates remain part of each individual campaign.'
+                    : 'Configure base duration rates, placement multipliers, slot caps, and page distribution charges. Updates take effect immediately in the user campaign calculator.'}
                 </p>
               </div>
 
@@ -1330,17 +1424,21 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     Saved to database
                   </span>
                 )}
-                <button
-                  type="submit"
-                  disabled={isPricingSaving}
-                  className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center space-x-2 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-wait"
-                >
-                  {isPricingSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[3]" />}
-                  <span>{isPricingSaving ? 'Saving...' : 'Save Rate Matrix'}</span>
-                </button>
+                {!(mode === 'rate-card-only' && pricingSubTab === 'mini-bar') && (
+                  <button
+                    type="submit"
+                    disabled={isPricingSaving}
+                    className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center space-x-2 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                  >
+                    {isPricingSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[3]" />}
+                    <span>{isPricingSaving ? 'Saving...' : 'Save Rate Matrix'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
+            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            <>
             {/* 1. Base Duration Rates (Compact PKR inputs, Timeframe Weights & Integrated Placement Multipliers Matrix) */}
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
@@ -1701,7 +1799,27 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
 
+            </>
+            )}
+
+              {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' && (
+                <MiniBarAdminSettings
+                  placement={editableCampaignConfig.placementOptions.find((option) => option.id === 'top-header-mini-bar') || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find((option) => option.id === 'top-header-mini-bar')!}
+                  pricing={editablePricing}
+                  onUpdatePlacement={(updates) => handleUpdatePlacementRate('top-header-mini-bar', updates)}
+                  onToggleEnabled={handleToggleMiniBarEnabled}
+                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)}
+                  onUpdateRotation={(updates) => handleUpdatePlacementRotation('top-header-mini-bar', updates)}
+                  onSave={handleSavePlacementRates}
+                  isSaving={isPlacementRatesSaving}
+                  isSaved={isPlacementRatesSaved}
+                />
+              )}
+
+              {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+              <>
               {/* Integrated Placement Multipliers (Weight Factors), Manual Simple Rates, Min Duration & Slot Occupancy */}
               <div className="mt-4 p-3.5 sm:p-5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5 shadow-inner">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-3">
@@ -1731,7 +1849,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  {editableCampaignConfig.placementOptions.map((placement) => {
+                  {editableCampaignConfig.placementOptions
+                    .filter((placement) => mode === 'rate-card-only'
+                      ? placement.id !== 'top-header-mini-bar'
+                      : true)
+                    .map((placement) => {
                     const typedKey = placement.id;
                     const val = Number(editablePricing.placementMultipliers?.[typedKey] ?? placement.multiplier ?? 1.0);
                     const occupied = getOccupiedPlacementCount(typedKey);
@@ -1854,6 +1976,51 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                             </label>
                           </div>
                         </div>
+
+                        {typedKey === 'top-header-mini-bar' && (
+                          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+                            <div className="text-[11px] font-black text-emerald-200">Compact Bar Responsive Design</div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop max width (px)</span>
+                                <input type="number" min={160} max={900} step={10}
+                                  value={placement.miniBarDesktopMaxWidthPx ?? 560}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopMaxWidthPx: Math.min(900, Math.max(160, Math.floor(Number(e.target.value) || 560))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile max width (%)</span>
+                                <input type="number" min={30} max={90} step={1}
+                                  value={placement.miniBarMobileMaxWidthPercent ?? 62}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileMaxWidthPercent: Math.min(90, Math.max(30, Math.floor(Number(e.target.value) || 62))) })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-white" />
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Desktop text</span>
+                                <select value={placement.miniBarDesktopFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarDesktopFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                              <label className="text-[10px] text-slate-400 space-y-1">
+                                <span>Mobile text</span>
+                                <select value={placement.miniBarMobileFontSize || 'compact'}
+                                  onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarMobileFontSize: e.target.value as 'compact' | 'standard' })}
+                                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
+                                  <option value="compact">Compact</option><option value="standard">Standard</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-[10px] font-bold text-slate-300 cursor-pointer">
+                              <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}
+                                onChange={(e) => handleUpdatePlacementRate(typedKey, { miniBarShowSponsoredLabel: e.target.checked })}
+                                className="h-3.5 w-3.5 accent-emerald-400" />
+                              Show "Sponsored" label
+                            </label>
+                            <p className="text-[10px] text-slate-500">Width and text size are adjustable; row height stays locked to the existing CTA.</p>
+                          </div>
+                        )}
 
                         {/* Row 2: Weight Factor (or Manual Flat Fee) + Uplift + 4 Timeframes */}
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-center">
@@ -2326,6 +2493,124 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           )}
                         </div>
 
+                        {typedKey === 'top-header-mini-bar' && placement.expiryReminder?.enabled === true && (
+                          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[11px] font-bold text-amber-200">Multi-Stage Expiry Reminder Schedule</div>
+                                <div className="text-[10px] text-slate-400">Up to 5 reminders. Har stage ke channels aur message alag set ho sakte hain.</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={(placement.reminderSchedule?.length || 0) >= 5}
+                                onClick={() => handleUpdatePlacementRate(typedKey, {
+                                  reminderSchedule: [
+                                    ...(placement.reminderSchedule || []),
+                                    { id: `reminder-${Date.now()}-${(placement.reminderSchedule || []).length + 1}`, offsetValue: 24, offsetUnit: 'hours', trigger: (placement.reminderSchedule || []).length === 0 ? 'before_expiry' : 'after_previous' }
+                                  ]
+                                })}
+                                className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40"
+                              >
+                                + Add Reminder
+                              </button>
+                            </div>
+                            {(placement.reminderSchedule || []).map((reminder, reminderIndex) => {
+                              const unit = reminder.offsetUnit || 'hours';
+                              const offset = Number(reminder.offsetValue ?? reminder.hoursBefore ?? 24);
+                              const stageChannels = [
+                                ['inAppEnabled', 'In-App', 'accent-amber-400'],
+                                ['emailEnabled', 'Email', 'accent-sky-400'],
+                                ['whatsappEnabled', 'WhatsApp', 'accent-emerald-400'],
+                                ['smsEnabled', 'SMS', 'accent-indigo-400']
+                              ] as const;
+                              return (
+                                <div key={reminder.id} className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="w-5 text-[10px] font-bold text-slate-500">#{reminderIndex + 1}</span>
+                                    <select
+                                      value={reminder.trigger || 'before_expiry'}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, trigger: e.target.value as 'before_expiry' | 'after_previous' } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="before_expiry">Before expiry</option>
+                                      <option value="after_previous" disabled={reminderIndex === 0}>After previous notification</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={unit === 'days' ? 30 : 720}
+                                      value={offset}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id
+                                            ? { ...item, offsetValue: Math.min(unit === 'days' ? 30 : 720, Math.max(1, Math.floor(Number(e.target.value) || 1))), offsetUnit: unit }
+                                            : item
+                                        )
+                                      })}
+                                      className="w-16 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-xs font-mono font-bold text-white"
+                                    />
+                                    <select
+                                      value={unit}
+                                      onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                          item.id === reminder.id ? { ...item, offsetUnit: e.target.value as 'hours' | 'days', offsetValue: Math.min(e.target.value === 'days' ? 30 : 720, Number(item.offsetValue ?? item.hoursBefore ?? 24)) } : item
+                                        )
+                                      })}
+                                      className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                                    >
+                                      <option value="hours">Hours</option>
+                                      <option value="days">Days</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      aria-label="Remove reminder"
+                                      onClick={() => handleUpdatePlacementRate(typedKey, {
+                                        reminderSchedule: (placement.reminderSchedule || []).filter((item) => item.id !== reminder.id)
+                                      })}
+                                      className="ml-auto rounded-md px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/10"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {stageChannels.map(([field, label, accent]) => (
+                                      <label key={field} className="flex items-center gap-1 text-[10px] text-slate-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={reminder[field] !== undefined ? reminder[field] === true : (field === 'inAppEnabled' ? placement.expiryReminder?.inAppEnabled !== false : placement.expiryReminder?.[field] === true)}
+                                          onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                            reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                              item.id === reminder.id ? { ...item, [field]: e.target.checked } : item
+                                            )
+                                          })}
+                                          className={accent}
+                                        />
+                                        {label}
+                                      </label>
+                                    ))}
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={reminder.customMessage || ''}
+                                    placeholder="Optional custom message for this reminder stage"
+                                    onChange={(e) => handleUpdatePlacementRate(typedKey, {
+                                      reminderSchedule: (placement.reminderSchedule || []).map((item) =>
+                                        item.id === reminder.id ? { ...item, customMessage: e.target.value.slice(0, 500) } : item
+                                      )
+                                    })}
+                                    className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[10px] text-white placeholder:text-slate-500"
+                                  />
+                                </div>
+                              );
+                            })}
+                            <p className="text-[10px] text-slate-500">Pehli notification ko expiry se pehle schedule karein; aglay stages ko pichli notification ke baad hours/days mein set karein. Har stage ke channels aur message alag hain.</p>
+                          </div>
+                        )}
+
                         {/* Row 5: Multi-Ad Rotation, Interval (Sec) & Sequence-Wise Fair Shuffling */}
                         {typedKey !== 'sms-broadcast' && (() => {
                           const rot: PlacementRotationConfig = {
@@ -2556,8 +2841,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   })}
                 </div>
               </div>
-            </div>
+              </>
+              )}
 
+            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            <>
             {/* 2. Page Multipliers */}
             <div className="space-y-3 pt-2">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center space-x-2">
@@ -2630,6 +2918,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
               </div>
             </div>
+            </>
+            )}
 
           </form>
         </div>
@@ -2837,6 +3127,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                       className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="top-header">Top Header Banner</option>
+                      <option value="top-header-mini-bar">Your Ad Here Mini Bar</option>
                       <option value="feed-inline">Job Feed Inline Card</option>
                       <option value="popup-modal">Popup Modal</option>
                       <option value="toast-float">Toast Float</option>

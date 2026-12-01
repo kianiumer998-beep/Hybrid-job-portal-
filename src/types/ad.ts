@@ -4,6 +4,7 @@ export type AdTargetPage = 'all' | 'jobs' | 'cv' | 'alerts' | 'dashboard' | 'det
 
 export type AdPlacement = 
   | 'top-header'      // Top Announcement Banner (above header)
+  | 'top-header-mini-bar' // Independent text-only full-width scrolling commercial ticker
   | 'feed-inline'     // Clean Card between job posts in listings
   | 'sidebar'         // Sidebar / Filter widget
   | 'popup-modal'     // Centered Modal popup overlay
@@ -11,6 +12,8 @@ export type AdPlacement =
   | 'sms-broadcast'          // Direct SMS text message broadcast
   | 'promo-discount-banner'  // Paid promotional discount banner in landing page promo section
   | 'dynamic-announcement-card'; // Paid announcement card in landing page announcements section
+
+export type MiniBarDisplayLocation = 'top-header' | 'below-announcement' | 'below-announcement-campaign' | 'below-promo-banner' | 'before-job-feed' | 'inline-job-feed';
 
 export type AdStatus = 'active' | 'paused' | 'pending' | 'pending_approval' | 'rejected' | 'completed' | 'draft';
 
@@ -204,6 +207,19 @@ export interface JobPostingFeeSettings {
   promoBannerText?: string;
 }
 
+export interface PlacementExpiryReminderScheduleItem {
+  id: string;
+  hoursBefore?: number; // Legacy value retained for backward compatibility
+  offsetValue?: number; // Admin-editable reminder lead time
+  offsetUnit?: 'hours' | 'days';
+  trigger?: 'before_expiry' | 'after_previous';
+  inAppEnabled?: boolean;
+  emailEnabled?: boolean;
+  whatsappEnabled?: boolean;
+  smsEnabled?: boolean;
+  customMessage?: string;
+}
+
 export interface PlacementExpiryReminderConfig {
   enabled: boolean;
   hoursBefore: number;
@@ -253,6 +269,16 @@ export interface CampaignPlacementOption {
   allowedPageIds?: string[];
   allowedDurationIds?: string[]; // Optional admin allowlist of duration packages for this placement
   expiryReminder?: PlacementExpiryReminderConfig;
+  reminderSchedule?: PlacementExpiryReminderScheduleItem[]; // Optional multi-stage reminders; legacy expiryReminder remains supported
+  miniBarHeightPx?: number; // Admin adjustable compact height; defaults to the Your Ad Here control height (28px)
+  miniBarLocations?: MiniBarDisplayLocation[]; // Mini Bar locations; defaults to top-header only
+  miniBarDesktopMaxWidthPx?: number; // Mini-bar only; horizontal size, never changes row height
+  miniBarMobileMaxWidthPercent?: number; // Mini-bar only; responsive horizontal size
+  miniBarDesktopFontSize?: 'compact' | 'standard';
+  miniBarMobileFontSize?: 'compact' | 'standard';
+  miniBarShowSponsoredLabel?: boolean;
+  miniBarScrollDirection?: 'left-to-right' | 'right-to-left';
+  miniBarScrollDurationSeconds?: number;
   rotationSettings?: PlacementRotationConfig;
 }
 
@@ -269,6 +295,7 @@ export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig =
  },
  adPlacements: {
   'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
+  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
   'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
@@ -504,6 +531,22 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 6, sequenceMode: 'sequential_per_visit' }
   },
   {
+    id: 'top-header-mini-bar',
+    name: 'Your Ad Here Mini Commercial Bar',
+    description: 'Compact paid commercial message shown beside the existing Your Ad Here button without increasing the header row height.',
+    type: 'banner',
+    multiplier: 0.85,
+    iconName: 'Megaphone',
+    badge: 'Compact Header Slot',
+    isEnabled: false,
+    maxConcurrentSlots: 1,
+    miniBarHeightPx: 28,
+    miniBarLocations: ['top-header'],
+    miniBarScrollDirection: 'right-to-left',
+    miniBarScrollDurationSeconds: 18,
+    rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
+  },
+  {
     id: 'feed-inline',
     name: 'Job Listings Feed Inline Card',
     description: 'Blended seamlessly between job postings in search results and category feeds.',
@@ -720,6 +763,7 @@ export const DEFAULT_AD_PRICING_CONFIG: AdPricingConfig = {
   },
   placementMultipliers: {
     'top-header': 1.25,
+    'top-header-mini-bar': 0.85,
     'feed-inline': 1.0,
     'popup-modal': 1.5,
     'toast-float': 0.9,
@@ -1319,6 +1363,8 @@ export function getPlacementDisplayName(placement: AdPlacement): string {
   switch (placement) {
     case 'top-header':
       return 'Top Header Announcement Banner';
+    case 'top-header-mini-bar':
+      return 'Your Ad Here Mini Commercial Bar';
     case 'feed-inline':
       return 'Job Listings Feed Inline Card';
     case 'popup-modal':

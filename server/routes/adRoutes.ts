@@ -162,15 +162,26 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       if (walletTxId) {
         const existingByTx = await AdRepository.findByWalletTxIdAsync(String(walletTxId));
         if (existingByTx) {
-          if (!isAdmin && existingByTx.submittedByUserId && String(existingByTx.submittedByUserId) !== String(authUserId)) {
+          if (!isAdmin && !isCampaignOwnedBy(existingByTx, String(authUserId || ''))) {
             return res.status(403).json({
               success: false,
               message: 'Forbidden: Payment transaction is already linked to another user campaign.'
             });
           }
-          try {
-            await PaymentRepository.linkAdvertisement(String(existingByTx.walletTxId || walletTxId), existingByTx.id, existingByTx.title);
-          } catch {}
+          // A previous request may have saved the campaign but failed before linking the
+          // payment record. Repair that link and verify it before reporting idempotent success.
+          const repairedPayment = await PaymentRepository.linkAdvertisement(
+            String(existingByTx.walletTxId || existingByTx.paymentTransactionId || walletTxId),
+            existingByTx.id,
+            existingByTx.title
+          );
+          if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByTx.id)) {
+            return res.status(503).json({
+              success: false,
+              advertisement: existingByTx,
+              message: 'Campaign exists, but its Purchase ID link is not confirmed. Do not pay again; administrator reconciliation is required.'
+            });
+          }
           return res.status(200).json({
             success: true,
             advertisement: existingByTx,
@@ -182,11 +193,22 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       if (idempotencyKey) {
         const existingByKey = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
         if (existingByKey) {
-          if (!isAdmin && existingByKey.submittedByUserId && String(existingByKey.submittedByUserId) !== String(authUserId)) {
+          if (!isAdmin && !isCampaignOwnedBy(existingByKey, String(authUserId || ''))) {
             return res.status(403).json({
               success: false,
               message: 'Forbidden: Cannot access another user campaign.'
             });
+          }
+          const existingPaymentId = String(existingByKey.walletTxId || existingByKey.paymentTransactionId || '').trim();
+          if (existingPaymentId) {
+            const repairedPayment = await PaymentRepository.linkAdvertisement(existingPaymentId, existingByKey.id, existingByKey.title);
+            if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByKey.id)) {
+              return res.status(503).json({
+                success: false,
+                advertisement: existingByKey,
+                message: 'Campaign exists, but its Purchase ID link is not confirmed. Do not pay again; administrator reconciliation is required.'
+              });
+            }
           }
           return res.status(200).json({
             success: true,
@@ -671,7 +693,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         }
 
         const linkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title);
-        if (!linkedPayment) {
+        if (!linkedPayment || String(linkedPayment.adIdRef || '') !== String(newAd.id)) {
           return res.status(503).json({
             success: false,
             advertisement: newAd,

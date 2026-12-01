@@ -551,6 +551,10 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     const endTimestamp = new Date(Date.now() + calc.durationHours * 60 * 60 * 1000).toISOString().replace('T', ' ').substring(0, 16);
 
     const adData: Advertisement = {
+      // Preserve server-owned payment, transaction, ownership and escrow metadata
+      // when editing an existing campaign. The editor must not reconstruct or drop
+      // fields it does not expose in its form.
+      ...(editingAd || {}),
       id: editingAd ? editingAd.id : 'ad-' + Date.now(),
       title: formTitle.trim() || 'Untitled Campaign',
       type: formType,
@@ -562,7 +566,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       submittedByUserName: editingAd ? editingAd.submittedByUserName : 'System Admin',
       durationUnit: formDurationUnit,
       durationValue: formDurationValue,
-      durationDisplay: calc.durationDisplay,
+      durationDisplay: editingAd &&
+        formDurationUnit === (editingAd.durationUnit || 'days') &&
+        formDurationValue === (editingAd.durationValue || 1)
+          ? editingAd.durationDisplay
+          : calc.durationDisplay,
       scheduledStartAt: editingAd?.scheduledStartAt || nowStr,
       scheduledEndAt: editingAd?.scheduledEndAt || endTimestamp,
       campaignCostPkr: editingAd ? editingAd.campaignCostPkr : calc.totalCostPkr,

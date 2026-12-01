@@ -179,7 +179,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       if (destination && !(destinationLower.startsWith('https://') || destinationLower.startsWith('http://') || destination.startsWith('#'))) {
         return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
       }
-      adData.imageUrl = undefined;
+      delete adData.imageUrl;
       delete adData.image;
       delete adData.imageData;
       delete adData.imageBase64;

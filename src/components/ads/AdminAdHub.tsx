@@ -126,7 +126,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       : mode === 'customizer-only'
       ? 'customizer'
       : mode === 'setup-only'
-      ? (initialTab === 'customizer' ? 'customizer' : 'performance')
+      ? (initialTab === 'customizer' ? 'customizer' : 'pricing')
       : initialTab
   );
 
@@ -816,7 +816,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* Main Admin Sub-Tabs Navigation */}
       {(mode === 'full' || mode === 'setup-only') && (
       <div className="flex flex-nowrap items-center space-x-2 border-b border-slate-800 pb-3 overflow-x-auto overscroll-x-contain touch-pan-x text-xs font-bold">
-        {mode === 'full' && canManageAdConfiguration && isPricingReady && <button
+        {(mode === 'full' || mode === 'setup-only') && canManageAdConfiguration && isPricingReady && <button
           onClick={() => setActiveTab('pricing')}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === 'pricing'

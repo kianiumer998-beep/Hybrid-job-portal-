@@ -423,6 +423,10 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
       return;
     }
+    if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
+      alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
+      return;
+    }
 
     const calc = calculateCampaignCost(
       pricingConfig,
@@ -1552,10 +1556,15 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                     <label className="text-xs font-bold text-slate-300">Placement Slot</label>
                     <select
                       value={formPlacement}
-                      onChange={(e) => setFormPlacement(e.target.value as AdPlacement)}
+                      onChange={(e) => {
+                        const nextPlacement = e.target.value as AdPlacement;
+                        setFormPlacement(nextPlacement);
+                        if (nextPlacement === 'top-header-mini-bar') setFormImageUrl('');
+                      }}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="top-header">Top Header Banner</option>
+                      <option value="top-header-mini-bar">Mini Bar Ticker (Text + CTA Link)</option>
                       <option value="feed-inline">Job Feed Inline Card</option>
                       <option value="popup-modal">Popup Modal</option>
                       <option value="toast-float">Toast Float</option>
@@ -1725,7 +1734,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       type="text"
                       value={formCtaUrl}
                       onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder="#jobs or https://... (URL itself is not displayed)"}
+                      placeholder={formPlacement === 'top-header-mini-bar' ? '#jobs or https://... (URL itself is not displayed)' : '#jobs or https://...'}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>

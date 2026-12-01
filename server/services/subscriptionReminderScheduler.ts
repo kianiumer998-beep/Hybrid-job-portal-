@@ -386,6 +386,49 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
     const placementOpt = reminderByPlacement.get(String(ad?.placement || ''));
     if (!placementOpt) continue;
     const cfg = placementOpt.expiryReminder;
+    // Keep the established single-reminder behavior unchanged for every existing
+    // placement. Multi-stage reminder scheduling is Mini Bar-only in this feature.
+    if (String(ad?.placement || '') !== 'top-header-mini-bar') {
+      const hoursBefore = Math.min(720, Math.max(1, Math.floor(Number(cfg?.hoursBefore) || 24)));
+      const expiryMs = Date.parse(String(ad.scheduledEndAt || ad.endDate || ''));
+      if (!Number.isFinite(expiryMs) || expiryMs <= nowMs || expiryMs > nowMs + hoursBefore * 60 * 60 * 1000) continue;
+
+      const owner =
+        (ad.submittedByUserId && usersById.get(String(ad.submittedByUserId))) ||
+        (ad.submittedByUserEmail && usersByEmail.get(String(ad.submittedByUserEmail).trim().toLowerCase())) ||
+        (ad.clientEmail && usersByEmail.get(String(ad.clientEmail).trim().toLowerCase()));
+      if (!owner?.id) continue;
+
+      const expiryIso = new Date(expiryMs).toISOString();
+      const eventId = `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${hoursBefore}`;
+      const placementLabel = String(placementOpt.name || ad.placement || 'Ad Campaign');
+      const title = `Ad Campaign Expiring Soon (${placementLabel})`;
+      const message = `Your advertisement "${String(ad.title || 'Campaign')}" in ${placementLabel} will expire within ${hoursBefore} hour(s). Extend or renew your slot to keep traffic running.`;
+
+      try {
+        const sent = await deliverToUserChannels({
+          user: owner,
+          title,
+          message,
+          type: 'warning',
+          eventId,
+          metadata: { adId: String(ad.id), placement: ad.placement, expiresAt: expiryIso, hoursBefore },
+          channels: {
+            inApp: cfg.inAppEnabled !== false,
+            email: cfg.emailEnabled === true,
+            whatsapp: cfg.whatsappEnabled === true,
+            sms: cfg.smsEnabled === true
+          },
+          channelFlags,
+          requireSubscribedAlerts: false
+        });
+        if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
+      } catch (err: any) {
+        console.error('[Ad Placement Reminder] Delivery error:', ad.id, err?.message || err);
+      }
+      continue;
+    }
+
     const configuredSchedule = ad?.placement === 'top-header-mini-bar' && Array.isArray(placementOpt.reminderSchedule)
       ? placementOpt.reminderSchedule.map((item: any) => {
           const unit = item?.offsetUnit === 'days' ? 'days' : 'hours';

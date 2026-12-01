@@ -1756,7 +1756,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   pricing={editablePricing}
                   onUpdatePlacement={(updates) => handleUpdatePlacementRate('top-header-mini-bar', updates)}
                   onToggleEnabled={handleToggleMiniBarEnabled}
-                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)
+                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)}
                   onUpdateRotation={(updates) => handleUpdatePlacementRotation('top-header-mini-bar', updates)}
                   onSave={handleSavePlacementRates}
                   isSaving={isPlacementRatesSaving}

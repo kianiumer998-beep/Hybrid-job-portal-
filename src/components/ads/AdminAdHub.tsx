@@ -1356,7 +1356,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
                 <h3 className="text-lg font-black text-white flex items-center space-x-2 mt-1">
                   <Settings className="w-5 h-5 text-emerald-400" />
-                  <span>{mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Global Configuration' : 'Advertising Rate Card &amp; Matrix Configuration'}</span>
+                  <span>{mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Global Configuration' : 'Advertising Rate Card & Matrix Configuration'}</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {mode === 'rate-card-only' && pricingSubTab === 'mini-bar'

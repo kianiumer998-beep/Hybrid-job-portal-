@@ -581,6 +581,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
 
   const placementIcons: Record<AdPlacement, any> = {
     'top-header': Megaphone,
+    'top-header-mini-bar': Megaphone,
     'feed-inline': Layers,
     'popup-modal': Sparkles,
     'toast-float': Clock,

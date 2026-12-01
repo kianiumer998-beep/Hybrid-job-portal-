@@ -224,6 +224,7 @@ interface AdminDashboardProps {
   onChangeMonthlyFee?: (newFee: number) => void;
   onExitAdmin: () => void;
   ads?: Advertisement[];
+  adsLoadError?: string | null;
   onAddAd?: (ad: Advertisement) => void;
   onUpdateAd?: (ad: Advertisement) => void;
   onDeleteAd?: (adId: string) => void;
@@ -931,6 +932,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onBulkEndUnpaidMemberships,
   onExitAdmin,
   ads = [],
+  adsLoadError = null,
   onAddAd,
   onUpdateAd,
   onDeleteAd,
@@ -4743,6 +4745,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : 'full'
           }
           ads={ads}
+          adsLoadError={adsLoadError}
           onAddAd={onAddAd || (() => {})}
           onUpdateAd={onUpdateAd || (() => {})}
           onDeleteAd={onDeleteAd || (() => {})}

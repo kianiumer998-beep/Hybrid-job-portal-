@@ -201,7 +201,11 @@ export class AdRepository {
     if (filters?.status) query.status = filters.status;
     if (filters?.placement) query.placement = filters.placement;
     const collection = await getAdsCollection();
-    const docs = await withMongoTimeout(collection.find(query).sort({ createdAt: -1 }).toArray(), 12000, 'ads list');
+    const docs = await withMongoTimeout(
+      collection.find(query, { maxTimeMS: 35000 }).sort({ createdAt: -1 }).toArray(),
+      45000,
+      'ads list'
+    );
     return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
   }
 

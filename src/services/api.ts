@@ -1070,11 +1070,21 @@ export const api = {
       const params = new URLSearchParams();
       if (status) params.append('status', status);
       if (placement) params.append('placement', placement);
-      return safeFetchJson(`${API_BASE}/ads?${params.toString()}`, {
+      const request = () => safeFetchJson(`${API_BASE}/ads?${params.toString()}`, {
         // This endpoint is account-scoped. Never reuse another user's cached response.
         cache: 'no-store',
         headers: getAuthHeader()
       });
+      let lastResult: any = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        lastResult = await request();
+        if (lastResult?.success) return lastResult;
+        const message = String(lastResult?.message || '');
+        // Do not retry authorization failures; surface them for re-authentication.
+        if (/401|403|unauthorized|forbidden/i.test(message)) return lastResult;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+      }
+      return lastResult;
     },
     async create(adData: any) {
       return safeFetchJson(`${API_BASE}/ads`, {

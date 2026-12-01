@@ -84,6 +84,7 @@ import {
 
 interface AdminAdHubProps {
   ads: Advertisement[];
+  adsLoadError?: string | null;
   onAddAd: (ad: Advertisement) => void;
   onUpdateAd: (ad: Advertisement) => void;
   onDeleteAd: (adId: string) => void;
@@ -102,6 +103,7 @@ interface AdminAdHubProps {
 
 export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   ads,
+  adsLoadError = null,
   onAddAd,
   onUpdateAd,
   onDeleteAd,
@@ -739,6 +741,13 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   return (
     <div className="admin-settings-mobile-compact space-y-6 text-white">
+      {adsLoadError && (mode === 'full' || mode === 'setup-only') && (
+        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="font-semibold">Campaign directory could not be fully refreshed</div>
+          <p className="mt-1">{adsLoadError}</p>
+          <p className="mt-1">Current entries may be incomplete. Use the campaign refresh action or re-login if this is an authentication issue.</p>
+        </div>
+      )}
       
       {/* Top Metrics Cards */}
       {(mode === 'full' || mode === 'setup-only') && (

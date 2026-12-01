@@ -11,6 +11,8 @@ interface MiniBarTickerProps {
   scrollDirection?: 'left-to-right' | 'right-to-left';
   scrollDurationSeconds?: number;
   showSponsoredLabel?: boolean;
+  desktopFontSize?: 'compact' | 'standard';
+  mobileFontSize?: 'compact' | 'standard';
 }
 
 /**
@@ -25,7 +27,9 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   scrollDirection = 'right-to-left',
   scrollDurationSeconds = 18,
-  showSponsoredLabel = true
+  showSponsoredLabel = true,
+  desktopFontSize = 'compact',
+  mobileFontSize = 'compact'
 }) => {
   const [campaignIndex, setCampaignIndex] = useState(0);
   const miniBarAds = useMemo(() => ads.filter((ad) =>
@@ -63,7 +67,7 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
     <button
       type="button"
       onClick={() => onAdClick(activeAd)}
-      className="mini-bar-ticker-segment"
+      className={`mini-bar-ticker-segment mini-bar-ticker-mobile-${mobileFontSize} mini-bar-ticker-desktop-${desktopFontSize}`}
       title={activeAd.title}
       aria-label={`Open sponsored campaign: ${activeAd.title}`}
     >
@@ -86,9 +90,10 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
         .mini-bar-ticker-track { display: flex; width: max-content; height: 100%; align-items: center; white-space: nowrap; will-change: transform; animation-timing-function: linear; animation-iteration-count: infinite; }
         .mini-bar-ticker-rtl { animation-name: miniBarTickerRTL; }
         .mini-bar-ticker-ltr { animation-name: miniBarTickerLTR; }
-        .mini-bar-ticker-segment { display: inline-flex; flex: 0 0 100vw; min-width: 100vw; height: 100%; align-items: center; justify-content: center; gap: .2rem; overflow: hidden; padding: 0 .75rem; border: 0; background: transparent; color: inherit; font-size: 11px; font-weight: 700; line-height: 1; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+        .mini-bar-ticker-segment { display: inline-flex; flex: 0 0 100vw; min-width: 100vw; height: 100%; align-items: center; justify-content: center; gap: .2rem; overflow: hidden; padding: 0 .75rem; border: 0; background: transparent; color: inherit; font-weight: 700; line-height: 1; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+        .mini-bar-ticker-mobile-compact { font-size: 10px; } .mini-bar-ticker-mobile-standard { font-size: 12px; }
         .mini-bar-ticker-sponsored { color: #6ee7b7; font-size: 9px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
-        @media (min-width: 640px) { .mini-bar-ticker-segment { font-size: 12px; } }
+        @media (min-width: 640px) { .mini-bar-ticker-desktop-compact { font-size: 11px; } .mini-bar-ticker-desktop-standard { font-size: 13px; } }
         @media (prefers-reduced-motion: reduce) { .mini-bar-ticker-track { animation: none !important; transform: translateX(0) !important; } }
       `}</style>
       <div className={`mini-bar-ticker-track ${directionClass}`} style={{ animationDuration: `${duration}s` }}>

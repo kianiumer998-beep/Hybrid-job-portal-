@@ -5117,7 +5117,8 @@ export default function App() {
                       const showPromoDesktop = landingConfig.showLandingPromoCardDesktop === true;
                       const showPromoMobile = landingConfig.showLandingPromoCardMobile === true && Boolean(activePromo);
                       return (
-                        <RotatingAnnouncementCardsSection
+                        <>
+                          <RotatingAnnouncementCardsSection
                           key="section-cards"
                           activeCards={activeCards}
                           paidAnnouncementAds={paidAnnouncementAds}
@@ -5131,7 +5132,8 @@ export default function App() {
                           onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
                           onAdDestination={handleAdDestination}
                         />
-                      );
+                          {renderMiniBarAt('below-announcement-campaign')}
+                        </>                      );
                     }
 
                     if (section.id === 'jobs-feed') {

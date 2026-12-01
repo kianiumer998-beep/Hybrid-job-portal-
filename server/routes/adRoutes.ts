@@ -1304,17 +1304,7 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
 
-    if (
-      existingAd.paymentStatus === 'Escrow' ||
-      (Boolean(existingAd.walletTxId || existingAd.paymentTransactionId) && existingAd.approvalStatus === 'Pending') ||
-      (Boolean(existingAd.subscriptionCreditRedemption) && existingAd.approvalStatus === 'Pending' && !existingAd.subscriptionCreditRedemption.creditRestoredAt)
-    ) {
-      return res.status(409).json({
-        success: false,
-        message: 'This wallet-backed or subscription-credit campaign is awaiting review. It must be approved or rejected (restoring any subscription credit) before it can be deleted.'
-      });
-    }
-
+    // Authorize ownership before any credit restoration or lifecycle mutation.
     if (!canManageAds) {
       if (!existingAd.submittedByUserId || String(existingAd.submittedByUserId) !== authUserId) {
         return res.status(403).json({
@@ -1322,6 +1312,64 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
           message: 'Forbidden: You can only delete your own advertisement campaigns.'
         });
       }
+    }
+
+    const redemption = existingAd.subscriptionCreditRedemption;
+    const pendingSubscriptionCredit = Boolean(
+      redemption &&
+      existingAd.approvalStatus === 'Pending' &&
+      !redemption.creditRestoredAt
+    );
+    const hasWalletPayment = Boolean(existingAd.walletTxId || existingAd.paymentTransactionId);
+
+    // Advertiser withdrawal of a pending subscription-credit campaign is safe:
+    // restore the exact redeemed credit first, then mark it withdrawn and delete.
+    // The repository operation marker makes retries idempotent, so a failed
+    // delete/retry cannot add the same credit twice.
+    if (pendingSubscriptionCredit && !hasWalletPayment && existingAd.paymentStatus === 'Subscription Credit') {
+      const restored = await SubscriptionUsageRepository.restoreCampaignCredit(
+        String(existingAd.submittedByUserId || ''),
+        String(redemption.placement || ''),
+        Number(redemption.durationHours),
+        String(redemption.idempotencyKey || ''),
+        Number(redemption.smsRecipientsCount || 0)
+      ).catch(() => false);
+
+      if (!restored) {
+        return res.status(503).json({
+          success: false,
+          creditRestored: false,
+          message: 'Campaign credit could not be safely restored. Campaign was not deleted; administrator reconciliation is required.'
+        });
+      }
+
+      const withdrawnAt = new Date().toISOString();
+      const updated = await AdRepository.updateAsync(String(existingAd.id), {
+        status: 'rejected',
+        approvalStatus: 'Rejected',
+        rejectionReason: 'Withdrawn by advertiser before review',
+        rejectedAt: withdrawnAt,
+        subscriptionCreditRedemption: {
+          ...redemption,
+          creditRestoredAt: redemption.creditRestoredAt || withdrawnAt
+        }
+      });
+      if (!updated) {
+        return res.status(503).json({
+          success: false,
+          creditRestored: true,
+          message: 'Credit was safely restored, but campaign withdrawal could not be saved. Please retry; the credit will not be restored twice.'
+        });
+      }
+    } else if (
+      existingAd.paymentStatus === 'Escrow' ||
+      (hasWalletPayment && existingAd.approvalStatus === 'Pending') ||
+      (pendingSubscriptionCredit && !redemption.creditRestoredAt)
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'This wallet-backed campaign is awaiting administrator review. Please use Reject & Refund to release its escrow before deleting it.'
+      });
     }
 
     const deleted = await AdRepository.deleteAsync(req.params.id);

@@ -286,6 +286,15 @@ export class SubscriptionUsageRepository {
         [detailPath]: {
           placement: cleanPlacement, durationHours,
           smsRecipientsCount: cleanPlacement === 'sms-broadcast' ? smsRecipientsCount : 0
+        },
+        // Require the exact entitlement entry to exist before setting RESTORED.
+        // Otherwise MongoDB could update only the marker when the array item is missing.
+        'subscriptionEntitlements.campaign_credits.campaignCredits': {
+          $elemMatch: {
+            placement: cleanPlacement,
+            durationHours,
+            ...(cleanPlacement === 'sms-broadcast' ? { smsRecipientsCount } : {})
+          }
         }
       }, {
         $inc: { 'subscriptionEntitlements.campaign_credits.campaignCredits.$[credit].remaining': 1 },

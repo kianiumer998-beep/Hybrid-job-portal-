@@ -303,13 +303,23 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       return;
     }
 
+    const hasSubscriptionCredit = Boolean((rejectingAd as any).subscriptionCreditRedemption);
     const isRefundEligible = Boolean(
       rejectingAd.walletTxId ||
         (rejectingAd as any).paymentTransactionId ||
         rejectingAd.paymentStatus === 'Escrow' ||
         rejectingAd.paymentStatus === 'Exempt' ||
+        hasSubscriptionCredit ||
         Number(rejectingAd.campaignCostPkr || 0) === 0
     );
+
+    // Subscription-credit campaigns must use the server review endpoint so the
+    // redemption marker is restored idempotently. Never reject them through a
+    // generic campaign update that bypasses credit accounting.
+    if (hasSubscriptionCredit && !onRejectAd) {
+      alert('Secure campaign review is unavailable. No campaign or credit was changed.');
+      return;
+    }
 
     if (isRefundEligible && onRejectAd) {
       onRejectAd(rejectingAd.id, resolvedReason);

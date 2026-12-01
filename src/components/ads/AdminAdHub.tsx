@@ -35,6 +35,7 @@ import {
   AD_BANNER_PRESETS 
 } from '../../types/ad';
 import { AdminCampaignCustomizer } from './AdminCampaignCustomizer';
+import MiniBarAdminSettings from './MiniBarAdminSettings';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { AdminAdPerformanceCharts } from './AdminAdPerformanceCharts';
 import { api } from '../../services/api';
@@ -1345,14 +1346,16 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     Saved to database
                   </span>
                 )}
-                <button
-                  type="submit"
-                  disabled={isPricingSaving}
-                  className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center space-x-2 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-wait"
-                >
-                  {isPricingSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[3]" />}
-                  <span>{isPricingSaving ? 'Saving...' : 'Save Rate Matrix'}</span>
-                </button>
+                {!(mode === 'rate-card-only' && pricingSubTab === 'mini-bar') && (
+                  <button
+                    type="submit"
+                    disabled={isPricingSaving}
+                    className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center space-x-2 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                  >
+                    {isPricingSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[3]" />}
+                    <span>{isPricingSaving ? 'Saving...' : 'Save Rate Matrix'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1723,6 +1726,21 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             </>
             )}
 
+              {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' && (
+                <MiniBarAdminSettings
+                  placement={editableCampaignConfig.placementOptions.find((option) => option.id === 'top-header-mini-bar') || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find((option) => option.id === 'top-header-mini-bar')!}
+                  pricing={editablePricing}
+                  onUpdatePlacement={(updates) => handleUpdatePlacementRate('top-header-mini-bar', updates)}
+                  onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)}
+                  onUpdateRotation={(updates) => handleUpdatePlacementRotation('top-header-mini-bar', updates)}
+                  onSave={handleSavePlacementRates}
+                  isSaving={isPlacementRatesSaving}
+                  isSaved={isPlacementRatesSaved}
+                />
+              )}
+
+              {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+              <>
               {/* Integrated Placement Multipliers (Weight Factors), Manual Simple Rates, Min Duration & Slot Occupancy */}
               <div className="mt-4 p-3.5 sm:p-5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5 shadow-inner">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-3">
@@ -1753,11 +1771,9 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
                 <div className="space-y-3">
                   {editableCampaignConfig.placementOptions
-                    .filter((placement) => mode !== 'rate-card-only'
-                      ? true
-                      : pricingSubTab === 'mini-bar'
-                        ? placement.id === 'top-header-mini-bar'
-                        : placement.id !== 'top-header-mini-bar')
+                    .filter((placement) => mode === 'rate-card-only'
+                      ? placement.id !== 'top-header-mini-bar'
+                      : true)
                     .map((placement) => {
                     const typedKey = placement.id;
                     const val = Number(editablePricing.placementMultipliers?.[typedKey] ?? placement.multiplier ?? 1.0);
@@ -2746,7 +2762,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   })}
                 </div>
               </div>
+              </>
+              )}
 
+            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            <>
             {/* 2. Page Multipliers */}
             <div className="space-y-3 pt-2">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center space-x-2">
@@ -2819,6 +2839,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 </div>
               </div>
             </div>
+            </>
+            )}
 
           </form>
         </div>

@@ -460,6 +460,13 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
       ? dueReminder.customMessage.trim().slice(0, 500)
       : defaultMessage;
 
+    const reminderChannels = {
+      inApp: dueReminder.inAppEnabled !== undefined ? dueReminder.inAppEnabled === true : cfg.inAppEnabled !== false,
+      email: dueReminder.emailEnabled !== undefined ? dueReminder.emailEnabled === true : cfg.emailEnabled === true,
+      whatsapp: dueReminder.whatsappEnabled !== undefined ? dueReminder.whatsappEnabled === true : cfg.whatsappEnabled === true,
+      sms: dueReminder.smsEnabled !== undefined ? dueReminder.smsEnabled === true : cfg.smsEnabled === true
+    };
+    const hasAnyEnabledChannel = Object.values(reminderChannels).some(Boolean);
     try {
       const sent = await deliverToUserChannels({
         user: owner,
@@ -468,19 +475,15 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
         type: 'warning',
         eventId,
         metadata: { adId: String(ad.id), placement: ad.placement, expiresAt: expiryIso, hoursBefore, reminderId },
-        channels: {
-          inApp: dueReminder.inAppEnabled !== undefined ? dueReminder.inAppEnabled === true : cfg.inAppEnabled !== false,
-          email: dueReminder.emailEnabled !== undefined ? dueReminder.emailEnabled === true : cfg.emailEnabled === true,
-          whatsapp: dueReminder.whatsappEnabled !== undefined ? dueReminder.whatsappEnabled === true : cfg.whatsappEnabled === true,
-          sms: dueReminder.smsEnabled !== undefined ? dueReminder.smsEnabled === true : cfg.smsEnabled === true
-        },
+        channels: reminderChannels,
         channelFlags,
         requireSubscribedAlerts: false
       });
-      if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
-      // Persist stage progress against the campaign expiry date so later stages
-      // can run on later ticks and a scheduler restart cannot replay a completed stage.
-      if (ad?.placement === 'top-header-mini-bar') {
+      const deliveredCount = sent.inApp + sent.email + sent.whatsapp + sent.sms;
+      if (deliveredCount > 0) notified += 1;
+      // For the mini-bar, advance only after a successful delivery or an explicit
+      // all-channels-disabled configuration. Transient provider failures remain retryable.
+      if (ad?.placement === 'top-header-mini-bar' && (deliveredCount > 0 || !hasAnyEnabledChannel)) {
         await AdRepository.updateAsync(String(ad.id), {
           expiryReminderProgress: {
             expiresAt: expiryIso,

@@ -359,7 +359,7 @@ async function processPriorityJobTierReminders(pricing: any, users: any[], chann
   return notified;
 }
 
-async function processAdPlacementReminders(pricing: any, users: any[], channelFlags: any, now: Date): Promise<number> {
+async function processAdPlacementReminders(pricing: any, users: any[], channelFlags: any, now: Date, onlyPlacementId?: string): Promise<number> {
   const options = Array.isArray(pricing?.campaignCustomizationConfig?.placementOptions)
     ? pricing.campaignCustomizationConfig.placementOptions
     : [];
@@ -382,10 +382,11 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
   let notified = 0;
   const nowMs = now.getTime();
   for (const ad of ads || []) {
+    if (onlyPlacementId && String(ad?.placement || '') !== onlyPlacementId) continue;
     const placementOpt = reminderByPlacement.get(String(ad?.placement || ''));
     if (!placementOpt) continue;
     const cfg = placementOpt.expiryReminder;
-    const configuredSchedule = Array.isArray(placementOpt.reminderSchedule)
+    const configuredSchedule = ad?.placement === 'top-header-mini-bar' && Array.isArray(placementOpt.reminderSchedule)
       ? placementOpt.reminderSchedule.map((item: any) => {
           const unit = item?.offsetUnit === 'days' ? 'days' : 'hours';
           const rawValue = Number(item?.offsetValue ?? item?.hoursBefore);
@@ -448,7 +449,9 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
 
     const hoursBefore = Number(dueReminder.hoursBefore);
     const reminderId = String(dueReminder.id).slice(0, 80);
-    const eventId = `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${reminderId}:${hoursBefore}`;
+    const eventId = ad?.placement === 'top-header-mini-bar'
+      ? `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${reminderId}:${hoursBefore}`
+      : `ad-placement-expiry:${String(ad.id)}:${String(ad.placement)}:${expiryIso}:${hoursBefore}`;
     const title = `Ad Campaign Expiring Soon (${placementLabel})`;
     const displayOffset = Number(dueReminder.offsetValue ?? hoursBefore);
     const displayUnit = dueReminder.offsetUnit === 'days' ? 'day(s)' : 'hour(s)';
@@ -477,14 +480,16 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
       if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
       // Persist stage progress against the campaign expiry date so later stages
       // can run on later ticks and a scheduler restart cannot replay a completed stage.
-      await AdRepository.updateAsync(String(ad.id), {
-        expiryReminderProgress: {
-          expiresAt: expiryIso,
-          completedReminderIds: [...completedById.keys(), reminderId],
-          completedStages: [...completedStages.filter((stage) => String(stage.id) !== reminderId), { id: reminderId, sentAt: now.toISOString() }],
-          updatedAt: now.toISOString()
-        }
-      } as any);
+      if (ad?.placement === 'top-header-mini-bar') {
+        await AdRepository.updateAsync(String(ad.id), {
+          expiryReminderProgress: {
+            expiresAt: expiryIso,
+            completedReminderIds: [...completedById.keys(), reminderId],
+            completedStages: [...completedStages.filter((stage) => String(stage.id) !== reminderId), { id: reminderId, sentAt: now.toISOString() }],
+            updatedAt: now.toISOString()
+          }
+        } as any);
+      }
     } catch (err: any) {
       console.error('[Ad Placement Reminder] Delivery error:', ad.id, reminderId, err?.message || err);
     }
@@ -501,7 +506,7 @@ export async function runAdPlacementReminderTick(now = new Date()): Promise<{ sc
       UserRepository.getAllAsync(),
       FeatureFlagsRepository.getFlags()
     ]);
-    const notified = await processAdPlacementReminders(pricing, users || [], channelFlags, now);
+    const notified = await processAdPlacementReminders(pricing, users || [], channelFlags, now, 'top-header-mini-bar');
     return { scanned: (await AdRepository.getAllAsync({ status: 'active' })).length, notified, skipped: false };
   } finally {
     campaignReminderTickRunning = false;

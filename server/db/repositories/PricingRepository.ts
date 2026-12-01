@@ -1835,15 +1835,13 @@ export class PricingRepository {
     if (resolvedTargetPages.length === 0) {
       resolvedTargetPages.push('all');
     }
-    // feed-inline is physically rendered only inside the Jobs listings feed. Keep this
-    // invariant even for older persisted placement configs that have no allowedPageIds.
-    const allowedPages = resolvedPlacement === 'feed-inline'
-      ? ['jobs']
-      : (placementOption?.allowedPageIds?.length ? placementOption.allowedPageIds : undefined);
-    if (allowedPages?.length && resolvedTargetPages.some((page) => !allowedPages.includes(page))) {
-      const pageError: any = new Error('This placement is only available on the landing page jobs section. Please select the permitted page.');
-      pageError.statusCode = 400;
-      throw pageError;
+    if (placementOption?.allowedPageIds?.length) {
+      const allowedPages = placementOption.allowedPageIds;
+      if (resolvedTargetPages.includes('all') || resolvedTargetPages.some((page) => !allowedPages.includes(page))) {
+        const pageError: any = new Error('This placement is only available on the landing page jobs section. Please select the permitted page.');
+        pageError.statusCode = 400;
+        throw pageError;
+      }
     }
 
     const resolvedSmsRecipientsCount =

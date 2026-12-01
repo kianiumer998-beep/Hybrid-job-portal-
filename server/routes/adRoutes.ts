@@ -1,52 +1,14 @@
 import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
-import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
-import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
 
 export const adRouter = Router();
 
 const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
-function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
-  const startValue = ad?.scheduledStartAt || ad?.startDate;
-  const endValue = ad?.scheduledEndAt || ad?.endDate;
-  const parse = (value: any): number | null => {
-    if (typeof value !== 'string' || !value.trim()) return null;
-    const timestamp = new Date(value.trim().replace(' ', 'T')).getTime();
-    return Number.isFinite(timestamp) ? timestamp : Number.NaN;
-  };
-  const start = parse(startValue);
-  const end = parse(endValue);
-  if (Number.isNaN(start) || Number.isNaN(end)) return false;
-  if (start !== null && now < start) return false;
-  if (end !== null && now >= end) return false;
-  return true;
-}
-
-function isCampaignOwnedBy(ad: any, userId: string): boolean {
-  if (!ad || !userId) return false;
-  return [ad.submittedByUserId, ad.ownerUserId, ad.advertiserUserId, ad.createdByUserId, ad.userId]
-    .some((ownerId) => ownerId !== undefined && ownerId !== null && String(ownerId).trim() === userId);
-}
-
-// Legacy feed-inline records may have been saved with an Alerts/CV target even though
-// the only real feed-inline renderer is the Jobs listings feed. Normalize the API
-// response only; do not rewrite or reprice the authoritative MongoDB document.
-function normalizeFeedInlineTargetPages(ad: any): any {
-  if (!ad || ad.placement !== 'feed-inline') return ad;
-  const targetPages = Array.isArray(ad.targetPages)
-    ? ad.targetPages.map((page: any) => String(page || '').trim()).filter(Boolean)
-    : [];
-  if (targetPages.includes('jobs') || targetPages.includes('all')) return ad;
-  // Older inline campaigns with a missing/empty/other-page target must still map
-  // to the only page that actually renders this placement.
-  return { ...ad, targetPages: ['jobs'] };
-}
-
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
-adRouter.get('/', authMiddleware, async (req, res) => {
+adRouter.get('/', async (req, res) => {
   try {
     const { status, placement } = req.query as Record<string, string>;
     const user = (req as any).user;
@@ -86,13 +48,14 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     }
 
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
-    const publicActiveAds = (await AdRepository.getAllAsync({ status: 'active', placement }))
-      .filter((ad: any) => ad && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad));
+    const publicActiveAds = await AdRepository.getAllAsync({ status: 'active', placement });
 
     let combinedAds: any[] = [...publicActiveAds];
     if (authUserId) {
       const allPlacementAds = await AdRepository.getAllAsync({ status, placement });
-      const ownAds = allPlacementAds.filter((ad: any) => isCampaignOwnedBy(ad, authUserId));
+      const ownAds = allPlacementAds.filter(
+        (ad: any) => ad && ad.submittedByUserId && String(ad.submittedByUserId) === authUserId
+      );
       const seenIds = new Set<string>();
       const merged: any[] = [];
       for (const ad of [...ownAds, ...publicActiveAds]) {
@@ -104,19 +67,12 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       combinedAds = merged;
     }
 
-    const ads = combinedAds.map((rawAd: any) => {
-      const ad = normalizeFeedInlineTargetPages(rawAd);
-      const isOwnAd = Boolean(authUserId && isCampaignOwnedBy(rawAd, authUserId));
+    const ads = combinedAds.map((ad: any) => {
+      const isOwnAd = Boolean(authUserId && ad?.submittedByUserId && String(ad.submittedByUserId) === authUserId);
       if (isOwnAd) {
-        // The authenticated identity is the canonical owner key for this response.
-        // Legacy records can contain conflicting owner aliases (for example, an old
-        // submittedByUserId alongside a matching ownerUserId). Returning the first
-        // stored alias can make the frontend's currentUser.id filter hide a campaign
-        // that the server has already verified belongs to this authenticated user.
-        // Do not rewrite the MongoDB document here; normalize only the API response.
         return {
           ...ad,
-          submittedByUserId: authUserId
+          submittedByUserId: String(ad.submittedByUserId)
         };
       }
       const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};
@@ -160,28 +116,17 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
     try {
       // 1. Idempotency protection: check if campaign was already created for this transaction or idempotency key
       if (walletTxId) {
-        const existingByTx = await AdRepository.findByWalletTxIdAsync(String(walletTxId));
+        const existingByTx = AdRepository.findByWalletTxId(String(walletTxId));
         if (existingByTx) {
-          if (!isAdmin && !isCampaignOwnedBy(existingByTx, String(authUserId || ''))) {
+          if (!isAdmin && existingByTx.submittedByUserId && String(existingByTx.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
               success: false,
               message: 'Forbidden: Payment transaction is already linked to another user campaign.'
             });
           }
-          // A previous request may have saved the campaign but failed before linking the
-          // payment record. Repair that link and verify it before reporting idempotent success.
-          const repairedPayment = await PaymentRepository.linkAdvertisement(
-            String(existingByTx.walletTxId || existingByTx.paymentTransactionId || walletTxId),
-            existingByTx.id,
-            existingByTx.title
-          );
-          if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByTx.id)) {
-            return res.status(503).json({
-              success: false,
-              advertisement: existingByTx,
-              message: 'Campaign exists, but its Purchase ID link is not confirmed. Do not pay again; administrator reconciliation is required.'
-            });
-          }
+          try {
+            await PaymentRepository.linkAdvertisement(String(existingByTx.walletTxId || walletTxId), existingByTx.id, existingByTx.title);
+          } catch {}
           return res.status(200).json({
             success: true,
             advertisement: existingByTx,
@@ -191,24 +136,13 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
 
       if (idempotencyKey) {
-        const existingByKey = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
+        const existingByKey = AdRepository.findByIdempotencyKey(idempotencyKey);
         if (existingByKey) {
-          if (!isAdmin && !isCampaignOwnedBy(existingByKey, String(authUserId || ''))) {
+          if (!isAdmin && existingByKey.submittedByUserId && String(existingByKey.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
               success: false,
               message: 'Forbidden: Cannot access another user campaign.'
             });
-          }
-          const existingPaymentId = String(existingByKey.walletTxId || existingByKey.paymentTransactionId || '').trim();
-          if (existingPaymentId) {
-            const repairedPayment = await PaymentRepository.linkAdvertisement(existingPaymentId, existingByKey.id, existingByKey.title);
-            if (!repairedPayment || String(repairedPayment.adIdRef || '') !== String(existingByKey.id)) {
-              return res.status(503).json({
-                success: false,
-                advertisement: existingByKey,
-                message: 'Campaign exists, but its Purchase ID link is not confirmed. Do not pay again; administrator reconciliation is required.'
-              });
-            }
           }
           return res.status(200).json({
             success: true,
@@ -325,63 +259,11 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             action: 'Ad Campaign Created Using Subscription Credit', target: created.title, status: 'Success',
             metadata: { adId: created.id, placement: campaignCalc.placement, durationHours: campaignCalc.durationHours, creditValuePkr: campaignCalc.finalPrice }
           }, 'POST /api/ads (subscription credit)');
-
-          try {
-            const adminAdEventId = `admin-ad-pending-${created.id}`;
-            await NotificationRepository.createAsync({
-              userId: 'admin',
-              forAdmin: true,
-              recipientRole: 'admin',
-              title: `New Ad Campaign: ${created.title}`,
-              message: `New advertisement campaign "${created.title}" (${created.placement}) created with subscription credit by ${req.user?.name || 'an advertiser'}. Admin review required.`,
-              type: 'info',
-              channel: 'in-app',
-              eventId: adminAdEventId,
-              idempotencyKey: adminAdEventId,
-              metadata: {
-                actionType: 'review_ad',
-                actionLabel: 'Review Campaign',
-                actionTab: 'campaign-center',
-                targetId: created.id,
-                adId: created.id,
-                adTitle: created.title,
-                placement: created.placement
-              }
-            }, 'System - Campaign Notifications');
-          } catch (e) {
-            console.error('[Admin Notification Ad Error]:', e);
-          }
-
-          if (authUserId) {
-            try {
-              const userAdEventId = `notif-ad-submitted-${created.id}`;
-              await NotificationRepository.createAsync({
-                userId: String(authUserId),
-                title: 'Campaign Submitted for Review',
-                message: `Your campaign "${created.title}" (${created.placement}) was submitted using subscription credit and is pending admin approval.`,
-                type: 'info',
-                channel: 'in-app',
-                eventId: userAdEventId,
-                idempotencyKey: userAdEventId,
-                metadata: {
-                  actionType: 'view_campaigns',
-                  actionLabel: 'View My Campaigns',
-                  actionTab: 'campaigns',
-                  campaignSubTab: 'my-campaigns',
-                  targetId: created.id,
-                  adId: created.id
-                }
-              }, 'System - Campaign Notifications');
-            } catch (e) {
-              console.error('[User Notification Ad Error]:', e);
-            }
-          }
-
           return res.status(201).json({ success: true, advertisement: created,
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
           if (!createdCreditCampaign) {
-            createdCreditCampaign = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
+            createdCreditCampaign = AdRepository.findByIdempotencyKey(idempotencyKey);
           }
           if (createdCreditCampaign?.id) {
             return res.status(201).json({ success: true, advertisement: createdCreditCampaign, auditPersisted: false,
@@ -424,7 +306,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type)) && !(verifiedTx.type === 'Wallet Deposit' && (verifiedTx.requestedCampaignPurchase || verifiedTx.campaignPurchaseSnapshot))) {
+        if (!['Advertisement', 'Ad Campaign Fee'].includes(String(verifiedTx.type)) && !(verifiedTx.type === 'Wallet Deposit' && verifiedTx.requestedCampaignPurchase)) {
           return res.status(400).json({
             success: false,
             message: 'Invalid payment transaction type for advertisement campaign.'
@@ -438,7 +320,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
 
-        const alreadyLinkedAd = await AdRepository.findByWalletTxIdAsync(String(verifiedTx.id));
+        const alreadyLinkedAd = AdRepository.findByWalletTxId(String(verifiedTx.id));
         if (alreadyLinkedAd) {
           if (!isAdmin && alreadyLinkedAd.submittedByUserId && String(alreadyLinkedAd.submittedByUserId) !== String(authUserId)) {
             return res.status(403).json({
@@ -603,7 +485,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             adData.submittedByUserId = authUserId;
             adData.submittedByUserName = req.user.name || adData.submittedByUserName;
             adData.submittedByUserEmail = req.user.email || adData.submittedByUserEmail;
-            adData.status = 'pending_approval';
+            adData.status = 'pending';
             adData.approvalStatus = 'Pending';
           }
 
@@ -670,20 +552,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             actorName: req.user?.name || adData.submittedByUserName || adData.clientName
           });
 
-          const compensationConfirmed = isCampaignWalletCompensationConfirmed(compensation.transaction);
-          const compensationMessage = compensationConfirmed
-            ? `${creationErr?.message || 'Error creating advertisement'} Wallet payment of PKR ${verifiedTx.amount} has been confirmed as restored.`
-            : `${creationErr?.message || 'Error creating advertisement'}. Wallet restoration is NOT confirmed yet. Do not pay again; this Purchase ID requires reconciliation. ${compensation.reason || 'Please contact the administrator.'}`;
-
-          return res.status(compensationConfirmed ? statusCode : 503).json({
+          return res.status(statusCode).json({
             success: false,
-            compensated: compensationConfirmed,
-            alreadyCompensated: compensationConfirmed && compensation.alreadyCompensated,
-            compensationPending: !compensationConfirmed,
-            restoredAmount: compensationConfirmed ? compensation.restoredAmount : 0,
-            refundReferenceId: compensationConfirmed ? compensation.refundReferenceId : undefined,
+            compensated: compensation.compensated,
+            alreadyCompensated: compensation.alreadyCompensated,
+            restoredAmount: compensation.restoredAmount,
+            refundReferenceId: compensation.refundReferenceId,
             transaction: compensation.transaction,
-            message: compensationMessage,
+            message: `${creationErr?.message || 'Error creating advertisement'} — Wallet payment of PKR ${verifiedTx.amount} has been safely restored.`,
             ...(compensation.auditPersisted === false
               ? { auditPersisted: false, auditWarning: compensation.auditWarning }
               : {})
@@ -693,7 +569,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         }
 
         const linkedPayment = await PaymentRepository.linkAdvertisement(verifiedTx.id, newAd.id, newAd.title);
-        if (!linkedPayment || String(linkedPayment.adIdRef || '') !== String(newAd.id)) {
+        if (!linkedPayment) {
           return res.status(503).json({
             success: false,
             advertisement: newAd,
@@ -715,58 +591,6 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
         }, 'POST /api/ads (wallet)');
 
-        try {
-          const adminAdEventId = `admin-ad-pending-${newAd.id}`;
-          await NotificationRepository.createAsync({
-            userId: 'admin',
-            forAdmin: true,
-            recipientRole: 'admin',
-            title: `New Ad Campaign: ${newAd.title}`,
-            message: `Advertisement campaign "${newAd.title}" (${newAd.placement}, PKR ${(newAd.campaignCostPkr || newAd.budget || 0).toLocaleString()}) was created by ${req.user?.name || newAd.submittedByUserName || 'an advertiser'}. Admin review required.`,
-            type: 'info',
-            channel: 'in-app',
-            eventId: adminAdEventId,
-            idempotencyKey: adminAdEventId,
-            metadata: {
-              actionType: 'review_ad',
-              actionLabel: 'Review Campaign',
-              actionTab: 'campaign-center',
-              targetId: newAd.id,
-              adId: newAd.id,
-              adTitle: newAd.title,
-              placement: newAd.placement,
-              costPkr: newAd.campaignCostPkr || newAd.budget
-            }
-          }, 'System - Campaign Notifications');
-        } catch (adminNotifErr) {
-          console.error('[Admin Notification Ad Error]:', adminNotifErr);
-        }
-
-        if (!isAdmin && authUserId) {
-          try {
-            const userAdEventId = `notif-ad-submitted-${newAd.id}`;
-            await NotificationRepository.createAsync({
-              userId: String(authUserId),
-              title: 'Campaign Submitted for Review',
-              message: `Your advertisement campaign "${newAd.title}" (${newAd.placement}) has been submitted and is awaiting administrator review.`,
-              type: 'info',
-              channel: 'in-app',
-              eventId: userAdEventId,
-              idempotencyKey: userAdEventId,
-              metadata: {
-                actionType: 'view_campaigns',
-                actionLabel: 'View My Campaigns',
-                actionTab: 'campaigns',
-                campaignSubTab: 'my-campaigns',
-                targetId: newAd.id,
-                adId: newAd.id
-              }
-            }, 'System - Campaign Notifications');
-          } catch (userAdErr) {
-            console.error('[User Notification Ad Submit Error]:', userAdErr);
-          }
-        }
-
         return res.status(201).json({
           success: true,
           advertisement: newAd,
@@ -783,32 +607,6 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         target: newAd.title,
         status: 'Success'
       }, 'POST /api/ads');
-
-      try {
-        const adminAdEventId = `admin-ad-pending-${newAd.id}`;
-        await NotificationRepository.createAsync({
-          userId: 'admin',
-          forAdmin: true,
-          recipientRole: 'admin',
-          title: `New Ad Campaign: ${newAd.title}`,
-          message: `Advertisement campaign "${newAd.title}" (${newAd.placement}) was created by ${req.user?.name || 'an advertiser'}.`,
-          type: 'info',
-          channel: 'in-app',
-          eventId: adminAdEventId,
-          idempotencyKey: adminAdEventId,
-          metadata: {
-            actionType: 'review_ad',
-            actionLabel: 'Review Campaign',
-            actionTab: 'campaign-center',
-            targetId: newAd.id,
-            adId: newAd.id,
-            adTitle: newAd.title,
-            placement: newAd.placement
-          }
-        }, 'System - Campaign Notifications');
-      } catch (adminNotifErr) {
-        console.error('[Admin Notification Ad Error]:', adminNotifErr);
-      }
 
       return res.status(201).json({
         success: true,
@@ -842,26 +640,9 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Advertisement or Finance permission is required to reject and refund campaigns.' });
     }
 
-    const existingAd = await AdRepository.getByIdAsync(String(req.params.id));
+    const existingAd = AdRepository.getById(String(req.params.id));
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
-    // Repeated approval must never restart or extend an already-approved campaign's paid duration.
-    if (action === 'approve' && existingAd.status === 'active' && existingAd.approvalStatus === 'Approved') {
-      return res.json({
-        success: true,
-        advertisement: existingAd,
-        alreadyApproved: true,
-        message: 'Campaign is already approved. Its existing schedule and paid duration were preserved.'
-      });
-    }
-
-    const placementLockKey = action === 'approve' ? String(existingAd.placement || '').trim() : '';
-    if (placementLockKey && activePlacementCreationLocks.has(placementLockKey)) {
-      return res.status(409).json({ success: false, message: 'Another campaign operation is being processed for this placement. Please retry in a moment.' });
-    }
-    if (placementLockKey) activePlacementCreationLocks.add(placementLockKey);
-
-    try {
     const amount = Number(existingAd.campaignCostPkr || 0);
     const linkedPaymentId = String(existingAd.walletTxId || existingAd.paymentTransactionId || '').trim();
     const linkedPayment = linkedPaymentId ? await PaymentRepository.getByIdAsync(linkedPaymentId) : null;
@@ -892,20 +673,6 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         message: 'Campaign wallet escrow transaction is missing. Approval is blocked until finance reconciliation is complete.'
       });
     }
-    // Resolve placement capacity before settling escrow. If the requested window is full,
-    // queue the campaign at the earliest available slot instead of publishing over capacity.
-    let approvedSchedule: { startAt: string; endAt: string; wasRescheduled: boolean } | null = null;
-    if (action === 'approve') {
-      const pricing = await PricingRepository.get();
-      const placementOptions = pricing?.campaignCustomizationConfig?.placementOptions;
-      const placementOption = Array.isArray(placementOptions)
-        ? placementOptions.find((option: any) => String(option?.id || '') === String(existingAd.placement || ''))
-        : undefined;
-      const maxConcurrentSlots = Number(placementOption?.maxConcurrentSlots ?? 1);
-      const allAds = await AdRepository.getAllAsync();
-      approvedSchedule = resolveCampaignSchedule({ ads: allAds, campaign: existingAd, maxConcurrentSlots, now: new Date() });
-    }
-
     let settlement: any = null;
     if (hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
       settlement = await PaymentRepository.resolveAdvertisementEscrow(
@@ -924,12 +691,20 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
 
     const now = new Date();
     const timestamp = now.toISOString().replace('T', ' ').substring(0, 16);
-    const scheduledForLater = Boolean(approvedSchedule && Date.parse(approvedSchedule.startAt) > now.getTime());
     let updates: Record<string, any>;
     if (action === 'approve') {
-      if (!approvedSchedule) {
-        throw new Error('Campaign schedule could not be allocated safely. No payment settlement was attempted.');
-      }
+      const requestedStart = existingAd.scheduledStartAt
+        ? new Date(existingAd.scheduledStartAt.replace(' ', 'T'))
+        : now;
+      const startDate = Number.isFinite(requestedStart.getTime()) && requestedStart.getTime() > now.getTime()
+        ? requestedStart
+        : now;
+      const endDate = new Date(startDate);
+      const duration = Math.max(1, Number(existingAd.durationValue || 1));
+      if (existingAd.durationUnit === 'hours') endDate.setHours(endDate.getHours() + duration);
+      else if (existingAd.durationUnit === 'weeks') endDate.setDate(endDate.getDate() + duration * 7);
+      else if (existingAd.durationUnit === 'months') endDate.setMonth(endDate.getMonth() + duration);
+      else endDate.setDate(endDate.getDate() + duration);
       updates = {
         status: 'active',
         approvalStatus: 'Approved',
@@ -937,9 +712,9 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         escrowStatus: hasWalletEscrow && amount > 0 ? 'CAPTURED' : existingAd.escrowStatus,
         approvedAt: timestamp,
         approvedBy: req.user?.name || 'Admin',
-        scheduledStartAt: approvedSchedule.startAt,
-        // Paid duration begins at the allocated slot, including when capacity requires queuing.
-        scheduledEndAt: approvedSchedule.endAt,
+        scheduledStartAt: startDate.toISOString(),
+        // Start the paid duration only from the approved/scheduled start; never reuse a pre-approval end date.
+        scheduledEndAt: endDate.toISOString(),
         rejectionReason: undefined
       };
     } else {
@@ -980,29 +755,10 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
           userId: String(updated.submittedByUserId),
           title: isApproved ? 'Campaign Approved' : 'Campaign Rejected',
           message: isApproved
-            ? approvedSchedule?.wasRescheduled
-              ? `Your campaign "${updated.title}" has been approved and queued because its placement was full. It is scheduled to start at ${updated.scheduledStartAt}.`
-              : scheduledForLater
-                ? `Your campaign "${updated.title}" has been approved and is scheduled to start at ${updated.scheduledStartAt}.`
-                : `Your campaign "${updated.title}" has been approved and is now live.`
+            ? `Your campaign "${updated.title}" has been approved. It is scheduled from ${updated.scheduledStartAt || 'now'} until ${updated.scheduledEndAt || 'the configured end date'}.`
             : `Your campaign "${updated.title}" was rejected. Reason: ${updated.rejectionReason || 'Please review the campaign details and contact support if needed.'}${settlement?.refundReferenceId ? ` Verified payment of PKR ${amount.toLocaleString()} has been released to your wallet.` : ''}`,
           type: isApproved ? 'success' : 'warning', channel: 'in-app', eventId, idempotencyKey: eventId,
-          metadata: {
-            campaignId: updated.id,
-            adId: updated.id,
-            action,
-            status: updated.status,
-            approvalStatus: updated.approvalStatus,
-            paymentStatus: updated.paymentStatus,
-            scheduledStartAt: updated.scheduledStartAt,
-            scheduledEndAt: updated.scheduledEndAt,
-            rejectionReason: updated.rejectionReason,
-            actionType: 'view_campaigns',
-            actionLabel: isApproved ? 'View Live Campaign' : 'View Campaigns',
-            actionTab: 'campaigns',
-            campaignSubTab: 'my-campaigns',
-            targetId: updated.id
-          }
+          metadata: { campaignId: updated.id, action, status: updated.status, approvalStatus: updated.approvalStatus, paymentStatus: updated.paymentStatus, scheduledStartAt: updated.scheduledStartAt, scheduledEndAt: updated.scheduledEndAt, rejectionReason: updated.rejectionReason }
         }, 'System - Campaign Review');
       } catch (notificationError) { console.error('[Campaign Review Notification] Failed to notify advertiser:', notificationError); }
     }
@@ -1013,21 +769,12 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
       transaction: settlement?.transaction,
       refundReferenceId: settlement?.refundReferenceId,
       alreadySettled: settlement?.alreadySettled === true,
-      queuedForSlot: action === 'approve' && approvedSchedule?.wasRescheduled === true,
-      scheduledForLater,
       message: action === 'approve'
-        ? approvedSchedule?.wasRescheduled
-          ? `Campaign approved and queued for the next available ${existingAd.placement} slot (${approvedSchedule.startAt}).`
-          : scheduledForLater
-            ? `Campaign approved and scheduled to start at ${approvedSchedule?.startAt}.`
-            : 'Campaign approved and is now live.'
+        ? 'Campaign approved and escrow captured.'
         : settlement?.refundReferenceId
           ? 'Campaign rejected and wallet funds refunded.'
           : 'Campaign rejected.'
     });
-    } finally {
-      if (placementLockKey) activePlacementCreationLocks.delete(placementLockKey);
-    }
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Campaign review failed.' });
   }
@@ -1043,7 +790,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       return res.status(403).json({ success: false, message: 'Access denied: Advertisement or Finance permission required.' });
     }
 
-    const existingAd = await AdRepository.getByIdAsync(req.params.id);
+    const existingAd = AdRepository.getById(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
@@ -1143,8 +890,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       'durationUnit', 'durationValue', 'durationDisplay', 'scheduledStartAt',
       'scheduledEndAt', 'approvedAt', 'rejectionReason', 'rejectedAt',
       'headline', 'bodyText', 'imageUrl', 'ctaText', 'ctaUrl', 'badgeText',
-      'theme', 'dismissable', 'autoCloseDelay', 'smsSenderId', 'smsAudience',
-      'impressions', 'clicks'
+      'theme', 'dismissable', 'autoCloseDelay', 'smsSenderId', 'smsAudience'
     ]);
     const financeWaiverFields = new Set(['paymentStatus', 'campaignCostPkr']);
 
@@ -1216,7 +962,7 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
       user.role === 'Super Admin' ||
       Boolean(hasAdminPermission(user.role, 'advertisements.manage'));
 
-    const existingAd = await AdRepository.getByIdAsync(req.params.id);
+    const existingAd = AdRepository.getById(req.params.id);
     if (!existingAd) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }

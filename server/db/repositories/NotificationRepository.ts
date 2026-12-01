@@ -4,8 +4,6 @@ import { getMongoDb, isMongoConfigured } from '../mongodb';
 export interface NotificationRecord {
   id: string;
   userId?: string;
-  forAdmin?: boolean;
-  recipientRole?: string;
   title: string;
   message: string;
   type?: 'info' | 'success' | 'warning' | 'error' | 'alert';
@@ -21,7 +19,6 @@ export interface NotificationRecord {
 
 export interface NotificationFilters {
   userId?: string;
-  forAdmin?: boolean;
   type?: string;
   unreadOnly?: boolean;
   limit?: number;
@@ -232,8 +229,6 @@ function buildNotificationRecord(data: Partial<NotificationRecord> | any): Notif
   return {
     id: data.id ? String(data.id) : `notif-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`,
     userId: data.userId ? String(data.userId) : undefined,
-    forAdmin: Boolean(data.forAdmin),
-    recipientRole: data.recipientRole ? String(data.recipientRole) : undefined,
     title: data.title || 'System Notification',
     message: data.message || data.body || data.plainText || '',
     type: data.type || 'info',
@@ -250,15 +245,7 @@ function buildNotificationRecord(data: Partial<NotificationRecord> | any): Notif
 
 function queryInMemoryNotifications(filters?: NotificationFilters): NotificationRecord[] {
   let list = [...inMemoryNotifications];
-  if (filters?.forAdmin) {
-    list = list.filter(n =>
-      (filters.userId && String(n.userId ?? '') === String(filters.userId)) ||
-      String(n.userId ?? '') === 'admin' ||
-      n.forAdmin === true ||
-      n.recipientRole === 'admin' ||
-      n.recipient === 'admin'
-    );
-  } else if (filters?.userId) {
+  if (filters?.userId) {
     list = list.filter(n => String(n.userId ?? '') === String(filters.userId));
   }
   if (filters?.type) {
@@ -330,15 +317,7 @@ export class NotificationRepository {
     try {
       const coll = await getNotificationsCollectionForMode(mode);
       const query: Record<string, any> = {};
-      if (filters?.forAdmin) {
-        query.$or = [
-          ...(filters?.userId ? [{ userId: String(filters.userId) }] : []),
-          { userId: 'admin' },
-          { forAdmin: true },
-          { recipientRole: 'admin' },
-          { recipient: 'admin' }
-        ];
-      } else if (filters?.userId) {
+      if (filters?.userId) {
         query.userId = String(filters.userId);
       }
       if (filters?.type) {
@@ -360,39 +339,25 @@ export class NotificationRepository {
     }
   }
 
-  static async getUnreadCountAsync(userId: string, forAdmin = false): Promise<number> {
+  static async getUnreadCountAsync(userId: string): Promise<number> {
     const mode = resolveAsyncStorageMode();
     const cleanUserId = typeof userId === 'string' ? userId.trim() : '';
-    if (!cleanUserId && !forAdmin) return 0;
+    if (!cleanUserId) return 0;
 
     if (mode === 'in-memory') {
-      return inMemoryNotifications.filter(n => {
-        const matchesUser = forAdmin
-          ? ((cleanUserId && String(n.userId ?? '') === cleanUserId) || String(n.userId ?? '') === 'admin' || n.forAdmin === true || n.recipientRole === 'admin' || n.recipient === 'admin')
-          : String(n.userId ?? '') === cleanUserId;
-        return matchesUser && !n.isRead && !n.read;
-      }).length;
+      return inMemoryNotifications.filter(
+        n => String(n.userId ?? '') === cleanUserId && !n.isRead && !n.read
+      ).length;
     }
 
     await ensureNotificationIndexes();
     try {
       const coll = await getNotificationsCollectionForMode(mode);
-      const query: Record<string, any> = {
+      return await coll.countDocuments({
+        userId: cleanUserId,
         isRead: { $ne: true },
         read: { $ne: true }
-      };
-      if (forAdmin) {
-        query.$or = [
-          ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-          { userId: 'admin' },
-          { forAdmin: true },
-          { recipientRole: 'admin' },
-          { recipient: 'admin' }
-        ];
-      } else {
-        query.userId = cleanUserId;
-      }
-      return await coll.countDocuments(query);
+      });
     } catch (err: any) {
       console.error('[NotificationRepository] getUnreadCountAsync MongoDB error:', err?.message || err);
       throw new Error(`MongoDB notifications operation failed: ${err?.message || err}`);
@@ -474,20 +439,16 @@ export class NotificationRepository {
     return false;
   }
 
-  static async markAsReadAsync(id: string, userId: string, forAdmin = false): Promise<boolean> {
+  static async markAsReadAsync(id: string, userId: string): Promise<boolean> {
     const mode = resolveAsyncStorageMode();
     const cleanId = typeof id === 'string' ? id.trim() : '';
     const cleanUserId = typeof userId === 'string' ? userId.trim() : '';
-    if (!cleanId || (!cleanUserId && !forAdmin)) return false;
+    if (!cleanId || !cleanUserId) return false;
 
     if (mode === 'in-memory') {
-      const item = inMemoryNotifications.find(n => {
-        if (n.id !== cleanId) return false;
-        if (forAdmin) {
-          return (cleanUserId && String(n.userId ?? '') === cleanUserId) || String(n.userId ?? '') === 'admin' || n.forAdmin === true || n.recipientRole === 'admin' || n.recipient === 'admin';
-        }
-        return String(n.userId ?? '') === cleanUserId;
-      });
+      const item = inMemoryNotifications.find(
+        n => n.id === cleanId && String(n.userId ?? '') === cleanUserId
+      );
       if (!item) return false;
       if (!item.isRead && !item.read) {
         item.isRead = true;
@@ -499,21 +460,10 @@ export class NotificationRepository {
     await ensureNotificationIndexes();
     try {
       const coll = await getNotificationsCollectionForMode(mode);
-      const userCondition = forAdmin
-        ? {
-            $or: [
-              ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-              { userId: 'admin' },
-              { forAdmin: true },
-              { recipientRole: 'admin' },
-              { recipient: 'admin' }
-            ]
-          }
-        : { userId: cleanUserId };
       const res = await coll.updateOne(
         {
           id: cleanId,
-          ...userCondition,
+          userId: cleanUserId,
           isRead: { $ne: true },
           read: { $ne: true }
         },
@@ -522,7 +472,7 @@ export class NotificationRepository {
       if ((res?.modifiedCount ?? 0) > 0 || (res?.matchedCount ?? 0) > 0) {
         return true;
       }
-      const existingOwned = await coll.findOne({ id: cleanId, ...userCondition });
+      const existingOwned = await coll.findOne({ id: cleanId, userId: cleanUserId });
       return Boolean(existingOwned);
     } catch (err: any) {
       console.error('[NotificationRepository] markAsReadAsync MongoDB error:', err?.message || err);
@@ -545,18 +495,15 @@ export class NotificationRepository {
     return count;
   }
 
-  static async markAllAsReadAsync(userId: string, forAdmin = false): Promise<number> {
+  static async markAllAsReadAsync(userId: string): Promise<number> {
     const mode = resolveAsyncStorageMode();
     const cleanUserId = typeof userId === 'string' ? userId.trim() : '';
-    if (!cleanUserId && !forAdmin) return 0;
+    if (!cleanUserId) return 0;
 
     if (mode === 'in-memory') {
       let count = 0;
       for (const item of inMemoryNotifications) {
-        const matches = forAdmin
-          ? ((cleanUserId && String(item.userId ?? '') === cleanUserId) || String(item.userId ?? '') === 'admin' || item.forAdmin === true || item.recipientRole === 'admin' || item.recipient === 'admin')
-          : String(item.userId ?? '') === cleanUserId;
-        if (matches && !item.isRead && !item.read) {
+        if (String(item.userId ?? '') === cleanUserId && !item.isRead && !item.read) {
           item.isRead = true;
           item.read = true;
           count++;
@@ -568,20 +515,9 @@ export class NotificationRepository {
     await ensureNotificationIndexes();
     try {
       const coll = await getNotificationsCollectionForMode(mode);
-      const userCondition = forAdmin
-        ? {
-            $or: [
-              ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-              { userId: 'admin' },
-              { forAdmin: true },
-              { recipientRole: 'admin' },
-              { recipient: 'admin' }
-            ]
-          }
-        : { userId: cleanUserId };
       const res = await coll.updateMany(
         {
-          ...userCondition,
+          userId: cleanUserId,
           isRead: { $ne: true },
           read: { $ne: true }
         },

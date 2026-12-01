@@ -272,11 +272,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
   const configuredFeedAdLimit = Number(feedInlineSettings?.maxAdsPerPage ?? 3);
   const feedAdSlotLimit = Number.isInteger(configuredFeedAdLimit) ? Math.max(0, Math.min(10, configuredFeedAdLimit)) : 3;
-  const activeFeedAdCount = ads.filter((ad) =>
-    ad.placement === 'feed-inline' &&
-    isAdCurrentlyRunning(ad) &&
-    (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
-  ).length;
+  const activeFeedAdCount = ads.filter((ad) => ad.placement === 'feed-inline' && isAdCurrentlyRunning(ad)).length;
   const hasAvailableFeedAdSlot = activeFeedAdCount < feedAdSlotLimit;
   const feedInlineRule = adOpportunityDisplay?.adPlacements?.['feed-inline'];
   const showFeedInlineOpportunity = showAdOpportunity && feedInlineRule?.enabled !== false && (
@@ -917,17 +913,14 @@ export const JobListings: React.FC<JobListingsProps> = ({
       <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-2 sm:gap-4`}>
         {(() => {
           const eligibleAds = (ads || []).filter(
-            (a) => a.placement === 'feed-inline' && isAdCurrentlyRunning(a) &&
-              (a.targetPages.includes('all') || a.targetPages.includes('jobs'))
+            (a) => a.placement === 'feed-inline' && isAdCurrentlyRunning(a)
           );
           const feedRotationEnabled = feedRotationSettings?.enabled !== false && feedInlineSettings?.rotateMultipleAds !== false;
           const seqMode = feedRotationEnabled ? (feedRotationSettings?.sequenceMode || 'sequential_per_visit') : 'fixed';
           const activeAdsList = getRotatedItems(eligibleAds, 'ad_feed-inline', seqMode);
 
           const configuredMaxAds = Number(feedInlineSettings?.maxAdsPerPage ?? 3);
-          const configuredMaxAdsPerPage = Number.isInteger(configuredMaxAds) ? Math.max(0, Math.min(10, configuredMaxAds)) : 3;
-          // Never render the same campaign repeatedly to fill multiple feed positions.
-          const maxAds = Math.min(configuredMaxAdsPerPage, activeAdsList.length);
+          const maxAds = Number.isInteger(configuredMaxAds) ? Math.max(0, Math.min(10, configuredMaxAds)) : 3;
           const isCustomMode = feedInlineSettings?.insertionMode === 'custom_indices';
           const targetIndices = (safePage === 1 && feedInlineSettings?.page1SpecificIndices && feedInlineSettings.page1SpecificIndices.length > 0)
             ? feedInlineSettings.page1SpecificIndices

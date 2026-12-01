@@ -12,13 +12,7 @@ const isTest = () => process.env.IS_TEST === 'true';
 let mockTransactionsCollection: any = null;
 const isMockMongoActive = () =>
   isTest() && process.env.NODE_ENV !== 'production' && mockTransactionsCollection !== null;
-const isProductionRuntime = () =>
-  process.env.NODE_ENV === 'production' ||
-  process.env.RENDER === 'true' ||
-  Boolean(process.env.RENDER_SERVICE_ID) ||
-  process.env.VERCEL === '1';
-const isMongoActive = () =>
-  isMockMongoActive() || (!isTest() && (isMongoConfigured() || isProductionRuntime()));
+const isMongoActive = () => isMockMongoActive() || (isMongoConfigured() && !isTest());
 const isPureInMemoryTest = () => isTest() && !isMockMongoActive();
 const inMemoryTransactions = new Map<string, any>();
 
@@ -311,84 +305,37 @@ export class PaymentRepository {
     );
   }
 
-  static getAll(userId?: string, options?: { includeProofScreenshot?: boolean }): any[] {
-    const includeProof = options?.includeProofScreenshot !== false;
-    let txs = isPureInMemoryTest()
-      ? Array.from(inMemoryTransactions.values())
-      : Database.getTransactions();
+  static getAll(userId?: string): any[] {
+    if (isPureInMemoryTest()) {
+      const txs = Array.from(inMemoryTransactions.values());
+      if (userId) {
+        return txs.filter(t => t && String(t.userId || '') === String(userId));
+      }
+      return txs;
+    }
+    let txs = Database.getTransactions();
     if (userId) {
       txs = txs.filter(t => t && String(t.userId || '') === String(userId));
-    }
-    if (!includeProof) {
-      return txs.map((t: any) => {
-        if (!t) return t;
-        const { proofScreenshotUrl, ...rest } = t;
-        return {
-          ...rest,
-          hasProofScreenshot: Boolean(
-            t.hasProofScreenshot ||
-            (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
-          )
-        };
-      });
     }
     return txs;
   }
 
-  static async getAllAsync(userId?: string, options?: { includeProofScreenshot?: boolean }): Promise<any[]> {
-    const includeProof = options?.includeProofScreenshot !== false;
-    if (isPureInMemoryTest()) return this.getAll(userId, options);
+  static async getAllAsync(userId?: string): Promise<any[]> {
+    if (isPureInMemoryTest()) return this.getAll(userId);
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
         const query = userId ? { userId: String(userId) } : {};
-        if (!includeProof && !isMockMongoActive()) {
-          let cursor = coll.find(query, { projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
-          if (typeof (cursor as any).allowDiskUse === 'function') {
-            cursor = (cursor as any).allowDiskUse(true);
-          }
-          const proofCursor = coll.find(
-            { ...query, proofScreenshotUrl: { $type: 'string', $ne: '' } },
-            { projection: { _id: 0, id: 1 } }
-          );
-          const [docs, proofDocs] = await Promise.all([
-            cursor.toArray(),
-            proofCursor.toArray()
-          ]);
-          const proofIdSet = new Set((proofDocs || []).map((d: any) => String(d?.id || '')));
-          return (docs || []).map((d: any) => {
-            const { _id, ...safe } = d;
-            return {
-              ...safe,
-              hasProofScreenshot: Boolean(safe.hasProofScreenshot || proofIdSet.has(String(safe.id || '')))
-            };
-          });
-        }
-
-        let cursor = coll.find(query).sort({ createdAt: -1 });
-        if (typeof (cursor as any).allowDiskUse === 'function') {
-          cursor = (cursor as any).allowDiskUse(true);
-        }
-        const docs = await cursor.toArray();
+        const docs = await coll.find(query).sort({ createdAt: -1 }).toArray();
         return (docs || []).map((d: any) => {
           const { _id, ...safe } = d;
-          if (!includeProof) {
-            const { proofScreenshotUrl, ...withoutProof } = safe;
-            return {
-              ...withoutProof,
-              hasProofScreenshot: Boolean(
-                safe.hasProofScreenshot ||
-                (typeof proofScreenshotUrl === 'string' && proofScreenshotUrl.trim().length > 0)
-              )
-            };
-          }
           return safe;
         });
       } catch (err: any) {
         wrapMongoTransactionError(err);
       }
     }
-    return this.getAll(userId, options);
+    return this.getAll(userId);
   }
 
   static getById(id: string): any | null {
@@ -571,16 +518,10 @@ export class PaymentRepository {
     const tx = await this.getByIdAsync(txId);
     if (!tx) return null;
 
-    const existingAdId = String(tx.adIdRef || '').trim();
-    if (existingAdId && existingAdId !== String(adId)) {
-      throw new Error('This payment transaction is already linked to a different advertisement campaign. Finance reconciliation is required.');
-    }
-
-    const hasCampaignPurchaseSnapshot = Boolean(tx.requestedCampaignPurchase || tx.campaignPurchaseSnapshot);
     const updates: Record<string, any> = {
-      adIdRef: String(adId),
-      ...(tx.type === 'Wallet Deposit' && hasCampaignPurchaseSnapshot
-        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: String(adId) }
+      adIdRef: adId,
+      ...(tx.type === 'Wallet Deposit' && tx.requestedCampaignPurchase
+        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: adId }
         : {}),
       updatedAt: new Date().toISOString()
     };
@@ -590,11 +531,7 @@ export class PaymentRepository {
         updates.jobTitleRef = adTitle;
       }
     }
-    const linked = await this.updateAsync(String(tx.id), updates);
-    if (!linked || String(linked.adIdRef || '') !== String(adId)) {
-      throw new Error('Advertisement campaign link could not be confirmed in the payment transaction.');
-    }
-    return linked;
+    return await this.updateAsync(txId, updates);
   }
 
   static async linkJob(txId: string, jobId: string, jobTitle?: string): Promise<any | null> {
@@ -721,16 +658,15 @@ export class PaymentRepository {
         );
       }
 
-      // Campaign records may be MongoDB-authoritative in production. Never consult
-      // the local ads.json file when deciding whether a paid campaign already exists.
-      const linkedAd =
-        (await AdRepository.findByWalletTxIdAsync(String(tx.id))) ||
-        (tx.transactionId
-          ? await AdRepository.findByWalletTxIdAsync(String(tx.transactionId))
-          : null) ||
-        (tx.idempotencyKey
-          ? await AdRepository.findByIdempotencyKeyAsync(String(tx.idempotencyKey))
-          : null);
+      const allAds = Database.getAds() || [];
+      const linkedAd = allAds.find(
+        (a: any) =>
+          a &&
+          (String(a.walletTxId || '') === String(tx.id) ||
+            String(a.paymentTransactionId || '') === String(tx.id) ||
+            (tx.transactionId && String(a.transactionRef || '') === String(tx.transactionId)) ||
+            (tx.idempotencyKey && String(a.idempotencyKey || '') === String(tx.idempotencyKey)))
+      );
       if (linkedAd) {
         return {
           compensated: false,
@@ -1842,7 +1778,7 @@ export class PaymentRepository {
       } else if (tx.type === 'Ad Campaign Fee' || tx.type === 'Advertisement') {
         const paymentVerifiedAt = new Date().toISOString();
         if (tx.adIdRef) {
-          const linkedAd = await AdRepository.getByIdAsync(String(tx.adIdRef));
+          const linkedAd = AdRepository.getById(String(tx.adIdRef));
           if (!linkedAd) {
             await this.updateAsync(id, {
               status: 'VerificationUncertain',

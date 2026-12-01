@@ -1,12 +1,1 @@
-[
-  {
-    "id": "test-user-flow-1",
-    "name": "Flow User",
-    "email": "flowuser@test.com",
-    "role": "Job Seeker",
-    "walletBalance": 10000,
-    "walletEscrowBalance": 0,
-    "createdAt": "2026-11-30T16:32:03.715Z",
-    "updatedAt": "2026-11-30T16:32:03.714Z"
-  }
-]
+[]

@@ -261,7 +261,6 @@ async function runTests() {
 
   // --- 1. Capture Original Property Descriptors for Authoritative Restoration ---
   const databaseDescriptors = Object.getOwnPropertyDescriptors(Database);
-  const jobRepoDescriptors = Object.getOwnPropertyDescriptors(JobRepository);
   const paymentRepoDescriptors = Object.getOwnPropertyDescriptors(PaymentSettingsRepository);
   const visibilityRepoDescriptors = Object.getOwnPropertyDescriptors(JobVisibilityRepository);
   const notificationRepoDescriptors = Object.getOwnPropertyDescriptors(NotificationRepository);
@@ -469,18 +468,6 @@ async function runTests() {
   try {
     // --- 3. Initialize Memory-Only Test Mode ---
     JobVisibilityRepository.isUserPremiumAuthoritative = async () => true;
-    JobRepository.addPending = async (jobData: any) => {
-      const now = new Date().toISOString();
-      const id = jobData.id || `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-      return Database.addPendingJob({
-        ...jobData,
-        id,
-        status: 'Pending',
-        createdAt: jobData.createdAt || now,
-        updatedAt: now,
-        applicationsCount: 0
-      });
-    };
     console.log('➜ STORAGE MODE: IN-MEMORY FALLBACK UNIT-TEST MODE (Strict Isolation)');
     console.log('[NOT RUN] Live MongoDB Integration tests: Real MongoDB not supported in this test suite.');
 
@@ -1192,10 +1179,8 @@ async function runTests() {
           'Production with failing MongoDB must throw instead of silently returning in-memory sentinel'
         );
       } finally {
-        if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
-        else process.env.NODE_ENV = savedNodeEnv;
-        if (savedIsTest === undefined) delete process.env.IS_TEST;
-        else process.env.IS_TEST = savedIsTest;
+        process.env.NODE_ENV = savedNodeEnv;
+        process.env.IS_TEST = savedIsTest;
         process.env.MONGODB_URI = savedMongoUri;
         process.env.MONGO_URI = savedMongoUriAlt;
         NotificationRepository.setMockCollection(null);
@@ -1691,10 +1676,8 @@ async function runTests() {
         process.env.IS_TEST = 'true';
         assert.throws(() => NotificationRepository.clearInMemoryStore(), /disabled in production/i);
       } finally {
-        if (savedEnv === undefined) delete process.env.NODE_ENV;
-        else process.env.NODE_ENV = savedEnv;
-        if (savedIsTest === undefined) delete process.env.IS_TEST;
-        else process.env.IS_TEST = savedIsTest;
+        process.env.NODE_ENV = savedEnv;
+        process.env.IS_TEST = savedIsTest;
       }
       assert.strictEqual(
         (await NotificationRepository.getAllAsync({ userId: 'clear-guard-user' })).length,
@@ -1776,194 +1759,6 @@ async function runTests() {
     passCount++;
     console.log('✓ Test 24: clearInMemoryStore() production guard & strictly positive bounded limits (0.5->1, 1, 499, 500, 501->500, 0/-15/NaN/Infinity->500) verified with Mongo .limit(0) semantics.');
 
-    console.log('\n--- 8. Admin Notifications, Action Metadata & Role Isolation ---');
-
-    // Test 25: User actions emit actionable admin notifications (payments, jobs, applications, resubmit + verify)
-    testCount++;
-    {
-      NotificationRepository.setMockCollection(null);
-      NotificationRepository.clearInMemoryStore();
-
-      // 25a. User B submits a Job Posting payment transaction -> admin notification created -> reject -> resubmit -> admin verify succeeds
-      const pendingTxJobId = `job-tx-ref-${Date.now()}`;
-      Database.addPendingJob({
-        id: pendingTxJobId,
-        title: 'Senior Cloud Engineer',
-        company: 'Cloud Co',
-        submittedByUserId: testUserBId,
-        sourceType: 'user_posted',
-        status: 'Pending'
-      } as any);
-      activeTestUser = {
-        userId: testUserBId,
-        role: 'Member',
-        name: 'User B',
-        email: 'userb-int@example.com'
-      };
-      const txPayRes = await fetch(`${baseUrl}/api/transactions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: 1500,
-          type: 'Job Posting',
-          paymentMethod: 'easypaisa',
-          transactionId: `tx-admin-evt-${Date.now()}`,
-          senderName: 'User B',
-          senderPhoneOrAccount: '03001112223',
-          jobIdRef: pendingTxJobId,
-          jobTitleRef: 'Senior Cloud Engineer'
-        })
-      });
-      assert.strictEqual(txPayRes.status, 201);
-      const txPayJson = await txPayRes.json();
-      const createdTxId = txPayJson.transaction.id;
-
-      // Verify admin notification exists for transaction creation
-      const afterTxAdminNotifs = await NotificationRepository.getAllAsync({ userId: adminUserId, forAdmin: true });
-      const adminTxNotif = afterTxAdminNotifs.find((n) => n.eventId === `admin-tx-notif-${createdTxId}`);
-      assert(adminTxNotif, 'Admin notification must be generated when user submits a deposit proof');
-      assert.strictEqual(adminTxNotif.forAdmin, true);
-      assert.strictEqual(adminTxNotif.metadata?.actionTab, 'payment-proofs');
-      assert.strictEqual(adminTxNotif.metadata?.transactionId, createdTxId);
-      assert(adminTxNotif.metadata?.actionLabel, 'Admin notification must carry actionable button label');
-
-      // Admin rejects initial proof -> user gets resubmit notification
-      activeTestUser = { userId: adminUserId, role: 'Super Admin', name: 'Administrator' };
-      const rejectTxRes = await fetch(`${baseUrl}/api/transactions/${createdTxId}/verify`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reject', reason: 'Unclear receipt' })
-      });
-      assert.strictEqual(rejectTxRes.status, 200);
-
-      // Resubmit payment proof as User B -> emits admin resubmit notification & allows admin verification without idempotency collision
-      activeTestUser = {
-        userId: testUserBId,
-        role: 'Member',
-        name: 'User B',
-        email: 'userb-int@example.com'
-      };
-      const resubmitRes = await fetch(`${baseUrl}/api/transactions/${createdTxId}/resubmit`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transactionId: `tx-resubmit-${Date.now()}`,
-          senderName: 'User B Updated',
-          senderPhoneOrAccount: '03009998887',
-          proofNote: 'Updated receipt'
-        })
-      });
-      assert.strictEqual(resubmitRes.status, 200);
-      const adminNotifsAfterResubmit = await NotificationRepository.getAllAsync({ userId: adminUserId, forAdmin: true });
-      assert(
-        adminNotifsAfterResubmit.some(
-          (n) => n.eventId?.startsWith(`admin-tx-resubmit-${createdTxId}-`) && n.metadata?.actionTab === 'payment-proofs'
-        ),
-        'Admin resubmit notification must be created with payment-proofs actionTab'
-      );
-
-      // Admin verifies resubmitted transaction -> succeeds without idempotency collision & sends user actionable approval notification
-      activeTestUser = { userId: adminUserId, role: 'Super Admin', name: 'Administrator' };
-      const verifyRes = await fetch(`${baseUrl}/api/transactions/${createdTxId}/verify`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'approve', note: 'Verified ok' })
-      });
-      assert.strictEqual(verifyRes.status, 200);
-      const userBNotifsAfterVerify = await NotificationRepository.getAllAsync({ userId: testUserBId });
-      assert(
-        userBNotifsAfterVerify.some(
-          (n) => n.eventId?.startsWith(`payment-approved-${createdTxId}-`) && n.metadata?.actionLabel
-        ),
-        'Verified payment must notify user with action metadata'
-      );
-
-      // 25b. User A posts a job -> generates admin approval-queue notification + user submission confirmation
-      activeTestUser = {
-        userId: testUserAId,
-        role: 'Employer',
-        name: 'User A',
-        email: 'usera-int@example.com'
-      };
-      const postJobRes = await fetch(`${baseUrl}/api/jobs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: 'Senior Full Stack Engineer',
-          company: 'Lahore Tech Works',
-          city: 'Lahore',
-          region: 'Pakistan',
-          jobType: 'Remote',
-          description: 'Full stack role requiring Node.js and React expertise across cloud systems.'
-        })
-      });
-      assert.strictEqual(postJobRes.status, 201);
-      const postJobJson = await postJobRes.json();
-      const createdJobId = postJobJson.job?.id;
-      assert(createdJobId);
-
-      const adminNotifsAfterJob = await NotificationRepository.getAllAsync({ userId: adminUserId, forAdmin: true });
-      const adminJobNotif = adminNotifsAfterJob.find((n) => n.eventId === `admin-job-pending-${createdJobId}`);
-      assert(adminJobNotif, 'Admin notification must be generated when a user submits a job');
-      assert.strictEqual(adminJobNotif.forAdmin, true);
-      assert.strictEqual(adminJobNotif.metadata?.actionTab, 'pending');
-      assert.strictEqual(adminJobNotif.metadata?.jobId, createdJobId);
-
-      const userANotifsAfterJob = await NotificationRepository.getAllAsync({ userId: testUserAId });
-      assert(
-        userANotifsAfterJob.some((n) => n.eventId === `notif-job-submitted-${createdJobId}` && n.metadata?.actionTab === 'my-jobs'),
-        'Job owner should receive submission confirmation notification with actionTab=my-jobs'
-      );
-    }
-    passCount++;
-    console.log('✓ Test 25: User payment, resubmit, verify, and job submissions generate actionable admin & user notifications without collisions.');
-
-    // Test 26: Admin Notification API Visibility & Strict Non-Admin Isolation
-    testCount++;
-    {
-      // Non-admin user A must NEVER receive forAdmin notifications via GET /api/notifications or unread-count
-      activeTestUser = { userId: testUserAId, role: 'Employer' };
-      const userAGetRes = await fetch(`${baseUrl}/api/notifications`);
-      assert.strictEqual(userAGetRes.status, 200);
-      const userAGetJson = await userAGetRes.json();
-      assert(
-        !userAGetJson.notifications.some((n: any) => n.forAdmin === true || n.userId === 'admin'),
-        'Non-admin users must NEVER receive admin notifications'
-      );
-
-      // Admin user MUST receive forAdmin notifications and be able to mark read & read-all via API
-      activeTestUser = { userId: adminUserId, role: 'Super Admin' };
-      const adminGetRes = await fetch(`${baseUrl}/api/notifications`);
-      assert.strictEqual(adminGetRes.status, 200);
-      const adminGetJson = await adminGetRes.json();
-      const adminScoped = adminGetJson.notifications.filter((n: any) => n.forAdmin === true);
-      assert(adminScoped.length >= 3, 'Admin GET /api/notifications must include generated forAdmin alerts');
-
-      const adminCountBeforeRes = await fetch(`${baseUrl}/api/notifications/unread-count`);
-      const adminCountBeforeJson = await adminCountBeforeRes.json();
-      assert(adminCountBeforeJson.unreadCount >= 3, 'Admin unread-count must include unread forAdmin notifications');
-
-      const firstUnreadAdminNotif = adminScoped.find((n: any) => !n.read);
-      assert(firstUnreadAdminNotif);
-      const markOneRes = await fetch(`${baseUrl}/api/notifications/${firstUnreadAdminNotif.id}/read`, {
-        method: 'PATCH'
-      });
-      assert.strictEqual(markOneRes.status, 200);
-
-      const adminCountAfterOneRes = await fetch(`${baseUrl}/api/notifications/unread-count`);
-      const adminCountAfterOneJson = await adminCountAfterOneRes.json();
-      assert.strictEqual(adminCountAfterOneJson.unreadCount, adminCountBeforeJson.unreadCount - 1);
-
-      const markAllRes = await fetch(`${baseUrl}/api/notifications/read-all`, { method: 'PATCH' });
-      assert.strictEqual(markAllRes.status, 200);
-
-      const adminCountAfterAllRes = await fetch(`${baseUrl}/api/notifications/unread-count`);
-      const adminCountAfterAllJson = await adminCountAfterAllRes.json();
-      assert.strictEqual(adminCountAfterAllJson.unreadCount, 0, 'Admin unread-count must be 0 after markAllAsRead');
-    }
-    passCount++;
-    console.log('✓ Test 26: Admin GET/unread-count/mark-read APIs include forAdmin alerts while strictly isolating non-admin users.');
-
   } catch (err: any) {
     console.error('\n[TEST SCENARIO FAILURE]', err);
     suiteError = err;
@@ -1992,7 +1787,6 @@ async function runTests() {
     let restorationFailed = false;
     try {
       const dbRestore = restoreAndVerifyDescriptors(Database, databaseDescriptors, 'Database');
-      const jobRestore = restoreAndVerifyDescriptors(JobRepository, jobRepoDescriptors, 'JobRepository');
       const paymentRestore = restoreAndVerifyDescriptors(
         PaymentSettingsRepository,
         paymentRepoDescriptors,
@@ -2011,7 +1805,6 @@ async function runTests() {
 
       const allRestored =
         dbRestore.restored &&
-        jobRestore.restored &&
         paymentRestore.restored &&
         visibilityRestore.restored &&
         notifRestore.restored;
@@ -2019,14 +1812,13 @@ async function runTests() {
         restorationFailed = true;
         const allMismatches = [
           ...dbRestore.mismatches,
-          ...jobRestore.mismatches,
           ...paymentRestore.mismatches,
           ...visibilityRestore.mismatches,
           ...notifRestore.mismatches
         ];
         console.error('\n[METHOD RESTORATION VERIFICATION FAILURE]\n' + allMismatches.map((m) => ` - ${m}`).join('\n'));
       } else {
-        console.log('✓ Full method-restoration verification passed for Database, JobRepository, PaymentSettingsRepository, JobVisibilityRepository, and NotificationRepository.');
+        console.log('✓ Full method-restoration verification passed for Database, PaymentSettingsRepository, JobVisibilityRepository, and NotificationRepository.');
       }
     } catch (restoreErr) {
       console.error('! Error during method descriptor restoration:', restoreErr);

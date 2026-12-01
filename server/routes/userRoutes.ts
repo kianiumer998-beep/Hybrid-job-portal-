@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import path from 'path';
 import { Database } from '../db/database';
-import { AuditRepository, PaymentRepository, PricingRepository, UserRepository, NotificationRepository } from '../db/repositories';
+import { AuditRepository, PaymentRepository, PricingRepository, UserRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, hasAdminPermission, getPermissionsForRole } from '../auth/authManager';
 
 export const userRouter = Router();
@@ -561,7 +561,7 @@ userRouter.get('/job-alerts', requireAuth, (req: any, res) => {
   }
 });
 
-userRouter.post('/job-alerts', requireAuth, async (req: any, res) => {
+userRouter.post('/job-alerts', requireAuth, (req: any, res) => {
   try {
     const { keyword, city, jobType, frequency, email } = req.body;
     const currentUserId = req.user?.userId || req.user?.id;
@@ -576,30 +576,6 @@ userRouter.post('/job-alerts', requireAuth, async (req: any, res) => {
       frequency: frequency || 'daily',
       email: email || req.user?.email
     });
-    try {
-      const alertEventId = `admin-jobalert-${newAlert.id}`;
-      await NotificationRepository.createAsync({
-        userId: 'admin',
-        forAdmin: true,
-        recipientRole: 'admin',
-        title: `New Job Alert Created`,
-        message: `${req.user?.name || req.user?.email || 'A user'} created a ${newAlert.frequency} job alert (${[keyword, city, jobType].filter(Boolean).join(', ')}).`,
-        type: 'info',
-        channel: 'in-app',
-        eventId: alertEventId,
-        idempotencyKey: alertEventId,
-        metadata: {
-          actionType: 'view_users',
-          actionLabel: 'View User',
-          actionTab: 'user-audit',
-          targetId: String(currentUserId),
-          userId: String(currentUserId),
-          alertId: newAlert.id
-        }
-      }, 'System - User Activity');
-    } catch (e) {
-      console.error('[Admin Notification Job Alert Error]:', e);
-    }
     res.status(201).json({ success: true, alert: newAlert, message: 'Job alert created successfully!' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error creating job alert' });
@@ -639,7 +615,7 @@ userRouter.get('/documents', requireAuth, (req: any, res) => {
   }
 });
 
-userRouter.post('/documents', requireAuth, async (req: any, res) => {
+userRouter.post('/documents', requireAuth, (req: any, res) => {
   try {
     const { title, type, fileUrl, fileSize, fileName } = req.body || {};
     const currentUserId = req.user?.userId || req.user?.id;
@@ -759,30 +735,6 @@ userRouter.post('/documents', requireAuth, async (req: any, res) => {
       ...(safeFileSize !== undefined ? { fileSize: safeFileSize } : {}),
       ...(safeFileName !== undefined ? { fileName: safeFileName } : {})
     });
-    try {
-      const docEventId = `admin-doc-upload-${doc.id}`;
-      await NotificationRepository.createAsync({
-        userId: 'admin',
-        forAdmin: true,
-        recipientRole: 'admin',
-        title: `New Candidate Document Uploaded`,
-        message: `${req.user?.name || req.user?.email || 'A user'} uploaded ${safeType}: "${cleanTitle}".`,
-        type: 'info',
-        channel: 'in-app',
-        eventId: docEventId,
-        idempotencyKey: docEventId,
-        metadata: {
-          actionType: 'view_users',
-          actionLabel: 'View User',
-          actionTab: 'user-audit',
-          targetId: String(currentUserId),
-          userId: String(currentUserId),
-          documentId: doc.id
-        }
-      }, 'System - User Activity');
-    } catch (e) {
-      console.error('[Admin Notification Doc Upload Error]:', e);
-    }
     res.status(201).json({ success: true, document: doc, message: 'Document uploaded successfully!' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error adding document' });
@@ -863,29 +815,6 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
         autoRenewConsentVersion: 'wallet-auto-renew-v1'
       });
       if (!updated) return res.status(500).json({ success: false, message: 'Could not save renewal preference.' });
-      try {
-        const renewEventId = `admin-autorenew-${userId}-on-${updated.autoRenewConsentAt || Date.now()}`;
-        await NotificationRepository.createAsync({
-          userId: 'admin',
-          forAdmin: true,
-          recipientRole: 'admin',
-          title: `Subscription Auto-Renewal Enabled`,
-          message: `${user.name || user.email || userId} enabled wallet auto-renewal for package "${pkg.name || packageId}".`,
-          type: 'info',
-          channel: 'in-app',
-          eventId: renewEventId,
-          idempotencyKey: renewEventId,
-          metadata: {
-            actionType: 'manage_subscribers',
-            actionLabel: 'Manage Subscribers',
-            actionTab: 'subscribers',
-            targetId: userId,
-            userId
-          }
-        }, 'System - Subscribers');
-      } catch (e) {
-        console.error('[Admin Notification AutoRenew On Error]:', e);
-      }
       return res.json({ success: true, autoRenew: true, packageId, message: 'Wallet auto-renewal enabled with your explicit consent.' });
     }
 
@@ -894,29 +823,6 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
       autoRenewDisabledAt: new Date().toISOString()
     });
     if (!updated) return res.status(500).json({ success: false, message: 'Could not update renewal preference.' });
-    try {
-      const renewOffEventId = `admin-autorenew-${userId}-off-${updated.autoRenewDisabledAt || Date.now()}`;
-      await NotificationRepository.createAsync({
-        userId: 'admin',
-        forAdmin: true,
-        recipientRole: 'admin',
-        title: `Subscription Auto-Renewal Disabled`,
-        message: `${updated.name || updated.email || userId} disabled wallet auto-renewal.`,
-        type: 'info',
-        channel: 'in-app',
-        eventId: renewOffEventId,
-        idempotencyKey: renewOffEventId,
-        metadata: {
-          actionType: 'manage_subscribers',
-          actionLabel: 'Manage Subscribers',
-          actionTab: 'subscribers',
-          targetId: userId,
-          userId
-        }
-      }, 'System - Subscribers');
-    } catch (e) {
-      console.error('[Admin Notification AutoRenew Off Error]:', e);
-    }
     return res.json({ success: true, autoRenew: false, message: 'Wallet auto-renewal disabled. Your current subscription remains active until expiry.' });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error?.message || 'Could not update renewal preference.' });
@@ -1333,31 +1239,6 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
           expiryDate: updated.expiryDate
         }
       }, 'PUT /api/users/:id');
-
-      if (id !== currentUserId && (membershipChanged || Object.prototype.hasOwnProperty.call(finalUpdates, 'verificationStatus') || Object.prototype.hasOwnProperty.call(finalUpdates, 'kycStatus'))) {
-        try {
-          const updateEventId = `notif-admin-account-update-${updated.id}-${updated.updatedAt || Date.now()}`;
-          await NotificationRepository.createAsync({
-            userId: String(updated.id),
-            title: membershipChanged ? 'Account Membership Updated by Admin' : 'Account Verification Updated',
-            message: membershipChanged
-              ? `Your account plan (${updated.plan || 'Free'}) or membership status (${updated.membershipStatus || 'Active'}) was updated by administration.`
-              : `Your account verification status was updated by administration.`,
-            type: updated.membershipStatus === 'Revoked' ? 'warning' : 'info',
-            channel: 'in-app',
-            eventId: updateEventId,
-            idempotencyKey: updateEventId,
-            metadata: {
-              actionType: 'view_wallet',
-              actionLabel: 'View Account',
-              actionTab: 'overview',
-              targetId: updated.id
-            }
-          }, 'System - Account Administration');
-        } catch (userUpdateNotifErr) {
-          console.error('[User Notification Admin Update Error]:', userUpdateNotifErr);
-        }
-      }
     }
 
     const { passwordHash, salt, password, ...safeUser } = updated;

@@ -46,6 +46,7 @@ import {
 } from './components/ads/RotatingPlacementWidgets';
 import { 
   Advertisement, 
+  INITIAL_ADVERTISEMENTS, 
   AdPricingConfig, 
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
@@ -630,7 +631,7 @@ export default function App() {
       placement: rawAd?.placement || 'top-header',
       status: normalizedStatus,
       approvalStatus: normalizedApprovalStatus,
-      submittedByUserId: rawAd?.submittedByUserId || rawAd?.ownerUserId || rawAd?.advertiserUserId || rawAd?.createdByUserId || rawAd?.userId,
+      submittedByUserId: rawAd?.submittedByUserId,
       submittedByUserName: rawAd?.submittedByUserName || rawAd?.clientName,
       submittedByUserEmail: rawAd?.submittedByUserEmail || rawAd?.clientEmail,
       scheduledStartAt: rawAd?.scheduledStartAt || rawAd?.startDate,
@@ -659,24 +660,11 @@ export default function App() {
   }, []);
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
-  const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
-  const adsLoadRequestRef = useRef(0);
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
 
   const loadBackendAds = useCallback(async () => {
-    const requestId = ++adsLoadRequestRef.current;
-    const requestToken = localStorage.getItem('hybrid_auth_token') || '';
-
     try {
       const res = await api.ads.getAll();
-      // Account switches can overlap requests. Ignore any response from an older
-      // session so a slower previous user's result cannot replace the current view.
-      if (
-        requestId !== adsLoadRequestRef.current ||
-        requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
-      ) {
-        return;
-      }
-
       if (res && res.success && Array.isArray(res.advertisements)) {
         const seen = new Set<string>();
         const normalizedAds: Advertisement[] = [];
@@ -690,13 +678,9 @@ export default function App() {
         try {
           localStorage.removeItem('hybrid_portal_ads');
         } catch {}
-      } else {
-        console.error('[App] Campaign list was not loaded from the backend:', res?.message || 'Invalid /api/ads response');
       }
     } catch (err) {
-      if (requestId === adsLoadRequestRef.current) {
-        console.error('[App] Failed to load advertisements from backend /api/ads:', err);
-      }
+      console.error('[App] Failed to load advertisements from backend /api/ads:', err);
     }
   }, [normalizeBackendAd]);
 
@@ -1123,11 +1107,6 @@ export default function App() {
   }, [isSeoConfigReady]);
 
   const [isAdDrawerOpen, setIsAdDrawerOpen] = useState<boolean>(false);
-  const [appNotifications, setAppNotifications] = useState<any[]>([]);
-  const [appUnreadNotifCount, setAppUnreadNotifCount] = useState<number>(0);
-  const [isLoadingAppNotifs, setIsLoadingAppNotifs] = useState<boolean>(false);
-  const [initialAdminTab, setInitialAdminTab] = useState<string | null>(null);
-  const [adminNavigationNonce, setAdminNavigationNonce] = useState<number>(0);
 
   const handleAdDestination = (url?: string) => {
     if (!url) return;
@@ -1297,6 +1276,7 @@ export default function App() {
       if (!targetAd) return;
       try {
         const res = await api.ads.update(adId, {
+          ...targetAd,
           impressions: 0,
           clicks: 0
         });
@@ -1319,6 +1299,7 @@ export default function App() {
           advertisements.map(async (ad) => {
             try {
               const res = await api.ads.update(ad.id, {
+                ...ad,
                 impressions: 0,
                 clicks: 0
               });
@@ -1464,8 +1445,7 @@ export default function App() {
       ...rawTx,
       id: rawTx?.id || rawTx?._id,
       dateTime: rawTx?.dateTime || fallbackDate,
-      type: mappedType,
-      hasProofScreenshot: Boolean(rawTx?.hasProofScreenshot || rawTx?.proofScreenshotUrl)
+      type: mappedType
     };
   }, []);
 
@@ -2012,110 +1992,6 @@ export default function App() {
     }
   }, [getAuthenticatedUserIdFromToken, loadBackendUserProfile]);
 
-  const loadAppNotifications = useCallback(async () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
-    if (!token || (!currentUser?.id && !isAdminLoggedIn)) {
-      setAppNotifications([]);
-      setAppUnreadNotifCount(0);
-      return;
-    }
-    setIsLoadingAppNotifs(true);
-    try {
-      const [listRes, countRes] = await Promise.all([
-        api.notifications.getAll(),
-        api.notifications.getUnreadCount()
-      ]);
-      if (listRes && listRes.success && Array.isArray(listRes.notifications)) {
-        setAppNotifications(listRes.notifications);
-      }
-      if (countRes && countRes.success && typeof countRes.unreadCount === 'number') {
-        setAppUnreadNotifCount(countRes.unreadCount);
-      }
-    } catch (err) {
-      console.error('[App] Failed to load notifications:', err);
-    } finally {
-      setIsLoadingAppNotifs(false);
-    }
-  }, [currentUser?.id, isAdminLoggedIn]);
-
-  useEffect(() => {
-    if (!currentUser?.id && !isAdminLoggedIn) {
-      setAppNotifications([]);
-      setAppUnreadNotifCount(0);
-      return;
-    }
-    loadAppNotifications();
-    const timer = window.setInterval(() => {
-      loadAppNotifications();
-    }, 25000);
-    return () => window.clearInterval(timer);
-  }, [currentUser?.id, isAdminLoggedIn, loadAppNotifications]);
-
-  const handleMarkAppNotificationRead = useCallback(async (id: string) => {
-    try {
-      const res = await api.notifications.markAsRead(id);
-      if (res && res.success) {
-        setAppNotifications((prev) =>
-          prev.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n))
-        );
-        setAppUnreadNotifCount((c) => Math.max(0, c - 1));
-      }
-    } catch (err) {
-      console.error('[App] Failed to mark notification read:', err);
-    }
-  }, []);
-
-  const handleMarkAllAppNotificationsRead = useCallback(async () => {
-    try {
-      const res = await api.notifications.markAllAsRead();
-      if (res && res.success) {
-        setAppNotifications((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
-        setAppUnreadNotifCount(0);
-      }
-    } catch (err) {
-      console.error('[App] Failed to mark all notifications read:', err);
-    }
-  }, []);
-
-  const handleAppNotificationAction = useCallback(
-    async (notif: any) => {
-      if (!notif) return;
-      if (!(notif.read === true || notif.isRead === true)) {
-        await handleMarkAppNotificationRead(notif.id);
-      }
-      setIsAdDrawerOpen(false);
-      const meta = notif.metadata || {};
-
-      if (notif.forAdmin && isAdminLoggedIn) {
-        try {
-          localStorage.setItem('hybrid_admin_view_preference', 'true');
-        } catch {}
-        setInitialAdminTab(String(meta.actionTab || 'analytics'));
-        setAdminNavigationNonce((n) => n + 1);
-        setShowAdminView(true);
-        return;
-      }
-
-      const rawTab = String(meta.actionTab || 'overview');
-      const allowedUserTabs = ['overview', 'profile', 'applications', 'post-job', 'my-jobs', 'chat', 'campaigns'] as const;
-      const targetTab = (allowedUserTabs as readonly string[]).includes(rawTab)
-        ? (rawTab as typeof allowedUserTabs[number])
-        : 'overview';
-
-      setShowAdminView(false);
-      setUserDashboardInitialTab(targetTab);
-      if (targetTab === 'campaigns') {
-        const subTab = meta.campaignSubTab;
-        setUserDashboardInitialCampaignSubTab(
-          subTab === 'create' || subTab === 'wallet' ? subTab : 'my-campaigns'
-        );
-      }
-      setDashboardNavigationNonce((n) => n + 1);
-      setActiveTab('dashboard');
-    },
-    [handleMarkAppNotificationRead, isAdminLoggedIn]
-  );
-
   const loadBackendAdminUsers = useCallback(async () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
     if (!token || !isAdminLoggedIn) {
@@ -2147,18 +2023,8 @@ export default function App() {
   }, [isAdminLoggedIn, showAdminView, loadBackendAdminUsers]);
 
   useEffect(() => {
-    // Drop private/pending campaigns from the previous account immediately, but keep
-    // public approved ads visible while the authoritative MongoDB list refreshes.
-    // If the request temporarily times out, the public landing ad inventory should
-    // not disappear solely because the visitor logged in or opened Admin view.
-    setAdvertisements((prev) =>
-      prev.filter((ad) => ad && ad.status === 'active' && ad.approvalStatus === 'Approved')
-    );
-    void loadBackendAds();
-    return () => {
-      adsLoadRequestRef.current += 1;
-    };
-  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn, showAdminView]);
+    loadBackendAds();
+  }, [loadBackendAds, currentUser?.id, currentUser?.role, isAdminLoggedIn]);
 
   // Chat Messages Loading & Migration
   const loadChatMessages = useCallback(async () => {
@@ -2513,11 +2379,7 @@ export default function App() {
     }
 
     try {
-      const targetUserId = activeUserId ?? currentUser?.id;
-      const [res, meRes] = await Promise.all([
-        api.transactions.getAll(),
-        targetUserId ? api.auth.me().catch(() => null) : Promise.resolve(null)
-      ]);
+      const res = await api.transactions.getAll();
       if (res && res.success && Array.isArray(res.transactions)) {
         const seen = new Set<string>();
         const uniqueTxs: PaymentTransaction[] = [];
@@ -2529,14 +2391,18 @@ export default function App() {
         }
         setPaymentTransactions(uniqueTxs);
 
+        const targetUserId = activeUserId ?? currentUser?.id;
         if (targetUserId) {
           const userOwnedTxs = uniqueTxs.filter(
             (t) => !t.userId || String(t.userId) === String(targetUserId)
           );
-          const latestBackendUser =
-            meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)
-              ? meRes.user
-              : null;
+          let latestBackendUser: any = null;
+          try {
+            const meRes = await api.auth.me();
+            if (meRes && meRes.success && meRes.user && String(meRes.user.id) === String(targetUserId)) {
+              latestBackendUser = meRes.user;
+            }
+          } catch {}
 
           setCurrentUser((prev) => {
             if (!prev || String(prev.id) !== String(targetUserId)) return prev;
@@ -3404,7 +3270,6 @@ export default function App() {
     });
     if (sanitized.id) {
       loadBackendUserProfile(sanitized.id);
-      void loadBackendAds();
     }
   };
 
@@ -4383,23 +4248,9 @@ export default function App() {
         const normalizedTx = normalizeBackendTransaction(txRes.transaction);
         setPaymentTransactions((prev) => [
           normalizedTx,
-          ...prev.filter((t) => String(t.id) !== String(normalizedTx.id))
+          ...prev.filter((t) => t.id !== normalizedTx.id)
         ]);
-        setCurrentUser((prev) => {
-          if (!prev || String(prev.id) !== String(currentUser.id)) return prev;
-          const prevTxs = Array.isArray(prev.transactions) ? prev.transactions : [];
-          return {
-            ...prev,
-            transactions: [
-              normalizedTx,
-              ...prevTxs.filter((t) => String(t.id) !== String(normalizedTx.id))
-            ]
-          };
-        });
-        void Promise.allSettled([
-          loadBackendTransactions(currentUser.id),
-          loadAppNotifications()
-        ]);
+        await loadBackendTransactions(currentUser.id);
 
         return {
           success: true,
@@ -4792,11 +4643,7 @@ export default function App() {
         }}
         showAdminView={showAdminView}
         activeAdsCount={advertisements.filter((a) => a.status === 'active').length}
-        unreadNotificationsCount={appUnreadNotifCount}
-        onOpenAdDrawer={() => {
-          setIsAdDrawerOpen(true);
-          loadAppNotifications();
-        }}
+        onOpenAdDrawer={() => setIsAdDrawerOpen(true)}
         selectedCountryName={userSelectedCountry?.name || 'All Countries'}
         selectedCountryFlag={userSelectedCountry?.flag || '🌐'}
         onOpenCountryModal={() => setShowCountryModal(true)}
@@ -4864,7 +4711,6 @@ export default function App() {
                 localStorage.setItem('hybrid_admin_view_preference', 'false');
               } catch {}
               setShowAdminView(false);
-              void loadBackendAds();
             }}
             ads={advertisements}
             onAddAd={handleAddAd}
@@ -4914,9 +4760,6 @@ export default function App() {
             onReloadSeoConfig={loadBackendSeoConfig}
             paymentTransactions={paymentTransactions}
             onApprovePaymentTransaction={handleApprovePaymentTransaction}
-            initialAdminTab={initialAdminTab}
-            adminNavigationNonce={adminNavigationNonce}
-            onNotificationsUpdated={loadAppNotifications}
             onRejectPaymentTransaction={handleRejectPaymentTransaction}
             onUpdateChannelAvailability={handleUpdateChannelAvailability}
           />
@@ -4981,11 +4824,7 @@ export default function App() {
                       const promoOpt = campaignConfig.placementOptions.find((option) => option.id === 'promo-discount-banner');
                       const promoPlacementEnabled = Boolean(promoOpt?.isEnabled);
                       const paidPromoAds = promoPlacementEnabled
-                        ? advertisements.filter((ad) =>
-                          ad.placement === 'promo-discount-banner' &&
-                          isAdCurrentlyRunning(ad) &&
-                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
-                        )
+                        ? advertisements.filter((ad) => ad.placement === 'promo-discount-banner' && isAdCurrentlyRunning(ad))
                         : [];
                       return (
                         <RotatingPromoBannersSection
@@ -5058,11 +4897,7 @@ export default function App() {
                       const annOpt = campaignConfig.placementOptions.find((option) => option.id === 'dynamic-announcement-card');
                       const announcementPlacementEnabled = Boolean(annOpt?.isEnabled);
                       const paidAnnouncementAds = announcementPlacementEnabled
-                        ? advertisements.filter((ad) =>
-                          ad.placement === 'dynamic-announcement-card' &&
-                          isAdCurrentlyRunning(ad) &&
-                          (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
-                        )
+                        ? advertisements.filter((ad) => ad.placement === 'dynamic-announcement-card' && isAdCurrentlyRunning(ad))
                         : [];
                       const activePromo = (campaignConfig.promoBanners || []).find((promo) =>
                         promo.isEnabled && (!promo.validUntil || new Date(promo.validUntil + 'T23:59:59').getTime() >= Date.now())
@@ -5233,7 +5068,7 @@ export default function App() {
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
-                userAds={advertisements.filter(a => String(a.submittedByUserId || '') === String(currentUser.id))}
+                userAds={advertisements.filter(a => a.submittedByUserId === currentUser.id)}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
                 campaignConfig={campaignConfig}
@@ -5273,12 +5108,8 @@ export default function App() {
                   setUserDocuments([]);
                   setIsAdminLoggedIn(false);
                   setShowAdminView(false);
-                  setAppNotifications([]);
-                  setAppUnreadNotifCount(0);
                   setActiveTab('jobs');
-                  void loadBackendAds();
                 }}
-                onNotificationsUpdated={loadAppNotifications}
                 onOpenSubscriptionModal={() => {
                   setSelectedJobTitleForSub('');
                   setSubscriptionInitialCategory(undefined);
@@ -5673,7 +5504,6 @@ export default function App() {
           setIsAdminLoggedIn(true);
           setShowAdminView(true);
           loadBackendUserProfile();
-          void loadBackendAds();
         }}
       />
 
@@ -5719,17 +5549,8 @@ export default function App() {
         isOpen={isAdDrawerOpen}
         onClose={() => setIsAdDrawerOpen(false)}
         ads={advertisements}
-        currentPage={activeTab}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
-        notifications={appNotifications}
-        unreadCount={appUnreadNotifCount}
-        isLoadingNotifications={isLoadingAppNotifs}
-        isAuthenticated={Boolean(currentUser || isAdminLoggedIn)}
-        onMarkAsRead={handleMarkAppNotificationRead}
-        onMarkAllAsRead={handleMarkAllAppNotificationsRead}
-        onNotificationAction={handleAppNotificationAction}
-        onOpenAuthModal={() => setAuthModalOpen(true)}
       />
 
       {/* Persistent Floating WhatsApp Support & Alerts Button */}

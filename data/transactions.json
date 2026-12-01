@@ -1,21 +1,5 @@
 [
   {
-    "amount": 1000,
-    "currency": "PKR",
-    "type": "Advertisement",
-    "paymentMethod": "Wallet Balance",
-    "status": "Success",
-    "userId": "test-user-flow-1",
-    "userName": "Flow User",
-    "userEmail": "flowuser@test.com",
-    "escrowAmount": 1000,
-    "escrowStatus": "HELD",
-    "id": "TXN-MX3HK8SK-T8KE",
-    "createdAt": "2026-11-30T16:32:03.716Z",
-    "updatedAt": "2026-11-30T16:32:03.716Z",
-    "dateTime": "2026-11-30 16:32"
-  },
-  {
     "id": "tx-jazz-109283",
     "userId": "user-emp-techcorp",
     "userName": "Khurram Shehzad",

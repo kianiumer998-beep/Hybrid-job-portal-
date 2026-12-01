@@ -105,23 +105,17 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     return getRotatedItems(filtered, 'ad_top-header', seqMode);
   }, [ads, currentPage, dismissedIds, rotationSettings?.enabled, rotationSettings?.sequenceMode]);
 
-  // A real top-header campaign owns this placement even while pending, scheduled,
-  // paused or awaiting its start time. Do not replace it with synthetic demo creative.
-  const hasConfiguredBannerCampaign = ads.some((ad) =>
-    ad && ad.placement === 'top-header' && Boolean(ad.id) && !String(ad.id).startsWith('demo-')
-  );
-
-  // Show the opportunity placeholder only when no real top-header campaign exists.
+  // If no matching banners and showDemoCard is true, show the demo ad
   const activeBannerList = useMemo(() => {
     const configuredSlots = Math.max(1, Math.min(4, Math.floor(Number(maxConcurrentSlots) || 1)));
-    const canShowPlaceholder = showDemoCardIfEmpty && matchingBanners.length === 0 && !hasConfiguredBannerCampaign && !dismissedIds.includes('demo-your-ad-here');
+    const canShowPlaceholder = showDemoCardIfEmpty && matchingBanners.length === 0 && !dismissedIds.includes('demo-your-ad-here');
     if (matchingBanners.length > 0) {
       return canShowPlaceholder && matchingBanners.length < configuredSlots
         ? [...matchingBanners, demoBannerAd]
         : matchingBanners;
     }
     return canShowPlaceholder ? [demoBannerAd] : [];
-  }, [matchingBanners, showDemoCardIfEmpty, hasConfiguredBannerCampaign, dismissedIds, demoBannerAd, maxConcurrentSlots]);
+  }, [matchingBanners, showDemoCardIfEmpty, dismissedIds, demoBannerAd, maxConcurrentSlots]);
 
   const activeCount = activeBannerList.length;
   const slotsLimit = Math.max(1, Math.min(4, Math.floor(Number(maxConcurrentSlots) || 1)));

@@ -441,7 +441,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       id: draftAdId,
       ...(selectedCampaignPurchase ? { walletTxId: String(selectedCampaignPurchase.id), paymentTransactionId: String(selectedCampaignPurchase.id), transactionRef: String(selectedCampaignPurchase.transactionId || selectedCampaignPurchase.id) } : {}),
       title: formTitle.trim() || `${getPlacementDisplayName(formPlacement)} Campaign`,
-      type: formType,
+      type: formPlacement === 'top-header-mini-bar' ? 'banner' : formType,
       targetPages: resolvedTargetPages,
       placement: formPlacement,
       status: campaignConfig.formRules.requireAdminApproval ? 'pending_approval' : 'active',

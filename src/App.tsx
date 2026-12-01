@@ -677,6 +677,8 @@ export default function App() {
         try {
           localStorage.removeItem('hybrid_portal_ads');
         } catch {}
+      } else {
+        setAdvertisements([]);
       }
     } catch (err) {
       // Campaign data is backend-owned. Never keep or restore mock/JSON seed campaigns on API failure.

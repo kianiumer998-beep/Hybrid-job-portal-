@@ -637,7 +637,14 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
 
           if (!isAdmin) {
-            delete adData.id;
+            // The Wallet Balance transaction is reserved against this exact draft ID.
+            // Keep that server-validated ID as the campaign's canonical ID so the
+            // payment's initial reference and final campaign reference cannot diverge.
+            if (isExpectedDraftRef) {
+              adData.id = requestedDraftAdId;
+            } else {
+              delete adData.id;
+            }
             adData.submittedByUserId = authUserId;
             adData.submittedByUserName = req.user.name || adData.submittedByUserName;
             adData.submittedByUserEmail = req.user.email || adData.submittedByUserEmail;

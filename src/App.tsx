@@ -46,7 +46,6 @@ import {
 } from './components/ads/RotatingPlacementWidgets';
 import { 
   Advertisement, 
-  INITIAL_ADVERTISEMENTS, 
   AdPricingConfig, 
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,

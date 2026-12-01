@@ -37,7 +37,7 @@ async function assertMiniBarPlacementCapacity(): Promise<void> {
     throw error;
   }
   const maxSlots = Number(option.maxConcurrentSlots || 0);
-  const ads = await AdRepository.getAllAsync();
+  const ads = await AdRepository.getAllAsync({ placement: placementId });
   const now = Date.now();
   const occupied = ads.filter((ad: any) => {
     if (ad?.placement !== placementId || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;

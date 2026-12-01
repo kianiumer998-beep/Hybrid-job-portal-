@@ -61,6 +61,7 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
   const locations: { id: MiniBarDisplayLocation; label: string; description: string }[] = [
     { id: 'top-header', label: 'Top / Your Ad Here area', description: 'Compact ticker in the top commercial area; existing Top Header Banner remains untouched.' },
     { id: 'below-announcement', label: 'Below site announcement', description: 'Immediately after the site-wide announcement message.' },
+    { id: 'below-announcement-campaign', label: 'Below announcement campaign cards', description: 'After the landing page announcement / promotional card block.' },
     { id: 'below-promo-banner', label: 'Below promotional banner', description: 'After the landing page promotional banner section.' },
     { id: 'before-job-feed', label: 'Future jobs / before job feed', description: 'At the start of the jobs area, before the job cards.' },
     { id: 'inline-job-feed', label: 'Inline job feed', description: 'Within the jobs area, between filters / premium access and job cards.' }

@@ -156,14 +156,19 @@ export async function authMiddleware(req: any, res: any, next: any) {
       const userId = payload.userId || payload.id;
       const dbUser = userId ? await UserRepository.getByIdAsync(userId) : null;
       if (!dbUser || dbUser.role !== payload.role) {
-        req.user = null;
-        return next();
+        return res.status(401).json({
+          success: false,
+          message: 'Your administrative session is no longer valid. Please log in again.'
+        });
       }
       payload.role = dbUser.role;
       payload.permissions = getPermissionsForRole(dbUser.role);
     } catch (err) {
-      req.user = null;
-      return next();
+      console.error('[Auth] Could not verify administrative session against the user repository:', err);
+      return res.status(503).json({
+        success: false,
+        message: 'Administrative session verification is temporarily unavailable. Please retry shortly.'
+      });
     }
   }
 

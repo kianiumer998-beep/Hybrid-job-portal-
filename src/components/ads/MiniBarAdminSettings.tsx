@@ -11,6 +11,7 @@ interface MiniBarAdminSettingsProps {
   placement: CampaignPlacementOption;
   pricing: AdPricingConfig;
   onUpdatePlacement: (updates: Partial<CampaignPlacementOption>) => void;
+  onToggleEnabled: (enabled: boolean) => void;
   onUpdateMultiplier: (value: number) => void;
   onUpdateRotation: (updates: Partial<PlacementRotationConfig>) => void;
   onSave: () => void;
@@ -22,6 +23,7 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
   placement,
   pricing,
   onUpdatePlacement,
+  onToggleEnabled,
   onUpdateMultiplier,
   onUpdateRotation,
   onSave,
@@ -75,7 +77,7 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
         <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 cursor-pointer">
           <span><span className="block text-xs font-bold text-white">Enable Mini Bar</span><span className="block text-[10px] text-slate-500">User campaign placement aur header display ko enable/disable karta hai.</span></span>
           <input type="checkbox" checked={placement.isEnabled === true}
-            onChange={(e) => onUpdatePlacement({ isEnabled: e.target.checked })}
+            onChange={(e) => onToggleEnabled(e.target.checked)}
             className="h-4 w-4 accent-emerald-400" />
         </label>
         <label className={labelClass}>

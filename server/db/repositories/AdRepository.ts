@@ -87,16 +87,14 @@ async function ensureLegacyAdsMigrated(): Promise<void> {
   if (!migrationPromise) {
     migrationPromise = (async () => {
       const collection = await getAdsCollection();
-      await collection.createIndex({ id: 1 }, { unique: true });
-      // The ad list endpoint sorts by createdAt and optionally filters status/placement.
-      // These indexes prevent the full collection scan + in-memory sort that can exceed
-      // the repository's 12-second ads-list timeout on production MongoDB.
-      await collection.createIndexes([
-        { key: { createdAt: -1 }, name: 'ads_createdAt_desc' },
-        { key: { status: 1, createdAt: -1 }, name: 'ads_status_createdAt_desc' },
-        { key: { placement: 1, createdAt: -1 }, name: 'ads_placement_createdAt_desc' },
-        { key: { status: 1, placement: 1, createdAt: -1 }, name: 'ads_status_placement_createdAt_desc' }
-      ]);
+      // Do not create or rename indexes during a campaign read. Production Atlas already
+      // owns the ads indexes (including id_1 and the status/placement + createdAt indexes).
+      // Recreating equivalent indexes here with custom names can raise
+      // IndexOptionsConflict when Atlas has the same key pattern under its canonical
+      // generated name. Because this migration promise gates every ads read, that error
+      // makes public, advertiser, and admin campaign lists all fail before querying data.
+      // Keep index provisioning out of this request path; only perform the safe,
+      // insert-only legacy JSON migration below.
       // Only migrate records from an existing saved file, excluding built-in seed ads.
       // Upsert with $setOnInsert preserves Mongo's current authoritative records.
       const legacyAds = Database.getPersistedAdsForMigration()
@@ -238,7 +236,9 @@ export class AdRepository {
     if (!usesMongo()) return this.create(adData);
     await ensureLegacyAdsMigrated();
     const collection = await getAdsCollection();
-    await collection.createIndex({ id: 1 }, { unique: true });
+    // The unique id index is provisioned in MongoDB, not created during campaign submission.
+    // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
+    // prevents every new campaign submission from depending on index-management privileges.
     const now = new Date().toISOString();
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,

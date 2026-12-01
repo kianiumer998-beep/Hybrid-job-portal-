@@ -203,6 +203,7 @@ async function initMongoIndexes(db: Db): Promise<void> {
     const scraperRunsColl = db.collection('scraper_runs');
     const scraperGroupsColl = db.collection('scraper_groups');
     const usersColl = db.collection('users');
+    const adsColl = db.collection('ads');
 
     await jobsColl.createIndexes([
       { key: { id: 1 }, unique: true },
@@ -233,6 +234,18 @@ async function initMongoIndexes(db: Db): Promise<void> {
 
     await usersColl.createIndex({ id: 1 }, { unique: true })
       .catch(e => console.warn('[MongoDB] Users index note:', e.message));
+
+    // Non-unique indexes are intentional: legacy campaign records may contain duplicate
+    // identifiers from prior JSON imports and must not block database startup.
+    await adsColl.createIndexes([
+      { key: { id: 1 } },
+      { key: { status: 1, placement: 1, createdAt: -1 } },
+      { key: { submittedByUserId: 1, createdAt: -1 } },
+      { key: { walletTxId: 1 } },
+      { key: { paymentTransactionId: 1 } },
+      { key: { transactionRef: 1 } },
+      { key: { idempotencyKey: 1 } }
+    ]).catch(e => console.warn('[MongoDB] Advertisement indexes setup note:', e.message));
 
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {

@@ -273,6 +273,8 @@ export interface CampaignPlacementOption {
   miniBarDesktopFontSize?: 'compact' | 'standard';
   miniBarMobileFontSize?: 'compact' | 'standard';
   miniBarShowSponsoredLabel?: boolean;
+  miniBarScrollDirection?: 'left-to-right' | 'right-to-left';
+  miniBarScrollDurationSeconds?: number;
   rotationSettings?: PlacementRotationConfig;
 }
 
@@ -534,6 +536,8 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     badge: 'Compact Header Slot',
     isEnabled: false,
     maxConcurrentSlots: 1,
+    miniBarScrollDirection: 'right-to-left',
+    miniBarScrollDurationSeconds: 18,
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
   },
   {

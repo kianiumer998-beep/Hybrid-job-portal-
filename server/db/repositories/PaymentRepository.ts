@@ -571,10 +571,16 @@ export class PaymentRepository {
     const tx = await this.getByIdAsync(txId);
     if (!tx) return null;
 
+    const existingAdId = String(tx.adIdRef || '').trim();
+    if (existingAdId && existingAdId !== String(adId)) {
+      throw new Error('This payment transaction is already linked to a different advertisement campaign. Finance reconciliation is required.');
+    }
+
+    const hasCampaignPurchaseSnapshot = Boolean(tx.requestedCampaignPurchase || tx.campaignPurchaseSnapshot);
     const updates: Record<string, any> = {
-      adIdRef: adId,
-      ...(tx.type === 'Wallet Deposit' && tx.requestedCampaignPurchase
-        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: adId }
+      adIdRef: String(adId),
+      ...(tx.type === 'Wallet Deposit' && hasCampaignPurchaseSnapshot
+        ? { campaignPurchaseStatus: 'CAMPAIGN_SUBMITTED', campaignId: String(adId) }
         : {}),
       updatedAt: new Date().toISOString()
     };
@@ -584,7 +590,11 @@ export class PaymentRepository {
         updates.jobTitleRef = adTitle;
       }
     }
-    return await this.updateAsync(txId, updates);
+    const linked = await this.updateAsync(String(tx.id), updates);
+    if (!linked || String(linked.adIdRef || '') !== String(adId)) {
+      throw new Error('Advertisement campaign link could not be confirmed in the payment transaction.');
+    }
+    return linked;
   }
 
   static async linkJob(txId: string, jobId: string, jobTitle?: string): Promise<any | null> {

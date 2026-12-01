@@ -236,7 +236,9 @@ export class AdRepository {
     if (!usesMongo()) return this.create(adData);
     await ensureLegacyAdsMigrated();
     const collection = await getAdsCollection();
-    await collection.createIndex({ id: 1 }, { unique: true });
+    // The unique id index is provisioned in MongoDB, not created during campaign submission.
+    // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
+    // prevents every new campaign submission from depending on index-management privileges.
     const now = new Date().toISOString();
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,

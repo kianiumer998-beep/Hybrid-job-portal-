@@ -151,7 +151,17 @@ export async function authMiddleware(req: any, res: any, next: any) {
   }
 
   const payload = verifyToken(token);
-  if (payload && (ADMIN_ROLES as readonly string[]).includes(payload.role)) {
+  // An invalid/expired supplied token must not silently become an anonymous request.
+  // Otherwise account-scoped GET routes can return public-only data with HTTP 200,
+  // making private campaign history and admin approval queues appear to disappear.
+  if (!payload) {
+    return res.status(401).json({
+      success: false,
+      message: 'Your session is invalid or expired. Please log in again.'
+    });
+  }
+
+  if ((ADMIN_ROLES as readonly string[]).includes(payload.role)) {
     try {
       const userId = payload.userId || payload.id;
       const dbUser = userId ? await UserRepository.getByIdAsync(userId) : null;

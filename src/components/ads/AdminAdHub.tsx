@@ -1327,15 +1327,17 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               <div>
                 <div className="flex items-center space-x-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                    Live Rate Card · Single Source of Truth
+                    {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Placement Settings' : 'Live Rate Card · Single Source of Truth'}
                   </span>
                 </div>
                 <h3 className="text-lg font-black text-white flex items-center space-x-2 mt-1">
                   <Settings className="w-5 h-5 text-emerald-400" />
-                  <span>Advertising Rate Card &amp; Matrix Configuration</span>
+                  <span>{mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Global Configuration' : 'Advertising Rate Card &amp; Matrix Configuration'}</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Configure base duration rates, placement multipliers, slot caps, and page distribution charges. Updates take effect immediately in the user campaign calculator.
+                  {mode === 'rate-card-only' && pricingSubTab === 'mini-bar'
+                    ? 'Configure only Mini Bar enable/disable, its own rates, active slots, rotation and desktop/mobile appearance. Campaign start/end dates remain part of each individual campaign.'
+                    : 'Configure base duration rates, placement multipliers, slot caps, and page distribution charges. Updates take effect immediately in the user campaign calculator.'}
                 </p>
               </div>
 

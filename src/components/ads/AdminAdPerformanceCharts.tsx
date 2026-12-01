@@ -101,6 +101,7 @@ export const AdminAdPerformanceCharts: React.FC<AdminAdPerformanceChartsProps> =
   const placementBreakdownData = useMemo(() => {
     const placementMap: Record<AdPlacement, { name: string; impressions: number; clicks: number; count: number; spend: number }> = {
       'top-header': { name: 'Top Header', impressions: 0, clicks: 0, count: 0, spend: 0 },
+      'top-header-mini-bar': { name: 'Mini Header Bar', impressions: 0, clicks: 0, count: 0, spend: 0 },
       'feed-inline': { name: 'Feed Inline', impressions: 0, clicks: 0, count: 0, spend: 0 },
       'popup-modal': { name: 'Popup Modal', impressions: 0, clicks: 0, count: 0, spend: 0 },
       'toast-float': { name: 'Toast Alert', impressions: 0, clicks: 0, count: 0, spend: 0 },

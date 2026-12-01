@@ -46,7 +46,6 @@ import {
 } from './components/ads/RotatingPlacementWidgets';
 import { 
   Advertisement, 
-  INITIAL_ADVERTISEMENTS, 
   AdPricingConfig, 
   DEFAULT_AD_PRICING_CONFIG,
   CampaignCustomizationConfig,
@@ -660,7 +659,7 @@ export default function App() {
   }, []);
 
   // Advertisements State (Single Backend Source of Truth via /api/ads)
-  const [advertisements, setAdvertisements] = useState<Advertisement[]>(INITIAL_ADVERTISEMENTS);
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
 
   const loadBackendAds = useCallback(async () => {
     try {
@@ -678,8 +677,12 @@ export default function App() {
         try {
           localStorage.removeItem('hybrid_portal_ads');
         } catch {}
+      } else {
+        setAdvertisements([]);
       }
     } catch (err) {
+      // Campaign data is backend-owned. Never keep or restore mock/JSON seed campaigns on API failure.
+      setAdvertisements([]);
       console.error('[App] Failed to load advertisements from backend /api/ads:', err);
     }
   }, [normalizeBackendAd]);

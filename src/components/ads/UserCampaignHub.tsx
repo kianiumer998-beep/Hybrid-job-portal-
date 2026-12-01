@@ -184,12 +184,14 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
     const allowedPageIds = initialPlacement === 'feed-inline'
       ? ['jobs']
-      : enabledPlacement.allowedPageIds;
+      : initialPlacement === 'top-header'
+        ? ['all']
+        : enabledPlacement.allowedPageIds;
     if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
       setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
     }
   }, [initialPlacement, initialCampaignPurchaseTxId, navigationNonce, campaignConfig.placementOptions]);
-  const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['alerts']);
+  const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['all']);
   
   // Duration State
   const [selectedDurationId, setSelectedDurationId] = useState<string>('fullday-24h');
@@ -1184,7 +1186,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       }
                       const allowedPageIds = nextPlacement === 'feed-inline'
                         ? ['jobs']
-                        : nextPlacementOption?.allowedPageIds;
+                        : nextPlacement === 'top-header'
+                          ? ['all']
+                          : nextPlacementOption?.allowedPageIds;
                       if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
                         setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
                       }

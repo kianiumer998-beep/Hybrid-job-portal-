@@ -240,6 +240,8 @@ export class AdRepository {
     // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
     // prevents every new campaign submission from depending on index-management privileges.
     const now = new Date().toISOString();
+    // Store authenticated ownership consistently for both current and legacy account readers.
+    const authenticatedOwnerId = String(adData.submittedByUserId || '').trim();
     const newAd: AdvertisementRecord = {
       id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       title: adData.title || 'Untitled Advertisement',
@@ -249,7 +251,14 @@ export class AdRepository {
       updatedAt: now,
       clicks: adData.clicks ?? 0,
       impressions: adData.impressions ?? 0,
-      ...adData
+      ...adData,
+      ...(authenticatedOwnerId ? {
+        submittedByUserId: authenticatedOwnerId,
+        ownerUserId: authenticatedOwnerId,
+        advertiserUserId: authenticatedOwnerId,
+        createdByUserId: authenticatedOwnerId,
+        userId: authenticatedOwnerId
+      } : {})
     };
     await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
     return newAd;

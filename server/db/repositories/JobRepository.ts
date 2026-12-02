@@ -44,6 +44,20 @@ export interface JobFilterOptions {
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
 }
 
+function validJobTimestamp(value: any): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+function firstValidJobTimestamp(...values: any[]): string | null {
+  for (const value of values) {
+    const parsed = validJobTimestamp(value);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
 function applySubscriptionPostingSlotExpiry(job: any, now = Date.now()): any {
   if (!job || !job.subscriptionSlotFeatureId || !job.subscriptionSlotExpiresAt) return job;
   const expiresAt = Date.parse(String(job.subscriptionSlotExpiresAt));
@@ -1013,10 +1027,19 @@ export class JobRepository {
       slug,
       country: resolvedCountry,
       status: jobData.status || 'Approved',
-      createdAt: jobData.createdAt || now,
+      createdAt: validJobTimestamp(jobData.createdAt) || now,
       updatedAt: now,
       applicationsCount: typeof jobData.applicationsCount === 'number' ? jobData.applicationsCount : 0
     };
+
+    if (newJob.status === 'Approved') {
+      const publishAt = firstValidJobTimestamp(
+        jobData.approvedAt, jobData.verifiedDate, jobData.publishedAt
+      ) || now;
+      newJob.approvedAt = validJobTimestamp(jobData.approvedAt) || publishAt;
+      newJob.verifiedDate = validJobTimestamp(jobData.verifiedDate) || publishAt;
+      newJob.publishedAt = validJobTimestamp(jobData.publishedAt) || publishAt;
+    }
 
     if (existingDoc) {
       newJob = JobRepository.applyLocationProtection(newJob, existingDoc);
@@ -1160,9 +1183,18 @@ export class JobRepository {
         id,
         slug,
         status: autoApprove ? 'Approved' : 'Pending',
-        createdAt: j.createdAt || now,
+        createdAt: validJobTimestamp(j.createdAt) || now,
         updatedAt: now
       };
+
+      if (rawDoc.status === 'Approved') {
+        const publishAt = firstValidJobTimestamp(
+          j.approvedAt, j.verifiedDate, j.publishedAt
+        ) || now;
+        rawDoc.approvedAt = validJobTimestamp(j.approvedAt) || publishAt;
+        rawDoc.verifiedDate = validJobTimestamp(j.verifiedDate) || publishAt;
+        rawDoc.publishedAt = validJobTimestamp(j.publishedAt) || publishAt;
+      }
 
       const existingDoc = existingDocsMap.get(id);
       if (existingDoc) {
@@ -2035,7 +2067,9 @@ export class JobRepository {
           {
             $set: {
               status: 'Approved',
-              verifiedDate: existing.verifiedDate || new Date().toISOString()
+              approvedAt: firstValidJobTimestamp(existing.approvedAt, existing.verifiedDate, existing.publishedAt) || new Date().toISOString(),
+              verifiedDate: firstValidJobTimestamp(existing.verifiedDate, existing.approvedAt, existing.publishedAt) || new Date().toISOString(),
+              publishedAt: firstValidJobTimestamp(existing.publishedAt, existing.approvedAt, existing.verifiedDate) || new Date().toISOString()
             }
           },
           { returnDocument: 'after' }
@@ -2070,7 +2104,9 @@ export class JobRepository {
         ...liveWithoutMongoId,
         id,
         status: 'Approved',
-        verifiedDate: existingLive.verifiedDate || now,
+        approvedAt: firstValidJobTimestamp(existingLive.approvedAt, existingLive.verifiedDate, existingLive.publishedAt) || now,
+        verifiedDate: firstValidJobTimestamp(existingLive.verifiedDate, existingLive.approvedAt, existingLive.publishedAt) || now,
+        publishedAt: firstValidJobTimestamp(existingLive.publishedAt, existingLive.approvedAt, existingLive.verifiedDate) || now,
         updatedAt: now,
         applicationsCount: Math.max(existingAppCount, pendingAppCount)
       };
@@ -2112,7 +2148,9 @@ export class JobRepository {
       ...pendingWithoutMongoId,
       id,
       status: 'Approved',
+      approvedAt: now,
       verifiedDate: now,
+      publishedAt: now,
       updatedAt: now
     };
 

@@ -26,7 +26,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Job, HomepagePrioritySlotConfig } from '../types/job';
-import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../types/ad';
+import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../types/ad';
 import { getRotatedItems } from '../utils/adRotation';
 import { sanitizeJobTitle, sanitizeJobCompanyName, sanitizeJobTags } from '../utils/jobSanitizer';
 import { InlineFeedAd } from './ads/InlineFeedAd';
@@ -114,6 +114,7 @@ interface JobListingsProps {
   feedInlineSettings?: FeedInlineAdSettings;
   bannerDimensions?: BannerDimensionSettings;
   feedCardAppearance?: FeedCardAppearanceSettings;
+  feedImageLayout?: PlacementImageLayoutConfig;
   onAdClick?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   jobCardDesign?: JobCardDesignConfig;
@@ -124,6 +125,8 @@ interface JobListingsProps {
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
   onJobsCta?: (tierId: 'vip' | 'pinned' | 'featured' | 'urgent' | 'future') => void;
   onPaidAdCta?: (ad: Advertisement) => void;
+  inlineMiniBar?: React.ReactNode;
+  inlineMiniBarPosition?: 'left' | 'right';
 }
 
 export const JobListings: React.FC<JobListingsProps> = ({
@@ -142,6 +145,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
   feedInlineSettings,
   bannerDimensions,
   feedCardAppearance,
+  feedImageLayout,
   onAdClick,
   onNavigateTab,
   jobCardDesign,
@@ -151,7 +155,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
   showAdOpportunity = true,
   adOpportunityDisplay,
   onJobsCta,
-  onPaidAdCta
+  onPaidAdCta,
+  inlineMiniBar,
+  inlineMiniBarPosition = 'right'
 }) => {
   // Local state fallback if not controlled from parent
   const [internalPage, setInternalPage] = useState<number>(1);
@@ -285,14 +291,22 @@ export const JobListings: React.FC<JobListingsProps> = ({
     feedInlineRule.displayMode === 'placement_level' ||
     (feedInlineRule.displayMode === 'manual' && (feedInlineRule.showOnCategory || feedInlineRule.showOnPlacement))
   );
+  const feedInlineCtaPosition: 'top' | 'bottom' = feedInlineRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
   const jobTierRule = availablePaidJobTier ? adOpportunityDisplay?.jobTiers?.[availablePaidJobTier] : undefined;
   const showJobOpportunityCta = Boolean(availablePaidJobTier && onJobsCta) && jobTierRule?.enabled !== false && (
     !jobTierRule ||
     jobTierRule.displayMode === 'whole_category' ||
     jobTierRule.displayMode === 'placement_level' ||
-    jobTierRule.displayMode === 'each_card' ||
-    (jobTierRule.displayMode === 'manual' && (jobTierRule.showOnCategory || jobTierRule.showOnPlacement || jobTierRule.showOnEachCard))
+    (jobTierRule.displayMode === 'manual' && (jobTierRule.showOnCategory || jobTierRule.showOnPlacement))
   );
+  const jobTierCtaPosition: 'top' | 'bottom' = jobTierRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+  const showJobEachCardCtaForTier = (tier: string): tier is 'vip' | 'pinned' | 'featured' | 'urgent' | 'future' => {
+    if (!onJobsCta) return false;
+    if (tier !== 'vip' && tier !== 'pinned' && tier !== 'featured' && tier !== 'urgent' && tier !== 'future') return false;
+    const rule = adOpportunityDisplay?.jobTiers?.[tier];
+    if (!rule || rule.enabled === false) return false;
+    return rule.displayMode === 'each_card' || (rule.displayMode === 'manual' && Boolean(rule.showOnEachCard));
+  };
 
   const totalStandardJobs = standardJobs.length;
   const totalPages = Math.max(1, Math.ceil(totalStandardJobs / postsPerPage));
@@ -532,7 +546,17 @@ export const JobListings: React.FC<JobListingsProps> = ({
                         {design.visibility.urgentBadge && job.urgent && <Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />}
                         {design.visibility.featuredBadge && job.featured && <Sparkles className="w-3.5 h-3.5 text-purple-400" />}
                    </div>
-                   <div className="flex items-center gap-1.5">
+                   <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                       {isPriorityCard && showJobEachCardCtaForTier(activeTier) && onJobsCta && (
+                            <button
+                              type="button"
+                              onClick={() => onJobsCta(activeTier)}
+                              className="inline-flex items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2 py-1 text-[9px] font-black text-sky-200 hover:border-sky-300 hover:bg-sky-400/25 cursor-pointer"
+                            >
+                              <Briefcase className="h-2.5 w-2.5 text-sky-300" />
+                              <span>Your Job Here</span>
+                            </button>
+                       )}
                        {design.visibility.detailsButton && (
                             <button 
                                 onClick={() => onSelectJob(job)}
@@ -711,6 +735,16 @@ export const JobListings: React.FC<JobListingsProps> = ({
             )}
           </div>
           <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+            {isPriorityCard && showJobEachCardCtaForTier(activeTier) && onJobsCta && (
+              <button
+                type="button"
+                onClick={() => onJobsCta(activeTier)}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2 py-1 text-[9px] font-black text-sky-200 hover:border-sky-300 hover:bg-sky-400/25 cursor-pointer"
+              >
+                <Briefcase className="h-2.5 w-2.5 text-sky-300" />
+                <span>Your Job Here</span>
+              </button>
+            )}
             {design.visibility.detailsButton && (
                 <button
                     onClick={() => onSelectJob(job)}
@@ -825,7 +859,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 {priorityList.length} Top Slots
               </span>
             </div>
-            {showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
+            {jobTierCtaPosition === 'top' && showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
               <button
                 type="button"
                 onClick={() => onJobsCta(availablePaidJobTier)}
@@ -841,6 +875,20 @@ export const JobListings: React.FC<JobListingsProps> = ({
           <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-3 sm:gap-4`}>
             {priorityList.map((job, idx) => renderJobCard(job, idx, true))}
           </div>
+          {jobTierCtaPosition === 'bottom' && showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => onJobsCta(availablePaidJobTier)}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.16)] transition-all hover:border-sky-300 hover:bg-sky-400/25 cursor-pointer"
+                aria-label="Explore paid job posting placements"
+              >
+                <Briefcase className="h-2.5 w-2.5 text-sky-300" />
+                <span>Your Job Here</span>
+                <ArrowRight className="h-2.5 w-2.5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -862,56 +910,86 @@ export const JobListings: React.FC<JobListingsProps> = ({
         )}
       </div>
 
-      {((showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0) || (priorityList.length === 0 && showJobOpportunityCta && availablePaidJobTier && onJobsCta)) && (
-        <div className="flex flex-wrap items-center justify-end gap-2 -mt-1 mb-3">
-          {showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0 && (
-            <button
-              type="button"
-              onClick={() => onAdClick?.({
-                id: 'demo-your-ad-here',
-                title: 'Your Ad Here — Inline Job Feed',
-                type: 'banner',
-                placement: 'feed-inline',
-                targetPages: ['jobs'],
-                status: 'active',
-                approvalStatus: 'Approved',
-                submittedByUserId: 'system-demo',
-                submittedByUserName: 'Platform Promotion',
-                headline: 'Your Ad Here',
-                bodyText: 'Promote your company or campaign in the job feed.',
-                badgeText: 'Advertise Here',
-                ctaText: 'Choose Ad Package',
-                ctaUrl: '',
-                theme: 'amber',
-                dismissable: false,
-                impressions: 0,
-                clicks: 0,
-                createdAt: new Date().toISOString(),
-                durationUnit: 'days',
-                durationValue: 1
-              } as Advertisement)}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-              aria-label="Advertise in the job feed"
-            >
-              <Megaphone className="h-2.5 w-2.5 text-amber-300" />
-              <span>Your Ad Here</span>
-              <ArrowRight className="h-2.5 w-2.5" />
-            </button>
-          )}
-          {priorityList.length === 0 && showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
-            <button
-              type="button"
-              onClick={() => onJobsCta(availablePaidJobTier)}
-              className="inline-flex items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.16)] transition-all hover:border-sky-300 hover:bg-sky-400/25 cursor-pointer"
-              aria-label="Explore paid job posting placements"
-            >
-              <Briefcase className="h-2.5 w-2.5 text-sky-300" />
-              <span>Your Job Here</span>
-              <ArrowRight className="h-2.5 w-2.5" />
-            </button>
-          )}
-        </div>
-      )}
+      {(() => {
+        const showFeedBtnTop = feedInlineCtaPosition === 'top' && showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0;
+        const showJobBtnTop = priorityList.length === 0 && jobTierCtaPosition === 'top' && showJobOpportunityCta && availablePaidJobTier && onJobsCta;
+        if (!showFeedBtnTop && !showJobBtnTop) return null;
+        const feedBtn = showFeedBtnTop ? (
+          <button
+            type="button"
+            onClick={() => onAdClick?.({
+              id: 'demo-your-ad-here',
+              title: 'Your Ad Here — Inline Job Feed',
+              type: 'banner',
+              placement: 'feed-inline',
+              targetPages: ['jobs'],
+              status: 'active',
+              approvalStatus: 'Approved',
+              submittedByUserId: 'system-demo',
+              submittedByUserName: 'Platform Promotion',
+              headline: 'Your Ad Here',
+              bodyText: 'Promote your company or campaign in the job feed.',
+              badgeText: 'Advertise Here',
+              ctaText: 'Choose Ad Package',
+              ctaUrl: '',
+              theme: 'amber',
+              dismissable: false,
+              impressions: 0,
+              clicks: 0,
+              createdAt: new Date().toISOString(),
+              durationUnit: 'days',
+              durationValue: 1
+            } as Advertisement)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+            aria-label="Advertise in the job feed"
+          >
+            <Megaphone className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+            <span>Your Ad Here</span>
+            <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+          </button>
+        ) : null;
+        const jobBtn = showJobBtnTop && availablePaidJobTier && onJobsCta ? (
+          <button
+            type="button"
+            onClick={() => onJobsCta(availablePaidJobTier)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.16)] transition-all hover:border-sky-300 hover:bg-sky-400/25 whitespace-nowrap cursor-pointer"
+            aria-label="Explore paid job posting placements"
+          >
+            <Briefcase className="h-2.5 w-2.5 text-sky-300 shrink-0" />
+            <span>Your Job Here</span>
+            <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+          </button>
+        ) : null;
+        return (
+          <div className="space-y-2 -mt-1 mb-3">
+            {feedBtn && (
+              <div className={`flex items-center gap-2 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
+                {inlineMiniBar ? (
+                  inlineMiniBarPosition === 'left' ? (
+                    <>
+                      {feedBtn}
+                      {inlineMiniBar}
+                    </>
+                  ) : (
+                    <>
+                      {inlineMiniBar}
+                      {feedBtn}
+                    </>
+                  )
+                ) : (
+                  <>
+                    {feedBtn}
+                    {jobBtn}
+                  </>
+                )}
+              </div>
+            )}
+            {(!feedBtn || inlineMiniBar) && jobBtn && (
+              <div className="flex justify-end">{jobBtn}</div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 3. STANDARD JOBS GRID */}
       <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-2 sm:gap-4`}>
@@ -965,6 +1043,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                   bannerDimensions={bannerDimensions}
                   feedCardAppearance={feedCardAppearance}
                   feedInlineSettings={feedInlineSettings}
+                  imageLayout={feedImageLayout}
                   onPaidAdCta={onPaidAdCta}
                 />
               );
@@ -975,6 +1054,87 @@ export const JobListings: React.FC<JobListingsProps> = ({
           });
         })()}
       </div>
+
+      {(() => {
+        const showFeedBtnBottom = feedInlineCtaPosition === 'bottom' && showFeedInlineOpportunity && hasAvailableFeedAdSlot && activeFeedAdCount === 0;
+        const showJobBtnBottom = priorityList.length === 0 && jobTierCtaPosition === 'bottom' && showJobOpportunityCta && availablePaidJobTier && onJobsCta;
+        if (!showFeedBtnBottom && !showJobBtnBottom) return null;
+        const feedBtn = showFeedBtnBottom ? (
+          <button
+            type="button"
+            onClick={() => onAdClick?.({
+              id: 'demo-your-ad-here',
+              title: 'Your Ad Here — Inline Job Feed',
+              type: 'banner',
+              placement: 'feed-inline',
+              targetPages: ['jobs'],
+              status: 'active',
+              approvalStatus: 'Approved',
+              submittedByUserId: 'system-demo',
+              submittedByUserName: 'Platform Promotion',
+              headline: 'Your Ad Here',
+              bodyText: 'Promote your company or campaign in the job feed.',
+              badgeText: 'Advertise Here',
+              ctaText: 'Choose Ad Package',
+              ctaUrl: '',
+              theme: 'amber',
+              dismissable: false,
+              impressions: 0,
+              clicks: 0,
+              createdAt: new Date().toISOString(),
+              durationUnit: 'days',
+              durationValue: 1
+            } as Advertisement)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+            aria-label="Advertise in the job feed"
+          >
+            <Megaphone className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+            <span>Your Ad Here</span>
+            <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+          </button>
+        ) : null;
+        const jobBtn = showJobBtnBottom && availablePaidJobTier && onJobsCta ? (
+          <button
+            type="button"
+            onClick={() => onJobsCta(availablePaidJobTier)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/65 bg-sky-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.16)] transition-all hover:border-sky-300 hover:bg-sky-400/25 whitespace-nowrap cursor-pointer"
+            aria-label="Explore paid job posting placements"
+          >
+            <Briefcase className="h-2.5 w-2.5 text-sky-300 shrink-0" />
+            <span>Your Job Here</span>
+            <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+          </button>
+        ) : null;
+        return (
+          <div className="space-y-2 mt-2">
+            {feedBtn && (
+              <div className={`flex items-center gap-2 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
+                {inlineMiniBar ? (
+                  inlineMiniBarPosition === 'left' ? (
+                    <>
+                      {feedBtn}
+                      {inlineMiniBar}
+                    </>
+                  ) : (
+                    <>
+                      {inlineMiniBar}
+                      {feedBtn}
+                    </>
+                  )
+                ) : (
+                  <>
+                    {feedBtn}
+                    {jobBtn}
+                  </>
+                )}
+              </div>
+            )}
+            {(!feedBtn || inlineMiniBar) && jobBtn && (
+              <div className="flex justify-end">{jobBtn}</div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* BOTTOM PAGINATION CONTROLS BAR */}
       {totalPages > 1 && (

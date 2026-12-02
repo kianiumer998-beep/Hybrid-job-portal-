@@ -13,7 +13,22 @@ export type AdPlacement =
   | 'promo-discount-banner'  // Paid promotional discount banner in landing page promo section
   | 'dynamic-announcement-card'; // Paid announcement card in landing page announcements section
 
-export type MiniBarDisplayLocation = 'top-header' | 'below-announcement' | 'below-announcement-campaign' | 'below-promo-banner' | 'before-job-feed' | 'inline-job-feed';
+export type MiniBarDisplayLocation =
+  | 'top-header'
+  | 'below-top-header'
+  | 'below-announcement'
+  | 'above-promo-banner'
+  | 'below-promo-banner'
+  | 'above-announcement-campaign'
+  | 'below-announcement-campaign'
+  | 'before-job-feed'
+  | 'inline-job-feed';
+
+export type MiniBarYourAdHereSyncLocation =
+  | 'top-header'
+  | 'promo-discount-banner'
+  | 'dynamic-announcement-card'
+  | 'feed-inline';
 
 export type AdStatus = 'active' | 'paused' | 'pending' | 'pending_approval' | 'rejected' | 'completed' | 'draft';
 
@@ -185,6 +200,125 @@ export const DEFAULT_FEED_CARD_APPEARANCE: FeedCardAppearanceSettings = {
   paddingPreset: 'standard'
 };
 
+export type PlacementImageLayoutKey =
+  | 'top-header'
+  | 'feed-inline'
+  | 'popup-modal'
+  | 'toast-float'
+  | 'sidebar'
+  | 'promo-discount-banner'
+  | 'dynamic-announcement-card';
+
+export type CreativeImageMode = 'left' | 'right' | 'top' | 'background' | 'hidden';
+export type CreativeImageFit = 'contain' | 'cover';
+
+export interface PlacementImageLayoutConfig {
+  enabled?: boolean;
+  layoutMode: CreativeImageMode;
+  imagePercent: number; // 15 to 70 (% allocated to image vs 100 - imagePercent % written content)
+  imageFit: CreativeImageFit; // 'contain' shows full image without cropping; 'cover' fills frame
+  imageAspectPreset?: 'auto' | 'compact' | 'balanced' | 'tall';
+  backgroundOverlayOpacity?: number; // 20 to 95 (% dark gradient overlay in background mode)
+  imageFocalPosition?: 'center' | 'top' | 'bottom';
+  frameStyle?: 'clean' | 'glass' | 'bordered';
+}
+
+export const DEFAULT_PLACEMENT_IMAGE_LAYOUTS: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig> = {
+  'top-header': {
+    enabled: true,
+    layoutMode: 'left',
+    imagePercent: 20,
+    imageFit: 'contain',
+    imageAspectPreset: 'compact',
+    backgroundOverlayOpacity: 70,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  },
+  'feed-inline': {
+    enabled: true,
+    layoutMode: 'left',
+    imagePercent: 30,
+    imageFit: 'contain',
+    imageAspectPreset: 'balanced',
+    backgroundOverlayOpacity: 68,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  },
+  'popup-modal': {
+    enabled: true,
+    layoutMode: 'top',
+    imagePercent: 35,
+    imageFit: 'contain',
+    imageAspectPreset: 'balanced',
+    backgroundOverlayOpacity: 72,
+    imageFocalPosition: 'center',
+    frameStyle: 'clean'
+  },
+  'toast-float': {
+    enabled: true,
+    layoutMode: 'left',
+    imagePercent: 25,
+    imageFit: 'contain',
+    imageAspectPreset: 'compact',
+    backgroundOverlayOpacity: 75,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  },
+  sidebar: {
+    enabled: true,
+    layoutMode: 'top',
+    imagePercent: 35,
+    imageFit: 'contain',
+    imageAspectPreset: 'balanced',
+    backgroundOverlayOpacity: 70,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  },
+  'promo-discount-banner': {
+    enabled: true,
+    layoutMode: 'right',
+    imagePercent: 25,
+    imageFit: 'contain',
+    imageAspectPreset: 'compact',
+    backgroundOverlayOpacity: 65,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  },
+  'dynamic-announcement-card': {
+    enabled: true,
+    layoutMode: 'left',
+    imagePercent: 30,
+    imageFit: 'contain',
+    imageAspectPreset: 'balanced',
+    backgroundOverlayOpacity: 68,
+    imageFocalPosition: 'center',
+    frameStyle: 'glass'
+  }
+};
+
+export function resolvePlacementImageLayout(
+  layouts: Partial<Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>> | undefined,
+  placement: PlacementImageLayoutKey
+): Required<PlacementImageLayoutConfig> {
+  const defaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS[placement];
+  const saved = layouts?.[placement];
+  const rawPercent = Number(saved?.imagePercent ?? defaults.imagePercent);
+  const clampedPercent = Number.isFinite(rawPercent) ? Math.min(70, Math.max(15, Math.round(rawPercent))) : defaults.imagePercent;
+  const rawOverlay = Number(saved?.backgroundOverlayOpacity ?? defaults.backgroundOverlayOpacity ?? 68);
+  const clampedOverlay = Number.isFinite(rawOverlay) ? Math.min(95, Math.max(20, Math.round(rawOverlay))) : 68;
+
+  return {
+    enabled: saved?.enabled !== undefined ? saved.enabled !== false : defaults.enabled !== false,
+    layoutMode: saved?.layoutMode || defaults.layoutMode,
+    imagePercent: clampedPercent,
+    imageFit: saved?.imageFit || defaults.imageFit,
+    imageAspectPreset: saved?.imageAspectPreset || defaults.imageAspectPreset || 'balanced',
+    backgroundOverlayOpacity: clampedOverlay,
+    imageFocalPosition: saved?.imageFocalPosition || defaults.imageFocalPosition || 'center',
+    frameStyle: saved?.frameStyle || defaults.frameStyle || 'glass'
+  };
+}
+
 export interface PromoDiscountBanner {
   id: string;
   isEnabled: boolean;
@@ -279,29 +413,42 @@ export interface CampaignPlacementOption {
   miniBarShowSponsoredLabel?: boolean;
   miniBarScrollDirection?: 'left-to-right' | 'right-to-left';
   miniBarScrollDurationSeconds?: number;
+  miniBarYourAdHerePosition?: 'right' | 'left';
+  miniBarYourAdHereText?: string;
+  miniBarTheme?: 'emerald' | 'amber' | 'indigo' | 'slate';
+  miniBarShowFallbackTicker?: boolean;
+  miniBarSyncWithYourAdHere?: boolean;
+  miniBarYourAdHereSyncLocations?: MiniBarYourAdHereSyncLocation[];
   rotationSettings?: PlacementRotationConfig;
 }
 
 export type AdOpportunityDisplayMode = 'whole_category' | 'each_card' | 'placement_level' | 'manual';
-export interface AdOpportunityPlacementRule { enabled: boolean; displayMode: AdOpportunityDisplayMode; showOnCategory: boolean; showOnPlacement: boolean; showOnEachCard: boolean; }
+export interface AdOpportunityPlacementRule {
+  enabled: boolean;
+  displayMode: AdOpportunityDisplayMode;
+  showOnCategory: boolean;
+  showOnPlacement: boolean;
+  showOnEachCard: boolean;
+  ctaPosition?: 'top' | 'bottom';
+}
 export interface AdOpportunityDisplayConfig { jobTiers: Record<'vip' | 'pinned' | 'featured' | 'urgent' | 'future', AdOpportunityPlacementRule>; adPlacements: Record<string, AdOpportunityPlacementRule>; }
 export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig = {
  jobTiers: {
-  vip: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  pinned: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  featured: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  urgent: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  future: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false }
+  vip: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  pinned: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  featured: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  urgent: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  future: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' }
  },
  adPlacements: {
-  'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'toast-float': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'promo-discount-banner': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
-  'dynamic-announcement-card': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false },
+  'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'toast-float': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'promo-discount-banner': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'dynamic-announcement-card': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
  }
 };
 export interface CampaignCustomizationConfig {
@@ -318,6 +465,7 @@ export interface CampaignCustomizationConfig {
   bannerBehavior?: BannerBehaviorSettings;
   popupAppearance?: PopupAppearanceSettings;
   feedCardAppearance?: FeedCardAppearanceSettings;
+  placementImageLayouts?: Partial<Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>>;
   promoBanners: PromoDiscountBanner[];
   jobPostingFeeSettings?: JobPostingFeeSettings;
   formRules: {
@@ -328,6 +476,13 @@ export interface CampaignCustomizationConfig {
     allowDirectSms: boolean;
     instantPublishForPro: boolean;
     adminFreeCampaignBypass: boolean; // Admin can create campaigns 100% free
+  };
+  textLimits?: {
+    headingMaxLength: number;
+    descriptionMaxLength: number;
+    badgeMaxLength: number;
+    ctaLabelMaxLength: number;
+    enabled: boolean;
   };
 }
 
@@ -544,6 +699,10 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
     miniBarLocations: ['top-header'],
     miniBarScrollDirection: 'right-to-left',
     miniBarScrollDurationSeconds: 18,
+    miniBarYourAdHerePosition: 'right',
+    miniBarYourAdHereText: 'Your Ad Here',
+    miniBarTheme: 'emerald',
+    miniBarShowFallbackTicker: true,
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
   },
   {
@@ -713,6 +872,7 @@ export const DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG: CampaignCustomizationConfig 
   bannerBehavior: DEFAULT_BANNER_BEHAVIOR,
   popupAppearance: DEFAULT_POPUP_APPEARANCE,
   feedCardAppearance: DEFAULT_FEED_CARD_APPEARANCE,
+  placementImageLayouts: DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   promoBanners: DEFAULT_PROMO_BANNERS,
   jobPostingFeeSettings: {
     isFreeAll: false,
@@ -728,6 +888,13 @@ export const DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG: CampaignCustomizationConfig 
     allowDirectSms: true,
     instantPublishForPro: false,
     adminFreeCampaignBypass: true
+  },
+  textLimits: {
+    headingMaxLength: 60,
+    descriptionMaxLength: 200,
+    badgeMaxLength: 30,
+    ctaLabelMaxLength: 30,
+    enabled: true
   }
 };
 

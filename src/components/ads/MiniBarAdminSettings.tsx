@@ -5,14 +5,21 @@ import {
   PlacementRotationConfig,
   PlacementSequenceMode,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  MiniBarDisplayLocation
+  MiniBarDisplayLocation,
+  MiniBarYourAdHereSyncLocation,
+  AdOpportunityPlacementRule
 } from '../../types/ad';
+import MiniBarTicker from './MiniBarTicker';
 
 interface MiniBarAdminSettingsProps {
   placement: CampaignPlacementOption;
   pricing: AdPricingConfig;
+  showYourAdHere?: boolean;
+  adPlacements?: Record<string, AdOpportunityPlacementRule>;
   onUpdatePlacement: (updates: Partial<CampaignPlacementOption>) => void;
+  onUpdatePlacementRule?: (placementKey: string, updates: Partial<AdOpportunityPlacementRule>) => void;
   onToggleEnabled: (enabled: boolean) => void;
+  onToggleYourAdHere?: (enabled: boolean) => void;
   onUpdateMultiplier: (value: number) => void;
   onUpdateRotation: (updates: Partial<PlacementRotationConfig>) => void;
   onSave: () => void;
@@ -23,8 +30,12 @@ interface MiniBarAdminSettingsProps {
 const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
   placement,
   pricing,
+  showYourAdHere = true,
+  adPlacements,
   onUpdatePlacement,
+  onUpdatePlacementRule,
   onToggleEnabled,
+  onToggleYourAdHere,
   onUpdateMultiplier,
   onUpdateRotation,
   onSave,
@@ -59,13 +70,25 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
     ? placement.miniBarLocations
     : ['top-header'];
   const locations: { id: MiniBarDisplayLocation; label: string; description: string }[] = [
-    { id: 'top-header', label: 'Top / Your Ad Here area', description: 'Compact ticker in the top commercial area; existing Top Header Banner remains untouched.' },
+    { id: 'top-header', label: 'Top of Top Header Banner', description: 'Runs above the Top Header Banner at the very top of the page.' },
+    { id: 'below-top-header', label: 'Bottom of Top Header Banner', description: 'Runs immediately below the Top Header Banner.' },
     { id: 'below-announcement', label: 'Below site announcement', description: 'Immediately after the site-wide announcement message.' },
-    { id: 'below-announcement-campaign', label: 'Below announcement campaign cards', description: 'After the landing page announcement / promotional card block.' },
+    { id: 'above-promo-banner', label: 'Above promotional banner', description: 'Appears right above the Promotional Discount Banner section.' },
     { id: 'below-promo-banner', label: 'Below promotional banner', description: 'After the landing page promotional banner section.' },
+    { id: 'above-announcement-campaign', label: 'Above announcement campaign cards', description: 'Appears right above the Dynamic Announcement Cards block.' },
+    { id: 'below-announcement-campaign', label: 'Below announcement campaign cards', description: 'After the landing page announcement / promotional card block.' },
     { id: 'before-job-feed', label: 'Future jobs / before job feed', description: 'At the start of the jobs area, before the job cards.' },
     { id: 'inline-job-feed', label: 'Inline job feed', description: 'Within the jobs area, between filters / premium access and job cards.' }
   ];
+  const syncLocationsConfig: { id: MiniBarYourAdHereSyncLocation; label: string }[] = [
+    { id: 'top-header', label: 'Top Header Banner' },
+    { id: 'promo-discount-banner', label: 'Promotional Discount Banner' },
+    { id: 'dynamic-announcement-card', label: 'Dynamic Announcement Cards' },
+    { id: 'feed-inline', label: 'Inline Job Feed' }
+  ];
+  const selectedSyncLocations: MiniBarYourAdHereSyncLocation[] = placement.miniBarYourAdHereSyncLocations?.length
+    ? placement.miniBarYourAdHereSyncLocations
+    : ['top-header', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline'];
 
   return (
     <section className="rounded-2xl border border-emerald-500/25 bg-slate-900 p-4 sm:p-6 space-y-5">
@@ -85,12 +108,18 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 cursor-pointer">
-          <span><span className="block text-xs font-bold text-white">Enable Mini Bar</span><span className="block text-[10px] text-slate-500">User campaign placement aur header display ko enable/disable karta hai.</span></span>
+          <span><span className="block text-xs font-bold text-white">Enable Mini Bar</span><span className="block text-[10px] text-slate-500">Enables or disables the scrolling Mini Bar placement.</span></span>
           <input type="checkbox" checked={placement.isEnabled === true}
             onChange={(e) => onToggleEnabled(e.target.checked)}
             className="h-4 w-4 accent-emerald-400" />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-slate-950 p-3 cursor-pointer">
+          <span><span className="block text-xs font-bold text-amber-200">Show “Your Ad Here” Tab</span><span className="block text-[10px] text-slate-500">Attaches the compact “Your Ad Here” tab back-to-back beside the Mini Bar ticker.</span></span>
+          <input type="checkbox" checked={showYourAdHere !== false}
+            onChange={(e) => onToggleYourAdHere?.(e.target.checked)}
+            className="h-4 w-4 accent-amber-400" />
         </label>
         <label className={labelClass}>
           <span>Maximum active Mini Bar campaigns (slots)</span>
@@ -98,6 +127,36 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
             onChange={(e) => onUpdatePlacement({ maxConcurrentSlots: Math.min(20, Math.max(1, Math.floor(Number(e.target.value) || 1))) })}
             className={fieldClass} />
         </label>
+      </div>
+
+      {/* Live Preview of Attached Single-Row Mini Bar + Your Ad Here Tab */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3 space-y-2">
+        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span>Live Single-Row Preview (Attached Back-to-Back)</span>
+          <span className="text-emerald-400 font-mono">
+            {placement.miniBarYourAdHerePosition === 'left' ? 'Your Ad Here (Left) + Ticker' : 'Ticker + Your Ad Here (Right)'}
+          </span>
+        </div>
+        <div className="rounded-lg overflow-hidden border border-slate-800">
+          <MiniBarTicker
+            ads={[]}
+            currentPage="jobs"
+            onAdClick={() => {}}
+            enabled={true}
+            showYourAdHere={showYourAdHere !== false}
+            onYourAdHereClick={() => {}}
+            yourAdHerePosition={placement.miniBarYourAdHerePosition || 'right'}
+            yourAdHereLabel={placement.miniBarYourAdHereText || 'Your Ad Here'}
+            theme={placement.miniBarTheme || 'emerald'}
+            showFallbackTicker={placement.miniBarShowFallbackTicker !== false}
+            scrollDirection={placement.miniBarScrollDirection || 'right-to-left'}
+            scrollDurationSeconds={placement.miniBarScrollDurationSeconds ?? 18}
+            showSponsoredLabel={placement.miniBarShowSponsoredLabel !== false}
+            desktopFontSize={placement.miniBarDesktopFontSize || 'compact'}
+            mobileFontSize={placement.miniBarMobileFontSize || 'compact'}
+            heightPx={placement.miniBarHeightPx ?? 28}
+          />
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -223,12 +282,137 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
             </table>
           </div>
         </div>
-        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer">
-          <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}
-            onChange={(e) => onUpdatePlacement({ miniBarShowSponsoredLabel: e.target.checked })} className="accent-emerald-400" />
-          Show “Sponsored” label
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+
+        {/* Single Side-by-Side Sync with "Your Ad Here" */}
+        <div className="space-y-3 border-t border-slate-800 pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wide text-amber-200">Side-by-Side Sync with “Your Ad Here”</h4>
+              <p className="mt-0.5 text-[11px] text-slate-400">Run Mini Bar horizontally in the exact same row next to enabled “Your Ad Here” placements without hiding the “Your Ad Here” button.</p>
+            </div>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-amber-500/35 bg-slate-950 px-3 py-2 text-xs font-bold text-amber-200 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={placement.miniBarSyncWithYourAdHere === true}
+                onChange={(e) => onUpdatePlacement({ miniBarSyncWithYourAdHere: e.target.checked })}
+                className="h-4 w-4 accent-amber-400"
+              />
+              <span>Enable Side-by-Side Sync</span>
+            </label>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full min-w-[540px] text-left text-[11px]">
+              <thead className="bg-slate-950 text-slate-400">
+                <tr>
+                  <th className="p-3">Placement</th>
+                  <th className="p-3">“Your Ad Here” Status</th>
+                  <th className="p-3">CTA Position</th>
+                  <th className="p-3">Pair Mini Bar Side-by-Side</th>
+                </tr>
+              </thead>
+              <tbody>
+                {syncLocationsConfig.map((item) => {
+                  const rule = adPlacements?.[item.id];
+                  const ctaEnabled = rule ? rule.enabled !== false : true;
+                  const modeLabel = rule?.displayMode === 'each_card'
+                    ? 'Inside each card'
+                    : rule?.displayMode === 'manual'
+                      ? 'Manual'
+                      : rule?.displayMode === 'placement_level'
+                        ? 'At placement'
+                        : 'Category';
+                  const isSynced = selectedSyncLocations.includes(item.id);
+                  return (
+                    <tr key={item.id} className="border-t border-slate-800">
+                      <td className="p-3 font-bold text-white">{item.label}</td>
+                      <td className="p-3">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={ctaEnabled}
+                            onChange={(e) => onUpdatePlacementRule?.(item.id, { enabled: e.target.checked })}
+                            className="accent-amber-400"
+                          />
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ctaEnabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+                            {ctaEnabled ? `Enabled · ${modeLabel}` : 'Disabled'}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="p-3">
+                        <select
+                          value={rule?.ctaPosition || 'top'}
+                          onChange={(e) => onUpdatePlacementRule?.(item.id, { ctaPosition: e.target.value as 'top' | 'bottom' })}
+                          className="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] text-white"
+                        >
+                          <option value="top">Top</option>
+                          <option value="bottom">Bottom</option>
+                        </select>
+                      </td>
+                      <td className="p-3">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            disabled={!placement.miniBarSyncWithYourAdHere}
+                            checked={isSynced}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? Array.from(new Set([...selectedSyncLocations, item.id]))
+                                : selectedSyncLocations.filter((id) => id !== item.id);
+                              onUpdatePlacement({ miniBarYourAdHereSyncLocations: next });
+                            }}
+                            className="accent-emerald-400 disabled:opacity-40"
+                          />
+                          <span className="text-slate-300">{isSynced ? 'Inline Row' : 'Off'}</span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={placement.miniBarShowSponsoredLabel !== false}
+              onChange={(e) => onUpdatePlacement({ miniBarShowSponsoredLabel: e.target.checked })} className="accent-emerald-400" />
+            Show “Sponsored” label
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={placement.miniBarShowFallbackTicker !== false}
+              onChange={(e) => onUpdatePlacement({ miniBarShowFallbackTicker: e.target.checked })} className="accent-emerald-400" />
+            Show promo ticker when no paid campaign is active
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+          <label className={labelClass}>
+            <span>“Your Ad Here” Tab Side</span>
+            <select value={placement.miniBarYourAdHerePosition || 'right'}
+              onChange={(e) => onUpdatePlacement({ miniBarYourAdHerePosition: e.target.value as 'right' | 'left' })}
+              className={fieldClass}>
+              <option value="right">Right (back-to-back, recommended)</option>
+              <option value="left">Left side</option>
+            </select>
+          </label>
+          <label className={labelClass}>
+            <span>“Your Ad Here” Badge Label</span>
+            <input type="text" maxLength={32}
+              value={placement.miniBarYourAdHereText ?? 'Your Ad Here'}
+              onChange={(e) => onUpdatePlacement({ miniBarYourAdHereText: e.target.value })}
+              placeholder="Your Ad Here"
+              className={fieldClass} />
+          </label>
+          <label className={labelClass}>
+            <span>Mini Bar Theme</span>
+            <select value={placement.miniBarTheme || 'emerald'}
+              onChange={(e) => onUpdatePlacement({ miniBarTheme: e.target.value as 'emerald' | 'amber' | 'indigo' | 'slate' })}
+              className={fieldClass}>
+              <option value="emerald">Emerald (Portal Default)</option>
+              <option value="amber">Amber Gold</option>
+              <option value="indigo">Indigo Dark</option>
+              <option value="slate">Slate Neutral</option>
+            </select>
+          </label>
           <label className={labelClass}>
             <span>Text scroll direction</span>
             <select value={placement.miniBarScrollDirection || 'right-to-left'}
@@ -238,6 +422,8 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
               <option value="left-to-right">Left to right</option>
             </select>
           </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
           <label className={labelClass}>
             <span>Text scroll duration (seconds)</span>
             <input type="number" min={8} max={60} step={1}

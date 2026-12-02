@@ -27,6 +27,10 @@ import {
   PlacementRotationConfig,
   PlacementSequenceMode,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  PlacementImageLayoutConfig,
+  PlacementImageLayoutKey,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  resolvePlacementImageLayout,
   calculateCampaignCost,
   getDurationPresetHours,
   getPlacementDisplayName,
@@ -37,6 +41,7 @@ import {
 } from '../../types/ad';
 import { AdminCampaignCustomizer } from './AdminCampaignCustomizer';
 import MiniBarAdminSettings from './MiniBarAdminSettings';
+import { AdminPlacementImageStudio } from './AdminPlacementImageStudio';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { AdminAdPerformanceCharts } from './AdminAdPerformanceCharts';
 import { api } from '../../services/api';
@@ -132,7 +137,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       : initialTab
   );
 
-  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar'>('matrix');
+  const [showImageStudioTab, setShowImageStudioTab] = useState<boolean>(false);
+  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar' | 'opportunity-rules' | 'image-layouts'>('matrix');
 
   // Filters for Directory
   const [filterType, setFilterType] = useState<string>('all');
@@ -252,6 +258,26 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   };
 
   const handleToggleMiniBarEnabled = (enabled: boolean) => {
+    setEditableCampaignConfig((previous) => ({
+      ...previous,
+      placementOptions: (() => {
+        const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
+        const hasMiniBar = options.some((option) => option.id === 'top-header-mini-bar');
+        const updatedOptions = options.map((option) =>
+          option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
+        );
+        if (!hasMiniBar) {
+          const defaultMiniBar = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
+            (option) => option.id === 'top-header-mini-bar'
+          );
+          if (defaultMiniBar) updatedOptions.push({ ...defaultMiniBar, isEnabled: enabled });
+        }
+        return updatedOptions;
+      })()
+    }));
+  };
+
+  const handleToggleMiniBarYourAdHere = (enabled: boolean) => {
     setEditableCampaignConfig((previous) => {
       const currentDisplay = previous.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
       const currentAdPlacements = currentDisplay.adPlacements || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements;
@@ -259,20 +285,6 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements['top-header-mini-bar'];
       return {
         ...previous,
-        placementOptions: (() => {
-          const options = Array.isArray(previous.placementOptions) ? previous.placementOptions : [];
-          const hasMiniBar = options.some((option) => option.id === 'top-header-mini-bar');
-          const updatedOptions = options.map((option) =>
-            option.id === 'top-header-mini-bar' ? { ...option, isEnabled: enabled } : option
-          );
-          if (!hasMiniBar) {
-            const defaultMiniBar = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find(
-              (option) => option.id === 'top-header-mini-bar'
-            );
-            if (defaultMiniBar) updatedOptions.push({ ...defaultMiniBar, isEnabled: enabled });
-          }
-          return updatedOptions;
-        })(),
         adOpportunityDisplay: {
           ...currentDisplay,
           adPlacements: {
@@ -400,19 +412,37 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   };
 
   const handleUpdateFeedCardAppearance = (updates: Partial<FeedCardAppearanceSettings>) => {
-    setEditableCampaignConfig((previous) => ({
-      ...previous,
-      feedCardAppearance: {
+    setEditableCampaignConfig((previous) => {
+      const nextFeedAppearance = {
         ...(previous.feedCardAppearance || DEFAULT_FEED_CARD_APPEARANCE),
         ...updates
-      }
-    }));
+      };
+      const existingFeedLayout = resolvePlacementImageLayout(previous.placementImageLayouts, 'feed-inline');
+      const syncedFeedLayout: PlacementImageLayoutConfig = {
+        ...existingFeedLayout,
+        ...(updates.imagePosition ? { layoutMode: updates.imagePosition } : {})
+      };
+      return {
+        ...previous,
+        feedCardAppearance: nextFeedAppearance,
+        placementImageLayouts: {
+          ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+          ...(previous.placementImageLayouts || {}),
+          'feed-inline': syncedFeedLayout
+        }
+      };
+    });
   };
 
   const handleRestoreFeedCardAppearanceDefault = () => {
     setEditableCampaignConfig((previous) => ({
       ...previous,
-      feedCardAppearance: { ...DEFAULT_FEED_CARD_APPEARANCE }
+      feedCardAppearance: { ...DEFAULT_FEED_CARD_APPEARANCE },
+      placementImageLayouts: {
+        ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+        ...(previous.placementImageLayouts || {}),
+        'feed-inline': { ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS['feed-inline'] }
+      }
     }));
   };
 
@@ -433,13 +463,32 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   };
 
   const handleUpdateBannerAppearance = (updates: Partial<BannerAppearanceSettings>) => {
-    setEditableCampaignConfig((previous) => ({
-      ...previous,
-      bannerAppearance: {
+    setEditableCampaignConfig((previous) => {
+      const nextBannerAppearance = {
         ...(previous.bannerAppearance || DEFAULT_BANNER_APPEARANCE),
         ...updates
-      }
-    }));
+      };
+      const existingBannerLayout = resolvePlacementImageLayout(previous.placementImageLayouts, 'top-header');
+      const syncedBannerLayout: PlacementImageLayoutConfig = {
+        ...existingBannerLayout,
+        ...(updates.showBannerImage !== undefined ? { enabled: updates.showBannerImage } : {}),
+        ...(updates.imagePosition
+          ? { layoutMode: updates.imagePosition }
+          : updates.showBannerImage === false
+          ? { layoutMode: 'hidden' }
+          : {}),
+        ...(updates.imageFit ? { imageFit: updates.imageFit } : {})
+      };
+      return {
+        ...previous,
+        bannerAppearance: nextBannerAppearance,
+        placementImageLayouts: {
+          ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+          ...(previous.placementImageLayouts || {}),
+          'top-header': syncedBannerLayout
+        }
+      };
+    });
   };
 
   const handleUpdateBannerBehavior = (updates: Partial<BannerBehaviorSettings>) => {
@@ -493,6 +542,65 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       ...previous,
       bannerDimensions: { ...DEFAULT_BANNER_DIMENSIONS }
     }));
+  };
+
+  const applyLegacyImageSync = (
+    previous: CampaignCustomizationConfig,
+    nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>
+  ): CampaignCustomizationConfig => {
+    const topLayout = nextLayouts['top-header'];
+    const feedLayout = nextLayouts['feed-inline'];
+    const prevBanner = previous.bannerAppearance || DEFAULT_BANNER_APPEARANCE;
+    const prevFeed = previous.feedCardAppearance || DEFAULT_FEED_CARD_APPEARANCE;
+
+    return {
+      ...previous,
+      placementImageLayouts: nextLayouts,
+      bannerAppearance: topLayout
+        ? {
+            ...prevBanner,
+            showBannerImage: topLayout.enabled && topLayout.layoutMode !== 'hidden',
+            imagePosition:
+              topLayout.layoutMode === 'left' || topLayout.layoutMode === 'right' || topLayout.layoutMode === 'top'
+                ? topLayout.layoutMode
+                : prevBanner.imagePosition,
+            imageFit: topLayout.imageFit
+          }
+        : previous.bannerAppearance,
+      feedCardAppearance: feedLayout
+        ? {
+            ...prevFeed,
+            imagePosition:
+              feedLayout.layoutMode === 'left' || feedLayout.layoutMode === 'right' || feedLayout.layoutMode === 'top'
+                ? feedLayout.layoutMode
+                : prevFeed.imagePosition
+          }
+        : previous.feedCardAppearance
+    };
+  };
+
+  const handleUpdatePlacementImageLayout = (
+    placement: PlacementImageLayoutKey,
+    updates: Partial<PlacementImageLayoutConfig>
+  ) => {
+    setEditableCampaignConfig((previous) => {
+      const currentLayout = resolvePlacementImageLayout(previous.placementImageLayouts, placement);
+      const nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig> = {
+        ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+        ...(previous.placementImageLayouts || {}),
+        [placement]: {
+          ...currentLayout,
+          ...updates
+        }
+      };
+      return applyLegacyImageSync(previous, nextLayouts);
+    });
+  };
+
+  const handleReplaceAllPlacementImageLayouts = (
+    nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>
+  ) => {
+    setEditableCampaignConfig((previous) => applyLegacyImageSync(previous, nextLayouts));
   };
 
   const handleUpdatePlacementMultiplier = (placementKey: AdPlacement, newMultiplier: number) => {
@@ -896,9 +1004,12 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {(mode === 'full' || mode === 'setup-only') && (
       <div className="flex flex-nowrap items-center space-x-2 border-b border-slate-800 pb-3 overflow-x-auto overscroll-x-contain touch-pan-x text-xs font-bold">
         {mode === 'full' && canManageAdConfiguration && isPricingReady && <button
-          onClick={() => setActiveTab('pricing')}
+          onClick={() => {
+            setShowImageStudioTab(false);
+            setActiveTab('pricing');
+          }}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-            activeTab === 'pricing'
+            !showImageStudioTab && activeTab === 'pricing'
               ? 'bg-emerald-500 text-slate-950 font-extrabold shadow-lg shadow-emerald-500/20'
               : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
           }`}
@@ -908,9 +1019,12 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         </button>}
 
         <button
-          onClick={() => setActiveTab('performance')}
+          onClick={() => {
+            setShowImageStudioTab(false);
+            setActiveTab('performance');
+          }}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-            activeTab === 'performance'
+            !showImageStudioTab && activeTab === 'performance'
               ? 'bg-gradient-to-r from-teal-500 to-indigo-500 text-white font-extrabold shadow-lg shadow-teal-500/20'
               : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
           }`}
@@ -920,9 +1034,12 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
         </button>
 
         {canManageAdConfiguration && isPricingReady && <button
-          onClick={() => setActiveTab('customizer')}
+          onClick={() => {
+            setShowImageStudioTab(false);
+            setActiveTab('customizer');
+          }}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-            activeTab === 'customizer'
+            !showImageStudioTab && activeTab === 'customizer'
               ? 'bg-indigo-500 text-white font-extrabold shadow-lg shadow-indigo-500/20'
               : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
           }`}
@@ -930,7 +1047,32 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
           <Sliders className="w-4 h-4" />
           <span>Promotional Discount Banners</span>
         </button>}
+
+        {mode === 'full' && canManageAdConfiguration && isPricingReady && <button
+          type="button"
+          onClick={() => setShowImageStudioTab(true)}
+          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+            showImageStudioTab
+              ? 'bg-gradient-to-r from-indigo-500 to-emerald-500 text-slate-950 font-extrabold shadow-lg shadow-indigo-500/20'
+              : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+          }`}
+        >
+          <ImageIcon className="w-4 h-4" />
+          <span>Card Image &amp; Creative Layouts</span>
+        </button>}
       </div>
+      )}
+
+      {showImageStudioTab && mode === 'full' && canManageAdConfiguration && isPricingReady && (
+        <AdminPlacementImageStudio
+          layouts={editableCampaignConfig.placementImageLayouts}
+          ads={ads}
+          onChangeLayout={handleUpdatePlacementImageLayout}
+          onReplaceAllLayouts={handleReplaceAllPlacementImageLayouts}
+          onSave={handleSavePlacementRates}
+          isSaving={isPlacementRatesSaving}
+          isSaved={isPlacementRatesSaved}
+        />
       )}
 
       {(mode === 'rate-card-only' || mode === 'customizer-only') && (!canManageAdConfiguration || !isPricingReady) && (
@@ -949,7 +1091,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {/* TAB 1: PENDING APPROVALS QUEUE */}
       {/* ========================================================================= */}
-      {activeTab === 'approvals' && (
+      {!showImageStudioTab && activeTab === 'approvals' && (
         <div className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex items-center justify-between">
             <div>
@@ -1070,7 +1212,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {/* TAB 2: PLACEMENT SLOTS & SCHEDULE TIMELINE */}
       {/* ========================================================================= */}
-      {activeTab === 'slots' && (
+      {!showImageStudioTab && activeTab === 'slots' && (
         <div className="space-y-6">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex items-center justify-between">
             <div>
@@ -1176,7 +1318,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {/* TAB 3: ALL CAMPAIGNS DIRECTORY */}
       {/* ========================================================================= */}
-      {activeTab === 'directory' && (
+      {!showImageStudioTab && activeTab === 'directory' && (
         <div className="space-y-4">
           
           {/* Control Bar: Search & Action */}
@@ -1367,7 +1509,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {/* TAB 3: CAMPAIGN OPTIONS & PORTAL PAGE SCHEDULER */}
       {/* ========================================================================= */}
-      {activeTab === 'customizer' && canManageAdConfiguration && isPricingReady && (
+      {!showImageStudioTab && activeTab === 'customizer' && canManageAdConfiguration && isPricingReady && (
         <AdminCampaignCustomizer
           config={campaignConfig}
           onSaveConfig={(updated) => {
@@ -1382,20 +1524,37 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {/* ========================================================================= */}
       {/* TAB 4: RATE CARD & PRICING MATRIX CONFIGURATION */}
       {/* ========================================================================= */}
-      {activeTab === 'pricing' && canManageAdConfiguration && isPricingReady && (
+      {!showImageStudioTab && activeTab === 'pricing' && canManageAdConfiguration && isPricingReady && (
         <div className="space-y-6">
-          {mode === 'rate-card-only' && (
-            <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2" role="tablist" aria-label="Rate card settings">
-              <button type="button" role="tab" aria-selected={pricingSubTab === 'matrix'} onClick={() => setPricingSubTab('matrix')}
-                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
-                Rate Card &amp; Pricing Matrix
-              </button>
-              <button type="button" role="tab" aria-selected={pricingSubTab === 'mini-bar'} onClick={() => setPricingSubTab('mini-bar')}
-                className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
-                Mini Bar Settings
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2" role="tablist" aria-label="Rate card settings">
+            <button type="button" role="tab" aria-selected={pricingSubTab === 'matrix'} onClick={() => setPricingSubTab('matrix')}
+              className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'matrix' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+              Rate Card &amp; Pricing Matrix
+            </button>
+            <button type="button" role="tab" aria-selected={pricingSubTab === 'mini-bar'} onClick={() => setPricingSubTab('mini-bar')}
+              className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'mini-bar' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+              Mini Bar Settings
+            </button>
+            <button type="button" role="tab" aria-selected={pricingSubTab === 'opportunity-rules'} onClick={() => setPricingSubTab('opportunity-rules')}
+              className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'opportunity-rules' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+              Your Ad Here &amp; Jobs Rules
+            </button>
+            <button type="button" role="tab" aria-selected={pricingSubTab === 'image-layouts'} onClick={() => setPricingSubTab('image-layouts')}
+              className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'image-layouts' ? 'bg-indigo-500 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+              Card Image &amp; Creative Layouts
+            </button>
+          </div>
+          {pricingSubTab === 'image-layouts' ? (
+            <AdminPlacementImageStudio
+              layouts={editableCampaignConfig.placementImageLayouts}
+              ads={ads}
+              onChangeLayout={handleUpdatePlacementImageLayout}
+              onReplaceAllLayouts={handleReplaceAllPlacementImageLayouts}
+              onSave={handleSavePlacementRates}
+              isSaving={isPlacementRatesSaving}
+              isSaved={isPlacementRatesSaved}
+            />
+          ) : (
           <form onSubmit={handleSavePricingConfig} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-7 shadow-2xl space-y-6">
             
             {/* Header */}
@@ -1403,16 +1562,28 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               <div>
                 <div className="flex items-center space-x-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                    {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Placement Settings' : 'Live Rate Card · Single Source of Truth'}
+                    {pricingSubTab === 'mini-bar'
+                      ? 'Mini Bar Placement Settings'
+                      : pricingSubTab === 'opportunity-rules'
+                      ? 'Opportunity CTA Governance'
+                      : 'Live Rate Card · Single Source of Truth'}
                   </span>
                 </div>
                 <h3 className="text-lg font-black text-white flex items-center space-x-2 mt-1">
                   <Settings className="w-5 h-5 text-emerald-400" />
-                  <span>{mode === 'rate-card-only' && pricingSubTab === 'mini-bar' ? 'Mini Bar Global Configuration' : 'Advertising Rate Card & Matrix Configuration'}</span>
+                  <span>
+                    {pricingSubTab === 'mini-bar'
+                      ? 'Mini Bar Global Configuration'
+                      : pricingSubTab === 'opportunity-rules'
+                      ? 'Your Ad Here & Your Jobs Here Display Rules'
+                      : 'Advertising Rate Card & Matrix Configuration'}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {mode === 'rate-card-only' && pricingSubTab === 'mini-bar'
-                    ? 'Configure only Mini Bar enable/disable, its own rates, active slots, rotation and desktop/mobile appearance. Campaign start/end dates remain part of each individual campaign.'
+                  {pricingSubTab === 'mini-bar'
+                    ? 'Configure Mini Bar enable/disable, attached Your Ad Here tab, its own rates, active slots, rotation and desktop/mobile appearance.'
+                    : pricingSubTab === 'opportunity-rules'
+                    ? 'Control where "Your Ad Here" and "Your Jobs Here" opportunity CTAs appear. Disabled rules hide the CTA without disabling the paid placement itself.'
                     : 'Configure base duration rates, placement multipliers, slot caps, and page distribution charges. Updates take effect immediately in the user campaign calculator.'}
                 </p>
               </div>
@@ -1424,7 +1595,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     Saved to database
                   </span>
                 )}
-                {!(mode === 'rate-card-only' && pricingSubTab === 'mini-bar') && (
+                {pricingSubTab === 'matrix' && (
                   <button
                     type="submit"
                     disabled={isPricingSaving}
@@ -1437,7 +1608,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               </div>
             </div>
 
-            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            {pricingSubTab === 'matrix' && (
             <>
             {/* 1. Base Duration Rates (Compact PKR inputs, Timeframe Weights & Integrated Placement Multipliers Matrix) */}
             <div className="space-y-4">
@@ -1804,12 +1975,40 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             </>
             )}
 
-              {mode === 'rate-card-only' && pricingSubTab === 'mini-bar' && (
+              {pricingSubTab === 'mini-bar' && (
                 <MiniBarAdminSettings
                   placement={editableCampaignConfig.placementOptions.find((option) => option.id === 'top-header-mini-bar') || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.placementOptions.find((option) => option.id === 'top-header-mini-bar')!}
                   pricing={editablePricing}
+                  showYourAdHere={editableCampaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false}
+                  adPlacements={editableCampaignConfig.adOpportunityDisplay?.adPlacements}
                   onUpdatePlacement={(updates) => handleUpdatePlacementRate('top-header-mini-bar', updates)}
+                  onUpdatePlacementRule={(placementKey, updates) => {
+                    setEditableCampaignConfig((prev) => {
+                      const baseDisplay = prev.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+                      const currentPlacements = baseDisplay.adPlacements || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements;
+                      const existingRule = currentPlacements[placementKey] || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements[placementKey] || {
+                        enabled: true,
+                        displayMode: 'whole_category',
+                        showOnCategory: true,
+                        showOnPlacement: false,
+                        showOnEachCard: false,
+                        ctaPosition: 'top'
+                      };
+                      return {
+                        ...prev,
+                        adOpportunityDisplay: {
+                          ...baseDisplay,
+                          adPlacements: {
+                            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements,
+                            ...currentPlacements,
+                            [placementKey]: { ...existingRule, ...updates }
+                          }
+                        }
+                      };
+                    });
+                  }}
                   onToggleEnabled={handleToggleMiniBarEnabled}
+                  onToggleYourAdHere={handleToggleMiniBarYourAdHere}
                   onUpdateMultiplier={(value) => handleUpdatePlacementMultiplier('top-header-mini-bar', value)}
                   onUpdateRotation={(updates) => handleUpdatePlacementRotation('top-header-mini-bar', updates)}
                   onSave={handleSavePlacementRates}
@@ -1818,7 +2017,165 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                 />
               )}
 
-              {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+              {pricingSubTab === 'opportunity-rules' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/25 bg-slate-950 p-3.5">
+                    <div>
+                      <h4 className="text-xs font-black uppercase tracking-wide text-amber-200">Quick Global Opportunity CTA Controls</h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Ensure “Your Ad Here” &amp; “Your Jobs Here” only display where explicitly enabled here.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditableCampaignConfig((prev) => {
+                            const baseDisplay = prev.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+                            const nextPlacements = { ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements, ...(baseDisplay.adPlacements || {}) };
+                            for (const key of Object.keys(nextPlacements)) {
+                              nextPlacements[key] = { ...nextPlacements[key], enabled: false };
+                            }
+                            return {
+                              ...prev,
+                              adOpportunityDisplay: { ...baseDisplay, adPlacements: nextPlacements }
+                            };
+                          });
+                        }}
+                        className="rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 cursor-pointer"
+                      >
+                        Disable All “Your Ad Here”
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditableCampaignConfig((prev) => {
+                            const baseDisplay = prev.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+                            const nextPlacements = { ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements, ...(baseDisplay.adPlacements || {}) };
+                            for (const key of Object.keys(nextPlacements)) {
+                              nextPlacements[key] = { ...nextPlacements[key], enabled: true };
+                            }
+                            return {
+                              ...prev,
+                              adOpportunityDisplay: { ...baseDisplay, adPlacements: nextPlacements }
+                            };
+                          });
+                        }}
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
+                      >
+                        Enable All “Your Ad Here”
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSavePlacementRates}
+                        disabled={isPlacementRatesSaving || !onUpdateCampaignConfig}
+                        className="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-black text-slate-950 cursor-pointer disabled:opacity-50"
+                      >
+                        {isPlacementRatesSaving ? 'Saving…' : isPlacementRatesSaved ? 'Saved ✓' : 'Save Display Rules'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+                    <div>
+                      <h4 className="text-sm font-black text-white">Your Jobs Here Display Rules</h4>
+                      <p className="text-[11px] text-slate-400">Choose one CTA per category or show it inside every matching paid job card.</p>
+                    </div>
+                    {(['vip', 'pinned', 'featured', 'urgent', 'future'] as const).map((tier) => {
+                      const rule = editableCampaignConfig.adOpportunityDisplay?.jobTiers?.[tier] || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.jobTiers[tier];
+                      const updateRule = (updates: any) => setEditableCampaignConfig((prev) => ({
+                        ...prev,
+                        adOpportunityDisplay: {
+                          ...(prev.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG),
+                          jobTiers: {
+                            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.jobTiers,
+                            ...(prev.adOpportunityDisplay?.jobTiers || {}),
+                            [tier]: { ...rule, ...updates }
+                          }
+                        }
+                      }));
+                      return (
+                        <div key={tier} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto_auto] gap-2 items-center rounded-lg border border-slate-800 p-2.5">
+                          <span className="text-xs font-bold text-slate-200 capitalize">{tier} job placement</span>
+                          <select value={rule.displayMode} onChange={(e) => updateRule({ displayMode: e.target.value, showOnCategory: e.target.value === 'whole_category', showOnPlacement: e.target.value === 'placement_level', showOnEachCard: e.target.value === 'each_card' })} className="rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-xs text-white">
+                            <option value="whole_category">Once above category</option>
+                            <option value="each_card">Inside every matching card</option>
+                            <option value="placement_level">Once at placement</option>
+                            <option value="manual">Manual selection</option>
+                          </select>
+                          <select value={rule.ctaPosition || 'top'} onChange={(e) => updateRule({ ctaPosition: e.target.value })} className="rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-xs text-white" title="CTA position">
+                            <option value="top">Top</option>
+                            <option value="bottom">Bottom</option>
+                          </select>
+                          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                            <input type="checkbox" checked={rule.enabled} onChange={(e) => updateRule({ enabled: e.target.checked })} className="accent-amber-400" /> Enabled
+                          </label>
+                          {rule.displayMode === 'manual' && (
+                            <div className="sm:col-span-4 flex flex-wrap gap-3 text-xs text-slate-300">
+                              <label><input type="checkbox" checked={rule.showOnCategory} onChange={(e) => updateRule({ showOnCategory: e.target.checked })} /> Category</label>
+                              <label><input type="checkbox" checked={rule.showOnPlacement} onChange={(e) => updateRule({ showOnPlacement: e.target.checked })} /> Placement</label>
+                              <label><input type="checkbox" checked={rule.showOnEachCard} onChange={(e) => updateRule({ showOnEachCard: e.target.checked })} /> Each card</label>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+
+                  <section className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+                    <div>
+                      <h4 className="text-sm font-black text-white">Your Ad Here Display Rules</h4>
+                      <p className="text-[11px] text-slate-400">Control the opportunity CTA independently for each paid ad placement. Disabled rules hide the CTA without disabling the paid placement itself.</p>
+                    </div>
+                    {([
+                      ['top-header', 'Top header / banner'], ['top-header-mini-bar', 'Mini Bar Ticker'], ['feed-inline', 'Inline job-feed ad'], ['sidebar', 'Sidebar advertisement'],
+                      ['popup-modal', 'Popup / lightbox'], ['toast-float', 'Floating toast'], ['promo-discount-banner', 'Promotional banner'],
+                      ['dynamic-announcement-card', 'Announcement card']
+                    ] as Array<[string, string]>).map(([placementKey, label]) => {
+                      const rule = editableCampaignConfig.adOpportunityDisplay?.adPlacements?.[placementKey] || { ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements[placementKey] };
+                      const updateRule = (updates: any) => setEditableCampaignConfig((prev) => ({
+                        ...prev,
+                        adOpportunityDisplay: {
+                          ...(prev.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG),
+                          adPlacements: {
+                            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements,
+                            ...(prev.adOpportunityDisplay?.adPlacements || {}),
+                            [placementKey]: { ...rule, ...updates }
+                          }
+                        }
+                      }));
+                      const supportsTopBottom = placementKey === 'top-header' || placementKey === 'feed-inline' || placementKey === 'sidebar' || placementKey === 'promo-discount-banner' || placementKey === 'dynamic-announcement-card';
+                      return (
+                        <div key={placementKey} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto_auto] gap-2 items-center rounded-lg border border-slate-800 p-2.5">
+                          <span className="text-xs font-bold text-slate-200">{label}</span>
+                          <select value={rule.displayMode} onChange={(e) => updateRule({ displayMode: e.target.value, showOnCategory: e.target.value === 'whole_category', showOnPlacement: e.target.value === 'placement_level', showOnEachCard: e.target.value === 'each_card' })} className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-xs text-white">
+                            <option value="whole_category">Once for category</option>
+                            <option value="placement_level">Once at placement</option>
+                            <option value="each_card">Inside each ad card</option>
+                            <option value="manual">Manual selection</option>
+                          </select>
+                          {supportsTopBottom ? (
+                            <select value={rule.ctaPosition || 'top'} onChange={(e) => updateRule({ ctaPosition: e.target.value })} className="rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-xs text-white" title="CTA position">
+                              <option value="top">Top</option>
+                              <option value="bottom">Bottom</option>
+                            </select>
+                          ) : <span />}
+                          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                            <input type="checkbox" checked={rule.enabled} onChange={(e) => updateRule({ enabled: e.target.checked })} className="accent-amber-400" /> Enabled
+                          </label>
+                          {rule.displayMode === 'manual' && (
+                            <div className="sm:col-span-4 flex flex-wrap gap-3 text-xs text-slate-300">
+                              <label><input type="checkbox" checked={rule.showOnCategory} onChange={(e) => updateRule({ showOnCategory: e.target.checked })} /> Category</label>
+                              <label><input type="checkbox" checked={rule.showOnPlacement} onChange={(e) => updateRule({ showOnPlacement: e.target.checked })} /> Placement</label>
+                              <label><input type="checkbox" checked={rule.showOnEachCard} onChange={(e) => updateRule({ showOnEachCard: e.target.checked })} /> Each card</label>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                </div>
+              )}
+
+              {pricingSubTab === 'matrix' && (
               <>
               {/* Integrated Placement Multipliers (Weight Factors), Manual Simple Rates, Min Duration & Slot Occupancy */}
               <div className="mt-4 p-3.5 sm:p-5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5 shadow-inner">
@@ -1850,9 +2207,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
                 <div className="space-y-3">
                   {editableCampaignConfig.placementOptions
-                    .filter((placement) => mode === 'rate-card-only'
-                      ? placement.id !== 'top-header-mini-bar'
-                      : true)
+                    .filter((placement) => placement.id !== 'top-header-mini-bar')
                     .map((placement) => {
                     const typedKey = placement.id;
                     const val = Number(editablePricing.placementMultipliers?.[typedKey] ?? placement.multiplier ?? 1.0);
@@ -2844,7 +3199,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               </>
               )}
 
-            {(mode !== 'rate-card-only' || pricingSubTab === 'matrix') && (
+            {pricingSubTab === 'matrix' && (
             <>
             {/* 2. Page Multipliers */}
             <div className="space-y-3 pt-2">
@@ -2922,13 +3277,14 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             )}
 
           </form>
+          )}
         </div>
       )}
 
       {/* ========================================================================= */}
       {/* TAB 6: AD PERFORMANCE & YIELD CHARTS (RECHARTS) */}
       {/* ========================================================================= */}
-      {activeTab === 'performance' && (
+      {!showImageStudioTab && activeTab === 'performance' && (
         <AdminAdPerformanceCharts
           ads={ads}
           pricingConfig={pricingConfig}

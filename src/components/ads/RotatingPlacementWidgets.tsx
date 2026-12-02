@@ -5,9 +5,18 @@ import {
   PlacementRotationConfig,
   PromoDiscountBanner,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  PlacementImageLayoutConfig,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  resolvePlacementImageLayout,
   isAdCurrentlyRunning,
   AdOpportunityDisplayConfig
 } from '../../types/ad';
+import {
+  PlacementBackgroundLayer,
+  PlacementImageBox,
+  getPlacementContentRowClass,
+  getSplitContainerVars
+} from './PlacementImageFrame';
 import { CustomLandingCard } from '../../types/landing';
 import { getRotatedItems, getVisibleWindow, getNextStepSize } from '../../utils/adRotation';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Sparkles } from 'lucide-react';
@@ -19,8 +28,11 @@ interface RotatingPaidPromoAdsProps {
   maxConcurrentSlots?: number;
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
+  imageLayout?: PlacementImageLayoutConfig;
   onPaidAdCta: (ad: Advertisement) => void;
   onPromoBannerCta: (banner: PromoDiscountBanner) => void;
+  inlineMiniBar?: React.ReactNode;
+  inlineMiniBarPosition?: 'left' | 'right';
 }
 
 export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = ({
@@ -30,9 +42,17 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   maxConcurrentSlots = 1,
   showAdOpportunity = true,
   adOpportunityDisplay,
+  imageLayout,
   onPaidAdCta,
-  onPromoBannerCta
+  onPromoBannerCta,
+  inlineMiniBar,
+  inlineMiniBarPosition = 'right'
 }) => {
+  const effectivePromoImageLayout = resolvePlacementImageLayout(
+    imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
+    'promo-discount-banner'
+  );
+  const showPromoImage = effectivePromoImageLayout.enabled && effectivePromoImageLayout.layoutMode !== 'hidden';
   const promoRule = adOpportunityDisplay?.adPlacements?.['promo-discount-banner'];
   const promoRuleEnabled = showAdOpportunity && promoRule?.enabled !== false;
   const showPromoCategoryCta = promoRuleEnabled && (
@@ -72,18 +92,47 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
     [orderedPaidAds, currentIndex, visibleCount]
   );
 
-  if (activeBanners.length === 0 && visiblePaidAds.length === 0) {
-    if (!showPromoCategoryCta && !showPromoEachCardCta) return null;
-    return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-end">
-        <button type="button" onClick={() => onPromoBannerCta({
-          id: 'promo-ad-opportunity', title: 'Your Ad Here — Promotional Banner',
+  const promoCtaPosition: 'top' | 'bottom' = promoRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+  const renderPromoOpportunityRow = () => {
+    const btn = (
+      <button
+        type="button"
+        onClick={() => onPromoBannerCta({
+          id: 'promo-ad-opportunity',
+          title: 'Your Ad Here — Promotional Banner',
           description: 'Promote your campaign in the promotional banner placement.',
-          discountPercent: 0, ctaText: 'Choose Ad Package'
+          discountPercent: 0,
+          ctaText: 'Choose Ad Package'
         } as PromoDiscountBanner)}
-          className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer">
-          <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5" />
-        </button>
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+      >
+        <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+      </button>
+    );
+    return (
+      <div className={`flex items-center gap-2 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
+        {inlineMiniBar ? (
+          inlineMiniBarPosition === 'left' ? (
+            <>
+              {btn}
+              {inlineMiniBar}
+            </>
+          ) : (
+            <>
+              {inlineMiniBar}
+              {btn}
+            </>
+          )
+        ) : btn}
+      </div>
+    );
+  };
+
+  if (activeBanners.length === 0 && visiblePaidAds.length === 0) {
+    if (!showPromoCategoryCta) return null;
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {renderPromoOpportunityRow()}
       </div>
     );
   }
@@ -94,23 +143,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {showPromoCategoryCta && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => onPromoBannerCta({
-              id: 'promo-ad-opportunity',
-              title: 'Your Ad Here — Promotional Banner',
-              description: 'Promote your campaign in the promotional banner placement.',
-              discountPercent: 0,
-              ctaText: 'Choose Ad Package'
-            } as PromoDiscountBanner)}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-          >
-            <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5" />
-          </button>
-        </div>
-      )}
+      {showPromoCategoryCta && promoCtaPosition === 'top' && renderPromoOpportunityRow()}
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
@@ -144,64 +177,89 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
 
       {visiblePaidAds.length > 0 && (
         <div className="space-y-2.5">
-          {visiblePaidAds.map((ad) => (
-            <div
-              key={ad.id}
-              className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-white/20 transition-all"
-            >
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30">
-                    {ad.badgeText || 'SPECIAL OFFER'}
-                  </span>
-                  {Number(ad.discountPercent || 0) > 0 && (
-                    <span className="text-xs font-black font-mono bg-white/20 px-2 py-0.5 rounded">
-                      {ad.discountPercent}% OFF
-                    </span>
-                  )}
-                  {ad.promoCode && (
-                    <span className="text-xs font-mono font-bold bg-black/40 px-2 py-0.5 rounded">
-                      Use Code: {ad.promoCode}
-                    </span>
-                  )}
-                </div>
-                {ad.imageUrl && (
-                  <img
-                    src={ad.imageUrl}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="max-h-24 max-w-full rounded-lg object-contain"
+          {visiblePaidAds.map((ad) => {
+            const hasImage = showPromoImage && Boolean(ad.imageUrl);
+            const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');
+            const isTop = hasImage && effectivePromoImageLayout.layoutMode === 'top';
+            return (
+              <div
+                key={ad.id}
+                style={getSplitContainerVars(effectivePromoImageLayout.imagePercent)}
+                className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all"
+              >
+                {showPromoImage && (
+                  <PlacementBackgroundLayer
+                    imageUrl={ad.imageUrl}
+                    alt={ad.title || ad.headline}
+                    layout={effectivePromoImageLayout}
                   />
                 )}
-                <h4 className="text-sm sm:text-base font-black tracking-tight">{ad.headline}</h4>
-                <p className="text-xs text-white/90 max-w-2xl">{ad.bodyText}</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {showPromoEachCardCta && (
-                  <button
-                    type="button"
-                    onClick={() => onPromoBannerCta({
-                      id: 'promo-ad-opportunity',
-                      title: 'Your Ad Here — Promotional Banner',
-                      description: 'Promote your campaign in the promotional banner placement.',
-                      discountPercent: 0,
-                      ctaText: 'Choose Ad Package'
-                    } as PromoDiscountBanner)}
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-slate-950/90 px-2 py-1 text-[9px] font-black text-amber-200 cursor-pointer"
-                  >
-                    <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
-                  </button>
-                )}
-                <button
-                  onClick={() => onPaidAdCta(ad)}
-                  className="px-5 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
+                <div
+                  className={`relative z-10 ${
+                    isSideSplit
+                      ? getPlacementContentRowClass(effectivePromoImageLayout.layoutMode, 'gap-3 sm:gap-4', 'items-center')
+                      : isTop
+                      ? 'flex flex-col items-stretch gap-4'
+                      : 'flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4'
+                  }`}
                 >
-                  {ad.ctaText || 'Claim Offer'} →
-                </button>
+                  {hasImage && effectivePromoImageLayout.layoutMode !== 'background' && (
+                    <PlacementImageBox
+                      imageUrl={ad.imageUrl}
+                      alt={ad.title || ad.headline}
+                      placement="promo-discount-banner"
+                      layout={effectivePromoImageLayout}
+                      roundedClass="rounded-xl"
+                    />
+                  )}
+                  <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}>
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30">
+                          {ad.badgeText || 'SPECIAL OFFER'}
+                        </span>
+                        {Number(ad.discountPercent || 0) > 0 && (
+                          <span className="text-xs font-black font-mono bg-white/20 px-2 py-0.5 rounded">
+                            {ad.discountPercent}% OFF
+                          </span>
+                        )}
+                        {ad.promoCode && (
+                          <span className="text-xs font-mono font-bold bg-black/40 px-2 py-0.5 rounded">
+                            Use Code: {ad.promoCode}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-sm sm:text-base font-black tracking-tight">{ad.headline}</h4>
+                      <p className="text-xs text-white/90 max-w-2xl">{ad.bodyText}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {showPromoEachCardCta && (
+                        <button
+                          type="button"
+                          onClick={() => onPromoBannerCta({
+                            id: 'promo-ad-opportunity',
+                            title: 'Your Ad Here — Promotional Banner',
+                            description: 'Promote your campaign in the promotional banner placement.',
+                            discountPercent: 0,
+                            ctaText: 'Choose Ad Package'
+                          } as PromoDiscountBanner)}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-slate-950/90 px-2 py-1 text-[9px] font-black text-amber-200 cursor-pointer"
+                        >
+                          <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
+                        </button>
+                      )}
+                      <button
+                        onClick={() => onPaidAdCta(ad)}
+                        className="px-5 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
+                      >
+                        {ad.ctaText || 'Claim Offer'} →
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {totalPaid > visibleCount && (
             <div className="flex items-center justify-end gap-2 pt-0.5">
@@ -228,6 +286,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
           )}
         </div>
       )}
+      {showPromoCategoryCta && promoCtaPosition === 'bottom' && renderPromoOpportunityRow()}
     </div>
   );
 };
@@ -242,8 +301,11 @@ interface RotatingAnnouncementCardsSectionProps {
   maxConcurrentSlots?: number;
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
+  imageLayout?: PlacementImageLayoutConfig;
   onPaidAdCta: (ad: Advertisement) => void;
   onAdDestination: (url: string) => void;
+  inlineMiniBar?: React.ReactNode;
+  inlineMiniBarPosition?: 'left' | 'right';
 }
 
 export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCardsSectionProps> = ({
@@ -256,9 +318,17 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   maxConcurrentSlots = 2,
   showAdOpportunity = true,
   adOpportunityDisplay,
+  imageLayout,
   onPaidAdCta,
-  onAdDestination
+  onAdDestination,
+  inlineMiniBar,
+  inlineMiniBarPosition = 'right'
 }) => {
+  const effectiveAnnouncementLayout = resolvePlacementImageLayout(
+    imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
+    'dynamic-announcement-card'
+  );
+  const showAnnouncementImage = effectiveAnnouncementLayout.enabled && effectiveAnnouncementLayout.layoutMode !== 'hidden';
   const annRule = adOpportunityDisplay?.adPlacements?.['dynamic-announcement-card'];
   const annRuleEnabled = showAdOpportunity && annRule?.enabled !== false;
   const showAnnCategoryCta = annRuleEnabled && (
@@ -301,7 +371,59 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   const effectiveShowPromoDesktop =
     showPromoDesktop && (activeCards.length + visiblePaidAds.length) % 2 === 1 && Boolean(activePromo);
 
-  if (activeCards.length === 0 && visiblePaidAds.length === 0 && !showPromoMobile && !effectiveShowPromoDesktop && !showAnnCategoryCta && !showAnnEachCardCta) {
+  const annCtaPosition: 'top' | 'bottom' = annRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+  const renderAnnOpportunityRow = () => {
+    const btn = (
+      <button
+        type="button"
+        onClick={() => onPaidAdCta({
+          id: 'demo-your-ad-here-announcement',
+          title: 'Your Ad Here — Announcement Card',
+          type: 'banner',
+          placement: 'dynamic-announcement-card',
+          targetPages: ['jobs'],
+          status: 'active',
+          approvalStatus: 'Approved',
+          submittedByUserId: 'system-demo',
+          submittedByUserName: 'Platform Promotion',
+          headline: 'Your Ad Here',
+          bodyText: 'Promote your company or campaign in a featured announcement card.',
+          badgeText: 'Advertise Here',
+          ctaText: 'Explore Ad Plans',
+          ctaUrl: '',
+          theme: 'amber',
+          dismissable: false,
+          impressions: 0,
+          clicks: 0,
+          createdAt: new Date().toISOString(),
+          durationUnit: 'days',
+          durationValue: 1
+        } as Advertisement)}
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+      >
+        <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+      </button>
+    );
+    return (
+      <div className={`flex items-center gap-2 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
+        {inlineMiniBar ? (
+          inlineMiniBarPosition === 'left' ? (
+            <>
+              {btn}
+              {inlineMiniBar}
+            </>
+          ) : (
+            <>
+              {inlineMiniBar}
+              {btn}
+            </>
+          )
+        ) : btn}
+      </div>
+    );
+  };
+
+  if (activeCards.length === 0 && visiblePaidAds.length === 0 && !showPromoMobile && !effectiveShowPromoDesktop && !showAnnCategoryCta) {
     return null;
   }
 
@@ -311,39 +433,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {(showAnnCategoryCta || (showAnnEachCardCta && visiblePaidAds.length === 0)) && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => onPaidAdCta({
-              id: 'demo-your-ad-here-announcement',
-              title: 'Your Ad Here — Announcement Card',
-              type: 'banner',
-              placement: 'dynamic-announcement-card',
-              targetPages: ['jobs'],
-              status: 'active',
-              approvalStatus: 'Approved',
-              submittedByUserId: 'system-demo',
-              submittedByUserName: 'Platform Promotion',
-              headline: 'Your Ad Here',
-              bodyText: 'Promote your company or campaign in a featured announcement card.',
-              badgeText: 'Advertise Here',
-              ctaText: 'Explore Ad Plans',
-              ctaUrl: '',
-              theme: 'amber',
-              dismissable: false,
-              impressions: 0,
-              clicks: 0,
-              createdAt: new Date().toISOString(),
-              durationUnit: 'days',
-              durationValue: 1
-            } as Advertisement)}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-          >
-            <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5" />
-          </button>
-        </div>
-      )}
+      {showAnnCategoryCta && annCtaPosition === 'top' && renderAnnOpportunityRow()}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 items-stretch">
         {activeCards.map((card, index) => (
           <div
@@ -377,68 +467,90 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           </div>
         ))}
 
-        {visiblePaidAds.map((ad, idx) => (
-          <div
-            key={`${ad.id}-${idx}`}
-            className={`min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
-          >
-            <div className="min-w-0 space-y-1.5">
-              {ad.imageUrl && (
-                <img
-                  src={ad.imageUrl}
-                  alt=""
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full max-h-32 sm:max-h-36 rounded-lg object-cover border border-white/10"
+        {visiblePaidAds.map((ad, idx) => {
+          const hasImage = showAnnouncementImage && Boolean(ad.imageUrl);
+          const isSideSplit = hasImage && (effectiveAnnouncementLayout.layoutMode === 'left' || effectiveAnnouncementLayout.layoutMode === 'right');
+          return (
+            <div
+              key={`${ad.id}-${idx}`}
+              style={getSplitContainerVars(effectiveAnnouncementLayout.imagePercent)}
+              className={`relative overflow-hidden min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
+            >
+              {showAnnouncementImage && (
+                <PlacementBackgroundLayer
+                  imageUrl={ad.imageUrl}
+                  alt={ad.title || ad.headline}
+                  layout={effectiveAnnouncementLayout}
                 />
               )}
-              <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/40 text-amber-300 border border-white/20 inline-block">
-                {ad.badgeText || 'SPONSORED ANNOUNCEMENT'}
-              </span>
-              <h4 className="text-base sm:text-lg font-black leading-snug">{ad.headline}</h4>
-              <p className="text-xs text-slate-300 leading-snug">{ad.bodyText}</p>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={() => onPaidAdCta(ad)}
-                className="self-start px-3.5 py-2 rounded-lg bg-white text-slate-950 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer shadow-md"
+              <div
+                className={`relative z-10 ${
+                  isSideSplit
+                    ? getPlacementContentRowClass(effectiveAnnouncementLayout.layoutMode, 'gap-3 sm:gap-3.5', 'items-center')
+                    : 'flex flex-col gap-2.5'
+                } flex-1`}
               >
-                {ad.ctaText || 'Learn More'} →
-              </button>
-              {showAnnEachCardCta && (
-                <button
-                  type="button"
-                  onClick={() => onPaidAdCta({
-                    id: 'demo-your-ad-here-announcement',
-                    title: 'Your Ad Here — Announcement Card',
-                    type: 'banner',
-                    placement: 'dynamic-announcement-card',
-                    targetPages: ['jobs'],
-                    status: 'active',
-                    approvalStatus: 'Approved',
-                    submittedByUserId: 'system-demo',
-                    submittedByUserName: 'Platform Promotion',
-                    headline: 'Your Ad Here',
-                    bodyText: 'Promote your company or campaign in a featured announcement card.',
-                    badgeText: 'Advertise Here',
-                    ctaText: 'Explore Ad Plans',
-                    ctaUrl: '',
-                    theme: 'amber',
-                    dismissable: false,
-                    impressions: 0,
-                    clicks: 0,
-                    createdAt: new Date().toISOString(),
-                    durationUnit: 'days',
-                    durationValue: 1
-                  } as Advertisement)}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
-                >
-                  <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
-                </button>
-              )}
+                {hasImage && effectiveAnnouncementLayout.layoutMode !== 'background' && (
+                  <PlacementImageBox
+                    imageUrl={ad.imageUrl}
+                    alt={ad.title || ad.headline}
+                    placement="dynamic-announcement-card"
+                    layout={effectiveAnnouncementLayout}
+                    roundedClass="rounded-lg"
+                  />
+                )}
+                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col justify-between gap-3`}>
+                  <div className="min-w-0 space-y-1.5">
+                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/40 text-amber-300 border border-white/20 inline-block">
+                      {ad.badgeText || 'SPONSORED ANNOUNCEMENT'}
+                    </span>
+                    <h4 className="text-base sm:text-lg font-black leading-snug">{ad.headline}</h4>
+                    <p className="text-xs text-slate-300 leading-snug">{ad.bodyText}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => onPaidAdCta(ad)}
+                      className="self-start px-3.5 py-2 rounded-lg bg-white text-slate-950 font-bold text-xs hover:bg-slate-100 transition-all cursor-pointer shadow-md"
+                    >
+                      {ad.ctaText || 'Learn More'} →
+                    </button>
+                    {showAnnEachCardCta && (
+                      <button
+                        type="button"
+                        onClick={() => onPaidAdCta({
+                          id: 'demo-your-ad-here-announcement',
+                          title: 'Your Ad Here — Announcement Card',
+                          type: 'banner',
+                          placement: 'dynamic-announcement-card',
+                          targetPages: ['jobs'],
+                          status: 'active',
+                          approvalStatus: 'Approved',
+                          submittedByUserId: 'system-demo',
+                          submittedByUserName: 'Platform Promotion',
+                          headline: 'Your Ad Here',
+                          bodyText: 'Promote your company or campaign in a featured announcement card.',
+                          badgeText: 'Advertise Here',
+                          ctaText: 'Explore Ad Plans',
+                          ctaUrl: '',
+                          theme: 'amber',
+                          dismissable: false,
+                          impressions: 0,
+                          clicks: 0,
+                          createdAt: new Date().toISOString(),
+                          durationUnit: 'days',
+                          durationValue: 1
+                        } as Advertisement)}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
+                      >
+                        <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {activePromo && (effectiveShowPromoDesktop || showPromoMobile) && (
           <article
@@ -494,6 +606,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           </button>
         </div>
       )}
+      {showAnnCategoryCta && annCtaPosition === 'bottom' && renderAnnOpportunityRow()}
     </div>
   );
 };
@@ -506,6 +619,7 @@ interface RotatingSidebarAdsProps {
   maxConcurrentSlots?: number;
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
+  imageLayout?: PlacementImageLayoutConfig;
   onAdClick: (ad: Advertisement) => void;
   onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
@@ -519,10 +633,16 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   maxConcurrentSlots = 1,
   showAdOpportunity = true,
   adOpportunityDisplay,
+  imageLayout,
   onAdClick,
   onPaidAdCta,
   onNavigateTab
 }) => {
+  const effectiveSidebarImageLayout = resolvePlacementImageLayout(
+    imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
+    'sidebar'
+  );
+  const showSidebarImage = effectiveSidebarImageLayout.enabled && effectiveSidebarImageLayout.layoutMode !== 'hidden';
   const sidebarRule = adOpportunityDisplay?.adPlacements?.['sidebar'];
   const sidebarRuleEnabled = showAdOpportunity && sidebarRule?.enabled !== false;
   const showSidebarCategoryCta = sidebarRuleEnabled && (
@@ -588,13 +708,15 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
     }
   };
 
+  const sidebarCtaPosition: 'top' | 'bottom' = sidebarRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+
   return (
     <div
       className="space-y-3"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      {showSidebarCategoryCta && visibleAds.length < sidebarSlotLimit && (
+      {sidebarCtaPosition === 'top' && showSidebarCategoryCta && visibleAds.length < sidebarSlotLimit && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -627,45 +749,65 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
           </button>
         </div>
       )}
-      {visibleAds.map((ad, idx) => (
-        <div
-          key={`${ad.id}-${idx}`}
-          onClick={() => handleAction(ad)}
-          className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-4 shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />
-              <span>{ad.badgeText || 'Sponsored'}</span>
-            </span>
-            {total > visibleCount && idx === 0 && (
-              <span className="text-[10px] font-mono text-slate-400">
-                {(currentIndex % total) + 1}/{total}
-              </span>
-            )}
-          </div>
-
-          {ad.imageUrl && (
-            <div className="w-full h-32 rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
-              <img
-                src={ad.imageUrl}
+      {visibleAds.map((ad, idx) => {
+        const hasImage = showSidebarImage && Boolean(ad.imageUrl);
+        const isSideSplit = hasImage && (effectiveSidebarImageLayout.layoutMode === 'left' || effectiveSidebarImageLayout.layoutMode === 'right');
+        return (
+          <div
+            key={`${ad.id}-${idx}`}
+            onClick={() => handleAction(ad)}
+            style={getSplitContainerVars(effectiveSidebarImageLayout.imagePercent)}
+            className="relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-4 shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5"
+          >
+            {showSidebarImage && (
+              <PlacementBackgroundLayer
+                imageUrl={ad.imageUrl}
                 alt={ad.title}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                layout={effectiveSidebarImageLayout}
               />
-            </div>
-          )}
+            )}
+            <div className="relative z-10 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" />
+                  <span>{ad.badgeText || 'Sponsored'}</span>
+                </span>
+                {total > visibleCount && idx === 0 && (
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {(currentIndex % total) + 1}/{total}
+                  </span>
+                )}
+              </div>
 
-          <h4 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors leading-snug">
-            {ad.headline}
-          </h4>
+              <div
+                className={
+                  isSideSplit
+                    ? getPlacementContentRowClass(effectiveSidebarImageLayout.layoutMode, 'gap-3', 'items-start')
+                    : 'flex flex-col gap-2.5'
+                }
+              >
+                {hasImage && effectiveSidebarImageLayout.layoutMode !== 'background' && (
+                  <PlacementImageBox
+                    imageUrl={ad.imageUrl}
+                    alt={ad.title}
+                    placement="sidebar"
+                    layout={effectiveSidebarImageLayout}
+                    roundedClass="rounded-xl"
+                  />
+                )}
 
-          {ad.bodyText && (
-            <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
-              {ad.bodyText}
-            </p>
-          )}
+                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
+                  <h4 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors leading-snug">
+                    {ad.headline}
+                  </h4>
+
+                  {ad.bodyText && (
+                    <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
+                      {ad.bodyText}
+                    </p>
+                  )}
+                </div>
+              </div>
 
           <div className="pt-1 flex items-center justify-between gap-2">
             <button
@@ -735,8 +877,43 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
               </button>
             )}
           </div>
+            </div>
         </div>
-      ))}
+        );
+      })}
+      {sidebarCtaPosition === 'bottom' && showSidebarCategoryCta && visibleAds.length < sidebarSlotLimit && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => (onPaidAdCta || onAdClick)({
+              id: 'demo-your-ad-here',
+              title: 'Your Ad Here — Sidebar Advertisement',
+              type: 'banner',
+              placement: 'sidebar',
+              targetPages: ['all'],
+              status: 'active',
+              approvalStatus: 'Approved',
+              submittedByUserId: 'system-demo',
+              submittedByUserName: 'Platform Promotion',
+              headline: 'Your Ad Here',
+              bodyText: 'Promote your business in the sidebar placement.',
+              badgeText: 'Advertise Here',
+              ctaText: 'Choose Ad Package',
+              ctaUrl: '',
+              theme: 'amber',
+              dismissable: false,
+              impressions: 0,
+              clicks: 0,
+              createdAt: new Date().toISOString(),
+              durationUnit: 'days',
+              durationValue: 1
+            } as Advertisement)}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
+          >
+            <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here <ArrowRight className="h-2.5 w-2.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

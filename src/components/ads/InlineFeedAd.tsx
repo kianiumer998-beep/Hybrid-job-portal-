@@ -1,6 +1,21 @@
 import React from 'react';
-import { Advertisement, BannerDimensionSettings, DEFAULT_BANNER_DIMENSIONS, FeedCardAppearanceSettings, DEFAULT_FEED_CARD_APPEARANCE, FeedInlineAdSettings } from '../../types/ad';
-import { Sparkles, ExternalLink, ArrowRight, CheckCircle2, ShieldCheck, Megaphone } from 'lucide-react';
+import {
+  Advertisement,
+  BannerDimensionSettings,
+  DEFAULT_BANNER_DIMENSIONS,
+  FeedCardAppearanceSettings,
+  DEFAULT_FEED_CARD_APPEARANCE,
+  FeedInlineAdSettings,
+  PlacementImageLayoutConfig,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS
+} from '../../types/ad';
+import {
+  PlacementBackgroundLayer,
+  PlacementImageBox,
+  getPlacementContentRowClass,
+  getSplitContainerVars
+} from './PlacementImageFrame';
+import { Sparkles, ExternalLink, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 interface InlineFeedAdProps {
   ad: Advertisement;
@@ -9,6 +24,7 @@ interface InlineFeedAdProps {
   bannerDimensions?: BannerDimensionSettings;
   feedCardAppearance?: FeedCardAppearanceSettings;
   feedInlineSettings?: FeedInlineAdSettings;
+  imageLayout?: PlacementImageLayoutConfig;
   onPaidAdCta?: (ad: Advertisement) => void;
 }
 
@@ -18,7 +34,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   onNavigateTab,
   bannerDimensions = DEFAULT_BANNER_DIMENSIONS,
   feedCardAppearance = DEFAULT_FEED_CARD_APPEARANCE,
-  feedInlineSettings,
+  imageLayout,
   onPaidAdCta
 }) => {
   const handleAction = () => {
@@ -85,9 +101,22 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
 
   const radiusClass = feedCardAppearance?.borderRadiusPreset === 'none' ? 'rounded-none' : feedCardAppearance?.borderRadiusPreset === 'md' ? 'rounded-md' : feedCardAppearance?.borderRadiusPreset === 'xl' ? 'rounded-xl' : 'rounded-3xl';
   const paddingClass = feedCardAppearance?.paddingPreset === 'compact' ? 'p-4 sm:p-5' : feedCardAppearance?.paddingPreset === 'spacious' ? 'p-8 sm:p-10' : 'p-6 sm:p-7';
-  const directionClass = feedCardAppearance?.imagePosition === 'right' ? 'lg:flex-row-reverse' : feedCardAppearance?.imagePosition === 'top' ? 'flex-col' : 'lg:flex-row';
   const ctaAlignClass = feedCardAppearance?.ctaAlignment === 'left' ? 'justify-start' : feedCardAppearance?.ctaAlignment === 'center' ? 'justify-center' : 'justify-end';
-  const imageSizeClass = feedCardAppearance?.imageSizePreset === 'small' ? 'w-full lg:w-48 h-32 sm:h-36' : feedCardAppearance?.imageSizePreset === 'large' ? 'w-full lg:w-96 h-52 sm:h-60' : 'w-full lg:w-72 h-44 sm:h-48';
+
+  const feedDefaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS['feed-inline'];
+  const effectiveImageLayout: Required<PlacementImageLayoutConfig> = {
+    enabled: imageLayout?.enabled !== undefined ? imageLayout.enabled !== false : true,
+    layoutMode: imageLayout?.layoutMode || feedCardAppearance?.imagePosition || feedDefaults.layoutMode,
+    imagePercent: Math.min(70, Math.max(15, Math.round(Number(imageLayout?.imagePercent ?? feedDefaults.imagePercent)))),
+    imageFit: imageLayout?.imageFit || feedDefaults.imageFit,
+    imageAspectPreset: imageLayout?.imageAspectPreset || feedDefaults.imageAspectPreset || 'balanced',
+    backgroundOverlayOpacity: Math.min(95, Math.max(20, Math.round(Number(imageLayout?.backgroundOverlayOpacity ?? feedDefaults.backgroundOverlayOpacity ?? 68)))),
+    imageFocalPosition: imageLayout?.imageFocalPosition || feedDefaults.imageFocalPosition || 'center',
+    frameStyle: imageLayout?.frameStyle || feedDefaults.frameStyle || 'glass'
+  };
+  const showImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
+  const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-4 sm:gap-6', 'items-center');
 
   return (
     <div
@@ -95,6 +124,14 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
       style={containerStyle}
       className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} ${onPaidAdCta ? 'pb-10 sm:pb-11' : ''} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
     >
+      {showImage && (
+        <PlacementBackgroundLayer
+          imageUrl={ad.imageUrl}
+          alt={ad.title}
+          layout={effectiveImageLayout}
+        />
+      )}
+
       {onPaidAdCta && (
         <button
           type="button"
@@ -123,22 +160,24 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
       {/* Background Glow */}
       <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className={`relative z-10 flex flex-col ${directionClass} items-center justify-between gap-6`}>
-        
-        {/* Banner Image / Graphic (if present) */}
-        {ad.imageUrl && (
-          <div className={`${imageSizeClass} rounded-2xl overflow-hidden flex-shrink-0 border border-white/10 shadow-xl group-hover:shadow-2xl transition-all`}>
-            <img
-              src={ad.imageUrl}
+      <div
+        style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+        className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-6"
+      >
+        <div className={`${mediaRowClass} w-full lg:flex-1 min-w-0`}>
+          {/* Banner Image / Graphic (if present & enabled) */}
+          {showImage && ad.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
+            <PlacementImageBox
+              imageUrl={ad.imageUrl}
               alt={ad.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              referrerPolicy="no-referrer"
+              placement="feed-inline"
+              layout={effectiveImageLayout}
+              roundedClass="rounded-2xl"
             />
-          </div>
-        )}
+          )}
 
-        {/* Text & Content Block */}
-        <div className="flex-1 space-y-3 text-left w-full">
+          {/* Text & Content Block */}
+          <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left`}>
           <div className="flex items-center space-x-2 flex-wrap gap-y-1">
             <span className="text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
               <Sparkles className="w-3 h-3 text-emerald-400" />
@@ -164,6 +203,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               <ShieldCheck className="w-4 h-4 text-teal-400" />
               <span>Direct Fast-Track Contact</span>
             </div>
+          </div>
           </div>
         </div>
 

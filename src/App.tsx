@@ -731,6 +731,7 @@ export default function App() {
   const [jobPostingFeePkr, setJobPostingFeePkr] = useState<number>(DEFAULT_JOB_POSTING_PRICING_CONFIG.standardFeePkr);
   const [jobPostingPricing, setJobPostingPricing] = useState<JobPostingPricingConfig>(DEFAULT_JOB_POSTING_PRICING_CONFIG);
   const [cvBuilderSettings, setCvBuilderSettings] = useState<any>({});
+  const [earlyAccessConfig, setEarlyAccessConfig] = useState<any>(null);
 
   const [isPricingLoading, setIsPricingLoading] = useState<boolean>(true);
   const [pricingLoadError, setPricingLoadError] = useState<string | null>(null);
@@ -868,6 +869,9 @@ export default function App() {
     }
     if (Array.isArray(pricingData.subscriptionFeatureCatalog)) {
       setSubscriptionFeatureCatalog(pricingData.subscriptionFeatureCatalog);
+    }
+    if (pricingData.earlyAccess && typeof pricingData.earlyAccess === 'object') {
+      setEarlyAccessConfig(pricingData.earlyAccess);
     }
     try {
       window.dispatchEvent(new CustomEvent('hybrid:early-access-refresh'));
@@ -1166,19 +1170,21 @@ export default function App() {
       const placement = String(ad.placement || (ad.id === 'promo-ad-opportunity' ? 'promo-discount-banner' : '')).toLowerCase();
       const placementLabel = placement === 'top-header'
         ? 'Top Banner Advertisement'
-        : placement === 'sidebar'
-          ? 'Sidebar Advertisement'
-          : placement === 'promo-discount-banner'
-            ? 'Promotional Banner Advertisement'
-            : placement === 'toast-float'
-              ? 'Floating Notification Advertisement'
-              : placement === 'popup-modal'
-                ? 'Popup Advertisement'
-                : placement === 'dynamic-announcement-card'
-                  ? 'Announcement Card Advertisement'
-                  : placement === 'sms-broadcast'
-                    ? 'SMS Broadcast Campaign'
-                    : 'Inline Job Feed Advertisement';
+        : placement === 'top-header-mini-bar'
+          ? 'Your Ad Here Mini Commercial Bar'
+          : placement === 'sidebar'
+            ? 'Sidebar Advertisement'
+            : placement === 'promo-discount-banner'
+              ? 'Promotional Banner Advertisement'
+              : placement === 'toast-float'
+                ? 'Floating Notification Advertisement'
+                : placement === 'popup-modal'
+                  ? 'Popup Advertisement'
+                  : placement === 'dynamic-announcement-card'
+                    ? 'Announcement Card Advertisement'
+                    : placement === 'sms-broadcast'
+                      ? 'SMS Broadcast Campaign'
+                      : 'Inline Job Feed Advertisement';
 
       if (!currentUser) {
         setPendingPostLoginAction({
@@ -4707,15 +4713,70 @@ export default function App() {
   const miniBarLocations: MiniBarDisplayLocation[] = miniBarOption?.miniBarLocations?.length
     ? miniBarOption.miniBarLocations
     : ['top-header'];
-  const miniBarEnabled = miniBarOption?.isEnabled === true
-    && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar']?.enabled !== false;
-  const renderMiniBarAt = (location: MiniBarDisplayLocation) => miniBarEnabled && miniBarLocations.includes(location) ? (
+  const miniBarEnabled = miniBarOption?.isEnabled === true;
+  const miniBarYourAdHereRule = campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header-mini-bar'];
+  const miniBarShowYourAdHere = miniBarEnabled && miniBarYourAdHereRule?.enabled !== false && (
+    miniBarYourAdHereRule?.displayMode !== 'manual' ||
+    miniBarYourAdHereRule?.showOnCategory === true ||
+    miniBarYourAdHereRule?.showOnPlacement === true ||
+    miniBarYourAdHereRule?.showOnEachCard === true
+  );
+  const handleMiniBarYourAdHereClick = () => {
+    void handleAdClick({
+      id: 'demo-your-ad-here-mini-bar',
+      title: 'Your Ad Here Mini Commercial Bar',
+      type: 'banner',
+      targetPages: ['all'],
+      placement: 'top-header-mini-bar',
+      status: 'active',
+      approvalStatus: 'Approved',
+      submittedByUserId: 'system-demo',
+      submittedByUserName: 'Platform Promotion',
+      headline: 'Your Ad Here',
+      bodyText: 'Reserve the compact Mini Bar ticker slot across selected portal pages.',
+      badgeText: 'Mini Bar',
+      ctaText: 'Book Mini Bar',
+      ctaUrl: '',
+      theme: 'emerald',
+      dismissable: false,
+      impressions: 0,
+      clicks: 0,
+      createdAt: new Date().toISOString(),
+      durationUnit: 'days',
+      durationValue: 1
+    });
+  };
+  const miniBarSyncLocations: string[] = miniBarOption?.miniBarYourAdHereSyncLocations?.length
+    ? miniBarOption.miniBarYourAdHereSyncLocations
+    : ['top-header', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline'];
+  const miniBarSyncEnabled = miniBarEnabled && miniBarOption?.miniBarSyncWithYourAdHere === true;
+  const miniBarSyncSide: 'left' | 'right' = miniBarOption?.miniBarYourAdHerePosition === 'left' ? 'left' : 'right';
+
+  const isPlacementCategoryCtaEligible = (placementKey: string) => {
+    const rule = campaignConfig.adOpportunityDisplay?.adPlacements?.[placementKey];
+    if (!rule) return true;
+    if (rule.enabled === false) return false;
+    return (
+      rule.displayMode === 'whole_category' ||
+      rule.displayMode === 'placement_level' ||
+      (rule.displayMode === 'manual' && (rule.showOnCategory === true || rule.showOnPlacement === true))
+    );
+  };
+
+  const renderInlineMiniBar = (keySuffix: string) => miniBarEnabled ? (
     <MiniBarTicker
-      key={`mini-bar-${location}`}
+      key={`mini-bar-inline-${keySuffix}`}
       ads={advertisements}
       currentPage={activeTab}
       onAdClick={handlePaidAdCta}
       enabled={miniBarEnabled}
+      showYourAdHere={false}
+      inlineSideBySide={true}
+      onYourAdHereClick={handleMiniBarYourAdHereClick}
+      yourAdHerePosition={miniBarSyncSide}
+      yourAdHereLabel={miniBarOption?.miniBarYourAdHereText}
+      theme={miniBarOption?.miniBarTheme || 'emerald'}
+      showFallbackTicker={miniBarOption?.miniBarShowFallbackTicker !== false}
       rotationSettings={miniBarOption?.rotationSettings}
       scrollDirection={miniBarOption?.miniBarScrollDirection}
       scrollDurationSeconds={miniBarOption?.miniBarScrollDurationSeconds}
@@ -4726,13 +4787,89 @@ export default function App() {
     />
   ) : null;
 
+  const topSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
+  const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
+  const topHeaderCategoryEligible =
+    topSectionEnabled &&
+    topHeaderCfg?.isEnabled === true &&
+    isPlacementCategoryCtaEligible('top-header');
+  const hasRunningTopBanner = advertisements.some(
+    (ad) =>
+      isAdCurrentlyRunning(ad) &&
+      ad.placement === 'top-header' &&
+      (ad.targetPages.includes('all') || ad.targetPages.includes(activeTab))
+  );
+  const hasConfiguredTopBanner = advertisements.some(
+    (ad) => ad && ad.placement === 'top-header' && Boolean(ad.id) && !String(ad.id).startsWith('demo-')
+  );
+  const isTopHeaderInlineSynced =
+    miniBarSyncEnabled &&
+    miniBarSyncLocations.includes('top-header') &&
+    topHeaderCategoryEligible &&
+    (hasRunningTopBanner || !hasConfiguredTopBanner);
+
+  const miniBarShowsTopHeaderYourAdHere =
+    miniBarEnabled && miniBarLocations.includes('top-header') && miniBarShowYourAdHere && !isTopHeaderInlineSynced;
+
+  const renderMiniBarAt = (location: MiniBarDisplayLocation) => {
+    if (!miniBarEnabled || !miniBarLocations.includes(location)) return null;
+    if (isTopHeaderInlineSynced && (location === 'top-header' || location === 'below-top-header')) return null;
+    return (
+      <MiniBarTicker
+        key={`mini-bar-${location}`}
+        ads={advertisements}
+        currentPage={activeTab}
+        onAdClick={handlePaidAdCta}
+        enabled={miniBarEnabled}
+        showYourAdHere={miniBarShowYourAdHere}
+        onYourAdHereClick={handleMiniBarYourAdHereClick}
+        yourAdHerePosition={miniBarOption?.miniBarYourAdHerePosition || 'right'}
+        yourAdHereLabel={miniBarOption?.miniBarYourAdHereText}
+        theme={miniBarOption?.miniBarTheme || 'emerald'}
+        showFallbackTicker={miniBarOption?.miniBarShowFallbackTicker !== false}
+        rotationSettings={miniBarOption?.rotationSettings}
+        scrollDirection={miniBarOption?.miniBarScrollDirection}
+        scrollDurationSeconds={miniBarOption?.miniBarScrollDurationSeconds}
+        desktopFontSize={miniBarOption?.miniBarDesktopFontSize}
+        mobileFontSize={miniBarOption?.miniBarMobileFontSize}
+        showSponsoredLabel={miniBarOption?.miniBarShowSponsoredLabel !== false}
+        heightPx={miniBarOption?.miniBarHeightPx ?? 28}
+      />
+    );
+  };
+
+  const hasHeroSectionEnabled = (landingConfig.sections || []).some((sec) => sec.isEnabled && sec.id === 'hero');
+  const earlyAccessPosition = earlyAccessConfig?.displayPosition || earlyAccessConfig?.displayLocation || 'above_filters';
+  const renderEarlyAccessAt = (
+    targetPosition: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements',
+    isRootContainer = false
+  ) => (
+    <PremiumEarlyAccessSection
+      targetPosition={targetPosition}
+      configuredPosition={earlyAccessPosition}
+      className={isRootContainer ? 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8' : 'w-full'}
+      onUpgrade={() => {
+        setSelectedJobTitleForSub('');
+        setSelectedGate({
+          title: 'Premium Early Access',
+          message: 'Unlock selected jobs before they become available to other members.'
+        });
+        setPremiumUpgradeModalOpen(true);
+      }}
+      onExplore={() => {
+        const el = document.getElementById('jobs-section');
+        el?.scrollIntoView({ behavior: 'smooth' });
+      }}
+    />
+  );
+
   return (
     <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-slate-950 ${activeTab === 'jobs' && (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? 'pb-20 md:pb-0' : ''}`}>
       
       {renderMiniBarAt('top-header')}
 
       {/* Dynamic Global Admin Announcement Banner */}
-      {siteSeoConfig.announcementBanner?.enabled && !dismissAnnouncement && (
+      {siteSeoConfig.announcementBanner?.enabled && Boolean(siteSeoConfig.announcementBanner?.text?.trim()) && !dismissAnnouncement && (
         <div
           id="global-admin-announcement"
           className={`relative px-4 py-2 text-xs font-semibold flex items-center justify-between transition-all border-b shadow-sm ${
@@ -4782,25 +4919,28 @@ export default function App() {
 
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
-      {landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false && (() => {
-        const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
-        return (
-          <TopBannerAd
-            ads={advertisements}
-            currentPage={activeTab}
-            onAdClick={handleAdClick}
-            onNavigateTab={setActiveTab}
-            showDemoCardIfEmpty={topHeaderCfg?.isEnabled === true && campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false && (campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.displayMode !== 'manual' || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnCategory === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnPlacement === true || campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.showOnEachCard === true)}
-            isEnabled={topHeaderCfg?.isEnabled !== false}
-            bannerDimensions={campaignConfig.bannerDimensions}
-            bannerAppearance={campaignConfig.bannerAppearance}
-            bannerBehavior={campaignConfig.bannerBehavior}
-            rotationSettings={topHeaderCfg?.rotationSettings}
-            maxConcurrentSlots={topHeaderCfg?.maxConcurrentSlots}
-            adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
-          />
-        );
-      })()}
+      {topSectionEnabled && (
+        <TopBannerAd
+          ads={advertisements}
+          currentPage={activeTab}
+          onAdClick={handleAdClick}
+          onNavigateTab={setActiveTab}
+          showDemoCardIfEmpty={topHeaderCategoryEligible}
+          suppressEmptyPlaceholder={miniBarShowsTopHeaderYourAdHere}
+          isEnabled={topHeaderCfg?.isEnabled !== false}
+          bannerDimensions={campaignConfig.bannerDimensions}
+          bannerAppearance={campaignConfig.bannerAppearance}
+          bannerBehavior={campaignConfig.bannerBehavior}
+          imageLayout={campaignConfig.placementImageLayouts?.['top-header']}
+          rotationSettings={topHeaderCfg?.rotationSettings}
+          maxConcurrentSlots={topHeaderCfg?.maxConcurrentSlots}
+          adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+          inlineMiniBar={isTopHeaderInlineSynced ? renderInlineMiniBar('top-header') : undefined}
+          inlineMiniBarPosition={miniBarSyncSide}
+        />
+      )}
+
+      {renderMiniBarAt('below-top-header')}
 
       {/* Navigation Header */}
       <Header
@@ -4969,34 +5109,30 @@ export default function App() {
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
               <div className="space-y-6">
+                {!hasHeroSectionEnabled && renderEarlyAccessAt('below_hero', true)}
                 {(landingConfig.sections || [])
                   .filter((sec) => sec.isEnabled)
                   .sort((a, b) => a.order - b.order)
                   .map((section) => {
                     if (section.id === 'hero') {
-                      if (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') {
-                        return (
-                          <LandingDesign45Hero
-                            key={`section-hero-${landingDesignSystem.activeDesignId}`}
-                            designId={landingDesignSystem.activeDesignId}
-                            config={landingConfig.hero}
-                            totalJobsCount={liveJobsTotal ?? jobs.length}
-                            isLoading={isLoadingJobs}
-                            onExplore={() => {
-                              const el = document.getElementById('jobs-section');
-                              el?.scrollIntoView({ behavior: 'smooth' });
-                            }}
-                            onCv={() => setActiveTab('cv')}
-                            onPostJob={handlePostJobClick}
-                            onPremiumClick={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
-                            filters={filters}
-                            onFiltersChange={handleFiltersChange}
-                          />
-                        );
-                      }
-                      return (
+                      const heroBlock = (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? (
+                        <LandingDesign45Hero
+                          designId={landingDesignSystem.activeDesignId}
+                          config={landingConfig.hero}
+                          totalJobsCount={liveJobsTotal ?? jobs.length}
+                          isLoading={isLoadingJobs}
+                          onExplore={() => {
+                            const el = document.getElementById('jobs-section');
+                            el?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          onCv={() => setActiveTab('cv')}
+                          onPostJob={handlePostJobClick}
+                          onPremiumClick={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
+                          filters={filters}
+                          onFiltersChange={handleFiltersChange}
+                        />
+                      ) : (
                         <HeroSection
-                          key="section-hero"
                           heroConfig={landingConfig.hero}
                           designId={landingDesignSystem.activeDesignId}
                           totalJobsCount={liveJobsTotal ?? jobs.length}
@@ -5009,6 +5145,12 @@ export default function App() {
                           onPostJobClick={handlePostJobClick}
                           onPremiumClick={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
                         />
+                      );
+                      return (
+                        <React.Fragment key={`section-hero-${landingDesignSystem.activeDesignId}`}>
+                          {heroBlock}
+                          {renderEarlyAccessAt('below_hero', true)}
+                        </React.Fragment>
                       );
                     }
 
@@ -5031,29 +5173,39 @@ export default function App() {
                           (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
                         )
                         : [];
+                      const isPromoInlineSynced =
+                        miniBarSyncEnabled &&
+                        miniBarSyncLocations.includes('promo-discount-banner') &&
+                        promoPlacementEnabled &&
+                        isPlacementCategoryCtaEligible('promo-discount-banner');
                       return (
-                        <>
+                        <React.Fragment key="section-promo-wrap">
+                          {renderEarlyAccessAt('above_promo', true)}
+                          {renderMiniBarAt('above-promo-banner')}
                           <RotatingPromoBannersSection
-                          key="section-promo"
-                          ads={paidPromoAds}
-                          activeBanners={activeBanners}
-                          rotationSettings={promoOpt?.rotationSettings}
-                          maxConcurrentSlots={promoOpt?.maxConcurrentSlots ?? 1}
-                          showAdOpportunity={promoPlacementEnabled}
-                          adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
-                          onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
-                          onPromoBannerCta={() => {
-                            setSelectedJobTitleForSub('Promotional Banner Advertisement');
-                            setSubscriptionInitialCategory('ads_campaigns');
-                            setSubscriptionInitialFeatureId('campaign_credits');
-                            setSubscriptionInitialPlacement('promo-discount-banner');
-                            setSubscriptionInitialPackageId(undefined);
-                            setSubscriptionInitialOpenCheckout(false);
-                            setSubscriptionModalOpen(true);
-                          }}
-                        />
+                            key="section-promo"
+                            ads={paidPromoAds}
+                            activeBanners={activeBanners}
+                            rotationSettings={promoOpt?.rotationSettings}
+                            maxConcurrentSlots={promoOpt?.maxConcurrentSlots ?? 1}
+                            showAdOpportunity={promoPlacementEnabled}
+                            adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                            imageLayout={campaignConfig.placementImageLayouts?.['promo-discount-banner']}
+                            inlineMiniBar={isPromoInlineSynced ? renderInlineMiniBar('promo-banner') : undefined}
+                            inlineMiniBarPosition={miniBarSyncSide}
+                            onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
+                            onPromoBannerCta={() => {
+                              setSelectedJobTitleForSub('Promotional Banner Advertisement');
+                              setSubscriptionInitialCategory('ads_campaigns');
+                              setSubscriptionInitialFeatureId('campaign_credits');
+                              setSubscriptionInitialPlacement('promo-discount-banner');
+                              setSubscriptionInitialPackageId(undefined);
+                              setSubscriptionInitialOpenCheckout(false);
+                              setSubscriptionModalOpen(true);
+                            }}
+                          />
                           {renderMiniBarAt('below-promo-banner')}
-                        </>
+                        </React.Fragment>
                       );
                     }
 
@@ -5116,24 +5268,34 @@ export default function App() {
                       );
                       const showPromoDesktop = landingConfig.showLandingPromoCardDesktop === true;
                       const showPromoMobile = landingConfig.showLandingPromoCardMobile === true && Boolean(activePromo);
+                      const isAnnInlineSynced =
+                        miniBarSyncEnabled &&
+                        miniBarSyncLocations.includes('dynamic-announcement-card') &&
+                        announcementPlacementEnabled &&
+                        isPlacementCategoryCtaEligible('dynamic-announcement-card');
                       return (
-                        <>
+                        <React.Fragment key="section-cards-wrap">
+                          {renderEarlyAccessAt('above_announcements', true)}
+                          {renderMiniBarAt('above-announcement-campaign')}
                           <RotatingAnnouncementCardsSection
-                          key="section-cards"
-                          activeCards={activeCards}
-                          paidAnnouncementAds={paidAnnouncementAds}
-                          activePromo={activePromo}
-                          showPromoDesktop={showPromoDesktop}
-                          showPromoMobile={showPromoMobile}
-                          rotationSettings={annOpt?.rotationSettings}
-                          maxConcurrentSlots={annOpt?.maxConcurrentSlots ?? 2}
-                          showAdOpportunity={announcementPlacementEnabled}
-                          adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
-                          onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
-                          onAdDestination={handleAdDestination}
-                        />
+                            key="section-cards"
+                            activeCards={activeCards}
+                            paidAnnouncementAds={paidAnnouncementAds}
+                            activePromo={activePromo}
+                            showPromoDesktop={showPromoDesktop}
+                            showPromoMobile={showPromoMobile}
+                            rotationSettings={annOpt?.rotationSettings}
+                            maxConcurrentSlots={annOpt?.maxConcurrentSlots ?? 2}
+                            showAdOpportunity={announcementPlacementEnabled}
+                            adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                            imageLayout={campaignConfig.placementImageLayouts?.['dynamic-announcement-card']}
+                            inlineMiniBar={isAnnInlineSynced ? renderInlineMiniBar('announcement-card') : undefined}
+                            inlineMiniBarPosition={miniBarSyncSide}
+                            onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
+                            onAdDestination={handleAdDestination}
+                          />
                           {renderMiniBarAt('below-announcement-campaign')}
-                        </>
+                        </React.Fragment>
                       );
                     }
 
@@ -5148,9 +5310,25 @@ export default function App() {
                           (ad.targetPages.includes('all') || ad.targetPages.includes(activeTab))
                       );
                       const showAsideColumn = landingDesignSystem.activeDesignId === 'design-4' || hasSidebarAds;
+                      const feedSlotLimit = Number.isInteger(Number(campaignConfig.feedInlineSettings?.maxAdsPerPage ?? 3))
+                        ? Math.max(0, Math.min(10, Number(campaignConfig.feedInlineSettings?.maxAdsPerPage ?? 3)))
+                        : 3;
+                      const activeFeedAdsForSync = advertisements.filter((ad) =>
+                        ad.placement === 'feed-inline' &&
+                        isAdCurrentlyRunning(ad) &&
+                        (ad.targetPages.includes('all') || ad.targetPages.includes('jobs'))
+                      ).length;
+                      const isFeedInlineSynced =
+                        miniBarSyncEnabled &&
+                        miniBarSyncLocations.includes('feed-inline') &&
+                        feedOpt?.isEnabled === true &&
+                        isPlacementCategoryCtaEligible('feed-inline') &&
+                        activeFeedAdsForSync === 0 &&
+                        feedSlotLimit > 0;
                       return (
                         <div key="section-jobs-feed" id="jobs-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
                           {renderMiniBarAt('before-job-feed')}
+                          {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}
                           <Filters
                             filters={filters}
@@ -5165,11 +5343,8 @@ export default function App() {
                             mobileColumns={landingConfig.mobileFilterColumns || 2}
                             showPostsPerPageSelector={landingConfig.showPostsPerPageSelector !== false}
                           />
+                          {renderEarlyAccessAt('below_filters')}
 
-                          <PremiumEarlyAccessSection
-                            onUpgrade={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
-                            onExplore={() => { const el = document.getElementById('jobs-section'); el?.scrollIntoView({ behavior: 'smooth' }); }}
-                          />
                           {renderMiniBarAt('inline-job-feed')}
                           {/* Two-column feed when Design 4 or active Sidebar widget ads are present; preserves full width otherwise. */}
                           <div className={showAsideColumn ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start' : ''}>
@@ -5191,10 +5366,13 @@ export default function App() {
                             feedInlineSettings={campaignConfig.feedInlineSettings}
                             bannerDimensions={campaignConfig.bannerDimensions}
                             feedCardAppearance={campaignConfig.feedCardAppearance}
+                            feedImageLayout={campaignConfig.placementImageLayouts?.['feed-inline']}
                             jobCardDesign={landingConfig.jobCardDesign}
                             feedRotationSettings={feedOpt?.rotationSettings}
                             homepagePrioritySlotConfig={jobPostingPricing.homepagePrioritySlotConfig}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                            inlineMiniBar={isFeedInlineSynced ? renderInlineMiniBar('feed-inline') : undefined}
+                            inlineMiniBarPosition={miniBarSyncSide}
                             onAdClick={handleAdClick}
                             onPaidAdCta={handleAdClick}
                             onNavigateTab={setActiveTab}
@@ -5231,6 +5409,7 @@ export default function App() {
                                     onAdClick={handleAdClick}
                                     onPaidAdCta={handleAdClick}
                                     adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                                    imageLayout={campaignConfig.placementImageLayouts?.['sidebar']}
                                     onNavigateTab={setActiveTab}
                                   />
                                 )}
@@ -5747,6 +5926,7 @@ export default function App() {
           showAdOpportunity={campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.isEnabled === true}
           popupSettings={campaignConfig.popupSettings}
           popupAppearance={campaignConfig.popupAppearance}
+          imageLayout={campaignConfig.placementImageLayouts?.['popup-modal']}
           rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.rotationSettings}
           onAdClick={handleAdClick}
           onNavigateTab={setActiveTab}
@@ -5760,6 +5940,7 @@ export default function App() {
         currentPage={activeTab}
         isEnabled={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled !== false}
         showAdOpportunity={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled === true}
+        imageLayout={campaignConfig.placementImageLayouts?.['toast-float']}
         rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.rotationSettings}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}

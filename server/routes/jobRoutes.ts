@@ -169,8 +169,10 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     const earlyJobs = candidateJobs
       .filter((job: any) => isEarlyAccessJobLocked(job, config))
       .sort((a: any, b: any) => {
-        const aStart = new Date(a.approvedAt || a.verifiedDate || a.publishedAt || a.createdAt || a.postedAt || a.datePosted || 0).getTime();
-        const bStart = new Date(b.approvedAt || b.verifiedDate || b.publishedAt || b.createdAt || b.postedAt || b.datePosted || 0).getTime();
+        const aRel = getEarlyAccessReleaseAt(a, config);
+        const bRel = getEarlyAccessReleaseAt(b, config);
+        const aStart = aRel ? new Date(aRel).getTime() : new Date(a.approvedAt || a.verifiedDate || a.publishedAt || a.createdAt || a.postedAt || a.datePosted || 0).getTime();
+        const bStart = bRel ? new Date(bRel).getTime() : new Date(b.approvedAt || b.verifiedDate || b.publishedAt || b.createdAt || b.postedAt || b.datePosted || 0).getTime();
         return bStart - aStart;
       });
     const maxJobs = landingConfig.maxJobs;

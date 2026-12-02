@@ -22,6 +22,9 @@ interface Props {
   onUpgrade: () => void;
   onExplore: () => void;
   refreshKey?: string | number;
+  targetPosition?: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements';
+  configuredPosition?: string;
+  className?: string;
 }
 
 function formatRemaining(endsAt?: string | null, now = Date.now()): string {
@@ -39,9 +42,17 @@ function formatRemaining(endsAt?: string | null, now = Date.now()): string {
     : `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 }
 
-export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplore, refreshKey }) => {
+export const PremiumEarlyAccessSection: React.FC<Props> = ({
+  onUpgrade,
+  onExplore,
+  refreshKey,
+  targetPosition,
+  configuredPosition,
+  className
+}) => {
   const [payload, setPayload] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
+  const [isExpanded, setIsExpanded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +85,11 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
   );
   const hasEarlyAccess = payload?.hasEarlyAccess === true || (payload?.hasEarlyAccess === undefined && payload?.isPremium === true);
   const hasTimers = payload?.config?.showCountdown !== false && (jobs.length > 0 || previews.length > 0 || Boolean(payload?.nextReleaseAt));
+  const activeCount = Number(payload?.count || 0);
+
+  useEffect(() => {
+    if (activeCount > 0) setIsExpanded(true);
+  }, [activeCount]);
 
   useEffect(() => {
     if (!hasTimers) return;
@@ -84,29 +100,32 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
   if (!payload?.success || !payload.enabled || payload.config?.showOnLanding === false) return null;
 
   const config = payload.config || {};
-  const count = Number(payload.count || 0);
+  const activePosition = config.displayPosition || config.displayLocation || configuredPosition || 'above_filters';
+  if (targetPosition && targetPosition !== activePosition) return null;
+
+  const count = activeCount;
   const earlyHours = Math.max(1, Number(config.durationHours) || 24);
   const headingText = String(config.heading || '').trim() || `Get selected new jobs ${earlyHours} hours early`;
   const descriptionText = String(config.description || '').trim() || 'Premium members can view and apply before public release.';
 
   return (
-    <section aria-label="Premium early access jobs" className="mx-auto w-full max-w-7xl">
-      <div className="overflow-hidden rounded-xl border border-emerald-500/25 bg-slate-950/95 shadow-md">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
+    <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
+      <div className="overflow-hidden rounded-xl border border-emerald-500/35 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
               <Crown className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-xs font-black text-white">{headingText}</span>
+                <span className="text-xs sm:text-sm font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
-                  <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
-                    {count} early-access jobs
+                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25">
+                    {count} early-access {count === 1 ? 'job' : 'jobs'}
                   </span>
                 )}
               </div>
-              <p className="text-[10px] leading-tight text-slate-400">{descriptionText}</p>
+              <p className="text-[10px] sm:text-[11px] leading-tight text-slate-400">{descriptionText}</p>
             </div>
           </div>
           {!hasEarlyAccess ? (
@@ -120,7 +139,11 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({ onUpgrade, onExplor
           )}
         </div>
 
-        <details className="group border-t border-white/10">
+        <details
+          open={isExpanded}
+          onToggle={(e) => setIsExpanded((e.currentTarget as HTMLDetailsElement).open)}
+          className="group border-t border-white/10"
+        >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/[0.03] sm:px-4">
             <span>{hasEarlyAccess ? 'View available early-access jobs and release timers' : 'See how early access works and job release timers'}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-emerald-300 transition-transform group-open:rotate-180" />

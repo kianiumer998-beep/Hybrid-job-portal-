@@ -25,10 +25,10 @@ export const INITIAL_SITE_SEO_CONFIG: SiteSeoConfig = {
   maintenanceMode: false,
   maintenanceNotice: 'Scheduled platform optimization is underway. We will be back online shortly.',
   announcementBanner: {
-    enabled: true,
-    text: '🚀 Explore top verified hybrid & remote job openings with automated ATS CV building!',
-    linkUrl: '#jobs',
-    linkText: 'Explore Jobs',
+    enabled: false,
+    text: '',
+    linkUrl: '',
+    linkText: '',
     bannerType: 'info'
   }
 };

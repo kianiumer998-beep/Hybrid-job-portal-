@@ -8,6 +8,9 @@ import {
   CampaignCustomizationConfig,
   DEFAULT_AD_PRICING_CONFIG,
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
+  DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  PlacementImageLayoutKey,
   calculateCampaignCost,
   resolveCampaignDuration,
   getPlacementDisplayName
@@ -197,10 +200,11 @@ function buildAuthoritativeDefaults(): any {
       smsDaysBefore: 3
     },
     earlyAccess: {
-      enabled: false,
+      enabled: true,
       sourceTypes: ['scraped', 'user_posted', 'admin_created'],
       durationHours: 24,
       showOnLanding: true,
+      displayPosition: 'above_filters',
       showJobCount: true,
       showCountdown: true,
       maxJobs: 10,
@@ -509,6 +513,13 @@ function deepMergePricing(base: any, incoming: any): any {
         ? Math.min(8760, Math.max(1, Number(src.earlyAccess.durationHours)))
         : (base.earlyAccess?.durationHours || 24),
       showOnLanding: src.earlyAccess?.showOnLanding === undefined ? base.earlyAccess?.showOnLanding !== false : src.earlyAccess.showOnLanding === true,
+      displayPosition: ['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(src.earlyAccess?.displayPosition)
+        ? src.earlyAccess.displayPosition
+        : (['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(src.earlyAccess?.displayLocation)
+          ? src.earlyAccess.displayLocation
+          : (['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(base.earlyAccess?.displayPosition)
+            ? base.earlyAccess.displayPosition
+            : 'above_filters')),
       showJobCount: src.earlyAccess?.showJobCount === undefined ? base.earlyAccess?.showJobCount !== false : src.earlyAccess.showJobCount === true,
       showCountdown: src.earlyAccess?.showCountdown === undefined ? base.earlyAccess?.showCountdown !== false : src.earlyAccess.showCountdown === true,
       maxJobs: Number.isInteger(Number(src.earlyAccess?.maxJobs)) ? Math.min(100, Math.max(1, Number(src.earlyAccess.maxJobs))) : (base.earlyAccess?.maxJobs || 10),
@@ -518,12 +529,26 @@ function deepMergePricing(base: any, incoming: any): any {
         ? Array.from(new Set(src.earlyAccess.displayFields.filter((value: any) => ['title', 'company', 'department', 'city', 'province', 'jobType', 'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory'].includes(value))))
         : (base.earlyAccess?.displayFields || ['title', 'company', 'department', 'city', 'deadlineDate']),
       showSource: src.earlyAccess?.showSource === undefined ? base.earlyAccess?.showSource !== false : src.earlyAccess.showSource === true,
+      updatedAt: typeof src.earlyAccess?.updatedAt === 'string' ? src.earlyAccess.updatedAt : (typeof src.updatedAt === 'string' ? src.updatedAt : (typeof base.earlyAccess?.updatedAt === 'string' ? base.earlyAccess.updatedAt : (typeof base.updatedAt === 'string' ? base.updatedAt : undefined))),
       jobOverrides: Array.isArray(src.earlyAccess?.jobOverrides)
-        ? src.earlyAccess.jobOverrides.slice(0, 1000).filter((item: any) => item && typeof item.jobId === 'string' && item.jobId.trim()).map((item: any) => ({
-            jobId: item.jobId.trim().slice(0, 200),
-            enabled: item.enabled !== false,
-            ...(typeof item.displayTitle === 'string' && item.displayTitle.trim() ? { displayTitle: item.displayTitle.trim().slice(0, 120) } : {})
-          }))
+        ? src.earlyAccess.jobOverrides.slice(0, 1000).filter((item: any) => item && typeof item.jobId === 'string' && item.jobId.trim()).map((item: any) => {
+            const jobId = item.jobId.trim().slice(0, 200);
+            const baseItem = Array.isArray(base.earlyAccess?.jobOverrides)
+              ? base.earlyAccess.jobOverrides.find((b: any) => b && b.jobId === jobId)
+              : undefined;
+            const enabled = item.enabled !== false;
+            const rawActivatedAt = typeof item.activatedAt === 'string' && !Number.isNaN(Date.parse(item.activatedAt))
+              ? item.activatedAt
+              : (baseItem && typeof baseItem.activatedAt === 'string' && !Number.isNaN(Date.parse(baseItem.activatedAt))
+                ? baseItem.activatedAt
+                : (typeof src.updatedAt === 'string' ? src.updatedAt : (typeof base.updatedAt === 'string' ? base.updatedAt : undefined)));
+            return {
+              jobId,
+              enabled,
+              ...(enabled && rawActivatedAt ? { activatedAt: rawActivatedAt } : {}),
+              ...(typeof item.displayTitle === 'string' && item.displayTitle.trim() ? { displayTitle: item.displayTitle.trim().slice(0, 120) } : {})
+            };
+          })
         : (base.earlyAccess?.jobOverrides || []),
       reminderSettings: {
         ...(base.earlyAccess?.reminderSettings || {}),
@@ -668,7 +693,46 @@ function deepMergePricing(base: any, incoming: any): any {
       feedInlineSettings: {
         ...(base.campaignCustomizationConfig?.feedInlineSettings || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.feedInlineSettings),
         ...(src.campaignCustomizationConfig?.feedInlineSettings || {})
-      }
+      },
+      adOpportunityDisplay: (() => {
+        const baseDisplay = base.campaignCustomizationConfig?.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
+        const srcDisplay = src.campaignCustomizationConfig?.adOpportunityDisplay || {};
+        const mergedJobTiers: Record<string, any> = {};
+        for (const key of Object.keys(DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.jobTiers) as Array<keyof typeof DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.jobTiers>) {
+          mergedJobTiers[key] = {
+            ...DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.jobTiers[key],
+            ...(baseDisplay.jobTiers?.[key] || {}),
+            ...(srcDisplay.jobTiers?.[key] || {})
+          };
+        }
+        const mergedAdPlacements: Record<string, any> = {};
+        const allPlacementKeys = new Set([
+          ...Object.keys(DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements),
+          ...Object.keys(baseDisplay.adPlacements || {}),
+          ...Object.keys(srcDisplay.adPlacements || {})
+        ]);
+        for (const key of allPlacementKeys) {
+          mergedAdPlacements[key] = {
+            ...(DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG.adPlacements[key] || { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' }),
+            ...(baseDisplay.adPlacements?.[key] || {}),
+            ...(srcDisplay.adPlacements?.[key] || {})
+          };
+        }
+        return { jobTiers: mergedJobTiers, adPlacements: mergedAdPlacements };
+      })(),
+      placementImageLayouts: (() => {
+        const mergedLayouts: Record<string, any> = {};
+        const baseLayouts = base.campaignCustomizationConfig?.placementImageLayouts || {};
+        const srcLayouts = src.campaignCustomizationConfig?.placementImageLayouts || {};
+        for (const key of Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS) as PlacementImageLayoutKey[]) {
+          mergedLayouts[key] = {
+            ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS[key],
+            ...(baseLayouts[key] || {}),
+            ...(srcLayouts[key] || {})
+          };
+        }
+        return mergedLayouts;
+      })()
     },
     addons: {
       ...(base.addons || {}),
@@ -853,6 +917,52 @@ export class PricingRepository {
       }
     }
 
+    if (updates.campaignCustomizationConfig?.placementImageLayouts !== undefined) {
+      const layouts = updates.campaignCustomizationConfig.placementImageLayouts;
+      if (!layouts || typeof layouts !== 'object' || Array.isArray(layouts)) {
+        throw new Error('campaignCustomizationConfig.placementImageLayouts must be an object');
+      }
+      const allowedLayoutKeys = new Set(Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS));
+      for (const [key, cfg] of Object.entries(layouts) as Array<[string, any]>) {
+        if (!allowedLayoutKeys.has(key)) {
+          throw new Error(`Invalid placementImageLayouts key: ${key}`);
+        }
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
+          throw new Error(`placementImageLayouts.${key} must be an object`);
+        }
+        if (cfg.enabled !== undefined && typeof cfg.enabled !== 'boolean') {
+          throw new Error(`placementImageLayouts.${key}.enabled must be a boolean`);
+        }
+        if (cfg.layoutMode !== undefined && !['left', 'right', 'top', 'background', 'hidden'].includes(String(cfg.layoutMode))) {
+          throw new Error(`placementImageLayouts.${key}.layoutMode must be left, right, top, background, or hidden`);
+        }
+        if (cfg.imagePercent !== undefined) {
+          const pct = Number(cfg.imagePercent);
+          if (!Number.isFinite(pct) || pct < 15 || pct > 70) {
+            throw new Error(`placementImageLayouts.${key}.imagePercent must be between 15 and 70`);
+          }
+        }
+        if (cfg.imageFit !== undefined && !['contain', 'cover'].includes(String(cfg.imageFit))) {
+          throw new Error(`placementImageLayouts.${key}.imageFit must be contain or cover`);
+        }
+        if (cfg.imageAspectPreset !== undefined && !['auto', 'compact', 'balanced', 'tall'].includes(String(cfg.imageAspectPreset))) {
+          throw new Error(`placementImageLayouts.${key}.imageAspectPreset must be auto, compact, balanced, or tall`);
+        }
+        if (cfg.backgroundOverlayOpacity !== undefined) {
+          const opacity = Number(cfg.backgroundOverlayOpacity);
+          if (!Number.isFinite(opacity) || opacity < 20 || opacity > 95) {
+            throw new Error(`placementImageLayouts.${key}.backgroundOverlayOpacity must be between 20 and 95`);
+          }
+        }
+        if (cfg.imageFocalPosition !== undefined && !['center', 'top', 'bottom'].includes(String(cfg.imageFocalPosition))) {
+          throw new Error(`placementImageLayouts.${key}.imageFocalPosition must be center, top, or bottom`);
+        }
+        if (cfg.frameStyle !== undefined && !['clean', 'glass', 'bordered'].includes(String(cfg.frameStyle))) {
+          throw new Error(`placementImageLayouts.${key}.frameStyle must be clean, glass, or bordered`);
+        }
+      }
+    }
+
     if (Array.isArray(updates.campaignCustomizationConfig?.placementOptions)) {
       for (const option of updates.campaignCustomizationConfig.placementOptions) {
         if (!option || typeof option.id !== 'string' || !option.id.trim()) throw new Error('Every campaign placement option must have a valid id.');
@@ -950,6 +1060,38 @@ export class PricingRepository {
         if (option.miniBarShowSponsoredLabel !== undefined && typeof option.miniBarShowSponsoredLabel !== 'boolean') {
           throw new Error(`Placement ${option.id} miniBarShowSponsoredLabel must be a boolean.`);
         }
+        if (option.miniBarYourAdHerePosition !== undefined && !['left', 'right'].includes(String(option.miniBarYourAdHerePosition))) {
+          throw new Error(`Placement ${option.id} miniBarYourAdHerePosition must be left or right.`);
+        }
+        if (option.miniBarYourAdHereText !== undefined && (typeof option.miniBarYourAdHereText !== 'string' || option.miniBarYourAdHereText.trim().length > 40)) {
+          throw new Error(`Placement ${option.id} miniBarYourAdHereText must be text up to 40 characters.`);
+        }
+        if (option.miniBarTheme !== undefined && !['emerald', 'amber', 'indigo', 'slate'].includes(String(option.miniBarTheme))) {
+          throw new Error(`Placement ${option.id} miniBarTheme must be emerald, amber, indigo, or slate.`);
+        }
+        if (option.miniBarShowFallbackTicker !== undefined && typeof option.miniBarShowFallbackTicker !== 'boolean') {
+          throw new Error(`Placement ${option.id} miniBarShowFallbackTicker must be a boolean.`);
+        }
+        if (option.miniBarLocations !== undefined) {
+          const validMiniBarLocs = new Set([
+            'top-header', 'below-top-header', 'below-announcement',
+            'above-promo-banner', 'below-promo-banner',
+            'above-announcement-campaign', 'below-announcement-campaign',
+            'before-job-feed', 'inline-job-feed'
+          ]);
+          if (!Array.isArray(option.miniBarLocations) || option.miniBarLocations.some((loc: any) => !validMiniBarLocs.has(String(loc)))) {
+            throw new Error(`Placement ${option.id} miniBarLocations contains an unsupported display location.`);
+          }
+        }
+        if (option.miniBarSyncWithYourAdHere !== undefined && typeof option.miniBarSyncWithYourAdHere !== 'boolean') {
+          throw new Error(`Placement ${option.id} miniBarSyncWithYourAdHere must be a boolean.`);
+        }
+        if (option.miniBarYourAdHereSyncLocations !== undefined) {
+          const validSyncLocs = new Set(['top-header', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline']);
+          if (!Array.isArray(option.miniBarYourAdHereSyncLocations) || option.miniBarYourAdHereSyncLocations.some((loc: any) => !validSyncLocs.has(String(loc)))) {
+            throw new Error(`Placement ${option.id} miniBarYourAdHereSyncLocations contains an unsupported placement id.`);
+          }
+        }
         if (option.rotationSettings !== undefined) {
           if (!option.rotationSettings || typeof option.rotationSettings !== 'object' || Array.isArray(option.rotationSettings)) {
             throw new Error(`Placement ${option.id} rotationSettings must be an object.`);
@@ -970,6 +1112,22 @@ export class PricingRepository {
             !['fixed', 'sequential_per_visit', 'shuffle_per_visit'].includes(String(option.rotationSettings.sequenceMode))
           ) {
             throw new Error(`Placement ${option.id} rotationSettings.sequenceMode must be fixed, sequential_per_visit, or shuffle_per_visit.`);
+          }
+        }
+      }
+    }
+
+    if (updates.campaignCustomizationConfig?.adOpportunityDisplay !== undefined) {
+      const display = updates.campaignCustomizationConfig.adOpportunityDisplay;
+      if (!display || typeof display !== 'object' || Array.isArray(display)) {
+        throw new Error('campaignCustomizationConfig.adOpportunityDisplay must be an object.');
+      }
+      for (const group of [display.jobTiers, display.adPlacements]) {
+        if (!group || typeof group !== 'object') continue;
+        for (const [ruleKey, rule] of Object.entries(group) as Array<[string, any]>) {
+          if (!rule || typeof rule !== 'object') continue;
+          if (rule.ctaPosition !== undefined && !['top', 'bottom'].includes(String(rule.ctaPosition))) {
+            throw new Error(`adOpportunityDisplay.${ruleKey}.ctaPosition must be top or bottom.`);
           }
         }
       }
@@ -1070,6 +1228,12 @@ export class PricingRepository {
       for (const field of ['enabled', 'showOnLanding', 'showJobCount', 'showCountdown', 'showSource'] as const) {
         if (early[field] !== undefined && typeof early[field] !== 'boolean') throw new Error(`earlyAccess.${field} must be a boolean.`);
       }
+      if (early.displayPosition !== undefined && !['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(early.displayPosition)) {
+        throw new Error('earlyAccess.displayPosition must be one of: above_filters, below_filters, below_hero, above_promo, above_announcements.');
+      }
+      if (early.displayLocation !== undefined && !['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(early.displayLocation)) {
+        throw new Error('earlyAccess.displayLocation must be one of: above_filters, below_filters, below_hero, above_promo, above_announcements.');
+      }
       if (early.durationHours !== undefined && (!Number.isInteger(Number(early.durationHours)) || Number(early.durationHours) < 1 || Number(early.durationHours) > 8760)) {
         throw new Error('earlyAccess.durationHours must be a whole number between 1 and 8760.');
       }
@@ -1087,13 +1251,29 @@ export class PricingRepository {
       if (early.jobOverrides !== undefined) {
         if (!Array.isArray(early.jobOverrides) || early.jobOverrides.length > 1000) throw new Error('earlyAccess.jobOverrides must contain no more than 1000 jobs.');
         const seenJobIds = new Set<string>();
-        for (const item of early.jobOverrides) {
+        const nowIso = new Date().toISOString();
+        const existingOverrides: any[] = Array.isArray(current.earlyAccess?.jobOverrides) ? current.earlyAccess.jobOverrides : [];
+        early.jobOverrides = early.jobOverrides.map((item: any) => {
           const jobId = typeof item?.jobId === 'string' ? item.jobId.trim() : '';
           if (!jobId || jobId.length > 200 || seenJobIds.has(jobId)) throw new Error('earlyAccess.jobOverrides contains an invalid or duplicate job ID.');
           seenJobIds.add(jobId);
           if (item.enabled !== undefined && typeof item.enabled !== 'boolean') throw new Error(`earlyAccess.jobOverrides.${jobId}.enabled must be a boolean.`);
           if (item.displayTitle !== undefined && (typeof item.displayTitle !== 'string' || item.displayTitle.trim().length > 120)) throw new Error(`earlyAccess.jobOverrides.${jobId}.displayTitle must be 120 characters or fewer.`);
-        }
+          if (item.activatedAt !== undefined && (typeof item.activatedAt !== 'string' || Number.isNaN(Date.parse(item.activatedAt)))) {
+            throw new Error(`earlyAccess.jobOverrides.${jobId}.activatedAt must be a valid ISO timestamp.`);
+          }
+          const prevItem = existingOverrides.find((prev: any) => prev && prev.jobId === jobId);
+          const nextEnabled = item.enabled !== false;
+          const activatedAt = nextEnabled
+            ? (item.activatedAt || (prevItem?.enabled === true ? prevItem.activatedAt : undefined) || nowIso)
+            : undefined;
+          return {
+            ...item,
+            jobId,
+            enabled: nextEnabled,
+            ...(activatedAt ? { activatedAt } : {})
+          };
+        });
       }
       if (early.reminderSettings !== undefined) {
         const er = early.reminderSettings;

@@ -1,5 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Advertisement, AdTargetPage, PopupDisplaySettings, PopupAppearanceSettings, DEFAULT_POPUP_APPEARANCE, PlacementRotationConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../../types/ad';
+import {
+  Advertisement,
+  AdTargetPage,
+  PopupDisplaySettings,
+  PopupAppearanceSettings,
+  DEFAULT_POPUP_APPEARANCE,
+  PlacementRotationConfig,
+  PlacementImageLayoutConfig,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  resolvePlacementImageLayout,
+  isAdCurrentlyRunning,
+  AdOpportunityDisplayConfig
+} from '../../types/ad';
+import {
+  PlacementBackgroundLayer,
+  PlacementImageBox,
+  getSplitContainerVars
+} from './PlacementImageFrame';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ExternalLink, ArrowRight, ShieldCheck, CheckCircle2, Layers, ChevronRight } from 'lucide-react';
 
@@ -11,6 +28,7 @@ interface PopupAdModalProps {
   isEnabled?: boolean;
   showAdOpportunity?: boolean;
   popupAppearance?: PopupAppearanceSettings;
+  imageLayout?: PlacementImageLayoutConfig;
   rotationSettings?: PlacementRotationConfig;
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
@@ -31,15 +49,22 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   isEnabled = true,
   showAdOpportunity = true,
   popupAppearance = DEFAULT_POPUP_APPEARANCE,
+  imageLayout,
   rotationSettings,
   onAdClick,
   onNavigateTab,
   adOpportunityDisplay
 }) => {
+  const effectiveImageLayout = resolvePlacementImageLayout(
+    imageLayout ? { 'popup-modal': imageLayout } : { 'popup-modal': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['popup-modal'] },
+    'popup-modal'
+  );
+  const showPopupImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const popupRule = adOpportunityDisplay?.adPlacements?.['popup-modal'];
   const showPopupCategoryCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'whole_category' || popupRule?.displayMode === 'placement_level' || (popupRule?.displayMode === 'manual' && (popupRule.showOnCategory || popupRule.showOnPlacement)));
   const showPopupEachCardCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'each_card' || (popupRule?.displayMode === 'manual' && popupRule.showOnEachCard));
-  const showPopupCta = showPopupCategoryCta || showPopupEachCardCta;
+  const showPopupCta = showPopupCategoryCta;
   const opportunityAd: Advertisement = { id: 'demo-your-ad-here-popup-cta', title: 'Your Ad Here — Popup Advertisement', type: 'popup', placement: 'popup-modal', targetPages: ['all'], status: 'active', approvalStatus: 'Approved', submittedByUserId: 'system-demo', submittedByUserName: 'Platform Promotion', headline: 'Your Ad Here', bodyText: 'Feature your brand or recruitment campaign in the popup placement.', badgeText: 'Premium Popup Advertisement', ctaText: 'Explore Popup Ad Plans', ctaUrl: '', theme: 'amber', dismissable: true, impressions: 0, clicks: 0, createdAt: new Date().toISOString(), durationUnit: 'days', durationValue: 1 };
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [popupQueue, setPopupQueue] = useState<Advertisement[]>([]);
@@ -295,8 +320,20 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               return (
                 <div
                   key={ad.id}
-                  className={`relative bg-slate-900 border ${style.border} rounded-3xl overflow-hidden shadow-2xl transition-all flex flex-col justify-between`}
+                  style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+                  className={`relative bg-slate-900 border ${style.border} rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
+                    isSideSplit
+                      ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`
+                      : 'flex-col justify-between'
+                  }`}
                 >
+                  {showPopupImage && (
+                    <PlacementBackgroundLayer
+                      imageUrl={ad.imageUrl}
+                      alt={ad.title}
+                      layout={effectiveImageLayout}
+                    />
+                  )}
                   {/* Ambient Glow */}
                   <div className={`absolute -right-16 -top-16 w-40 h-40 ${style.glow} rounded-full blur-2xl pointer-events-none`} />
 
@@ -310,15 +347,15 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   </button>
 
                   {/* Image */}
-                  {ad.imageUrl && (
-                    <div className="relative w-full h-28 sm:h-44 overflow-hidden bg-slate-950">
-                      <img
-                        src={ad.imageUrl}
-                        alt={ad.title}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-black/30" />
+                  {showPopupImage && ad.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
+                    <PlacementImageBox
+                      imageUrl={ad.imageUrl}
+                      alt={ad.title}
+                      placement="popup-modal"
+                      layout={effectiveImageLayout}
+                      roundedClass={isSideSplit ? 'rounded-none sm:rounded-none' : 'rounded-none'}
+                      className={isSideSplit ? 'sm:h-auto sm:min-h-[240px]' : ''}
+                    >
                       {ad.badgeText && (
                         <div className="absolute top-3 left-3 z-10">
                           <span className={`text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border shadow-lg backdrop-blur-md ${style.badge}`}>
@@ -326,14 +363,14 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                           </span>
                         </div>
                       )}
-                    </div>
+                    </PlacementImageBox>
                   )}
 
                   {/* Content */}
-                  <div className="p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 flex flex-col justify-between">
+                  <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between">
                     <div className="space-y-2">
-                      {!ad.imageUrl && ad.badgeText && (
-                        <span className={`text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
+                      {(!ad.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && ad.badgeText && (
+                        <span className={`inline-block text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
                           {ad.badgeText}
                         </span>
                       )}
@@ -345,7 +382,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       </p>
                     </div>
 
-                    <div className="pt-4 mt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="pt-4 mt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleCloseCurrent(ad.id)}
@@ -353,26 +390,6 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                         >
                           Skip
                         </button>
-                        {ad.id !== 'demo-your-ad-here-popup' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setIsOpen(false);
-                              onAdClick({
-                                ...ad,
-                                id: 'demo-your-ad-here-popup',
-                                title: 'Your Ad Here — First-Visit Popup',
-                                placement: 'popup-modal',
-                                ctaUrl: ''
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black text-amber-200 hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-                          >
-                            <span>Your Ad Here</span>
-                            <ArrowRight className="w-2.5 h-2.5" />
-                          </button>
-                        )}
                       </div>
 
                       {showPopupEachCardCta || (idx === 0 && showPopupCategoryCta) ? <button type="button" onClick={handleOpportunityClick} className="px-3 py-2 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button> : null}
@@ -415,9 +432,21 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className={`relative w-full ${widthClass} bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl transition-all`}
+        style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+        className={`relative w-full ${widthClass} bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
+          isSideSplit
+            ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`
+            : 'flex-col'
+        }`}
       >
-        
+        {showPopupImage && (
+          <PlacementBackgroundLayer
+            imageUrl={activePopup.imageUrl}
+            alt={activePopup.title}
+            layout={effectiveImageLayout}
+          />
+        )}
+
         {/* Ambient Top Glow */}
         <div className={`absolute -right-20 -top-20 w-60 h-60 ${style.glow} rounded-full blur-3xl pointer-events-none`} />
 
@@ -432,17 +461,16 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
           </button>
         )}
 
-        {/* Header Banner Image */}
-        {activePopup.imageUrl && (
-          <div className="relative w-full h-32 sm:h-60 overflow-hidden bg-slate-950">
-            <img
-              src={activePopup.imageUrl}
-              alt={activePopup.title}
-              className="w-full h-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-black/30" />
-            
+        {/* Header / Side Image */}
+        {showPopupImage && activePopup.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
+          <PlacementImageBox
+            imageUrl={activePopup.imageUrl}
+            alt={activePopup.title}
+            placement="popup-modal"
+            layout={effectiveImageLayout}
+            roundedClass="rounded-none"
+            className={isSideSplit ? 'sm:h-auto sm:min-h-[300px]' : ''}
+          >
             <div className="absolute top-4 left-4 z-10 flex items-center space-x-2">
               {activePopup.badgeText && (
                 <span className={`text-[10px] uppercase font-extrabold tracking-wider px-3 py-1 rounded-full border shadow-lg backdrop-blur-md ${style.badge}`}>
@@ -458,13 +486,13 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                 </span>
               )}
             </div>
-          </div>
+          </PlacementImageBox>
         )}
 
         {/* Content Body */}
-        <div className="p-6 sm:p-7 space-y-4 text-left">
-          {!activePopup.imageUrl && (
-            <div className="flex items-center space-x-2">
+        <div className="relative z-10 flex-1 min-w-0 p-6 sm:p-7 space-y-4 text-left">
+          {(!activePopup.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && (
+            <div className="flex items-center space-x-2 flex-wrap gap-y-1">
               {activePopup.badgeText && (
                 <span className={`text-[10px] uppercase font-extrabold tracking-wider px-3 py-1 rounded-full border ${style.badge}`}>
                   {activePopup.badgeText}
@@ -514,26 +542,6 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               >
                 {isMultiQueue && currentStep < totalSteps ? 'Close (Show Next)' : 'Maybe Later'}
               </button>
-              {activePopup.id !== 'demo-your-ad-here-popup' && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpen(false);
-                    onAdClick({
-                      ...activePopup,
-                      id: 'demo-your-ad-here-popup',
-                      title: 'Your Ad Here — First-Visit Popup',
-                      placement: 'popup-modal',
-                      ctaUrl: ''
-                    });
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-1 text-[9px] sm:text-[10px] font-black text-amber-200 hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-                >
-                  <span>Your Ad Here</span>
-                  <ArrowRight className="w-2.5 h-2.5" />
-                </button>
-              )}
             </div>
 
               {activePopup.id !== 'demo-your-ad-here-popup' && (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) && <button type="button" onClick={handleOpportunityClick} className="mb-2 px-3 py-1.5 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button>}

@@ -1,10 +1,19 @@
 import { JobVisibilityRepository, JobSourceType } from '../db/repositories/JobVisibilityRepository';
 
+export type EarlyAccessDisplayPosition =
+  | 'above_filters'
+  | 'below_filters'
+  | 'below_hero'
+  | 'above_promo'
+  | 'above_announcements';
+
 export interface EarlyAccessConfig {
   enabled?: boolean;
   sourceTypes?: JobSourceType[];
   durationHours?: number;
   showOnLanding?: boolean;
+  displayPosition?: EarlyAccessDisplayPosition;
+  displayLocation?: EarlyAccessDisplayPosition;
   showJobCount?: boolean;
   showCountdown?: boolean;
   maxJobs?: number;
@@ -12,13 +21,18 @@ export interface EarlyAccessConfig {
   description?: string;
   displayFields?: string[];
   showSource?: boolean;
-  jobOverrides?: Array<{ jobId: string; enabled?: boolean; displayTitle?: string }>;
+  updatedAt?: string;
+  jobOverrides?: Array<{ jobId: string; enabled?: boolean; displayTitle?: string; activatedAt?: string }>;
 }
 
 const ALLOWED_DISPLAY_FIELDS = new Set([
   'title', 'company', 'department', 'city', 'province', 'jobType',
   'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory'
 ]);
+
+function isExplicitlyIncludedOverride(jobOverride: { enabled?: boolean } | undefined): boolean {
+  return jobOverride?.enabled === true;
+}
 
 export function getEarlyAccessReleaseAt(
   job: any,
@@ -30,9 +44,10 @@ export function getEarlyAccessReleaseAt(
     : undefined;
   if (jobOverride?.enabled === false) return null;
 
+  const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
-  if (!selectedSources.includes(source)) return null;
+  if (!explicitlyIncluded && !selectedSources.includes(source)) return null;
 
   const durationHours = Number(config.durationHours ?? 24);
   if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760) return null;
@@ -40,7 +55,15 @@ export function getEarlyAccessReleaseAt(
   // Every job receives its own clock, anchored to its approval/publication timestamp.
   // A later job never resets the release timer of an earlier job.
   const rawStart = job.approvedAt || job.verifiedDate || job.publishedAt || job.createdAt || job.postedAt || job.datePosted;
-  const start = rawStart ? new Date(rawStart).getTime() : Number.NaN;
+  const normalStart = rawStart ? new Date(rawStart).getTime() : Number.NaN;
+  const rawActivated = explicitlyIncluded ? (jobOverride?.activatedAt || config.updatedAt) : undefined;
+  const activatedStart = rawActivated ? new Date(rawActivated).getTime() : Number.NaN;
+
+  let start = normalStart;
+  if (explicitlyIncluded && Number.isFinite(activatedStart)) {
+    start = Number.isFinite(normalStart) ? Math.max(normalStart, activatedStart) : activatedStart;
+  }
+
   if (!Number.isFinite(start)) return null;
   return new Date(start + durationHours * 60 * 60 * 1000).toISOString();
 }
@@ -55,9 +78,10 @@ export function isEarlyAccessJobLocked(
     ? config.jobOverrides.find((item) => item && item.jobId === String(job.id || ''))
     : undefined;
   if (jobOverride?.enabled === false) return false;
+  const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
-  if (!selectedSources.includes(source)) return false;
+  if (!explicitlyIncluded && !selectedSources.includes(source)) return false;
 
   const releaseAt = getEarlyAccessReleaseAt(job, config);
   // Fail closed when a selected-source job has a missing/invalid timestamp or policy.
@@ -87,9 +111,16 @@ export function buildEarlyAccessDisplayJob(job: any, config: EarlyAccessConfig):
 }
 
 export function getEarlyAccessLandingConfig(config: EarlyAccessConfig): Record<string, any> {
+  const position = ['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(config.displayPosition as any)
+    ? config.displayPosition
+    : (['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(config.displayLocation as any)
+      ? config.displayLocation
+      : 'above_filters');
   return {
     enabled: config.enabled === true,
     showOnLanding: config.showOnLanding !== false,
+    displayPosition: position,
+    displayLocation: position,
     showJobCount: config.showJobCount !== false,
     showCountdown: config.showCountdown !== false,
     maxJobs: Math.min(100, Math.max(1, Number(config.maxJobs) || 10)),

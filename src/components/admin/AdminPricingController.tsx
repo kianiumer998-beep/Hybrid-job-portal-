@@ -101,7 +101,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
     },
     earlyAccess: {
       enabled: false, sourceTypes: ['scraped', 'user_posted', 'admin_created'], durationHours: 24,
-      showOnLanding: true, showJobCount: true, showCountdown: true, maxJobs: 10,
+      showOnLanding: true, displayPosition: 'above_filters', showJobCount: true, showCountdown: true, maxJobs: 10,
       heading: 'Premium Early Access', description: 'Explore selected jobs before they become available to other members.',
       displayFields: ['title', 'company', 'department', 'city', 'deadlineDate'], showSource: true, jobOverrides: [],
       reminderSettings: {
@@ -1654,6 +1654,32 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                 );
               })}
             </div>
+            <div className="pt-2 border-t border-slate-800/80">
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                Early Access Card Display Position (لینڈنگ پیج پر کارڈ کی پوزیشن)
+              </label>
+              <select
+                value={pricing.earlyAccess?.displayPosition || pricing.earlyAccess?.displayLocation || 'above_filters'}
+                onChange={(e) => setPricing((prev: any) => ({
+                  ...prev,
+                  earlyAccess: {
+                    ...prev.earlyAccess,
+                    displayPosition: e.target.value,
+                    displayLocation: e.target.value
+                  }
+                }))}
+                className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs sm:text-sm focus:border-emerald-500/60 focus:outline-none"
+              >
+                <option value="above_filters">Above Job Filters (فلٹر کے اوپر - Jobs Feed Header)</option>
+                <option value="below_filters">Below Job Filters (فلٹر کے نیچے - Before Job Cards)</option>
+                <option value="below_hero">Below Hero Banner (ہیرو بینر کے نیچے - Top of Landing)</option>
+                <option value="above_promo">Above Promotional Banners (پروموشنل بینرز کے اوپر)</option>
+                <option value="above_announcements">Above Announcement Cards (ڈائنامک اناؤنسمنٹ کارڈز کے اوپر)</option>
+              </select>
+              <p className="text-[10px] text-slate-400 mt-1">
+                اختیار کریں کہ ارلی ایکسس کارڈ لینڈنگ پیج پر کس جگہ نظر آئے (مثلاً فلٹر کے اوپر تاکہ جابز سیکشن کا حصہ لگے، یا فلٹر کے نیچے، یا ہیرو/پرومو کارڈز کے قریب)۔
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-300 mb-1">Landing section heading</label>
@@ -1830,7 +1856,20 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
               const updateOverride = (patch: any) => setPricing((prev: any) => {
                 const current = prev.earlyAccess?.jobOverrides || [];
                 const existingIndex = current.findIndex((item: any) => item.jobId === selectedEarlyAccessJobId);
-                const nextItem = { ...(existingIndex >= 0 ? current[existingIndex] : { jobId: selectedEarlyAccessJobId, enabled }), ...patch };
+                const prevItem = existingIndex >= 0 ? current[existingIndex] : undefined;
+                const nextEnabled = patch.enabled !== undefined ? patch.enabled : (prevItem ? prevItem.enabled !== false : true);
+                const activatedAt = nextEnabled
+                  ? (patch.enabled === true && prevItem?.enabled !== true
+                      ? new Date().toISOString()
+                      : (prevItem?.activatedAt || new Date().toISOString()))
+                  : undefined;
+                const nextItem = {
+                  ...(prevItem || { jobId: selectedEarlyAccessJobId, enabled: nextEnabled }),
+                  ...patch,
+                  enabled: nextEnabled,
+                  ...(activatedAt ? { activatedAt } : {})
+                };
+                if (!nextEnabled) delete nextItem.activatedAt;
                 const next = existingIndex >= 0 ? current.map((item: any, index: number) => index === existingIndex ? nextItem : item) : [...current, nextItem];
                 return { ...prev, earlyAccess: { ...prev.earlyAccess, jobOverrides: next } };
               });

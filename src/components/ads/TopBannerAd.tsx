@@ -10,9 +10,17 @@ import {
   DEFAULT_BANNER_BEHAVIOR,
   PlacementRotationConfig,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  PlacementImageLayoutConfig,
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   isAdCurrentlyRunning,
   AdOpportunityDisplayConfig
 } from '../../types/ad';
+import {
+  PlacementBackgroundLayer,
+  PlacementImageBox,
+  getPlacementContentRowClass,
+  getSplitContainerVars
+} from './PlacementImageFrame';
 import { getRotatedItems, getVisibleWindow, getNextStepSize } from '../../utils/adRotation';
 import {
   X,
@@ -32,12 +40,16 @@ interface TopBannerAdProps {
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   autoPlayIntervalMs?: number;
   showDemoCardIfEmpty?: boolean;
+  suppressEmptyPlaceholder?: boolean;
   isEnabled?: boolean;
   bannerDimensions?: BannerDimensionSettings;
   bannerAppearance?: BannerAppearanceSettings;
   bannerBehavior?: BannerBehaviorSettings;
+  imageLayout?: PlacementImageLayoutConfig;
   rotationSettings?: PlacementRotationConfig;
   maxConcurrentSlots?: number;
+  inlineMiniBar?: React.ReactNode;
+  inlineMiniBarPosition?: 'left' | 'right';
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -47,13 +59,17 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   onNavigateTab,
   autoPlayIntervalMs = 6000,
   showDemoCardIfEmpty = true,
+  suppressEmptyPlaceholder = false,
   isEnabled = true,
   bannerDimensions = DEFAULT_BANNER_DIMENSIONS,
   bannerAppearance = DEFAULT_BANNER_APPEARANCE,
   bannerBehavior = DEFAULT_BANNER_BEHAVIOR,
+  imageLayout,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   maxConcurrentSlots = 1,
-  adOpportunityDisplay
+  adOpportunityDisplay,
+  inlineMiniBar,
+  inlineMiniBarPosition = 'right'
 }) => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -111,17 +127,36 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     ad && ad.placement === 'top-header' && Boolean(ad.id) && !String(ad.id).startsWith('demo-')
   );
 
-  // Show the opportunity placeholder only when no real top-header campaign exists.
+  const topRule = adOpportunityDisplay?.adPlacements?.['top-header'];
+  const showTopCategoryCta = showDemoCardIfEmpty && topRule?.enabled !== false && (
+    !topRule ||
+    topRule.displayMode === 'whole_category' ||
+    topRule.displayMode === 'placement_level' ||
+    (topRule.displayMode === 'manual' && (topRule.showOnCategory || topRule.showOnPlacement))
+  );
+  const showTopEachCardCta = showDemoCardIfEmpty && topRule?.enabled !== false && (
+    topRule?.displayMode === 'each_card' ||
+    (topRule?.displayMode === 'manual' && topRule.showOnEachCard)
+  );
+  const topCtaPosition: 'top' | 'bottom' = topRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+
+  // Show the opportunity placeholder only when category/placement rule allows it,
+  // no real top-header campaign exists, and Mini Bar is not already hosting it.
   const activeBannerList = useMemo(() => {
     const configuredSlots = Math.max(1, Math.min(4, Math.floor(Number(maxConcurrentSlots) || 1)));
-    const canShowPlaceholder = showDemoCardIfEmpty && matchingBanners.length === 0 && !hasConfiguredBannerCampaign && !dismissedIds.includes('demo-your-ad-here');
+    const canShowPlaceholder =
+      !suppressEmptyPlaceholder &&
+      showTopCategoryCta &&
+      matchingBanners.length === 0 &&
+      !hasConfiguredBannerCampaign &&
+      !dismissedIds.includes('demo-your-ad-here');
     if (matchingBanners.length > 0) {
       return canShowPlaceholder && matchingBanners.length < configuredSlots
         ? [...matchingBanners, demoBannerAd]
         : matchingBanners;
     }
     return canShowPlaceholder ? [demoBannerAd] : [];
-  }, [matchingBanners, showDemoCardIfEmpty, hasConfiguredBannerCampaign, dismissedIds, demoBannerAd, maxConcurrentSlots]);
+  }, [matchingBanners, suppressEmptyPlaceholder, showTopCategoryCta, hasConfiguredBannerCampaign, dismissedIds, demoBannerAd, maxConcurrentSlots]);
 
   const activeCount = activeBannerList.length;
   const slotsLimit = Math.max(1, Math.min(4, Math.floor(Number(maxConcurrentSlots) || 1)));
@@ -258,13 +293,58 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
 
   const paddingClass = bannerAppearance?.paddingPreset === 'compact' ? 'px-3 py-1.5 sm:py-2' : bannerAppearance?.paddingPreset === 'spacious' ? 'px-6 py-4 sm:py-5' : 'px-4 py-2.5 sm:py-3';
   const radiusClass = bannerAppearance?.borderRadiusPreset === 'none' ? 'rounded-none' : bannerAppearance?.borderRadiusPreset === 'sm' ? 'rounded-sm' : bannerAppearance?.borderRadiusPreset === 'md' ? 'rounded-md' : bannerAppearance?.borderRadiusPreset === 'lg' ? 'rounded-lg' : bannerAppearance?.borderRadiusPreset === 'xl' ? 'rounded-xl' : bannerAppearance?.borderRadiusPreset === '2xl' ? 'rounded-2xl' : bannerAppearance?.borderRadiusPreset === 'full' ? 'rounded-full' : 'rounded-none';
-  const imgPosClass = bannerAppearance?.imagePosition === 'right' ? 'flex-row-reverse space-x-reverse' : bannerAppearance?.imagePosition === 'top' ? 'flex-col space-y-2' : 'flex-row';
   const textAlignClass = bannerAppearance?.textAlignment === 'center' ? 'text-center' : bannerAppearance?.textAlignment === 'right' ? 'text-right' : 'text-left';
 
-  const topRule = adOpportunityDisplay?.adPlacements?.['top-header'];
-  const showTopCategoryCta = showDemoCardIfEmpty && topRule?.enabled !== false && (topRule?.displayMode === 'whole_category' || topRule?.displayMode === 'placement_level' || (topRule?.displayMode === 'manual' && (topRule.showOnCategory || topRule.showOnPlacement)));
-  const showTopEachCardCta = showDemoCardIfEmpty && topRule?.enabled !== false && (topRule?.displayMode === 'each_card' || (topRule?.displayMode === 'manual' && topRule.showOnEachCard));
+  const topDefaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS['top-header'];
+  const effectiveImageLayout: Required<PlacementImageLayoutConfig> = {
+    enabled: imageLayout?.enabled !== undefined ? imageLayout.enabled !== false : (bannerAppearance?.showBannerImage !== false),
+    layoutMode: imageLayout?.layoutMode || (bannerAppearance?.imagePosition === 'right' ? 'right' : bannerAppearance?.imagePosition === 'top' ? 'top' : topDefaults.layoutMode),
+    imagePercent: Math.min(70, Math.max(15, Math.round(Number(imageLayout?.imagePercent ?? topDefaults.imagePercent)))),
+    imageFit: imageLayout?.imageFit || bannerAppearance?.imageFit || topDefaults.imageFit,
+    imageAspectPreset: imageLayout?.imageAspectPreset || topDefaults.imageAspectPreset || 'compact',
+    backgroundOverlayOpacity: Math.min(95, Math.max(20, Math.round(Number(imageLayout?.backgroundOverlayOpacity ?? topDefaults.backgroundOverlayOpacity ?? 70)))),
+    imageFocalPosition: imageLayout?.imageFocalPosition || topDefaults.imageFocalPosition || 'center',
+    frameStyle: imageLayout?.frameStyle || topDefaults.frameStyle || 'glass'
+  };
+  const showCreativeImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
+  const imgRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-3');
+
   const hasMorePages = activeCount > visibleSlotsCount;
+  const hasRealBanners = activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here');
+  const hasDemoOnly = activeBannerList.length > 0 && !hasRealBanners;
+
+  const renderTopOpportunityRow = (keySuffix: string) => {
+    const btn = (
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); handleAction(demoBannerAd); }}
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+        aria-label="Advertise in the top banner placement"
+      >
+        <Crown className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+        <span>Your Ad Here</span>
+        <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+      </button>
+    );
+    return (
+      <div key={`top-cta-${keySuffix}`} className={`max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center gap-2 py-1 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
+        {inlineMiniBar ? (
+          inlineMiniBarPosition === 'left' ? (
+            <>
+              {btn}
+              {inlineMiniBar}
+            </>
+          ) : (
+            <>
+              {inlineMiniBar}
+              {btn}
+            </>
+          )
+        ) : btn}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -273,79 +353,57 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
       style={containerStyle}
       className="relative w-full z-30 mx-auto space-y-0"
     >
-      {showTopCategoryCta && activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here') && !activeBannerList.some((banner) => banner.id === 'demo-your-ad-here') && (
-        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
-          <button type="button" onClick={() => handleAction(demoBannerAd)} className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here · Top Banner <ArrowRight className="h-3 w-3" /></button>
-        </div>
-      )}
+      {topCtaPosition === 'top' && showTopCategoryCta && hasRealBanners && renderTopOpportunityRow('above')}
       {visibleBanners.map((activeBanner, slotIdx) => {
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const isDemo = activeBanner.id === 'demo-your-ad-here';
 
         if (isDemo) {
-          return (
-            <div key={`${activeBanner.id}-${slotIdx}`} className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex justify-end py-1">
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); handleAction(activeBanner); }}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-                aria-label="Advertise in the top banner placement"
-              >
-                <Crown className="h-2.5 w-2.5 text-amber-300" />
-                <span>Your Ad Here</span>
-                <ArrowRight className="h-2.5 w-2.5" />
-              </button>
-            </div>
-          );
+          return renderTopOpportunityRow(`demo-${slotIdx}`);
         }
 
         return (
           <div
             key={`${activeBanner.id}-${slotIdx}`}
             onClick={() => handleAction(activeBanner)}
-            className={`relative w-full ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg`}
+            className={`relative w-full ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden`}
           >
-            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
-              {/* Left Side: Thumbnail / Icon + Headline + Body */}
-              <div className={`flex items-center space-x-3 ${imgPosClass} w-full sm:w-auto overflow-hidden`}>
-                {bannerAppearance?.showBannerImage !== false && (
-                  activeBanner.imageUrl ? (
-                    <div className={`rounded-xl overflow-hidden flex-shrink-0 border border-white/20 shadow-md ${
-                      bannerAppearance?.imageSizePreset === 'small' ? 'w-8 h-8' :
-                      bannerAppearance?.imageSizePreset === 'large' ? 'w-14 h-14' : 'w-10 h-10 sm:w-12 sm:h-12'
-                    }`}>
-                      <img
-                        src={activeBanner.imageUrl}
-                        alt={activeBanner.title}
-                        className={`w-full h-full group-hover:scale-105 transition-transform duration-300 ${
-                          bannerAppearance?.imageFit === 'contain' ? 'object-contain' : 'object-cover'
-                        }`}
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
-                  ) : (
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md ${
-                      isDemo ? 'bg-amber-500/30 border border-amber-400 text-amber-300' : 'bg-white/10 text-emerald-400'
-                    }`}>
-                      {isDemo ? (
-                        <Crown className="w-5 h-5 animate-pulse text-amber-300" />
-                      ) : (
-                        <Megaphone className="w-4 h-4 animate-bounce" />
-                      )}
+            {showCreativeImage && (
+              <PlacementBackgroundLayer
+                imageUrl={activeBanner.imageUrl}
+                alt={activeBanner.title}
+                layout={effectiveImageLayout}
+              />
+            )}
+            <div className="relative z-10 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
+              {/* Left/Top/Right Media + Headline + Body */}
+              <div
+                style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+                className={`${imgRowClass} w-full sm:flex-1 min-w-0`}
+              >
+                {showCreativeImage && activeBanner.imageUrl ? (
+                  effectiveImageLayout.layoutMode !== 'background' && (
+                    <PlacementImageBox
+                      imageUrl={activeBanner.imageUrl}
+                      alt={activeBanner.title}
+                      placement="top-header"
+                      layout={effectiveImageLayout}
+                      roundedClass="rounded-xl"
+                    />
+                  )
+                ) : (
+                  bannerAppearance?.showBannerImage !== false && effectiveImageLayout.layoutMode !== 'hidden' && (
+                    <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md bg-white/10 text-emerald-400">
+                      <Megaphone className="w-4 h-4 animate-bounce" />
                     </div>
                   )
                 )}
 
-                <div className={`flex-1 min-w-0 ${textAlignClass}`}>
+                <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} ${textAlignClass}`}>
                   <div className="flex items-center space-x-2 flex-wrap">
                     {bannerAppearance?.showBadge !== false && activeBanner.badgeText && (
                       <span className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${style.badge}`}>
                         {activeBanner.badgeText}
-                      </span>
-                    )}
-                    {bannerAppearance?.showBadge !== false && isDemo && (
-                      <span className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        Your Ad Here
                       </span>
                     )}
                     <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-300 transition-colors truncate">
@@ -427,22 +485,6 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                   </button>
                 )}
 
-                {showDemoCardIfEmpty && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAction(demoBannerAd);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer shrink-0"
-                    aria-label="Advertise in the top banner placement"
-                  >
-                    <Crown className="h-2.5 w-2.5 text-amber-300" />
-                    <span>Your Ad Here</span>
-                    <ArrowRight className="h-2.5 w-2.5" />
-                  </button>
-                )}
-
                 {bannerAppearance?.showDismissButton !== false && bannerBehavior?.allowDismiss !== false && activeBanner.dismissable && (
                   <button
                     onClick={(e) => handleDismiss(e, activeBanner.id)}
@@ -457,6 +499,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
           </div>
         );
       })}
+      {topCtaPosition === 'bottom' && showTopCategoryCta && hasRealBanners && !hasDemoOnly && renderTopOpportunityRow('below')}
     </div>
   );
 };

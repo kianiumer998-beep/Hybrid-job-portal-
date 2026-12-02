@@ -155,11 +155,17 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
         const result = await JobRepository.getAll({ page: 1, limit: 1000 });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
-        console.error('[EarlyAccess] Authoritative MongoDB job query failed; local cache fallback is disabled:', err);
-        return res.status(503).json({
-          success: false,
-          message: 'Early Access jobs are temporarily unavailable. Please try again.'
-        });
+        if (isMongoConfigured()) {
+          console.error('[EarlyAccess] Authoritative MongoDB job query failed; local cache fallback is disabled:', err);
+          return res.status(503).json({
+            success: false,
+            message: 'Early Access jobs are temporarily unavailable. Please try again.'
+          });
+        }
+        // Keep the existing in-memory test fixture path only when MongoDB is not configured.
+        candidateJobs = (Database.getJobs() || []).filter(
+          (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
+        );
       }
     } else {
       candidateJobs = (Database.getJobs() || []).filter(

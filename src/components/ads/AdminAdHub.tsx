@@ -1545,7 +1545,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             </button>
             <button type="button" role="tab" aria-selected={pricingSubTab === 'text-limits'} onClick={() => setPricingSubTab('text-limits')}
               className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'text-limits' ? 'bg-purple-500 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
-              Text Length &amp; Uniformity Rules
+              Text Length &amp; Form Rules
             </button>
           </div>
           {pricingSubTab === 'image-layouts' ? (
@@ -1560,138 +1560,261 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             />
           ) : pricingSubTab === 'text-limits' ? (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                <div>
+              
+              {/* SECTION 1: Form Field Visibility & Display Controls */}
+              <div className="space-y-4">
+                <div className="border-b border-slate-800 pb-3">
                   <h4 className="text-base font-black text-white flex items-center space-x-2">
-                    <FileText className="w-5 h-5 text-purple-400" />
-                    <span>Ad Campaign Text Length &amp; Uniformity Rules</span>
+                    <Sliders className="w-5 h-5 text-emerald-400" />
+                    <span>Ad Campaign Form Display &amp; Field Controls</span>
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Restrict maximum character counts for ad headlines, body descriptions, badge tags, and CTA buttons so all ad cards remain uniform and clean across the platform.
+                    Enable or disable specific sections and inputs on the user ad campaign creation wizard according to platform policies.
                   </p>
                 </div>
-                <div className="flex items-center space-x-3">
-                  <label className="relative inline-flex items-center cursor-pointer">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Toggle 1: Live Slot Schedule */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-white">Live Slot Schedule &amp; Availability</div>
+                      <div className="text-[11px] text-slate-400">Show capacity counters, booking windows, and next open date timeline on user form.</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.formRules?.showLiveSlotAvailability !== false}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            formRules: {
+                              ...prev.formRules,
+                              showLiveSlotAvailability: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+
+                  {/* Toggle 2: Duration Selector */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-white">Select Timeframe &amp; Duration</div>
+                      <div className="text-[11px] text-slate-400">Show duration preset package buttons and custom period inputs on the campaign form.</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.formRules?.showDurationSelector !== false}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            formRules: {
+                              ...prev.formRules,
+                              showDurationSelector: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+
+                  {/* Toggle 3: Badge Label Tag */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-white">Badge Label Tag Field</div>
+                      <div className="text-[11px] text-slate-400">Allow users to specify a badge tag label (e.g. Featured Partner, Urgent Hiring).</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.formRules?.showBadgeField !== false}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            formRules: {
+                              ...prev.formRules,
+                              showBadgeField: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+
+                  {/* Toggle 4: Fast-Track Templates */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-white">Fast-Track Verified Templates</div>
+                      <div className="text-[11px] text-slate-400">Show 1-click auto-fill templates bar at top of user ad creation wizard.</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.formRules?.showFastTrackPresets === true}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            formRules: {
+                              ...prev.formRules,
+                              showFastTrackPresets: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: Text Length & Uniformity Rules */}
+              <div className="space-y-4 pt-4 border-t border-slate-800">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <h4 className="text-base font-black text-white flex items-center space-x-2">
+                      <FileText className="w-5 h-5 text-purple-400" />
+                      <span>Text Length &amp; Uniformity Rules (Character Limits)</span>
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Restrict maximum character counts for headlines, body copy, badges, and CTA buttons so all ad cards remain uniform.
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.textLimits?.enabled !== false}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            textLimits: {
+                              ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                              enabled: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
+                    </label>
+                    <span className="text-xs font-bold text-slate-300">Enforce Limits</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                    <label className="text-xs font-bold text-white flex items-center justify-between">
+                      <span>Heading / Title Max Length</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.headingMaxLength ?? 80} chars</span>
+                    </label>
+                    <p className="text-[11px] text-slate-400">Recommended standard: 60 - 90 characters to avoid wrapping across multiple lines.</p>
                     <input
-                      type="checkbox"
-                      checked={editableCampaignConfig.textLimits?.enabled !== false}
+                      type="number"
+                      min="20"
+                      max="200"
+                      value={editableCampaignConfig.textLimits?.headingMaxLength ?? 80}
                       onChange={(e) => {
-                        const checked = e.target.checked;
+                        const val = Math.max(10, parseInt(e.target.value) || 80);
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
                             ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
-                            enabled: checked
+                            headingMaxLength: val
                           }
                         }));
                       }}
-                      className="sr-only peer"
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
                     />
-                    <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
-                  </label>
-                  <span className="text-xs font-bold text-slate-300">Enforce Rules</span>
-                </div>
-              </div>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
-                  <label className="text-xs font-bold text-white flex items-center justify-between">
-                    <span>Heading / Title Max Length</span>
-                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.headingMaxLength ?? 80} chars</span>
-                  </label>
-                  <p className="text-[11px] text-slate-400">Recommended standard: 60 - 90 characters to avoid wrapping across multiple lines.</p>
-                  <input
-                    type="number"
-                    min="20"
-                    max="200"
-                    value={editableCampaignConfig.textLimits?.headingMaxLength ?? 80}
-                    onChange={(e) => {
-                      const val = Math.max(10, parseInt(e.target.value) || 80);
-                      setEditableCampaignConfig(prev => ({
-                        ...prev,
-                        textLimits: {
-                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
-                          headingMaxLength: val
-                        }
-                      }));
-                    }}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
-                  />
-                </div>
+                  <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                    <label className="text-xs font-bold text-white flex items-center justify-between">
+                      <span>Description / Body Max Length</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220} chars</span>
+                    </label>
+                    <p className="text-[11px] text-slate-400">Recommended standard: 150 - 250 characters for neat feed cards.</p>
+                    <input
+                      type="number"
+                      min="50"
+                      max="600"
+                      value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220}
+                      onChange={(e) => {
+                        const val = Math.max(30, parseInt(e.target.value) || 220);
+                        setEditableCampaignConfig(prev => ({
+                          ...prev,
+                          textLimits: {
+                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            descriptionMaxLength: val
+                          }
+                        }));
+                      }}
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                    />
+                  </div>
 
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
-                  <label className="text-xs font-bold text-white flex items-center justify-between">
-                    <span>Description / Body Max Length</span>
-                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220} chars</span>
-                  </label>
-                  <p className="text-[11px] text-slate-400">Recommended standard: 150 - 250 characters for neat feed cards.</p>
-                  <input
-                    type="number"
-                    min="50"
-                    max="600"
-                    value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220}
-                    onChange={(e) => {
-                      const val = Math.max(30, parseInt(e.target.value) || 220);
-                      setEditableCampaignConfig(prev => ({
-                        ...prev,
-                        textLimits: {
-                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
-                          descriptionMaxLength: val
-                        }
-                      }));
-                    }}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
-                  />
-                </div>
+                  <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                    <label className="text-xs font-bold text-white flex items-center justify-between">
+                      <span>Badge Tag Max Length</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.badgeMaxLength ?? 30} chars</span>
+                    </label>
+                    <p className="text-[11px] text-slate-400">Recommended standard: 20 - 35 characters for badges like "Sponsored Partner".</p>
+                    <input
+                      type="number"
+                      min="10"
+                      max="60"
+                      value={editableCampaignConfig.textLimits?.badgeMaxLength ?? 30}
+                      onChange={(e) => {
+                        const val = Math.max(5, parseInt(e.target.value) || 30);
+                        setEditableCampaignConfig(prev => ({
+                          ...prev,
+                          textLimits: {
+                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            badgeMaxLength: val
+                          }
+                        }));
+                      }}
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                    />
+                  </div>
 
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
-                  <label className="text-xs font-bold text-white flex items-center justify-between">
-                    <span>Badge Tag Max Length</span>
-                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.badgeMaxLength ?? 30} chars</span>
-                  </label>
-                  <p className="text-[11px] text-slate-400">Recommended standard: 20 - 35 characters for badges like "Sponsored Partner".</p>
-                  <input
-                    type="number"
-                    min="10"
-                    max="60"
-                    value={editableCampaignConfig.textLimits?.badgeMaxLength ?? 30}
-                    onChange={(e) => {
-                      const val = Math.max(5, parseInt(e.target.value) || 30);
-                      setEditableCampaignConfig(prev => ({
-                        ...prev,
-                        textLimits: {
-                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
-                          badgeMaxLength: val
-                        }
-                      }));
-                    }}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
-                  />
-                </div>
-
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
-                  <label className="text-xs font-bold text-white flex items-center justify-between">
-                    <span>CTA Button Label Max Length</span>
-                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25} chars</span>
-                  </label>
-                  <p className="text-[11px] text-slate-400">Recommended standard: 15 - 30 characters for action buttons like "Explore Jobs".</p>
-                  <input
-                    type="number"
-                    min="5"
-                    max="50"
-                    value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25}
-                    onChange={(e) => {
-                      const val = Math.max(5, parseInt(e.target.value) || 25);
-                      setEditableCampaignConfig(prev => ({
-                        ...prev,
-                        textLimits: {
-                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
-                          ctaLabelMaxLength: val
-                        }
-                      }));
-                    }}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
-                  />
+                  <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                    <label className="text-xs font-bold text-white flex items-center justify-between">
+                      <span>CTA Button Label Max Length</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25} chars</span>
+                    </label>
+                    <p className="text-[11px] text-slate-400">Recommended standard: 15 - 30 characters for action buttons like "Explore Jobs".</p>
+                    <input
+                      type="number"
+                      min="5"
+                      max="50"
+                      value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25}
+                      onChange={(e) => {
+                        const val = Math.max(5, parseInt(e.target.value) || 25);
+                        setEditableCampaignConfig(prev => ({
+                          ...prev,
+                          textLimits: {
+                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            ctaLabelMaxLength: val
+                          }
+                        }));
+                      }}
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1703,7 +1826,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   className="px-6 py-2.5 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs rounded-xl shadow-lg shadow-purple-500/20 flex items-center space-x-2 cursor-pointer"
                 >
                   {isPlacementRatesSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                  <span>{isPlacementRatesSaving ? 'Saving Rules...' : 'Save Text Length Rules'}</span>
+                  <span>{isPlacementRatesSaving ? 'Saving Rules...' : 'Save Form & Text Rules'}</span>
                 </button>
               </div>
             </div>

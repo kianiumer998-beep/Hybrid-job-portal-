@@ -476,6 +476,10 @@ export interface CampaignCustomizationConfig {
     allowDirectSms: boolean;
     instantPublishForPro: boolean;
     adminFreeCampaignBypass: boolean; // Admin can create campaigns 100% free
+    showLiveSlotAvailability?: boolean;
+    showBadgeField?: boolean;
+    showDurationSelector?: boolean;
+    showFastTrackPresets?: boolean;
   };
   textLimits?: {
     headingMaxLength: number;
@@ -887,7 +891,11 @@ export const DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG: CampaignCustomizationConfig 
     maxCampaignDays: 90,
     allowDirectSms: true,
     instantPublishForPro: false,
-    adminFreeCampaignBypass: true
+    adminFreeCampaignBypass: true,
+    showLiveSlotAvailability: true,
+    showBadgeField: true,
+    showDurationSelector: true,
+    showFastTrackPresets: false
   },
   textLimits: {
     headingMaxLength: 60,

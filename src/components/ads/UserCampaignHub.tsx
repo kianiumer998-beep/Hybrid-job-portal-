@@ -691,24 +691,24 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         </div>
 
         {/* Aggregate KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 pt-3 sm:pt-6 mt-3 sm:mt-6 border-t border-slate-800/80 text-xs">
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-2 sm:p-3 border border-slate-800">
-            <div className="text-slate-400 text-[10px] sm:text-[11px] font-semibold truncate">Total Campaigns</div>
-            <div className="text-base sm:text-lg font-black text-white mt-0.5">{userAds.length}</div>
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-3 pt-3 sm:pt-6 mt-3 sm:mt-6 border-t border-slate-800/80 text-xs">
+          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
+            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Total Campaigns</div>
+            <div className="text-xs sm:text-lg font-black text-white mt-0.5">{userAds.length}</div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-2 sm:p-3 border border-slate-800">
-            <div className="text-slate-400 text-[10px] sm:text-[11px] font-semibold truncate">Active Running</div>
-            <div className="text-base sm:text-lg font-black text-emerald-400 mt-0.5">
+          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
+            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Active Running</div>
+            <div className="text-xs sm:text-lg font-black text-emerald-400 mt-0.5">
               {userAds.filter((a) => a.status === 'active').length}
             </div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-2 sm:p-3 border border-slate-800">
-            <div className="text-slate-400 text-[10px] sm:text-[11px] font-semibold truncate">Impressions</div>
-            <div className="text-base sm:text-lg font-black text-indigo-300 mt-0.5 truncate">{totalUserImpressions.toLocaleString()}</div>
+          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
+            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Impressions</div>
+            <div className="text-xs sm:text-lg font-black text-indigo-300 mt-0.5 truncate">{totalUserImpressions.toLocaleString()}</div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-2 sm:p-3 border border-slate-800">
-            <div className="text-slate-400 text-[10px] sm:text-[11px] font-semibold truncate">Clicks (CTR)</div>
-            <div className="text-base sm:text-lg font-black text-amber-300 mt-0.5 truncate">{totalUserClicks.toLocaleString()} ({userCtr}%)</div>
+          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
+            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Clicks (CTR)</div>
+            <div className="text-xs sm:text-lg font-black text-amber-300 mt-0.5 truncate">{totalUserClicks.toLocaleString()} ({userCtr}%)</div>
           </div>
         </div>
       </div>
@@ -1163,26 +1163,28 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>
               </div>
 
-              {/* 1. Quick Presets Bar */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                  <span>🚀 Fast-Track with Verified Templates</span>
-                  <span className="text-[10px] text-slate-400">One-click auto-fill</span>
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {AD_BANNER_PRESETS.slice(0, 6).map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleApplyPreset(preset)}
-                      className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-all cursor-pointer group"
-                    >
-                      <div className="text-[11px] font-bold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
-                      <div className="text-[10px] text-slate-400">{preset.category}</div>
-                    </button>
-                  ))}
+              {/* 1. Optional Quick Presets Bar (Admin Controlled) */}
+              {campaignConfig.formRules.showFastTrackPresets === true && (
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                    <span>🚀 Fast-Track with Verified Templates</span>
+                    <span className="text-[10px] text-slate-400">One-click auto-fill</span>
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {AD_BANNER_PRESETS.slice(0, 6).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleApplyPreset(preset)}
+                        className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-all cursor-pointer group"
+                      >
+                        <div className="text-[11px] font-bold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
+                        <div className="text-[10px] text-slate-400">{preset.category}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* 2. Format & Placement Selector */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1239,17 +1241,18 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   >
                     {campaignConfig.placementOptions.filter(p => p.isEnabled).map((opt) => (
                       <option key={opt.id} value={opt.id}>
-                        {opt.name}{opt.description ? ` — ${opt.description}` : ''}
+                        {opt.name}
                       </option>
                     ))}
                     {campaignConfig.placementOptions.filter(p => p.isEnabled).length === 0 && (
-                      <option value={formPlacement} disabled>No campaign placements are currently available</option>
+                      <option value={formPlacement} disabled>No placements available</option>
                     )}
                   </select>
                 </div>
               </div>
 
               {/* Slot Availability & Real-Time Booking Timeline Card */}
+              {campaignConfig.formRules.showLiveSlotAvailability !== false && (
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex items-center space-x-2">
@@ -1311,6 +1314,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 )}
                 <p className="text-[10px] text-slate-500">Displayed slot counts are an estimate from visible campaigns. The server rechecks capacity before wallet payment is accepted.</p>
               </div>
+              )}
 
               {/* 3. Target Pages (Multi-Select with Admin Schedule Enforced) */}
               <div className="space-y-2">
@@ -1412,6 +1416,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               </div>
 
               {/* 4. Timeframe & Duration Selection */}
+              {campaignConfig.formRules.showDurationSelector !== false && (
               <div className="space-y-3 bg-slate-950/70 border border-slate-800 p-4 rounded-2xl">
                 <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
                   <span className="flex items-center space-x-1.5">
@@ -1510,6 +1515,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   </p>
                 )}
               </div>
+              )}
 
               {/* 5. Creative Details */}
               <div className="space-y-4">
@@ -1622,6 +1628,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
                 {/* Badge text & Color theme */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {campaignConfig.formRules.showBadgeField !== false && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-slate-300">Badge Label Tag</label>
@@ -1638,8 +1645,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
+                  )}
 
-                  <div className="space-y-1.5">
+                  <div className={`space-y-1.5 ${campaignConfig.formRules.showBadgeField === false ? 'col-span-2' : ''}`}>
                     <label className="text-xs font-bold text-slate-300">Color Theme & Palette</label>
                     <select
                       value={formTheme}

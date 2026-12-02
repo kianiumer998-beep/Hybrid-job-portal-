@@ -2311,7 +2311,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [campaignPolicySaveError, setCampaignPolicySaveError] = useState<string | null>(null);
 
   const handleToggleCampaignPolicy = async (
-    key: 'requireAdminApproval' | 'adminFreeCampaignBypass',
+    key: keyof CampaignCustomizationConfig['formRules'],
     value: boolean
   ) => {
     if (!onUpdateCampaignConfig || isCampaignPolicySaving) return;
@@ -8165,6 +8165,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.adminFreeCampaignBypass}
                     disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
                     onChange={(e) => void handleToggleCampaignPolicy('adminFreeCampaignBypass', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
+                  />
+                </div>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-white">Live Slot Schedule &amp; Availability</div>
+                    <div className="text-[11px] text-slate-400">Show capacity counters, booking windows, and next open date timeline on user form.</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Show Live Slot Schedule and Availability"
+                    checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showLiveSlotAvailability !== false}
+                    disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
+                    onChange={(e) => void handleToggleCampaignPolicy('showLiveSlotAvailability', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
+                  />
+                </div>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-white">Select Timeframe &amp; Duration</div>
+                    <div className="text-[11px] text-slate-400">Show duration preset package buttons and custom period inputs on user campaign form.</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Show Select Timeframe and Duration"
+                    checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showDurationSelector !== false}
+                    disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
+                    onChange={(e) => void handleToggleCampaignPolicy('showDurationSelector', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
+                  />
+                </div>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-white">Badge Label Tag Field</div>
+                    <div className="text-[11px] text-slate-400">Allow users to specify a badge tag label (e.g. Featured Partner, Urgent Hiring).</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Show Badge Label Tag Field"
+                    checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showBadgeField !== false}
+                    disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
+                    onChange={(e) => void handleToggleCampaignPolicy('showBadgeField', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
+                  />
+                </div>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-white">Fast-Track Verified Templates</div>
+                    <div className="text-[11px] text-slate-400">Show 1-click auto-fill templates bar at top of user ad creation wizard.</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Show Fast-Track Verified Templates"
+                    checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showFastTrackPresets === true}
+                    disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
+                    onChange={(e) => void handleToggleCampaignPolicy('showFastTrackPresets', e.target.checked)}
                     className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
                   />
                 </div>

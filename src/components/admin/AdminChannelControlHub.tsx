@@ -1401,7 +1401,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
 
               {/* Keep channel/SMS save feedback visible; text-limit editing is centralized in Ads & Campaigns. */}
               {(smsAdSaveSuccess || smsAdSaveError) && (
-                <div role={smsAdSaveError ? 'alert' : 'status'} className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${smsAdSaveError ? 'bg-rose-500/10 border border-rose-500/30 text-rose-200' : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200'}>
+                <div role={smsAdSaveError ? 'alert' : 'status'} className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${smsAdSaveError ? 'bg-rose-500/10 border border-rose-500/30 text-rose-200' : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200'}`}>
                   {smsAdSaveError ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
                   <span>{smsAdSaveError || smsAdSaveSuccess}</span>
                 </div>

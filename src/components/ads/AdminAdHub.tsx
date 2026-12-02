@@ -1724,7 +1724,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     <p className="text-[11px] text-slate-400">Recommended standard: 60 - 90 characters to avoid wrapping across multiple lines.</p>
                     <input
                       type="number"
-                      min="20"
+                      min="10"
                       max="200"
                       value={editableCampaignConfig.textLimits?.headingMaxLength ?? 60}
                       onChange={(e) => {
@@ -1749,11 +1749,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     <p className="text-[11px] text-slate-400">Recommended standard: 150 - 250 characters for neat feed cards.</p>
                     <input
                       type="number"
-                      min="50"
-                      max="600"
+                      min="20"
+                      max="1000"
                       value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 200}
                       onChange={(e) => {
-                        const val = Math.max(30, parseInt(e.target.value) || 200);
+                        const val = Math.max(20, parseInt(e.target.value) || 200);
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
@@ -1774,7 +1774,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     <p className="text-[11px] text-slate-400">Recommended standard: 20 - 35 characters for badges like "Sponsored Partner".</p>
                     <input
                       type="number"
-                      min="10"
+                      min="5"
                       max="60"
                       value={editableCampaignConfig.textLimits?.badgeMaxLength ?? 30}
                       onChange={(e) => {
@@ -1800,7 +1800,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     <input
                       type="number"
                       min="5"
-                      max="50"
+                      max="60"
                       value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 30}
                       onChange={(e) => {
                         const val = Math.max(5, parseInt(e.target.value) || 30);

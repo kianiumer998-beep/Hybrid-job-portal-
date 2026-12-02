@@ -84,8 +84,9 @@ export function isEarlyAccessJobLocked(
   if (!explicitlyIncluded && !selectedSources.includes(source)) return false;
 
   const releaseAt = getEarlyAccessReleaseAt(job, config);
-  // Fail closed when a selected-source job has a missing/invalid timestamp or policy.
-  if (!releaseAt) return true;
+  // Missing/invalid release timestamps must not keep an approved job locked forever.
+  // Without a valid release clock, leave the job available through the normal public flow.
+  if (!releaseAt) return false;
   return now < new Date(releaseAt).getTime();
 }
 

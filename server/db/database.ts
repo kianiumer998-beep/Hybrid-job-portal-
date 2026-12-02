@@ -9,6 +9,20 @@ import { ALL_VERIFIED_SCRAPER_PORTALS } from '../../src/data/allScraperPortals';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 
+function validJobDate(value: any): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+function firstValidJobDate(...values: any[]): string | null {
+  for (const value of values) {
+    const parsed = validJobDate(value);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
 function ensureDir(dirPath: string) {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true });
@@ -232,6 +246,15 @@ export class Database {
         status: job.status || 'Approved',
         updatedAt: new Date().toISOString()
       };
+      if (jobs[existingIdx].status === 'Approved') {
+        const publishAt = firstValidJobDate(
+          job.approvedAt, job.verifiedDate, job.publishedAt,
+          jobs[existingIdx].approvedAt, jobs[existingIdx].verifiedDate, jobs[existingIdx].publishedAt
+        ) || new Date().toISOString();
+        jobs[existingIdx].approvedAt = validJobDate(job.approvedAt) || validJobDate(jobs[existingIdx].approvedAt) || publishAt;
+        jobs[existingIdx].verifiedDate = validJobDate(job.verifiedDate) || validJobDate(jobs[existingIdx].verifiedDate) || publishAt;
+        jobs[existingIdx].publishedAt = validJobDate(job.publishedAt) || validJobDate(jobs[existingIdx].publishedAt) || publishAt;
+      }
       this.saveJobs(jobs);
       return jobs[existingIdx];
     }
@@ -243,8 +266,14 @@ export class Database {
       postedAt: job.postedAt || 'Just now',
       status: job.status || 'Approved',
       applicationsCount: job.applicationsCount || 0,
-      createdAt: job.createdAt || new Date().toISOString()
+      createdAt: validJobDate(job.createdAt) || new Date().toISOString()
     };
+    if (newJob.status === 'Approved') {
+      const publishAt = firstValidJobDate(newJob.approvedAt, newJob.verifiedDate, newJob.publishedAt) || new Date().toISOString();
+      newJob.approvedAt = validJobDate(newJob.approvedAt) || publishAt;
+      newJob.verifiedDate = validJobDate(newJob.verifiedDate) || publishAt;
+      newJob.publishedAt = validJobDate(newJob.publishedAt) || publishAt;
+    }
     jobs.unshift(newJob);
     this.saveJobs(jobs);
     return newJob;
@@ -277,6 +306,15 @@ export class Database {
           status: autoApprove ? 'Approved' : (item.status || 'Approved'),
           updatedAt: new Date().toISOString()
         };
+        if (jobs[existingIdx].status === 'Approved') {
+          const publishAt = firstValidJobDate(
+            item.approvedAt, item.verifiedDate, item.publishedAt,
+            jobs[existingIdx].approvedAt, jobs[existingIdx].verifiedDate, jobs[existingIdx].publishedAt
+          ) || new Date().toISOString();
+          jobs[existingIdx].approvedAt = validJobDate(item.approvedAt) || validJobDate(jobs[existingIdx].approvedAt) || publishAt;
+          jobs[existingIdx].verifiedDate = validJobDate(item.verifiedDate) || validJobDate(jobs[existingIdx].verifiedDate) || publishAt;
+          jobs[existingIdx].publishedAt = validJobDate(item.publishedAt) || validJobDate(jobs[existingIdx].publishedAt) || publishAt;
+        }
         updated++;
       } else {
         const freshJob = {
@@ -286,8 +324,14 @@ export class Database {
           postedAt: item.postedAt || 'Just now',
           status: autoApprove ? 'Approved' : (item.status || 'Approved'),
           applicationsCount: item.applicationsCount || 0,
-          createdAt: item.createdAt || new Date().toISOString()
+          createdAt: validJobDate(item.createdAt) || new Date().toISOString()
         };
+        if (freshJob.status === 'Approved') {
+          const publishAt = firstValidJobDate(freshJob.approvedAt, freshJob.verifiedDate, freshJob.publishedAt) || new Date().toISOString();
+          freshJob.approvedAt = validJobDate(freshJob.approvedAt) || publishAt;
+          freshJob.verifiedDate = validJobDate(freshJob.verifiedDate) || publishAt;
+          freshJob.publishedAt = validJobDate(freshJob.publishedAt) || publishAt;
+        }
         toPrepend.push(freshJob);
         indexMap.set(freshJob.id, -1);
         inserted++;
@@ -429,8 +473,11 @@ export class Database {
     const remainingPending = pending.filter((j) => j.id !== id);
     this.savePendingJobs(remainingPending);
 
+    const approvedAt = new Date().toISOString();
     jobToApprove.status = 'Approved';
-    jobToApprove.verifiedDate = new Date().toISOString();
+    jobToApprove.approvedAt = approvedAt;
+    jobToApprove.verifiedDate = approvedAt;
+    jobToApprove.publishedAt = approvedAt;
     return this.addJob(jobToApprove);
   }
 

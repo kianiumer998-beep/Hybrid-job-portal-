@@ -374,18 +374,31 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     }
   };
 
-  const textLimits = campaignConfig?.textLimits || {
+  const rawTextLimits = campaignConfig?.textLimits || {
     headingMaxLength: 60,
     descriptionMaxLength: 200,
     badgeMaxLength: 30,
     ctaLabelMaxLength: 30,
     enabled: true
   };
-  const enforceLimits = textLimits.enabled !== false;
-  const headlineMax = enforceLimits ? (textLimits.headingMaxLength || 60) : 200;
-  const descMax = enforceLimits ? (textLimits.descriptionMaxLength || 200) : 1000;
-  const badgeMax = enforceLimits ? (textLimits.badgeMaxLength || 30) : 100;
-  const ctaMax = enforceLimits ? (textLimits.ctaLabelMaxLength || 30) : 100;
+  const enforceLimits = rawTextLimits.enabled !== false;
+  const boundedTextLimit = (value: unknown, fallback: number, min: number, max: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  // Match the server's exact normalized ranges so the user form never accepts
+  // a value that the authoritative campaign API will reject.
+  const textLimits = {
+    ...rawTextLimits,
+    headingMaxLength: boundedTextLimit(rawTextLimits.headingMaxLength, 60, 10, 200),
+    descriptionMaxLength: boundedTextLimit(rawTextLimits.descriptionMaxLength, 200, 20, 1000),
+    badgeMaxLength: boundedTextLimit(rawTextLimits.badgeMaxLength, 30, 5, enforceLimits ? 60 : 100),
+    ctaLabelMaxLength: boundedTextLimit(rawTextLimits.ctaLabelMaxLength, 30, 5, enforceLimits ? 60 : 100)
+  };
+  const headlineMax = enforceLimits ? textLimits.headingMaxLength : 200;
+  const descMax = enforceLimits ? textLimits.descriptionMaxLength : 1000;
+  const badgeMax = enforceLimits ? textLimits.badgeMaxLength : 100;
+  const ctaMax = enforceLimits ? textLimits.ctaLabelMaxLength : 100;
 
   // Submit Campaign with Admin Schedule, Policy Validation & Authoritative Backend Wallet Payment
   const handleCreateSubmit = async (e: React.FormEvent) => {

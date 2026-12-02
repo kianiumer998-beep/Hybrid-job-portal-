@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Bell,
   CheckCircle2,
   Clock,
+  FileText,
   Layers,
   Lock,
   Mail,

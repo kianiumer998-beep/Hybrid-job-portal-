@@ -138,7 +138,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   );
 
   const [showImageStudioTab, setShowImageStudioTab] = useState<boolean>(false);
-  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar' | 'opportunity-rules' | 'image-layouts'>('matrix');
+  const [pricingSubTab, setPricingSubTab] = useState<'matrix' | 'mini-bar' | 'opportunity-rules' | 'image-layouts' | 'text-limits'>('matrix');
 
   // Filters for Directory
   const [filterType, setFilterType] = useState<string>('all');
@@ -1543,6 +1543,10 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'image-layouts' ? 'bg-indigo-500 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
               Card Image &amp; Creative Layouts
             </button>
+            <button type="button" role="tab" aria-selected={pricingSubTab === 'text-limits'} onClick={() => setPricingSubTab('text-limits')}
+              className={`rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${pricingSubTab === 'text-limits' ? 'bg-purple-500 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>
+              Text Length &amp; Uniformity Rules
+            </button>
           </div>
           {pricingSubTab === 'image-layouts' ? (
             <AdminPlacementImageStudio
@@ -1554,6 +1558,155 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
               isSaving={isPlacementRatesSaving}
               isSaved={isPlacementRatesSaved}
             />
+          ) : pricingSubTab === 'text-limits' ? (
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div>
+                  <h4 className="text-base font-black text-white flex items-center space-x-2">
+                    <FileText className="w-5 h-5 text-purple-400" />
+                    <span>Ad Campaign Text Length &amp; Uniformity Rules</span>
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Restrict maximum character counts for ad headlines, body descriptions, badge tags, and CTA buttons so all ad cards remain uniform and clean across the platform.
+                  </p>
+                </div>
+                <div className="flex items-center space-x-3">
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editableCampaignConfig.textLimits?.enabled !== false}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setEditableCampaignConfig(prev => ({
+                          ...prev,
+                          textLimits: {
+                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            enabled: checked
+                          }
+                        }));
+                      }}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
+                  </label>
+                  <span className="text-xs font-bold text-slate-300">Enforce Rules</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <label className="text-xs font-bold text-white flex items-center justify-between">
+                    <span>Heading / Title Max Length</span>
+                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.headingMaxLength ?? 80} chars</span>
+                  </label>
+                  <p className="text-[11px] text-slate-400">Recommended standard: 60 - 90 characters to avoid wrapping across multiple lines.</p>
+                  <input
+                    type="number"
+                    min="20"
+                    max="200"
+                    value={editableCampaignConfig.textLimits?.headingMaxLength ?? 80}
+                    onChange={(e) => {
+                      const val = Math.max(10, parseInt(e.target.value) || 80);
+                      setEditableCampaignConfig(prev => ({
+                        ...prev,
+                        textLimits: {
+                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                          headingMaxLength: val
+                        }
+                      }));
+                    }}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                  />
+                </div>
+
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <label className="text-xs font-bold text-white flex items-center justify-between">
+                    <span>Description / Body Max Length</span>
+                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220} chars</span>
+                  </label>
+                  <p className="text-[11px] text-slate-400">Recommended standard: 150 - 250 characters for neat feed cards.</p>
+                  <input
+                    type="number"
+                    min="50"
+                    max="600"
+                    value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220}
+                    onChange={(e) => {
+                      const val = Math.max(30, parseInt(e.target.value) || 220);
+                      setEditableCampaignConfig(prev => ({
+                        ...prev,
+                        textLimits: {
+                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                          descriptionMaxLength: val
+                        }
+                      }));
+                    }}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                  />
+                </div>
+
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <label className="text-xs font-bold text-white flex items-center justify-between">
+                    <span>Badge Tag Max Length</span>
+                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.badgeMaxLength ?? 30} chars</span>
+                  </label>
+                  <p className="text-[11px] text-slate-400">Recommended standard: 20 - 35 characters for badges like "Sponsored Partner".</p>
+                  <input
+                    type="number"
+                    min="10"
+                    max="60"
+                    value={editableCampaignConfig.textLimits?.badgeMaxLength ?? 30}
+                    onChange={(e) => {
+                      const val = Math.max(5, parseInt(e.target.value) || 30);
+                      setEditableCampaignConfig(prev => ({
+                        ...prev,
+                        textLimits: {
+                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                          badgeMaxLength: val
+                        }
+                      }));
+                    }}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                  />
+                </div>
+
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <label className="text-xs font-bold text-white flex items-center justify-between">
+                    <span>CTA Button Label Max Length</span>
+                    <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25} chars</span>
+                  </label>
+                  <p className="text-[11px] text-slate-400">Recommended standard: 15 - 30 characters for action buttons like "Explore Jobs".</p>
+                  <input
+                    type="number"
+                    min="5"
+                    max="50"
+                    value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25}
+                    onChange={(e) => {
+                      const val = Math.max(5, parseInt(e.target.value) || 25);
+                      setEditableCampaignConfig(prev => ({
+                        ...prev,
+                        textLimits: {
+                          ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                          ctaLabelMaxLength: val
+                        }
+                      }));
+                    }}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-800 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleSavePlacementRates}
+                  disabled={isPlacementRatesSaving}
+                  className="px-6 py-2.5 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs rounded-xl shadow-lg shadow-purple-500/20 flex items-center space-x-2 cursor-pointer"
+                >
+                  {isPlacementRatesSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>{isPlacementRatesSaving ? 'Saving Rules...' : 'Save Text Length Rules'}</span>
+                </button>
+              </div>
+            </div>
           ) : (
           <form onSubmit={handleSavePricingConfig} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-7 shadow-2xl space-y-6">
             

@@ -374,6 +374,19 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     }
   };
 
+  const textLimits = campaignConfig?.textLimits || {
+    headingMaxLength: 60,
+    descriptionMaxLength: 200,
+    badgeMaxLength: 30,
+    ctaLabelMaxLength: 30,
+    enabled: true
+  };
+  const enforceLimits = textLimits.enabled !== false;
+  const headlineMax = enforceLimits ? (textLimits.headingMaxLength || 60) : 200;
+  const descMax = enforceLimits ? (textLimits.descriptionMaxLength || 200) : 1000;
+  const badgeMax = enforceLimits ? (textLimits.badgeMaxLength || 30) : 100;
+  const ctaMax = enforceLimits ? (textLimits.ctaLabelMaxLength || 30) : 100;
+
   // Submit Campaign with Admin Schedule, Policy Validation & Authoritative Backend Wallet Payment
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -382,6 +395,24 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     if (!formHeadline.trim()) {
       alert('Please enter a headline or message for your campaign.');
       return;
+    }
+    if (textLimits.enabled !== false) {
+      if (formHeadline.length > headlineMax) {
+        alert(`Campaign headline exceeds maximum allowed length of ${headlineMax} characters (current: ${formHeadline.length}). Please shorten your headline.`);
+        return;
+      }
+      if (formBodyText.length > descMax) {
+        alert(`Body description exceeds maximum allowed length of ${descMax} characters (current: ${formBodyText.length}). Please shorten your description.`);
+        return;
+      }
+      if (formBadgeText.length > badgeMax) {
+        alert(`Badge label exceeds maximum allowed length of ${badgeMax} characters (current: ${formBadgeText.length}). Please shorten your badge text.`);
+        return;
+      }
+      if (formCtaText.length > ctaMax) {
+        alert(`CTA button text exceeds maximum allowed length of ${ctaMax} characters (current: ${formCtaText.length}). Please shorten your CTA text.`);
+        return;
+      }
     }
     if (!selectedCampaignPurchase && !selectedPlacementOpt?.isEnabled) {
       alert('This campaign placement is currently disabled by the administrator. Please select an available placement.');
@@ -1483,10 +1514,16 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               {/* 5. Creative Details */}
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Campaign Headline / Title *</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-300">Campaign Headline / Title *</label>
+                    <span className={`text-[10px] font-mono font-bold ${formHeadline.length > headlineMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                      {formHeadline.length} / {headlineMax} chars
+                    </span>
+                  </div>
                   <input
                     type="text"
                     required
+                    maxLength={headlineMax}
                     value={formHeadline}
                     onChange={(e) => setFormHeadline(e.target.value)}
                     placeholder="e.g. Hiring 15+ Remote React Developers | Direct USD Payroll"
@@ -1495,9 +1532,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Body Copy / Description</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-300">Body Copy / Description</label>
+                    <span className={`text-[10px] font-mono font-bold ${formBodyText.length > descMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                      {formBodyText.length} / {descMax} chars
+                    </span>
+                  </div>
                   <textarea
                     rows={3}
+                    maxLength={descMax}
                     value={formBodyText}
                     onChange={(e) => setFormBodyText(e.target.value)}
                     placeholder="Provide details about the job, course, relocation offer, or special announcement..."
@@ -1549,9 +1592,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 {/* CTA text & link */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
+                      <span className={`text-[10px] font-mono font-bold ${formCtaText.length > ctaMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                        {formCtaText.length} / {ctaMax} chars
+                      </span>
+                    </div>
                     <input
                       type="text"
+                      maxLength={ctaMax}
                       value={formCtaText}
                       onChange={(e) => setFormCtaText(e.target.value)}
                       placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'e.g. Apply Now, Enroll Today'}
@@ -1574,9 +1623,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 {/* Badge text & Color theme */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">Badge Label Tag</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-300">Badge Label Tag</label>
+                      <span className={`text-[10px] font-mono font-bold ${formBadgeText.length > badgeMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                        {formBadgeText.length} / {badgeMax} chars
+                      </span>
+                    </div>
                     <input
                       type="text"
+                      maxLength={badgeMax}
                       value={formBadgeText}
                       onChange={(e) => setFormBadgeText(e.target.value)}
                       placeholder="e.g. Featured Employer, Special Offer"

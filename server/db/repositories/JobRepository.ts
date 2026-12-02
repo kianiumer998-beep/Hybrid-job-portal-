@@ -1043,6 +1043,15 @@ export class JobRepository {
 
     if (existingDoc) {
       newJob = JobRepository.applyLocationProtection(newJob, existingDoc);
+      if (newJob.status === 'Approved') {
+        const publishAt = firstValidJobTimestamp(
+          jobData.approvedAt, jobData.verifiedDate, jobData.publishedAt,
+          existingDoc.approvedAt, existingDoc.verifiedDate, existingDoc.publishedAt
+        ) || now;
+        newJob.approvedAt = validJobTimestamp(jobData.approvedAt) || validJobTimestamp(existingDoc.approvedAt) || publishAt;
+        newJob.verifiedDate = validJobTimestamp(jobData.verifiedDate) || validJobTimestamp(existingDoc.verifiedDate) || publishAt;
+        newJob.publishedAt = validJobTimestamp(jobData.publishedAt) || validJobTimestamp(existingDoc.publishedAt) || publishAt;
+      }
     }
 
     // Apply appropriate visibility policy based on derived source
@@ -1199,6 +1208,15 @@ export class JobRepository {
       const existingDoc = existingDocsMap.get(id);
       if (existingDoc) {
         rawDoc = JobRepository.applyLocationProtection(rawDoc, existingDoc);
+        if (rawDoc.status === 'Approved') {
+          const publishAt = firstValidJobTimestamp(
+            j.approvedAt, j.verifiedDate, j.publishedAt,
+            existingDoc.approvedAt, existingDoc.verifiedDate, existingDoc.publishedAt
+          ) || now;
+          rawDoc.approvedAt = validJobTimestamp(j.approvedAt) || validJobTimestamp(existingDoc.approvedAt) || publishAt;
+          rawDoc.verifiedDate = validJobTimestamp(j.verifiedDate) || validJobTimestamp(existingDoc.verifiedDate) || publishAt;
+          rawDoc.publishedAt = validJobTimestamp(j.publishedAt) || validJobTimestamp(existingDoc.publishedAt) || publishAt;
+        }
       }
 
       const doc = normalizeMongoJob(rawDoc);

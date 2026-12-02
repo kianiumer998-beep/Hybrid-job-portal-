@@ -173,13 +173,22 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
       );
     }
 
+    const getJobStartTimestamp = (job: any): number => {
+      const candidates = [
+        job?.approvedAt, job?.verifiedDate, job?.publishedAt,
+        job?.createdAt, job?.postedAt, job?.datePosted
+      ];
+      return candidates
+        .map((value) => value === undefined || value === null || value === '' ? Number.NaN : new Date(value).getTime())
+        .find((timestamp) => Number.isFinite(timestamp)) ?? 0;
+    };
     const earlyJobs = candidateJobs
       .filter((job: any) => isEarlyAccessJobLocked(job, config))
       .sort((a: any, b: any) => {
         const aRel = getEarlyAccessReleaseAt(a, config);
         const bRel = getEarlyAccessReleaseAt(b, config);
-        const aStart = aRel ? new Date(aRel).getTime() : new Date(a.approvedAt || a.verifiedDate || a.publishedAt || a.createdAt || a.postedAt || a.datePosted || 0).getTime();
-        const bStart = bRel ? new Date(bRel).getTime() : new Date(b.approvedAt || b.verifiedDate || b.publishedAt || b.createdAt || b.postedAt || b.datePosted || 0).getTime();
+        const aStart = aRel ? new Date(aRel).getTime() : getJobStartTimestamp(a);
+        const bStart = bRel ? new Date(bRel).getTime() : getJobStartTimestamp(b);
         return bStart - aStart;
       });
     const maxJobs = landingConfig.maxJobs;

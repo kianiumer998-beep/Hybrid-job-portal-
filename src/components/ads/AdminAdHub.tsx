@@ -108,6 +108,30 @@ interface AdminAdHubProps {
   mode?: 'full' | 'rate-card-only' | 'customizer-only' | 'setup-only';
 }
 
+const normalizeCampaignTextLimits = (config: CampaignCustomizationConfig): CampaignCustomizationConfig => {
+  const current = config.textLimits || {
+    headingMaxLength: 60,
+    descriptionMaxLength: 200,
+    badgeMaxLength: 30,
+    ctaLabelMaxLength: 30,
+    enabled: true
+  };
+  const bounded = (value: unknown, fallback: number, min: number, max: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  return {
+    ...config,
+    textLimits: {
+      ...current,
+      headingMaxLength: bounded(current.headingMaxLength, 60, 10, 200),
+      descriptionMaxLength: bounded(current.descriptionMaxLength, 200, 20, 1000),
+      badgeMaxLength: bounded(current.badgeMaxLength, 30, 5, 60),
+      ctaLabelMaxLength: bounded(current.ctaLabelMaxLength, 30, 5, 60)
+    }
+  };
+};
+
 export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   ads,
   adsLoadError = null,
@@ -164,7 +188,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   // Pricing Matrix Form State
   const [editablePricing, setEditablePricing] = useState<AdPricingConfig>(pricingConfig);
-  const [editableCampaignConfig, setEditableCampaignConfig] = useState<CampaignCustomizationConfig>(campaignConfig);
+  const [editableCampaignConfig, setEditableCampaignConfig] = useState<CampaignCustomizationConfig>(normalizeCampaignTextLimits(campaignConfig));
   const [isPlacementRatesSaving, setIsPlacementRatesSaving] = useState(false);
   const [isPlacementRatesSaved, setIsPlacementRatesSaved] = useState(false);
   const [isPopupSettingsModalOpen, setIsPopupSettingsModalOpen] = useState(false);
@@ -200,7 +224,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     });
   }, [pricingConfig]);
   useEffect(() => {
-    setEditableCampaignConfig(campaignConfig);
+    setEditableCampaignConfig(normalizeCampaignTextLimits(campaignConfig));
   }, [campaignConfig]);
   const [isPricingSaved, setIsPricingSaved] = useState<boolean>(false);
   const [isPricingSaving, setIsPricingSaving] = useState<boolean>(false);
@@ -219,7 +243,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       if (onUpdatePricingConfig) {
         await onUpdatePricingConfig(editablePricing);
       }
-      await onUpdateCampaignConfig(editableCampaignConfig);
+      await onUpdateCampaignConfig(normalizeCampaignTextLimits(editableCampaignConfig));
       setIsPlacementRatesSaved(true);
       setIsPricingSaved(true);
       setTimeout(() => {
@@ -1702,7 +1726,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           setEditableCampaignConfig(prev => ({
                             ...prev,
                             textLimits: {
-                              ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                              ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
                               enabled: checked
                             }
                           }));
@@ -1719,20 +1743,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-white flex items-center justify-between">
                       <span>Heading / Title Max Length</span>
-                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.headingMaxLength ?? 80} chars</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.headingMaxLength ?? 60} chars</span>
                     </label>
                     <p className="text-[11px] text-slate-400">Recommended standard: 60 - 90 characters to avoid wrapping across multiple lines.</p>
                     <input
                       type="number"
-                      min="20"
+                      min="10"
                       max="200"
-                      value={editableCampaignConfig.textLimits?.headingMaxLength ?? 80}
+                      value={editableCampaignConfig.textLimits?.headingMaxLength ?? 60}
                       onChange={(e) => {
-                        const val = Math.max(10, parseInt(e.target.value) || 80);
+                        const val = Math.min(200, Math.max(10, parseInt(e.target.value) || 60));
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
-                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
                             headingMaxLength: val
                           }
                         }));
@@ -1744,20 +1768,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-white flex items-center justify-between">
                       <span>Description / Body Max Length</span>
-                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220} chars</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.descriptionMaxLength ?? 200} chars</span>
                     </label>
                     <p className="text-[11px] text-slate-400">Recommended standard: 150 - 250 characters for neat feed cards.</p>
                     <input
                       type="number"
-                      min="50"
-                      max="600"
-                      value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 220}
+                      min="20"
+                      max="1000"
+                      value={editableCampaignConfig.textLimits?.descriptionMaxLength ?? 200}
                       onChange={(e) => {
-                        const val = Math.max(30, parseInt(e.target.value) || 220);
+                        const val = Math.min(1000, Math.max(20, parseInt(e.target.value) || 200));
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
-                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
                             descriptionMaxLength: val
                           }
                         }));
@@ -1774,15 +1798,15 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     <p className="text-[11px] text-slate-400">Recommended standard: 20 - 35 characters for badges like "Sponsored Partner".</p>
                     <input
                       type="number"
-                      min="10"
+                      min="5"
                       max="60"
                       value={editableCampaignConfig.textLimits?.badgeMaxLength ?? 30}
                       onChange={(e) => {
-                        const val = Math.max(5, parseInt(e.target.value) || 30);
+                        const val = Math.min(60, Math.max(5, parseInt(e.target.value) || 30));
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
-                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
                             badgeMaxLength: val
                           }
                         }));
@@ -1794,20 +1818,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-white flex items-center justify-between">
                       <span>CTA Button Label Max Length</span>
-                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25} chars</span>
+                      <span className="text-purple-400 font-mono text-sm">{editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 30} chars</span>
                     </label>
                     <p className="text-[11px] text-slate-400">Recommended standard: 15 - 30 characters for action buttons like "Explore Jobs".</p>
                     <input
                       type="number"
                       min="5"
-                      max="50"
-                      value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 25}
+                      max="60"
+                      value={editableCampaignConfig.textLimits?.ctaLabelMaxLength ?? 30}
                       onChange={(e) => {
-                        const val = Math.max(5, parseInt(e.target.value) || 25);
+                        const val = Math.min(60, Math.max(5, parseInt(e.target.value) || 30));
                         setEditableCampaignConfig(prev => ({
                           ...prev,
                           textLimits: {
-                            ...(prev.textLimits || { headingMaxLength: 80, descriptionMaxLength: 220, badgeMaxLength: 30, ctaLabelMaxLength: 25, enabled: true }),
+                            ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
                             ctaLabelMaxLength: val
                           }
                         }));

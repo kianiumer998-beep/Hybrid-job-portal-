@@ -155,7 +155,14 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
         const result = await JobRepository.getAll({ page: 1, limit: 1000 });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
-        console.error('[EarlyAccess] JobRepository.getAll failed; falling back to local cache:', err);
+        if (isMongoConfigured()) {
+          console.error('[EarlyAccess] Authoritative MongoDB job query failed; local cache fallback is disabled:', err);
+          return res.status(503).json({
+            success: false,
+            message: 'Early Access jobs are temporarily unavailable. Please try again.'
+          });
+        }
+        // Keep the existing in-memory test fixture path only when MongoDB is not configured.
         candidateJobs = (Database.getJobs() || []).filter(
           (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
         );
@@ -166,13 +173,22 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
       );
     }
 
+    const getJobStartTimestamp = (job: any): number => {
+      const candidates = [
+        job?.approvedAt, job?.verifiedDate, job?.publishedAt,
+        job?.createdAt, job?.postedAt, job?.datePosted
+      ];
+      return candidates
+        .map((value) => value === undefined || value === null || value === '' ? Number.NaN : new Date(value).getTime())
+        .find((timestamp) => Number.isFinite(timestamp)) ?? 0;
+    };
     const earlyJobs = candidateJobs
       .filter((job: any) => isEarlyAccessJobLocked(job, config))
       .sort((a: any, b: any) => {
         const aRel = getEarlyAccessReleaseAt(a, config);
         const bRel = getEarlyAccessReleaseAt(b, config);
-        const aStart = aRel ? new Date(aRel).getTime() : new Date(a.approvedAt || a.verifiedDate || a.publishedAt || a.createdAt || a.postedAt || a.datePosted || 0).getTime();
-        const bStart = bRel ? new Date(bRel).getTime() : new Date(b.approvedAt || b.verifiedDate || b.publishedAt || b.createdAt || b.postedAt || b.datePosted || 0).getTime();
+        const aStart = aRel ? new Date(aRel).getTime() : getJobStartTimestamp(a);
+        const bStart = bRel ? new Date(bRel).getTime() : getJobStartTimestamp(b);
         return bStart - aStart;
       });
     const maxJobs = landingConfig.maxJobs;

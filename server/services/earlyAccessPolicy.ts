@@ -54,10 +54,34 @@ export function getEarlyAccessReleaseAt(
 
   // Every job receives its own clock, anchored to its approval/publication timestamp.
   // A later job never resets the release timer of an earlier job.
-  const rawStart = job.approvedAt || job.verifiedDate || job.publishedAt || job.createdAt || job.postedAt || job.datePosted;
-  const normalStart = rawStart ? new Date(rawStart).getTime() : Number.NaN;
-  const rawActivated = explicitlyIncluded ? (jobOverride?.activatedAt || config.updatedAt) : undefined;
-  const activatedStart = rawActivated ? new Date(rawActivated).getTime() : Number.NaN;
+  // Do not let an invalid first field (for example, malformed approvedAt) mask a
+  // later valid timestamp such as createdAt or postedAt.
+  const timestampCandidates = [
+    job.approvedAt,
+    job.verifiedDate,
+    job.publishedAt,
+    job.createdAt,
+    job.postedAt,
+    job.datePosted
+  ];
+  const normalStart = timestampCandidates
+    .map((value) => {
+      if (value === undefined || value === null || value === '') return Number.NaN;
+      const parsed = new Date(value).getTime();
+      return Number.isFinite(parsed) ? parsed : Number.NaN;
+    })
+    .find((timestamp) => Number.isFinite(timestamp)) ?? Number.NaN;
+
+  const activatedCandidates = explicitlyIncluded
+    ? [jobOverride?.activatedAt, config.updatedAt]
+    : [];
+  const activatedStart = activatedCandidates
+    .map((value) => {
+      if (value === undefined || value === null || value === '') return Number.NaN;
+      const parsed = new Date(value).getTime();
+      return Number.isFinite(parsed) ? parsed : Number.NaN;
+    })
+    .find((timestamp) => Number.isFinite(timestamp)) ?? Number.NaN;
 
   let start = normalStart;
   if (explicitlyIncluded && Number.isFinite(activatedStart)) {
@@ -84,7 +108,10 @@ export function isEarlyAccessJobLocked(
   if (!explicitlyIncluded && !selectedSources.includes(source)) return false;
 
   const releaseAt = getEarlyAccessReleaseAt(job, config);
-  // Fail closed when a selected-source job has a missing/invalid timestamp or policy.
+  // Fail closed when a qualifying job has no valid release clock: making it
+  // public immediately would bypass the Premium Early Access window. A valid
+  // alternate timestamp is selected above; truly timestamp-less records need
+  // their source data repaired rather than being silently released early.
   if (!releaseAt) return true;
   return now < new Date(releaseAt).getTime();
 }

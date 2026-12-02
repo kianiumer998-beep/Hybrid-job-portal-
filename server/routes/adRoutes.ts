@@ -9,6 +9,49 @@ export const adRouter = Router();
 const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
+type CampaignTextLimitKey = 'headline' | 'bodyText' | 'badgeText' | 'ctaText';
+
+async function enforceConfiguredCampaignTextLimits(
+  data: Record<string, any>,
+  fieldsToValidate?: string[]
+): Promise<void> {
+  const pricing = await PricingRepository.get();
+  const configured = pricing?.campaignCustomizationConfig?.textLimits || {};
+  const enabled = configured.enabled !== false;
+  const boundedLimit = (value: any, fallback: number, min: number, max: number): number => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  const limits: Record<CampaignTextLimitKey, number> = enabled
+    ? {
+        headline: boundedLimit(configured.headingMaxLength, 60, 10, 200),
+        bodyText: boundedLimit(configured.descriptionMaxLength, 200, 20, 1000),
+        badgeText: boundedLimit(configured.badgeMaxLength, 30, 5, 60),
+        ctaText: boundedLimit(configured.ctaLabelMaxLength, 30, 5, 60)
+      }
+    : { headline: 200, bodyText: 1000, badgeText: 100, ctaText: 100 };
+
+  const labels: Record<CampaignTextLimitKey, string> = {
+    headline: 'Campaign headline',
+    bodyText: 'Campaign description',
+    badgeText: 'Badge label',
+    ctaText: 'CTA button text'
+  };
+  const keys: CampaignTextLimitKey[] = ['headline', 'bodyText', 'badgeText', 'ctaText'];
+  for (const key of keys) {
+    if (fieldsToValidate && !fieldsToValidate.includes(key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(data, key) || data[key] === undefined || data[key] === null) continue;
+    const value = typeof data[key] === 'string' ? data[key].trim() : String(data[key]);
+    if (value.length > limits[key]) {
+      const error: any = new Error(`${labels[key]} exceeds the configured maximum of ${limits[key]} characters.`);
+      error.statusCode = 400;
+      throw error;
+    }
+    data[key] = value;
+  }
+}
+
+
 function isCampaignWithinSchedule(ad: any, now = Date.now()): boolean {
   const startValue = ad?.scheduledStartAt || ad?.startDate;
   const endValue = ad?.scheduledEndAt || ad?.endDate;
@@ -185,11 +228,12 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       delete adData.imageBase64;
       delete adData.creativeImage;
       adData.type = 'banner';
-      adData.headline = String(adData.headline || adData.title || '').trim().slice(0, 160);
-      adData.bodyText = String(adData.bodyText || '').trim().slice(0, 500);
+      adData.headline = String(adData.headline || adData.title || '').trim();
+      adData.bodyText = String(adData.bodyText || '').trim();
       adData.ctaUrl = destination || undefined;
-      adData.ctaText = destination ? String(adData.ctaText || '').trim().slice(0, 40) || 'Click Now' : undefined;
+      adData.ctaText = destination ? String(adData.ctaText || '').trim() || 'Click Now' : undefined;
     }
+    await enforceConfiguredCampaignTextLimits(adData);
     const authUserId = req.user?.userId || req.user?.id;
     const isAdmin =
       req.user?.role === 'Admin' ||
@@ -958,7 +1002,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
     }
   } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message || 'Error creating advertisement' });
+    res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Error creating advertisement' });
   }
 });
 
@@ -1356,13 +1400,21 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
         return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
       }
       safeUpdates.imageUrl = '';
-      safeUpdates.headline = String(safeUpdates.headline ?? existingAd.headline ?? existingAd.title ?? '').trim().slice(0, 160);
-      safeUpdates.bodyText = String(safeUpdates.bodyText ?? existingAd.bodyText ?? '').trim().slice(0, 500);
+      if (Object.prototype.hasOwnProperty.call(safeUpdates, 'headline')) {
+        safeUpdates.headline = String(safeUpdates.headline ?? '').trim();
+      }
+      if (Object.prototype.hasOwnProperty.call(safeUpdates, 'bodyText')) {
+        safeUpdates.bodyText = String(safeUpdates.bodyText ?? '').trim();
+      }
       safeUpdates.ctaUrl = destination || '';
-      safeUpdates.ctaText = destination
-        ? String(safeUpdates.ctaText ?? existingAd.ctaText ?? '').trim().slice(0, 40) || 'Click Now'
-        : '';
+      if (!destination) {
+        safeUpdates.ctaText = '';
+      } else if (Object.prototype.hasOwnProperty.call(safeUpdates, 'ctaText')) {
+        safeUpdates.ctaText = String(safeUpdates.ctaText ?? '').trim() || 'Click Now';
+      }
     }
+
+    await enforceConfiguredCampaignTextLimits(safeUpdates, Object.keys(safeUpdates));
 
     const updated = await AdRepository.updateAsync(req.params.id, safeUpdates);
     if (!updated) {
@@ -1371,7 +1423,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
 
     res.json({ success: true, advertisement: updated });
   } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message || 'Error updating advertisement' });
+    res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Error updating advertisement' });
   }
 });
 

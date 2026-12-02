@@ -200,7 +200,7 @@ function buildAuthoritativeDefaults(): any {
       smsDaysBefore: 3
     },
     earlyAccess: {
-      enabled: true,
+      enabled: false,
       sourceTypes: ['scraped', 'user_posted', 'admin_created'],
       durationHours: 24,
       showOnLanding: true,

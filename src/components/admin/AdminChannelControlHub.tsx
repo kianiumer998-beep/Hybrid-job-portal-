@@ -5,7 +5,6 @@ import {
   Bell,
   CheckCircle2,
   Clock,
-  FileText,
   Layers,
   Lock,
   Mail,
@@ -433,22 +432,6 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [smsAdSaveError, setSmsAdSaveError] = useState('');
   const [smsAdSaveSuccess, setSmsAdSaveSuccess] = useState('');
 
-  // --- Ad Campaign Text Length Limits State ---
-  const [adTextLimitsEnabled, setAdTextLimitsEnabled] = useState<boolean>(
-    campaignConfig?.textLimits?.enabled !== false
-  );
-  const [headingMaxLength, setHeadingMaxLength] = useState<number>(
-    campaignConfig?.textLimits?.headingMaxLength ?? 60
-  );
-  const [descriptionMaxLength, setDescriptionMaxLength] = useState<number>(
-    campaignConfig?.textLimits?.descriptionMaxLength ?? 200
-  );
-  const [badgeMaxLength, setBadgeMaxLength] = useState<number>(
-    campaignConfig?.textLimits?.badgeMaxLength ?? 30
-  );
-  const [ctaLabelMaxLength, setCtaLabelMaxLength] = useState<number>(
-    campaignConfig?.textLimits?.ctaLabelMaxLength ?? 30
-  );
 
   useEffect(() => {
     setSmsPerContactRate(adPricingConfig?.smsPerContactRatePkr ?? DEFAULT_AD_PRICING_CONFIG.smsPerContactRatePkr);
@@ -460,44 +443,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     const existing = currentCampaign.placementOptions?.find((p) => p.id === 'sms-broadcast');
     setSmsPlacementDraft(existing ? { ...existing } : buildDefaultSmsPlacement());
 
-    const limits = currentCampaign.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true };
-    setAdTextLimitsEnabled(limits.enabled !== false);
-    setHeadingMaxLength(limits.headingMaxLength ?? 60);
-    setDescriptionMaxLength(limits.descriptionMaxLength ?? 200);
-    setBadgeMaxLength(limits.badgeMaxLength ?? 30);
-    setCtaLabelMaxLength(limits.ctaLabelMaxLength ?? 30);
   }, [campaignConfig]);
-
-  const handleSaveAdTextLimits = async () => {
-    if (!canManageAds && !canManagePricing) return;
-    setSmsAdSaving(true);
-    setSmsAdSaveError('');
-    setSmsAdSaveSuccess('');
-    try {
-      const currentCampaign = campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG;
-      const nextCampaignConfig: CampaignCustomizationConfig = {
-        ...currentCampaign,
-        textLimits: {
-          enabled: adTextLimitsEnabled,
-          headingMaxLength: Math.max(10, Math.min(200, Number(headingMaxLength) || 60)),
-          descriptionMaxLength: Math.max(20, Math.min(1000, Number(descriptionMaxLength) || 200)),
-          badgeMaxLength: Math.max(5, Math.min(60, Number(badgeMaxLength) || 30)),
-          ctaLabelMaxLength: Math.max(5, Math.min(60, Number(ctaLabelMaxLength) || 30))
-        }
-      };
-      if (onUpdateCampaignConfig) {
-        const res = await onUpdateCampaignConfig(nextCampaignConfig);
-        if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
-          throw new Error((res as any).message || 'Failed to save ad text limits configuration.');
-        }
-      }
-      setSmsAdSaveSuccess('Ad campaign text length restrictions & size limits saved successfully.');
-    } catch (err: any) {
-      setSmsAdSaveError(err?.message || 'Error saving ad text length limits.');
-    } finally {
-      setSmsAdSaving(false);
-    }
-  };
 
   const handleSaveSmsAdConfig = async () => {
     if (!canManageAds && !canManagePricing) return;
@@ -1453,113 +1399,13 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                 </div>
               )}
 
-              {/* Ad Campaign Text Length Limits & Uniformity Rules */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-5 h-5 text-emerald-400" />
-                      <h3 className="text-sm sm:text-base font-black text-white">Ad Campaign Text Length Limits &amp; Uniformity Rules</h3>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        {adTextLimitsEnabled ? 'Enforced' : 'Disabled'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Restrict maximum character counts for user and employer ad campaign headlines, descriptions, badges, and CTA buttons to keep all promotional cards uniform and clean across the platform.
-                    </p>
-                  </div>
-                  {canManageAds && (
-                    <button
-                      type="button"
-                      onClick={handleSaveAdTextLimits}
-                      disabled={smsAdSaving}
-                      className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0 shadow-md"
-                    >
-                      {smsAdSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                      <span>{smsAdSaving ? 'Saving...' : 'Save Text Length Limits'}</span>
-                    </button>
-                  )}
+              {/* Keep channel/SMS save feedback visible; text-limit editing is centralized in Ads & Campaigns. */}
+              {(smsAdSaveSuccess || smsAdSaveError) && (
+                <div role={smsAdSaveError ? 'alert' : 'status'} className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${smsAdSaveError ? 'bg-rose-500/10 border border-rose-500/30 text-rose-200' : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200'}`}>
+                  {smsAdSaveError ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                  <span>{smsAdSaveError || smsAdSaveSuccess}</span>
                 </div>
-
-                {smsAdSaveSuccess && (
-                  <div role="status" className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{smsAdSaveSuccess}</span>
-                  </div>
-                )}
-                {smsAdSaveError && (
-                  <div role="alert" className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>{smsAdSaveError}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-3 py-1">
-                  <label className="flex items-center gap-2.5 text-xs font-bold text-slate-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={adTextLimitsEnabled}
-                      onChange={(e) => setAdTextLimitsEnabled(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
-                    />
-                    <span>Enforce strict character count limits on user ad creation forms</span>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-slate-300">Heading Max Length (chars)</label>
-                    <input
-                      type="number"
-                      min={10}
-                      max={200}
-                      value={headingMaxLength}
-                      onChange={(e) => setHeadingMaxLength(Number(e.target.value) || 60)}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-xs font-bold"
-                    />
-                    <p className="text-[10px] text-slate-500">Default: 60 characters</p>
-                  </div>
-
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-slate-300">Description Max Length (chars)</label>
-                    <input
-                      type="number"
-                      min={20}
-                      max={1000}
-                      value={descriptionMaxLength}
-                      onChange={(e) => setDescriptionMaxLength(Number(e.target.value) || 200)}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-xs font-bold"
-                    />
-                    <p className="text-[10px] text-slate-500">Default: 200 characters</p>
-                  </div>
-
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-slate-300">Badge Label Max Length (chars)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={60}
-                      value={badgeMaxLength}
-                      onChange={(e) => setBadgeMaxLength(Number(e.target.value) || 30)}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-xs font-bold"
-                    />
-                    <p className="text-[10px] text-slate-500">Default: 30 characters</p>
-                  </div>
-
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-slate-300">CTA Button Max Length (chars)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={60}
-                      value={ctaLabelMaxLength}
-                      onChange={(e) => setCtaLabelMaxLength(Number(e.target.value) || 30)}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-xs font-bold"
-                    />
-                    <p className="text-[10px] text-slate-500">Default: 30 characters</p>
-                  </div>
-                </div>
-              </div>
+              )}
 
               {/* Channel Subscription Packages Manager */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">

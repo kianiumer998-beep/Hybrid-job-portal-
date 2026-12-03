@@ -1704,6 +1704,13 @@ export default function App() {
           sessionStorage.setItem('hybrid_fast_jobs_cache', JSON.stringify(accumulatedJobs.slice(0, 50)));
         } catch {}
 
+        // The first public jobs batch is now usable. Release the page-level loading
+        // state immediately so the landing page, premium early-access section and
+        // ad placements are not held behind the remaining background job batches.
+        // Keep the existing progressive fetch below to preserve client-side filters,
+        // priority ordering and pagination until server-side filtered paging is added.
+        setIsLoadingJobs(false);
+
         const totalPages = Math.max(1, Number(liveRes.totalPages) || Math.ceil((Number.isFinite(reportedTotal) ? reportedTotal : accumulatedJobs.length) / 50));
         for (let batchPage = 2; batchPage <= totalPages; batchPage += 1) {
           const batchRes = await api.jobs.getAll({ page: String(batchPage), limit: '50', includeExpired: 'true' });

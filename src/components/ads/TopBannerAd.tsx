@@ -443,7 +443,6 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
         const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
         const displayHeadline = truncateDisplayWords(activeBanner.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
         const displayBody = truncateDisplayWords(activeBanner.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
-        const hasDismissBtn = bannerAppearance?.showDismissButton !== false && bannerBehavior?.allowDismiss !== false && activeBanner.dismissable;
         const eachCardCtaBtn = showTopEachCardCta ? (
           <button
             type="button"

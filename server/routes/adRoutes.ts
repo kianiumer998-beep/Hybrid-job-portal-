@@ -488,6 +488,19 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           return res.status(201).json({ success: true, advertisement: created,
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
+          if (creditErr?.persistenceOutcomeUnknown) {
+            // The insert may still finish after the local timeout. Keep the redeemed
+            // credit reserved; retry/reconcile with the SAME idempotency key.
+            console.error('[Ad Campaign] Campaign persistence outcome is uncertain:', {
+              campaignId: creditErr.campaignId,
+              idempotencyKey
+            });
+            return res.status(503).json({
+              success: false,
+              persistencePending: true,
+              message: 'Your campaign submission is still being processed. Please wait a moment and check My Campaigns before trying again. Do not submit or pay again.'
+            });
+          }
           if (!createdCreditCampaign) {
             createdCreditCampaign = await AdRepository.findByIdempotencyKeyAsync(idempotencyKey);
           }
@@ -808,6 +821,20 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             throw new Error('Failed to persist advertisement campaign record.');
           }
         } catch (creationErr: any) {
+          if (creationErr?.persistenceOutcomeUnknown) {
+            // A timed-out Mongo insert is not proof of failure: the write can still
+            // commit. Never compensate/refund a wallet debit while that outcome is unknown.
+            console.error('[Ad Campaign] Wallet campaign persistence outcome is uncertain:', {
+              campaignId: creationErr.campaignId,
+              transactionId: verifiedTx?.id
+            });
+            return res.status(503).json({
+              success: false,
+              persistencePending: true,
+              transactionId: verifiedTx?.id,
+              message: 'Your campaign submission is still being processed. Please wait and check My Campaigns. Your payment is being kept safe; do not pay or submit again.'
+            });
+          }
           const statusCode =
             typeof creationErr?.statusCode === 'number' && creationErr.statusCode >= 400
               ? creationErr.statusCode
@@ -1002,7 +1029,12 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
     }
   } catch (err: any) {
-    res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Error creating advertisement' });
+    console.error('[Ad Campaign] Request failed:', err);
+    const statusCode = typeof err?.statusCode === 'number' && err.statusCode >= 400 ? err.statusCode : 500;
+    const message = statusCode >= 500
+      ? 'We could not confirm your campaign submission right now. Please check My Campaigns before retrying. If it is not listed, contact support with your Purchase ID.'
+      : (err?.message || 'Unable to create advertisement campaign.');
+    res.status(statusCode).json({ success: false, message });
   }
 });
 

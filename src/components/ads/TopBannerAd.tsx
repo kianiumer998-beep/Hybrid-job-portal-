@@ -314,7 +314,6 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const isCompact = isExplicitHeight && numericHeight > 42 && numericHeight <= 54;
   const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 72;
   const isSpacious = isExplicitHeight && numericHeight > 72;
-  const isAutoFluid = !isExplicitHeight;
   const titleFontSize = isExplicitHeight
     ? Math.max(10, Math.min(16, Math.round(numericHeight * 0.22)))
     : 14;

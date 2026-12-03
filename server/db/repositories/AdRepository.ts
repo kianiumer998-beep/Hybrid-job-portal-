@@ -318,7 +318,23 @@ export class AdRepository {
         userId: authenticatedOwnerId
       } : {})
     };
-    await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
+    try {
+      await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
+    } catch (insertError: any) {
+      // Promise.race timeouts do not cancel the MongoDB write. The insert may still
+      // commit after the HTTP request times out, so callers must NOT refund/release
+      // payment or subscription credit until the same purchase is reconciled.
+      if (insertError?.name === 'MongoNetworkTimeoutError' &&
+          String(insertError?.message || '').includes('ad create timed out')) {
+        const uncertainError: any = new Error('Campaign save is taking longer than expected; persistence must be reconciled.');
+        uncertainError.name = 'AdCampaignPersistenceUncertainError';
+        uncertainError.statusCode = 503;
+        uncertainError.persistenceOutcomeUnknown = true;
+        uncertainError.campaignId = newAd.id;
+        throw uncertainError;
+      }
+      throw insertError;
+    }
     return newAd;
   }
 

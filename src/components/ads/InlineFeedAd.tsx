@@ -7,7 +7,10 @@ import {
   DEFAULT_FEED_CARD_APPEARANCE,
   FeedInlineAdSettings,
   PlacementImageLayoutConfig,
-  DEFAULT_PLACEMENT_IMAGE_LAYOUTS
+  DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  AdOpportunityWithinCardPosition,
+  CampaignCustomizationConfig,
+  truncateDisplayWords
 } from '../../types/ad';
 import {
   PlacementBackgroundLayer,
@@ -26,6 +29,9 @@ interface InlineFeedAdProps {
   feedInlineSettings?: FeedInlineAdSettings;
   imageLayout?: PlacementImageLayoutConfig;
   onPaidAdCta?: (ad: Advertisement) => void;
+  showEachCardCta?: boolean;
+  withinCardCtaPosition?: AdOpportunityWithinCardPosition;
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
@@ -35,7 +41,10 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   bannerDimensions = DEFAULT_BANNER_DIMENSIONS,
   feedCardAppearance = DEFAULT_FEED_CARD_APPEARANCE,
   imageLayout,
-  onPaidAdCta
+  onPaidAdCta,
+  showEachCardCta = false,
+  withinCardCtaPosition = 'inline_heading',
+  textLimits
 }) => {
   const handleAction = () => {
     onAdClick(ad);
@@ -118,11 +127,41 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-4 sm:gap-6', 'items-center');
 
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
+  const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+  const displayBody = truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+  const renderEachCardCtaButton = (className = '') => (
+    onPaidAdCta && showEachCardCta ? (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onPaidAdCta({
+            ...ad,
+            id: `demo-your-ad-here-inline-${ad.id}`,
+            title: 'Your Ad Here — Inline Job Feed',
+            placement: 'feed-inline',
+            headline: 'Your Ad Here',
+            bodyText: 'Advertise within the job listings feed. Choose an admin-configured campaign duration and package.',
+            ctaText: 'Explore Inline Ad Rates',
+            ctaUrl: ''
+          });
+        }}
+        className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.18)] backdrop-blur-sm transition hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer ${className}`}
+        aria-label="Explore inline job feed advertisement rates"
+      >
+        <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+        <span>Your Ad Here</span>
+        <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+      </button>
+    ) : null
+  );
+
   return (
     <div
       onClick={handleAction}
       style={containerStyle}
-      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} ${onPaidAdCta ? 'pb-10 sm:pb-11' : ''} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
+      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
     >
       {showImage && (
         <PlacementBackgroundLayer
@@ -132,30 +171,8 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
         />
       )}
 
-      {onPaidAdCta && (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onPaidAdCta({
-              ...ad,
-              id: `demo-your-ad-here-inline-${ad.id}`,
-              title: 'Your Ad Here — Inline Job Feed',
-              placement: 'feed-inline',
-              headline: 'Your Ad Here',
-              bodyText: 'Advertise within the job listings feed. Choose an admin-configured campaign duration and package.',
-              ctaText: 'Explore Inline Ad Rates',
-              ctaUrl: ''
-            });
-          }}
-          className="absolute bottom-2 right-2.5 z-20 inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.18)] backdrop-blur-sm transition hover:border-amber-300 hover:bg-amber-400/25 cursor-pointer"
-          aria-label="Explore inline job feed advertisement rates"
-        >
-          <Sparkles className="h-2.5 w-2.5 text-amber-300" />
-          <span>Your Ad Here</span>
-          <ArrowRight className="h-2.5 w-2.5" />
-        </button>
-      )}
+      {withinCardCtaPosition === 'top' && renderEachCardCtaButton('absolute top-2.5 right-3 z-20')}
+      {withinCardCtaPosition === 'bottom' && renderEachCardCtaButton('absolute bottom-2.5 right-3 z-20')}
 
       {/* Background Glow */}
       <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -178,20 +195,23 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
 
           {/* Text & Content Block */}
           <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left`}>
-          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-            <span className="text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
-              <Sparkles className="w-3 h-3 text-emerald-400" />
-              <span>{ad.badgeText || 'Sponsored Opportunity'}</span>
-            </span>
-            <span className="text-xs text-slate-400 font-medium">Verified Partner Campaign</span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+              <span className="text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
+                <Sparkles className="w-3 h-3 text-emerald-400" />
+                <span>{ad.badgeText || 'Sponsored Opportunity'}</span>
+              </span>
+              <span className="text-xs text-slate-400 font-medium">Verified Partner Campaign</span>
+            </div>
+            {withinCardCtaPosition === 'inline_heading' && renderEachCardCtaButton()}
           </div>
 
           <h3 className="text-xl sm:text-2xl font-black text-white group-hover:text-emerald-300 transition-colors leading-tight">
-            {ad.headline}
+            {displayHeadline}
           </h3>
 
           <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
-            {ad.bodyText}
+            {displayBody}
           </p>
 
           <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-slate-400">

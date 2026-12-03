@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Advertisement, 
   AdPlacement, 
   AdTheme, 
   AdTargetPage,
   PortalPageConfig,
+  CampaignCustomizationConfig,
   getPlacementDisplayName,
-  getPageDisplayName 
+  getPageDisplayName,
+  truncateDisplayWords
 } from '../../types/ad';
 import { 
   Eye, 
@@ -54,6 +56,7 @@ export interface CampaignLiveContextPreviewProps {
   selectedPreviewPage?: string;
   onSelectPreviewPage?: (page: string) => void;
   portalPages?: PortalPageConfig[];
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -72,33 +75,64 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   smsAudience: propSmsAudience,
   selectedPreviewPage: externalPreviewPage,
   onSelectPreviewPage,
-  portalPages
+  portalPages,
+  textLimits
 }) => {
   // Resolve unified fields
-  const headline = campaign?.headline ?? propHeadline ?? '';
-  const bodyText = campaign?.bodyText ?? propBodyText ?? '';
+  const rawHeadline = campaign?.headline ?? propHeadline ?? '';
+  const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
+  const headline = rawHeadline ? truncateDisplayWords(rawHeadline, textLimits?.displayHeadingMaxWords, wordLimitEnabled) : '';
+  const bodyText = rawBodyText ? truncateDisplayWords(rawBodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled) : '';
   const imageUrl = campaign?.imageUrl ?? propImageUrl;
   const ctaText = campaign?.ctaText ?? propCtaText ?? 'Apply Now';
   const ctaUrl = campaign?.ctaUrl ?? propCtaUrl ?? '#jobs';
   const badgeText = campaign?.badgeText ?? propBadgeText ?? 'Featured Partner';
   const theme = (campaign?.theme ?? propTheme ?? 'indigo') as AdTheme;
   const placement = (campaign?.placement ?? propPlacement ?? 'top-header') as AdPlacement;
-  const targetPages = (campaign?.targetPages ?? propTargetPages ?? ['alerts']) as AdTargetPage[];
+  const targetPages = (campaign?.targetPages ?? propTargetPages ?? ['jobs']) as AdTargetPage[];
   const dismissable = campaign?.dismissable ?? propDismissable ?? true;
   const smsSenderId = propSmsSenderId ?? 'HybridJobs';
   const smsAudience = propSmsAudience ?? 'All Registered Users';
 
   // Viewport mode: Desktop, Tablet, Mobile
   const [deviceViewport, setDeviceViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
-  
-  // Target Page simulator: 'alerts' (Job Alerts Page), 'jobs' (Jobs Feed), 'cv' (CV Builder), 'dashboard' (Dashboard), 'all' (Global Header), 'sms' (Phone)
+
+  const allPreviewPageOptions = useMemo(() => [
+    { id: 'jobs', label: 'Jobs & Home Page', icon: Briefcase },
+    { id: 'alerts', label: 'Job Alerts Page', icon: Bell },
+    { id: 'cv', label: 'CV Builder Page', icon: FileText },
+    { id: 'dashboard', label: 'User Dashboard', icon: Users },
+    { id: 'all', label: 'All Pages (Entire Site)', icon: Globe }
+  ], []);
+
+  const selectablePreviewPages = useMemo(() => {
+    if (placement === 'sms-broadcast') return [];
+    if (targetPages.includes('all')) {
+      return allPreviewPageOptions;
+    }
+    const filtered = allPreviewPageOptions.filter((pg) => targetPages.includes(pg.id as AdTargetPage));
+    return filtered.length > 0 ? filtered : allPreviewPageOptions.filter((pg) => pg.id === 'jobs');
+  }, [placement, targetPages, allPreviewPageOptions]);
+
+  // Target Page simulator: restricted strictly to user's selected pages
   const [internalPreviewPage, setInternalPreviewPage] = useState<string>(() => {
-    if (targetPages.includes('alerts')) return 'alerts';
     if (targetPages.includes('jobs')) return 'jobs';
+    if (targetPages.includes('alerts')) return 'alerts';
     if (targetPages.includes('cv')) return 'cv';
     if (targetPages.includes('dashboard')) return 'dashboard';
-    return 'alerts';
+    return 'jobs';
   });
+
+  useEffect(() => {
+    if (selectablePreviewPages.length === 0) return;
+    const current = externalPreviewPage || internalPreviewPage;
+    if (!selectablePreviewPages.some((p) => p.id === current)) {
+      const nextDefault = selectablePreviewPages[0].id;
+      if (onSelectPreviewPage) onSelectPreviewPage(nextDefault);
+      else setInternalPreviewPage(nextDefault);
+    }
+  }, [selectablePreviewPages, externalPreviewPage, internalPreviewPage, onSelectPreviewPage]);
 
   const activePreviewPage = externalPreviewPage || internalPreviewPage;
   const setActivePreviewPage = (p: string) => {
@@ -500,7 +534,77 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 6. SMS TEXT MESSAGE BROADCAST
+    // 6. MINI SCROLLING BAR
+    if (placement === 'top-header-mini-bar') {
+      return (
+        <div id="ad-live-preview-mini-bar" className={`relative rounded-xl border px-3 py-1.5 shadow-md flex items-center justify-between gap-2 ${themeStyle.bannerBg} ${highlightBorder}`}>
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            <span className="shrink-0 text-[9px] font-black uppercase tracking-wider text-emerald-300">Sponsored ·</span>
+            <span className="text-[11px] font-bold text-white truncate">
+              {[headline || 'Your Short Headline', bodyText || 'Scrolling message appears across the header bar.'].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          {ctaText && (
+            <button
+              type="button"
+              onClick={handleSimulateClick}
+              className="shrink-0 px-2.5 py-0.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 text-[10px] font-black text-emerald-200 cursor-pointer"
+            >
+              {ctaText}
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    // 7. HOME PAGE PROMO BANNER
+    if (placement === 'promo-discount-banner') {
+      return (
+        <div id="ad-live-preview-promo" className={`relative rounded-2xl border p-4 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${highlightBorder}`}>
+          <div className="space-y-1.5 min-w-0">
+            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30 inline-block">
+              {badgeText || 'Special Offer'}
+            </span>
+            <h4 className="text-sm font-black text-white leading-tight">{headline || 'Promotional Offer Headline'}</h4>
+            <p className="text-xs text-white/90 line-clamp-2">{bodyText || 'Promotional description displayed on the Jobs & Home page.'}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSimulateClick}
+            className="px-4 py-2 rounded-xl bg-white text-slate-950 font-black text-xs shrink-0 cursor-pointer shadow-md"
+          >
+            {ctaText || 'Claim Offer'} →
+          </button>
+        </div>
+      );
+    }
+
+    // 8. HOME PAGE ANNOUNCEMENT CARD
+    if (placement === 'dynamic-announcement-card') {
+      return (
+        <div id="ad-live-preview-announcement" className={`relative rounded-2xl border p-4 shadow-xl transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
+          <div className="space-y-2">
+            {imageUrl && (
+              <img src={imageUrl} alt="Announcement Graphic" className="w-full h-28 rounded-xl object-cover border border-white/10" />
+            )}
+            <span className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${themeStyle.badgeBg}`}>
+              {badgeText || 'Featured Notice'}
+            </span>
+            <h4 className="text-sm font-black text-white leading-snug">{headline || 'Featured Announcement Headline'}</h4>
+            <p className="text-xs text-slate-300 leading-snug">{bodyText || 'Announcement card shown on the Jobs & Home page.'}</p>
+            <button
+              type="button"
+              onClick={handleSimulateClick}
+              className={`px-4 py-1.5 rounded-lg text-xs font-black cursor-pointer ${themeStyle.btnBg}`}
+            >
+              {ctaText || 'Learn More'} →
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // 9. SMS TEXT MESSAGE BROADCAST
     return (
       <div id="ad-live-preview-sms" className="p-4 bg-emerald-950/40 border border-emerald-500/40 rounded-2xl space-y-2">
         <div className="flex items-center justify-between text-xs text-emerald-400 font-bold">
@@ -521,44 +625,38 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       {/* Top Controls Bar */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         
-        {/* Target Page Mockup Switcher */}
+        {/* Target Page Mockup Switcher (Strictly Selected Pages Only) */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-bold text-slate-400 mr-1 flex items-center space-x-1">
             <Globe className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Display Location:</span>
+            <span>{placement === 'sms-broadcast' ? 'SMS Preview' : 'Display Location:'}</span>
           </span>
 
-          {[
-            { id: 'alerts', label: 'Job Alerts Page', icon: Bell, badge: 'Popular' },
-            { id: 'jobs', label: 'Jobs Search Feed', icon: Briefcase },
-            { id: 'cv', label: 'ATS CV Builder', icon: FileText },
-            { id: 'dashboard', label: 'User Dashboard', icon: Users },
-            { id: 'all', label: 'Global Header (All)', icon: Globe }
-          ].map((page) => {
-            const Icon = page.icon;
-            const isCurrent = activePreviewPage === page.id;
-            const isTargeted = targetPages.includes(page.id as any) || targetPages.includes('all' as any);
-            return (
-              <button
-                key={page.id}
-                type="button"
-                onClick={() => setActivePreviewPage(page.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer relative ${
-                  isCurrent 
-                    ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
-                    : isTargeted
-                    ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border border-slate-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{page.label}</span>
-                {isTargeted && !isCurrent && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                )}
-              </button>
-            );
-          })}
+          {placement === 'sms-broadcast' ? (
+            <span className="px-3 py-1 rounded-xl text-xs font-black bg-emerald-500 text-slate-950">
+              Mobile SMS Inbox
+            </span>
+          ) : (
+            selectablePreviewPages.map((page) => {
+              const Icon = page.icon;
+              const isCurrent = activePreviewPage === page.id;
+              return (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => setActivePreviewPage(page.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer relative ${
+                    isCurrent 
+                      ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
+                      : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{page.label}</span>
+                </button>
+              );
+            })
+          )}
         </div>
 
         {/* Viewport Frame Selector & Highlight Toggle */}
@@ -690,10 +788,24 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
               </div>
             </div>
 
-            {/* AD RENDERED IN TOP HEADER POSITION (If selected placement is top-header) */}
-            {placement === 'top-header' && (
+            {/* AD RENDERED IN TOP HEADER OR MINI BAR POSITION */}
+            {(placement === 'top-header' || placement === 'top-header-mini-bar') && (
               <div className="space-y-1">
                 {renderActualAdComponent(getPageDisplayName(activePreviewPage as any))}
+              </div>
+            )}
+
+            {/* HOME PROMO / ANNOUNCEMENT PLACEMENT PREVIEW */}
+            {(placement === 'promo-discount-banner' || placement === 'dynamic-announcement-card') && (
+              <div className="space-y-1">
+                {renderActualAdComponent(getPageDisplayName(activePreviewPage as any))}
+              </div>
+            )}
+
+            {/* DIRECT SMS PREVIEW (NO UNRELATED WEB PLACEMENT CLUTTER) */}
+            {placement === 'sms-broadcast' && (
+              <div className="max-w-lg mx-auto">
+                {renderActualAdComponent('Mobile SMS')}
               </div>
             )}
 
@@ -943,13 +1055,13 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             )}
 
             {/* ================================================================= */}
-            {/* VIEW E: GLOBAL HEADER / ALL PAGES MOCKUP */}
-            {activePreviewPage === 'all' && placement !== 'top-header' && (
+            {/* VIEW E: ALL PAGES (ENTIRE SITE) MOCKUP */}
+            {placement !== 'sms-broadcast' && activePreviewPage === 'all' && placement !== 'top-header' && placement !== 'top-header-mini-bar' && placement !== 'promo-discount-banner' && placement !== 'dynamic-announcement-card' && (
               <div className="space-y-4">
                 <div className="text-xs text-slate-400 text-center">
-                  Campaign will be displayed site-wide on all pages as a <strong>{getPlacementDisplayName(placement)}</strong>.
+                  Ad appears across all pages in <strong>{getPlacementDisplayName(placement)}</strong>.
                 </div>
-                {renderActualAdComponent('Site-Wide Placement')}
+                {renderActualAdComponent('All Pages')}
               </div>
             )}
 
@@ -964,8 +1076,8 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
           {/* Footer Bar inside Mockup */}
           <div className="bg-slate-900 px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500 flex items-center justify-between">
-            <span>© 2026 HybridJobs Pakistan • Official Career & Ad Network</span>
-            <span className="text-emerald-400 font-bold">Preview Mode: Real-Time Optical Sync Active</span>
+            <span>© 2026 HybridJobs Pakistan • Ad Placement Preview</span>
+            <span className="text-emerald-400 font-bold">Live Preview</span>
           </div>
 
         </div>

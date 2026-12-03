@@ -6,7 +6,7 @@ import { UserCampaignHub } from './ads/UserCampaignHub';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { PAKISTAN_LOCATIONS } from '../data/pakistanLocations';
 import { api } from '../services/api';
-import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
+import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown, Mail, Smartphone } from 'lucide-react';
 import { PublicPaymentSettings, PublicPaymentMethodConfig } from '../types/adminPayment';
 import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 
@@ -35,7 +35,7 @@ interface UserDashboardProps {
   onSelectJob?: (job: Job) => void;
   onApplyJob?: (job: Job) => void;
   onToggleSaveJob?: (jobId: string) => void;
-  initialTab?: 'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns';
+  initialTab?: 'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns' | 'wallet';
   initialCampaignSubTab?: 'my-campaigns' | 'create' | 'wallet';
   initialCampaignPlacement?: import('../types/ad').AdPlacement;
   initialCampaignDurationPresetId?: string;
@@ -81,13 +81,14 @@ interface UserDashboardProps {
   ) => Promise<{ success: boolean; application?: JobApplication; message?: string }>;
   onLogout: () => void;
   onOpenSubscriptionModal: () => void;
-  onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
+  onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard', options?: { scrollToId?: string }) => void;
   dashboardMenuOpen?: boolean;
   onDashboardMenuClose?: () => void;
   onDashboardMenuOpen?: () => void;
   navigationNonce?: number;
   initialJobPriorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
   onNotificationsUpdated?: () => void;
+  channelAvailability?: { email: boolean; whatsapp: boolean; sms?: boolean };
 }
 
 type PaymentStatusPresentation = { label: string; className: string };
@@ -180,24 +181,35 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   onDashboardMenuOpen,
   navigationNonce,
   initialJobPriorityTier,
-  onNotificationsUpdated
+  onNotificationsUpdated,
+  channelAvailability
 }) => {
   const initialRouteId = typeof window !== 'undefined' ? getUserDashboardRouteId(window.location.pathname) : null;
   const initialRoute = initialRouteId ? USER_DASHBOARD_ROUTES[initialRouteId] : null;
-  const [activeTab, setActiveTab] = useState<'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns' | 'wallet'>(
     navigationNonce ? initialTab : (initialRoute?.tab || initialTab)
   );
-  const [overviewSubView, setOverviewSubView] = useState<'metrics' | 'recommendations' | 'history'>('metrics');
-  const [appSubTab, setAppSubTab] = useState<'submitted' | 'saved' | 'alerts' | 'documents'>('submitted');
+  const [overviewSubView, setOverviewSubView] = useState<'metrics' | 'recommendations' | 'history' | 'packages'>(() =>
+    !navigationNonce && initialRoute?.subView ? initialRoute.subView : 'metrics'
+  );
+  const [appSubTab, setAppSubTab] = useState<'submitted' | 'saved' | 'alerts' | 'documents'>(() =>
+    !navigationNonce && initialRoute?.tab === 'applications' && initialRoute?.subTab
+      ? (initialRoute.subTab as any)
+      : 'submitted'
+  );
   const [campaignSubTab, setCampaignSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>(
-    initialCampaignSubTab || 'my-campaigns'
+    initialCampaignSubTab ||
+      (!navigationNonce && initialRoute?.tab === 'campaigns' && initialRoute?.subTab
+        ? (initialRoute.subTab as any)
+        : 'my-campaigns')
   );
   useEffect(() => {
     if (initialCampaignSubTab) setCampaignSubTab(initialCampaignSubTab);
   }, [initialCampaignSubTab, navigationNonce]);
-  const [accountSubTab, setAccountSubTab] = useState<'profile' | 'security'>(() =>
-    safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile'
-  );
+  const [accountSubTab, setAccountSubTab] = useState<'profile' | 'security'>(() => {
+    if (!navigationNonce && initialRoute?.accountSubTab) return initialRoute.accountSubTab;
+    return safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null) === 'acc-security' ? 'security' : 'profile';
+  });
   const [selectedPaymentTransaction, setSelectedPaymentTransaction] = useState<PaymentTransaction | null>(null);
   const [loadedProofUrls, setLoadedProofUrls] = useState<Record<string, string>>({});
   const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
@@ -217,6 +229,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [isSubmittingEscrowJob, setIsSubmittingEscrowJob] = useState<boolean>(false);
   const [isEscrowNoticeExpanded, setIsEscrowNoticeExpanded] = useState<boolean>(false);
   const [jobTopUpTargetTx, setJobTopUpTargetTx] = useState<PaymentTransaction | null>(null);
+  const [openStandaloneDepositModal, setOpenStandaloneDepositModal] = useState<boolean>(false);
+  const [standaloneDepositAmount, setStandaloneDepositAmount] = useState<number>(2500);
+  const [standaloneDepositPlan, setStandaloneDepositPlan] = useState<AttachedDepositPlan | null>(null);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
   const [renewalPackageId, setRenewalPackageId] = useState<string>(String((currentUser as any).autoRenewPackageId || ''));
   const [renewalPreferenceBusy, setRenewalPreferenceBusy] = useState(false);
@@ -272,6 +287,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     enabledModes: ['classic', 'professional', 'new', 'classic-new'],
     defaultMode: 'professional',
     allowModeSwitching: true,
+    overviewStyle: 'saas_clean',
+    mobileOverviewStyle: 'mobile_app_profile',
     quickActions: [
       { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
       { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -284,7 +301,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     let mounted = true;
     api.settings.getUserDashboardNavigation().then((result: any) => {
       if (!mounted || !result?.success || !result.config) return;
-      const next = result.config;
+      const next = {
+        ...result.config,
+        overviewStyle: result.config.overviewStyle || 'saas_clean',
+        mobileOverviewStyle: result.config.mobileOverviewStyle || 'mobile_app_profile',
+      };
       setDashboardNavConfig(next);
       setNavigationMode((current) => {
         const modes = Array.isArray(next.enabledModes) ? next.enabledModes : [];
@@ -555,12 +576,24 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       return;
     }
     if (actionType === 'topup_campaign' && meta.transactionId) {
+      const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
+      const req = (matchedTx as any)?.requestedCampaignPurchase;
       setPendingCampaignPurchaseTxId(null);
-      setPendingTopUpPurchaseTxId(String(meta.transactionId));
-      setCampaignActionNonce((v) => v + 1);
-      setCampaignSubTab('wallet');
-      setActiveTab('campaigns');
+      setPendingTopUpPurchaseTxId(null);
+      setStandaloneDepositAmount(Math.max(100, Number((matchedTx as any)?.campaignPurchaseShortfallPkr || 0) || 2500));
+      setStandaloneDepositPlan(
+        req
+          ? {
+              id: String((matchedTx as any)?.requestedPlanId || `ad_${req.placement || 'feed-inline'}_${req.durationPresetId || '7d'}`),
+              name: `${getPlacementDisplayName((req.placement || 'feed-inline') as AdPlacement)} (${String(req.durationDisplay || req.durationPresetId || 'Package')})`,
+              pricePkr: Number(req.totalCostPkr || 0),
+              durationDays: 30
+            }
+          : null
+      );
+      setActiveTab('wallet');
       setActiveNavId('mem-wallet');
+      setOpenStandaloneDepositModal(true);
       return;
     }
     if (actionType === 'complete_job' && meta.transactionId) {
@@ -571,20 +604,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         if (tier) setPriorityTier(tier);
       }
       setActiveTab('post-job');
-      setActiveNavId('jobs-post');
+      setActiveNavId('emp-post');
       return;
     }
     if (actionType === 'topup_job' && meta.transactionId) {
       const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
-      setActiveTab('overview');
-      setActiveNavId(null);
+      setActiveTab('wallet');
+      setActiveNavId('mem-wallet');
       if (matchedTx) setJobTopUpTargetTx(matchedTx);
       return;
     }
     if (actionType === 'resubmit_payment' && meta.transactionId) {
       const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
       setActiveTab('overview');
-      setActiveNavId(null);
+      setOverviewSubView('history');
+      setActiveNavId('mem-history');
       if (matchedTx) setSelectedPaymentTransaction(matchedTx);
       return;
     }
@@ -593,14 +627,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         ? displayUserJobs.find((j) => String(j.id) === String(meta.jobId))
         : undefined;
       setActiveTab('my-jobs');
-      setActiveNavId('jobs-my');
+      setActiveNavId('emp-listings');
       if (matchedJob && matchedJob.status === 'Rejected') {
         setResubmissionDraft(matchedJob);
       }
       return;
     }
 
-    if (targetTab === 'campaigns') {
+    if (targetTab === 'wallet') {
+      setActiveTab('wallet');
+      setActiveNavId('mem-wallet');
+    } else if (targetTab === 'campaigns') {
       setActiveTab('campaigns');
       setCampaignSubTab(
         meta.campaignSubTab === 'create' || meta.campaignSubTab === 'wallet'
@@ -610,16 +647,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       setActiveNavId(meta.campaignSubTab === 'create' ? 'ads-create' : 'ads-list');
     } else if (targetTab === 'post-job') {
       setActiveTab('post-job');
-      setActiveNavId('jobs-post');
+      setActiveNavId('emp-post');
     } else if (targetTab === 'my-jobs') {
       setActiveTab('my-jobs');
-      setActiveNavId('jobs-my');
+      setActiveNavId('emp-listings');
     } else if (targetTab === 'applications') {
       setActiveTab('applications');
       setActiveNavId(null);
     } else if (targetTab === 'chat') {
       setActiveTab('chat');
-      setActiveNavId(null);
+      setActiveNavId('acc-chat');
     } else if (targetTab === 'profile') {
       setActiveTab('profile');
       setActiveNavId('acc-profile');
@@ -645,10 +682,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     if (initialTab === 'post-job' && initialJobPriorityTier) {
       setPriorityTier(initialJobPriorityTier);
     }
-    if (initialTab === 'campaigns') {
-      setActiveNavId(initialCampaignSubTab === 'create' ? 'ads-create' : 'ads-list');
+    if (initialTab === 'wallet') {
+      setActiveNavId('mem-wallet');
+    } else if (initialTab === 'campaigns') {
+      setActiveNavId(
+        initialCampaignSubTab === 'create'
+          ? 'ads-create'
+          : initialCampaignSubTab === 'wallet'
+          ? 'mem-wallet'
+          : 'ads-list'
+      );
     } else if (initialTab === 'post-job') {
-      setActiveNavId('jobs-post');
+      setActiveNavId('emp-post');
     } else {
       setActiveNavId(null);
     }
@@ -667,15 +712,31 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       if (!routeId) return;
       const route = USER_DASHBOARD_ROUTES[routeId];
       setActiveNavId(routeId);
-      if (route.globalTab) { onNavigateGlobalTab?.(route.globalTab); return; }
+      if (route.globalTab) {
+        onNavigateGlobalTab?.(
+          route.globalTab,
+          route.globalTab === 'jobs' ? { scrollToId: 'jobs-section' } : undefined
+        );
+        return;
+      }
       setActiveTab(route.tab);
       if (route.subView) setOverviewSubView(route.subView);
       if (route.tab === 'applications' && route.subTab) setAppSubTab(route.subTab as any);
       if (route.tab === 'campaigns' && route.subTab) setCampaignSubTab(route.subTab as any);
       if (route.accountSubTab) setAccountSubTab(route.accountSubTab);
-      if (route.action === 'deposit') setOpenDepositModalTrigger(true);
+      if (route.action === 'deposit') {
+        setActiveTab('wallet');
+        setStandaloneDepositPlan(null);
+        setStandaloneDepositAmount(2500);
+        setOpenStandaloneDepositModal(true);
+      }
       if (route.action === 'subscription') onOpenSubscriptionModal();
       if (route.action === 'notifications') setShowNotificationDrawer(true);
+      if (routeId === 'emp-verification') {
+        window.requestAnimationFrame(() => {
+          document.getElementById('employer-kyc-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
     };
     restoreRoute();
     window.addEventListener('popstate', restoreRoute);
@@ -1696,7 +1757,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
 
     if (params.isGlobal && params.globalTab && onNavigateGlobalTab) {
-      onNavigateGlobalTab(params.globalTab);
+      onNavigateGlobalTab(
+        params.globalTab,
+        params.globalTab === 'jobs' ? { scrollToId: 'jobs-section' } : undefined
+      );
       return;
     }
 
@@ -1707,11 +1771,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       if (params.tab === 'applications') setAppSubTab(params.subTab);
       if (params.tab === 'campaigns') setCampaignSubTab(params.subTab);
     }
+    if (params.id === 'emp-verification') {
+      window.requestAnimationFrame(() => {
+        document.getElementById('employer-kyc-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   };
 
   const changeOverviewSubView = (subView: 'metrics' | 'recommendations' | 'history') => {
     setOverviewSubView(subView);
-    if (navigationMode === 'professional') {
+    if (navigationMode !== 'classic') {
       setActiveNavId(
         subView === 'metrics' ? 'dash-overview' :
         subView === 'recommendations' ? 'jobs-recommended' : 'mem-history'
@@ -1974,7 +2043,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           unreadNotifications: unreadNotifCount
         }}
         onOpenNotifications={() => setShowNotificationDrawer(true)}
-        onOpenDeposit={() => setOpenDepositModalTrigger(true)}
+        onOpenDeposit={() => {
+          setActiveTab('wallet');
+          setActiveNavId('mem-wallet');
+          setStandaloneDepositPlan(null);
+          setStandaloneDepositAmount(2500);
+          setOpenStandaloneDepositModal(true);
+        }}
         onOpenSubscription={onOpenSubscriptionModal}
         onNavigate={handleProNavigate}
         onLogout={handleLogout}
@@ -2103,10 +2178,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveNavId('mem-wallet');
-                  setActiveTab('campaigns');
-                  setCampaignSubTab('wallet');
-                  setOpenDepositModalTrigger(true);
+                  setActiveNavId('wallet-deposit');
+                  setActiveTab('wallet');
+                  setStandaloneDepositPlan(null);
+                  setStandaloneDepositAmount(2500);
+                  setOpenStandaloneDepositModal(true);
                 }}
                 className="px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] sm:text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
@@ -2136,15 +2212,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           </div>
 
-          {/* Permanently Visible Classic Grid (4 Columns on Mobile, Single Compact Row on Desktop) */}
+          {/* Permanently Visible Classic Grid (3 Columns on Mobile, Single Compact Row on Desktop) */}
           {navigationMode === 'classic' && (
-            <nav aria-label="User Classic Navigation" className="grid grid-cols-4 md:flex md:flex-wrap gap-1 sm:gap-1.5">
+            <nav aria-label="User Classic Navigation" className="grid grid-cols-3 sm:grid-cols-5 md:flex md:flex-wrap gap-1 sm:gap-1.5">
               {[
                 { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, isAction: false },
                 { id: 'applications', label: 'Job Center', icon: FileText, isAction: false },
                 { id: 'post-job', label: 'Post Job', icon: Plus, isAction: false },
                 { id: 'my-jobs', label: 'My Listings', icon: Briefcase, isAction: false },
-                { id: 'campaigns', label: 'Ads & Wallet', icon: Megaphone, isAction: false },
+                { id: 'wallet', label: 'Wallet', icon: Wallet, isAction: false },
+                { id: 'campaigns', label: 'Ads', icon: Megaphone, isAction: false },
                 { id: 'profile', label: 'Profile', icon: User, isAction: false },
                 { id: 'chat', label: 'Inbox', icon: MessageSquare, isAction: false },
                 { id: 'explore-jobs', label: 'Explore', icon: Search, isAction: true }
@@ -2159,7 +2236,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     onClick={() => {
                       if (t.isAction) {
                         if (onNavigateGlobalTab) {
-                          onNavigateGlobalTab('jobs');
+                          onNavigateGlobalTab('jobs', { scrollToId: 'jobs-section' });
                         } else {
                           onOpenSubscriptionModal();
                         }
@@ -2182,697 +2259,1625 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           )}
         </div>
 
-      {/* TAB 1: ADVANCED SUBSCRIPTION METRICS & PAYMENT HISTORY TABLE */}
+      {/* TAB 1: OVERVIEW, RECOMMENDED JOBS & PAYMENT HISTORY */}
       {activeTab === 'overview' && (
         <div className="space-y-3 sm:space-y-5">
 
-          {/* COMPACT SUBSCRIPTION & PLAN HERO CARD */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 shadow-xl text-white">
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span className="font-bold text-emerald-400">{planDisplayName}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className={`font-bold ${membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                      {membershipStatusLabel}
-                    </span>
-                  </div>
+          {/* COMPACT SUBSCRIPTION & PLAN HERO CARD (Only shown on Dashboard Overview / Plan & Summary) */}
+          {overviewSubView === 'metrics' && (() => {
+            const desktopStyle = dashboardNavConfig?.overviewStyle || 'saas_clean';
+            const mobileStyle = dashboardNavConfig?.mobileOverviewStyle || 'mobile_app_profile';
 
-                  <h3 className="text-base sm:text-xl font-black text-white tracking-tight flex items-center space-x-2">
-                    <span>{planDisplayName} Membership</span>
-                    <Crown className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0" />
-                  </h3>
-                  <p className="text-[11px] sm:text-xs text-slate-400">
-                    Manage active subscription packages, alert channels, CV builder access, and wallet billing in one place.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onRenewSubscription}
-                    className={`px-3.5 sm:px-4 py-2 rounded-lg font-black text-xs transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap ${
-                      isPlanExpired
-                        ? 'bg-rose-500 hover:bg-rose-400 text-slate-950'
-                        : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                    }`}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isPlanExpired ? 'Request Renewal' : 'Renew Subscription'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenSubscriptionModal}
-                    className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
-                  >
-                    View Packages &amp; Upgrade
-                  </button>
-                </div>
-              </div>
-
-              {/* COMPACT COLLAPSIBLE PAID CAMPAIGN & JOB ESCROW NOTIFICATION BAR */}
-              {(() => {
-                const totalReadyCount = readyCampaignPurchases.length + readyJobPurchases.length;
-                const totalTopUpCount = campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length;
-                const totalUnderReviewCount = pendingEscrowAds.length + pendingEscrowJobs.length;
-                const hasEscrowNotice =
-                  totalReadyCount > 0 || totalTopUpCount > 0 || totalUnderReviewCount > 0 || displayedEscrowHeld > 0;
-                if (!hasEscrowNotice) return null;
-
-                const toneBorder =
-                  totalReadyCount > 0
-                    ? 'border-emerald-500/40 bg-emerald-500/[0.06]'
-                    : totalTopUpCount > 0
-                      ? 'border-amber-500/40 bg-amber-500/[0.06]'
-                      : 'border-slate-700/80 bg-slate-950/75';
-                const toneIconColor =
-                  totalReadyCount > 0 ? 'text-emerald-400' : totalTopUpCount > 0 ? 'text-amber-300' : 'text-slate-300';
-                const HeadlineIcon =
-                  totalReadyCount > 0
-                    ? readyJobPurchases.length > 0 && readyCampaignPurchases.length === 0
-                      ? Briefcase
-                      : Megaphone
-                    : totalTopUpCount > 0
-                      ? Wallet
-                      : Lock;
-
-                const summaryText =
-                  totalReadyCount > 0
-                    ? `${totalReadyCount} paid ${totalReadyCount === 1 ? 'package' : 'packages'} ready to complete`
-                    : totalTopUpCount > 0
-                      ? `${totalTopUpCount} paid ${totalTopUpCount === 1 ? 'package needs' : 'packages need'} wallet top-up`
-                      : totalUnderReviewCount > 0
-                        ? `${totalUnderReviewCount} paid ${totalUnderReviewCount === 1 ? 'submission' : 'submissions'} awaiting review`
-                        : 'Escrow hold active on your account';
-
-                return (
-                  <div className={`rounded-xl border ${toneBorder} transition-colors`}>
-                    <button
-                      type="button"
-                      aria-expanded={isEscrowNoticeExpanded}
-                      onClick={() => setIsEscrowNoticeExpanded((prev) => !prev)}
-                      className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <HeadlineIcon className={`w-4 h-4 shrink-0 ${toneIconColor}`} />
-                        <span className="text-xs font-bold text-white truncate">{summaryText}</span>
-                        {displayedEscrowHeld > 0 && (
-                          <span className="text-[11px] font-mono tabular-nums font-bold text-amber-300 shrink-0">
-                            · PKR {displayedEscrowHeld.toLocaleString()} held
-                          </span>
-                        )}
-                      </div>
-
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
-                        <span>{isEscrowNoticeExpanded ? 'Hide' : totalReadyCount > 0 ? 'Complete Now' : 'View Details'}</span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                            isEscrowNoticeExpanded ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </span>
-                    </button>
-
-                    {isEscrowNoticeExpanded && (
-                      <div className="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2">
-                        {readyCampaignPurchases.map((tx: any) => {
-                          const snapshot = tx.campaignPurchaseSnapshot || {};
-                          const placementLabel = snapshot.placement
-                            ? getPlacementDisplayName(snapshot.placement as AdPlacement)
-                            : 'Campaign Package';
-                          const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Purchased duration');
-                          const pagesList =
-                            Array.isArray(snapshot.targetPages) && snapshot.targetPages.length > 0
-                              ? snapshot.targetPages.map((p: AdTargetPage) => getPageDisplayName(p)).join(', ')
-                              : 'All Pages';
-                          const reservedAmount = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
-                          return (
-                            <div
-                              key={`hero-ad-${String(tx.id)}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-white truncate">
-                                  Ad Campaign: {placementLabel} · {durationLabel}
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate">
-                                  Pages: {pagesList} · <span className="font-mono tabular-nums text-amber-300 font-semibold">Escrow PKR {reservedAmount.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPendingTopUpPurchaseTxId(null);
-                                  setPendingCampaignPurchaseTxId(String(tx.id));
-                                  setCampaignActionNonce((n) => n + 1);
-                                  setCampaignSubTab('create');
-                                  setActiveTab('campaigns');
-                                  setActiveNavId('ads-create');
-                                }}
-                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>Complete Campaign</span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        {readyJobPurchases.map((tx: any) => {
-                          const snapshot = tx.jobPurchaseSnapshot || {};
-                          const tierLabel = String(snapshot.tierName || 'Paid Job Listing');
-                          const durationDays = Number(snapshot.durationDays || 30);
-                          const reservedAmount = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
-                          return (
-                            <div
-                              key={`hero-job-${String(tx.id)}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-white truncate">
-                                  Job Package: {tierLabel} · {durationDays} days
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate">
-                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Escrow PKR {reservedAmount.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLockedJobPurchase(tx);
-                                  if (snapshot.priorityTier) {
-                                    setPriorityTier(snapshot.priorityTier);
-                                  }
-                                  setActiveTab('post-job');
-                                  setActiveNavId('jobs-post');
-                                }}
-                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>Complete Job</span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        {campaignPurchasesNeedingTopUp.map((tx: any) => {
-                          const snapshot = tx.requestedCampaignPurchase || {};
-                          const placementLabel = snapshot.placement
-                            ? getPlacementDisplayName(snapshot.placement as AdPlacement)
-                            : 'Campaign Package';
-                          const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Purchased package');
-                          const shortfall = Math.max(0, Number(tx.campaignPurchaseShortfallPkr || 0));
-                          return (
-                            <div
-                              key={`hero-ad-topup-${String(tx.id)}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-white truncate">
-                                  Top-up Needed (Ad): {placementLabel} · {durationLabel}
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate">
-                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Remaining: PKR {shortfall.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPendingCampaignPurchaseTxId(null);
-                                  setPendingTopUpPurchaseTxId(String(tx.id));
-                                  setCampaignActionNonce((n) => n + 1);
-                                  setCampaignSubTab('wallet');
-                                  setActiveTab('campaigns');
-                                  setActiveNavId('mem-wallet');
-                                }}
-                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>Top up &amp; Reserve</span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        {jobPurchasesNeedingTopUp.map((tx: any) => {
-                          const snapshot = tx.requestedJobPurchase || {};
-                          const tierLabel = String(snapshot.tierName || 'Paid Job Tier');
-                          const shortfall = Math.max(0, Number(tx.jobPurchaseShortfallPkr || 0));
-                          return (
-                            <div
-                              key={`hero-job-topup-${String(tx.id)}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-white truncate">
-                                  Top-up Needed (Job): {tierLabel}
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate">
-                                  <span className="font-mono tabular-nums text-amber-300 font-semibold">Remaining: PKR {shortfall.toLocaleString()}</span> · Ref {String(tx.transactionId || tx.id)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setJobTopUpTargetTx(tx)}
-                                className="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>Top up &amp; Reserve</span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        {(pendingEscrowAds.length > 0 || pendingEscrowJobs.length > 0 || (totalReadyCount === 0 && totalTopUpCount === 0 && displayedEscrowHeld > 0)) && (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-white">
-                                Submitted Items Under Review · <span className="font-mono tabular-nums text-amber-300">PKR {displayedEscrowHeld.toLocaleString()}</span>
-                              </div>
-                              <div className="text-[11px] text-slate-400">
-                                {pendingEscrowAds.length > 0 && `${pendingEscrowAds.length} ad campaign${pendingEscrowAds.length === 1 ? '' : 's'}`}
-                                {pendingEscrowAds.length > 0 && pendingEscrowJobs.length > 0 && ' and '}
-                                {pendingEscrowJobs.length > 0 && `${pendingEscrowJobs.length} job listing${pendingEscrowJobs.length === 1 ? '' : 's'}`}
-                                {pendingEscrowAds.length === 0 && pendingEscrowJobs.length === 0 && 'Funds held in escrow for an active submission'}
-                                {(pendingEscrowAds.length > 0 || pendingEscrowJobs.length > 0) && ' awaiting administrator verification.'}
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                              {pendingEscrowAds.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCampaignSubTab('my-campaigns');
-                                    setActiveTab('campaigns');
-                                    setActiveNavId('ads-list');
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-[11px] whitespace-nowrap cursor-pointer"
-                                >
-                                  View My Campaigns
-                                </button>
-                              )}
-                              {pendingEscrowJobs.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveTab('my-jobs');
-                                    setActiveNavId('jobs-my');
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-[11px] whitespace-nowrap cursor-pointer"
-                                >
-                                  View My Listings
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Expired Alert Notice Banner */}
-              {isPlanExpired && (
-                <div className="p-3 sm:p-4 rounded-xl bg-rose-950/40 border border-rose-500/40 text-rose-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center space-x-2">
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span className="font-semibold">
-                      Your Pro subscription expired on {expiryTimeStr}. Renew now to submit new applications, maintain top visibility, and publish job listings.
-                    </span>
-                  </div>
-                  <button
-                    onClick={onRenewSubscription}
-                    className="px-3 py-1.5 rounded-lg bg-rose-500 text-slate-950 font-black text-xs shrink-0 cursor-pointer shadow-md"
-                  >
-                    Request Renewal
-                  </button>
-                </div>
-              )}
-
-              {/* 4 Compact Metric Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-                <div className="p-2.5 sm:p-3.5 bg-slate-950/70 border border-slate-800 rounded-lg sm:rounded-xl">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between">
-                    <span>Plan Type</span>
-                    <Sparkles className="w-3 h-3 text-emerald-400" />
-                  </div>
-                  <div className="text-xs sm:text-base font-black text-emerald-400 mt-1 truncate">
-                    {planDisplayName}
-                  </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5 truncate">Job Portal & CV Engine</div>
-                </div>
-
-                <div className="p-2.5 sm:p-3.5 bg-slate-950/70 border border-slate-800 rounded-lg sm:rounded-xl">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between">
-                    <span>Activation</span>
-                    <Clock className="w-3 h-3 text-teal-400" />
-                  </div>
-                  <div className="text-xs sm:text-sm font-black text-white font-mono mt-1 truncate">
-                    {activationTimeStr}
-                  </div>
-                  <div className="text-[9px] text-teal-400 mt-0.5 truncate">{currentUser.activationDate ? 'Activation recorded' : 'Activation not recorded'}</div>
-                </div>
-
-                <div className="p-2.5 sm:p-3.5 bg-slate-950/70 border border-slate-800 rounded-lg sm:rounded-xl">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between">
-                    <span>Expiry Date</span>
-                    <Calendar className="w-3 h-3 text-amber-400" />
-                  </div>
-                  <div className={`text-xs sm:text-sm font-black font-mono mt-1 truncate ${isPlanExpired ? 'text-rose-400' : 'text-amber-400'}`}>
-                    {expiryTimeStr}
-                  </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5 truncate">
-                    {membershipStatusLabel === 'Active & Verified' && daysRemaining !== null ? `${daysRemaining} days left` : membershipStatusLabel === 'Expired' ? 'Validity Ended' : membershipStatusLabel}
-                  </div>
-                </div>
-
-                <div className="p-2.5 sm:p-3.5 bg-slate-950/70 border border-slate-800 rounded-lg sm:rounded-xl">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between">
-                    <span>Renewals</span>
-                    <RefreshCw className="w-3 h-3 text-indigo-400" />
-                  </div>
-                  <div className="text-xs sm:text-base font-black text-indigo-400 mt-1 truncate">
-                    {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
-                  </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5 truncate">Loyalty Counter</div>
-                </div>
-              </div>
-
-              <div className="p-3 sm:p-4 bg-slate-950/80 rounded-xl sm:rounded-2xl border border-slate-800/90 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-white text-xs sm:text-sm">Subscription Renewal Setting</span>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${currentUser.autoRenew === true ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}`}>
-                    {currentUser.autoRenew === true ? 'Wallet auto-renew ON' : 'Manual renewal'}
-                  </span>
-                </div>
-                <p className="text-[10px] sm:text-xs text-slate-400">
-                  Optional: choose a package and explicitly allow the portal to deduct its configured price from your wallet when your current subscription is due. You can turn this off any time.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <select value={renewalPackageId} onChange={(e) => setRenewalPackageId(e.target.value)} disabled={renewalPreferenceBusy || renewalPackages.length === 0} className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white">
-                    {renewalPackages.length === 0 ? <option value="">No active packages available</option> : renewalPackages.map((pkg: any) => <option key={pkg.id} value={pkg.id}>{pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays} days</option>)}
-                  </select>
-                  {currentUser.autoRenew === true ? (
-                    <button type="button" disabled={renewalPreferenceBusy} onClick={async () => {
-                      setRenewalPreferenceBusy(true); setRenewalPreferenceMessage('');
-                      try {
-                        const result: any = await api.users.updateRenewalPreference({ enabled: false });
-                        if (!result?.success) throw new Error(result?.message || 'Could not disable auto-renewal.');
-                        setRenewalPreferenceMessage('Auto-renewal disabled. Your current plan remains active until expiry.');
-                        window.location.reload();
-                      } catch (error: any) { setRenewalPreferenceMessage(error?.message || 'Could not update setting.'); }
-                      finally { setRenewalPreferenceBusy(false); }
-                    }} className="rounded-lg border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{renewalPreferenceBusy ? 'Saving…' : 'Turn Off'}</button>
-                  ) : (
-                    <button type="button" disabled={renewalPreferenceBusy || !renewalPackageId || isPlanExpired} onClick={async () => {
-                      const accepted = window.confirm('I authorize Hybrid Job Portal to automatically deduct the selected package price from my available wallet balance when my current subscription is due. If my balance is insufficient, renewal will fail and I will be notified. I can disable auto-renewal at any time.');
-                      if (!accepted) return;
-                      setRenewalPreferenceBusy(true); setRenewalPreferenceMessage('');
-                      try {
-                        const result: any = await api.users.updateRenewalPreference({ enabled: true, packageId: renewalPackageId, consent: true });
-                        if (!result?.success) throw new Error(result?.message || 'Could not enable auto-renewal.');
-                        setRenewalPreferenceMessage('Auto-renewal enabled with your consent.');
-                        window.location.reload();
-                      } catch (error: any) { setRenewalPreferenceMessage(error?.message || 'Could not update setting.'); }
-                      finally { setRenewalPreferenceBusy(false); }
-                    }} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{renewalPreferenceBusy ? 'Saving…' : 'Enable Auto-renew'}</button>
-                  )}
-                </div>
-                {renewalPreferenceMessage && <p className="text-[10px] text-emerald-300">{renewalPreferenceMessage}</p>}
-              </div>
-              {/* Available Subscription Packages & Quick Tools */}
-              <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-white text-xs sm:text-sm">Available Subscription Packages</span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {onNavigateGlobalTab && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onNavigateGlobalTab('cv')}
-                          className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 cursor-pointer whitespace-nowrap"
-                        >
-                          CV Builder
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onNavigateGlobalTab('alerts')}
-                          className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
-                        >
-                          WhatsApp &amp; Alert Channels
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={onOpenSubscriptionModal}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black cursor-pointer whitespace-nowrap"
-                    >
-                      Compare All Packages
-                    </button>
-                  </div>
-                </div>
-                {renewalPackages.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {renewalPackages.slice(0, 6).map((pkg: any) => (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        onClick={onOpenSubscriptionModal}
-                        className="p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-950 border border-slate-800 hover:border-emerald-500/40 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-white truncate">{pkg.name}</div>
-                          <div className="text-[10px] text-slate-400 tabular-nums">
-                            {pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 0} features
-                          </div>
-                        </div>
-                        <span className="text-xs font-black font-mono text-emerald-400 tabular-nums shrink-0">
-                          PKR {Number(pkg.pricePkr || 0).toLocaleString()}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="p-3 sm:p-4 bg-slate-950/80 rounded-xl border border-slate-800/90 space-y-2.5">
-                <div>
-                  <span className="font-bold text-white text-xs sm:text-sm">Premium Alert Channels</span>
-                  <p className="text-[10px] sm:text-xs text-slate-400 mt-0.5">Choose how you receive job alerts. Delivery depends on your active subscription package and configured portal provider.</p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {[
-                    { field: 'emailAlertsEnabled', label: 'Email alerts' },
-                    { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts' },
-                    { field: 'smsAlertsEnabled', label: 'SMS alerts' }
-                  ].map((channel: any) => (
-                    <label key={channel.field} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200 cursor-pointer">
-                      <span>{channel.label}</span>
-                      <input type="checkbox" checked={(currentUser as any)[channel.field] === true} onChange={async (e) => {
-                        const enabled = e.target.checked;
-                        setAlertChannelNotice(null);
-                        try {
-                          const result: any = await api.users.updateProfile(currentUser.id, { [channel.field]: enabled });
-                          if (!result?.success) throw new Error(result?.message || 'Could not save alert preference.');
-                          if (onUpdateProfile) {
-                            await onUpdateProfile({ ...currentUser, [channel.field]: enabled });
-                          }
-                          setAlertChannelNotice({ type: 'success', text: `${channel.label} ${enabled ? 'enabled' : 'disabled'}.` });
-                        } catch (error: any) {
-                          setAlertChannelNotice({ type: 'error', text: error?.message || 'Could not save alert preference.' });
-                        }
-                      }} />
-                    </label>
-                  ))}
-                </div>
-                {alertChannelNotice && (
-                  <p className={`text-[11px] font-semibold ${alertChannelNotice.type === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>
-                    {alertChannelNotice.text}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Classic mode keeps the legacy overview pills; Professional mode uses the sidebar sub-navigation. */}
-          {navigationMode === 'classic' && (
-            <div className="flex items-center space-x-1.5 sm:space-x-2 border-b border-slate-800 pb-2.5">
-            <button
-              onClick={() => changeOverviewSubView('metrics')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                overviewSubView === 'metrics'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-black'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              <span>Plan & Summary</span>
-            </button>
-
-            <button
-              onClick={() => changeOverviewSubView('recommendations')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                overviewSubView === 'recommendations'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-black'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Job Recommendations ({recommendedJobs.length})</span>
-            </button>
-
-            <button
-              onClick={() => changeOverviewSubView('history')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                overviewSubView === 'history'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-black'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 text-teal-400" />
-              <span>Payment History ({userTransactions.length})</span>
-            </button>
-          </div>
-          )}
-
-          {/* SUB-VIEW 1: METRICS SNEAK-PEEKS */}
-          {overviewSubView === 'metrics' && (
-            <div className="space-y-4 sm:space-y-6">
-              
-              {/* Quick Preview of Personalized Job Recommendations */}
-              {recommendedJobs.length > 0 && (
-                <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-3 sm:space-y-4 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                    <div className="flex items-center space-x-2">
-                      <Sparkles className="w-4 h-4 text-amber-400" />
-                      <h4 className="text-sm sm:text-base font-black">Recommended Openings For You</h4>
+            // Reusable Promotional Ad / Campaign Banner Slot
+            const renderPromoAdSlot = () => (
+              <div className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-r from-emerald-900/60 via-slate-900 to-indigo-950/60 border border-emerald-500/30 p-3.5 sm:p-4 text-white shadow-lg">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                      <Megaphone className="w-5 h-5" />
                     </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          Promotional Banner &amp; Ads
+                        </span>
+                        <span className="text-[11px] text-slate-400">Live Campaign Hub</span>
+                      </div>
+                      <div className="text-xs sm:text-sm font-black text-white truncate mt-0.5">
+                        Promote Your Job Openings, Top Banner Ads &amp; Commercial Announcements Across Pakistan
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
-                      onClick={() => setOverviewSubView('recommendations')}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center space-x-1 cursor-pointer"
+                      type="button"
+                      onClick={() => { setActiveTab('campaigns'); setActiveNavId('ads-create'); }}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
                     >
-                      <span>View All ({recommendedJobs.length})</span>
-                      <ArrowRight className="w-3 h-3" />
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Launch Campaign</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveTab('campaigns'); setActiveNavId('ads-list'); }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer whitespace-nowrap"
+                    >
+                      My Ads ({userAds.length})
                     </button>
                   </div>
+                </div>
+              </div>
+            );
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {recommendedJobs.slice(0, 3).map(({ job, fitPercent, reasons }) => (
-                      <div
-                        key={`rec-mini-${job.id}`}
-                        className="p-3 bg-slate-950 border border-slate-800 hover:border-emerald-500/50 rounded-xl flex flex-col justify-between space-y-2.5 transition-all text-xs"
-                      >
-                        <div className="space-y-1.5">
+            // Reusable Escrow / Holding Notice
+            const renderEscrowNotice = () => {
+              const totalReadyCount = readyCampaignPurchases.length + readyJobPurchases.length;
+              const totalTopUpCount = campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length;
+              const totalUnderReviewCount = pendingEscrowAds.length + pendingEscrowJobs.length;
+              const hasEscrowNotice = totalReadyCount > 0 || totalTopUpCount > 0 || totalUnderReviewCount > 0 || displayedEscrowHeld > 0;
+              if (!hasEscrowNotice) return null;
+
+              return (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/[0.08] p-3 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center space-x-2 text-xs">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="font-bold">
+                      {totalReadyCount > 0
+                        ? `${totalReadyCount} paid package ready to complete.`
+                        : totalTopUpCount > 0
+                          ? `${totalTopUpCount} package needs wallet top-up.`
+                          : `${displayedEscrowHeld.toLocaleString()} PKR held safely in escrow for your submissions.`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                    className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer shrink-0 self-start sm:self-auto"
+                  >
+                    View Wallet &amp; Escrow
+                  </button>
+                </div>
+              );
+            };
+
+            return (
+              <div className="space-y-4 sm:space-y-6 text-white">
+                {/* MOBILE APP VIEWS (Active on small screens when mobileStyle is not responsive) */}
+                {mobileStyle !== 'responsive' && (
+                  <div className="block md:hidden space-y-3 text-white">
+                    {/* Mobile Style: Classic Default (क्लासिक डिफ़ॉल्ट) - Original Layout */}
+                    {mobileStyle === 'classic_default' && (
+                      <div className="space-y-3.5">
+                        {/* 1. Classic Membership Hero Card */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              {fitPercent}% Match
-                            </span>
-                            <span className="text-[10px] text-slate-400">{job.jobType}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-xs text-emerald-400">{planDisplayName}</span>
+                              <span className="text-slate-500">·</span>
+                              <span className={`text-xs font-bold ${membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                                {membershipStatusLabel}
+                              </span>
+                            </div>
+                            <Crown className="w-5 h-5 text-amber-400 shrink-0" />
                           </div>
-                          <div className="font-bold text-white truncate text-xs sm:text-sm">{job.title}</div>
-                          <div className="text-[11px] text-slate-400 truncate">{job.company} • {job.city || job.region}</div>
-                          <div className="text-[11px] font-bold text-emerald-400 font-mono">{job.salary}</div>
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-900 flex items-center justify-between gap-2">
-                          {onToggleSaveJob && (
+                          <div>
+                            <h3 className="text-base font-black text-white">{planDisplayName} Membership</h3>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Manage active subscription packages, alert channels, CV builder access, and wallet billing in one place.
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 pt-1">
                             <button
                               type="button"
-                              onClick={() => onToggleSaveJob(job.id)}
-                              className={`p-1.5 rounded-lg border text-xs ${
-                                savedJobIds.includes(job.id)
-                                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                                  : 'bg-slate-900 border-slate-800 text-slate-400'
-                              }`}
-                              title="Save Job"
+                              onClick={onRenewSubscription}
+                              className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl cursor-pointer"
                             >
-                              <Bookmark className="w-3 h-3" />
+                              Renew Subscription
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              onClick={onOpenSubscriptionModal}
+                              className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs rounded-xl cursor-pointer"
+                            >
+                              View Packages
+                            </button>
+                          </div>
+
+                          {renderEscrowNotice()}
+
+                          {/* 4 Specs Grid */}
+                          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
+                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                              <div className="text-[9px] uppercase font-bold text-slate-400">Plan Type</div>
+                              <div className="text-xs font-black text-emerald-400 mt-0.5 truncate">{planDisplayName}</div>
+                            </div>
+                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                              <div className="text-[9px] uppercase font-bold text-slate-400">Activation</div>
+                              <div className="text-xs font-bold text-white font-mono mt-0.5 truncate">{activationTimeStr}</div>
+                            </div>
+                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                              <div className="text-[9px] uppercase font-bold text-slate-400">Expiry Date</div>
+                              <div className="text-xs font-bold text-amber-300 font-mono mt-0.5 truncate">{expiryTimeStr}</div>
+                            </div>
+                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                              <div className="text-[9px] uppercase font-bold text-slate-400">Renewals</div>
+                              <div className="text-xs font-bold text-indigo-400 font-mono mt-0.5 truncate">
+                                {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 2. Key Metrics 2x2 Grid */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Post Job</span>
+                              <Briefcase className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <div className="text-lg font-black text-white font-mono">{userJobs.length}</div>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
+                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>View Jobs</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Deposit</span>
+                              <Megaphone className="w-4 h-4 text-teal-400" />
+                            </div>
+                            <div className="text-base font-black text-emerald-400 font-mono truncate">
+                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStandaloneDepositPlan(null);
+                                setStandaloneDepositAmount(2500);
+                                setOpenStandaloneDepositModal(true);
+                              }}
+                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Add Funds</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Wallet</span>
+                              <Wallet className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <div className="text-base font-black text-emerald-400 font-mono truncate">
+                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Manage</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Alerts</span>
+                              <Bell className="w-4 h-4 text-amber-400" />
+                            </div>
+                            <div className="text-lg font-black text-white font-mono">{jobAlerts.length}</div>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
+                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Manage</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 3. Promotional Ad / Campaign Banner Slot */}
+                        {renderPromoAdSlot()}
+
+                        {/* 4. Available Subscription Packages */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 text-emerald-400" /> Available Packages ({renewalPackages.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={onOpenSubscriptionModal}
+                              className="text-xs text-emerald-400 font-bold cursor-pointer"
+                            >
+                              View All →
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2">
+                            {renewalPackages.slice(0, 2).map((pkg: any) => (
+                              <div key={`mob-cls-pkg-${pkg.id}`} className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="text-xs font-bold text-white truncate">{pkg.name}</div>
+                                  <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
+                                </div>
+                                <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
+                                <button
+                                  type="button"
+                                  onClick={onOpenSubscriptionModal}
+                                  className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
+                                >
+                                  Subscribe Now
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* 5. Premium Alert Channels */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2.5">
+                          <div className="border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white flex items-center gap-1.5">
+                              <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
+                            </span>
+                            <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
+                          </div>
+                          <div className="space-y-2">
+                            {[
+                              { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
+                              { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
+                              { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
+                            ].map((ch) => {
+                              const IconComponent = ch.icon;
+                              return (
+                                <label key={`mob-cls-ch-${ch.field}`} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer">
+                                  <div className="flex items-center space-x-2">
+                                    <IconComponent className={`w-4 h-4 ${ch.color}`} />
+                                    <span className="font-semibold text-xs">{ch.label}</span>
+                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={(currentUser as any)[ch.field] === true}
+                                    onChange={async (e) => {
+                                      const enabled = e.target.checked;
+                                      try {
+                                        await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
+                                        if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
+                                      } catch {}
+                                    }}
+                                    className="accent-emerald-500 w-4 h-4 rounded"
+                                  />
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 6. Recommended Openings */}
+                        {recommendedJobs.length > 0 && (
+                          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2.5">
+                            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                              <span className="font-bold text-xs text-white flex items-center gap-1.5">
+                                <Briefcase className="w-4 h-4 text-emerald-400" /> Recommended For You
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setOverviewSubView('recommendations')}
+                                className="text-xs text-emerald-400 font-bold"
+                              >
+                                View All ({recommendedJobs.length}) →
+                              </button>
+                            </div>
+                            <div className="space-y-2">
+                              {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                                <div key={`mob-cls-rec-${job.id}`} className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-bold text-xs text-white truncate">{job.title}</div>
+                                    <div className="text-[10px] text-slate-400 truncate">{job.company} · {job.city || job.region}</div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300">
+                                      {fitPercent}%
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectJob && onSelectJob(job)}
+                                      className="px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] rounded-lg"
+                                    >
+                                      View
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 7. Recent Transactions */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2.5">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white flex items-center gap-1.5">
+                              <History className="w-4 h-4 text-emerald-400" /> Recent Transactions
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setOverviewSubView('history')}
+                              className="text-xs text-emerald-400 font-bold"
+                            >
+                              View All ({userTransactions.length}) →
+                            </button>
+                          </div>
+                          <div className="space-y-2">
+                            {userTransactions.slice(0, 3).map((tx) => (
+                              <div key={`mob-cls-tx-${tx.id}`} className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+                                <div className="min-w-0">
+                                  <div className="font-mono text-[9px] text-slate-400">{tx.dateTime}</div>
+                                  <div className="font-bold text-white truncate max-w-[140px]">{tx.jobTitleRef || tx.type}</div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="font-mono font-bold text-emerald-400 text-xs">PKR {tx.amount.toLocaleString()}</div>
+                                  <span className="px-1.5 py-0.2 rounded text-[8px] font-bold uppercase bg-emerald-500/20 text-emerald-300">
+                                    {tx.status}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Mobile Style 1: Profile & Wallet Action (Screenshot 2 bottom-left) */}
+                    {mobileStyle === 'mobile_app_profile' && (
+                      <div className="space-y-3">
+                        {/* User Identity Card */}
+                        <div className="flex items-center space-x-3 p-3.5 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg">
+                          <div className="w-12 h-12 rounded-2xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-xl font-black text-emerald-300 shrink-0">
+                            {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-black text-sm text-white truncate">{currentUser.name || 'User'}</div>
+                            <div className="text-[11px] text-slate-400 truncate">{currentUser.email}</div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            {planDisplayName}
+                          </span>
+                        </div>
+
+                        {/* Big Green Wallet Balance Action Card */}
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                          className="w-full p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-slate-950 text-left flex items-center justify-between shadow-xl cursor-pointer hover:opacity-95 transition-all"
+                        >
+                          <div className="flex items-center space-x-3">
+                            <div className="p-2.5 bg-slate-950/20 rounded-xl text-white">
+                              <Wallet className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div className="text-[11px] font-bold text-emerald-100 uppercase tracking-wide">Wallet Balance</div>
+                              <div className="text-xl font-black text-white font-mono mt-0.5">
+                                PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                          <ArrowRight className="w-5 h-5 text-emerald-100" />
+                        </button>
+
+                        {/* Premium Membership Card with Ribbon */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                              <Crown className="w-5 h-5 text-amber-400" />
+                              <div>
+                                <div className="text-xs font-black text-white">Premium Membership</div>
+                                <div className="text-[10px] text-slate-400">Active Plan: {planDisplayName}</div>
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              Premium
+                            </span>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => onSelectJob && onSelectJob(job)}
-                            className="flex-1 py-1.5 px-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-black flex items-center justify-center space-x-1 transition-all"
+                            onClick={onOpenSubscriptionModal}
+                            className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1 cursor-pointer"
                           >
-                            <span>View Details</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <span>Manage Subscription</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Quick Stats 4-Column Strip */}
+                        <div className="grid grid-cols-4 gap-2">
+                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
+                            <div className="text-sm font-black text-white font-mono">{userJobs.length}</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Jobs</div>
+                          </div>
+                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
+                            <div className="text-sm font-black text-emerald-400 font-mono">{userAds.length}</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Ads</div>
+                          </div>
+                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
+                            <div className="text-sm font-black text-amber-300 font-mono">{jobAlerts.length}</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Alerts</div>
+                          </div>
+                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
+                            <div className="text-xs font-black text-emerald-400 mt-0.5">Active</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">Plan</div>
+                          </div>
+                        </div>
+
+                        {renderPromoAdSlot()}
+                        {renderEscrowNotice()}
+
+                        {/* Recommended Jobs */}
+                        {recommendedJobs.length > 0 && (
+                          <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                              <span className="font-bold text-xs text-white">Recommended Jobs</span>
+                              <button type="button" onClick={() => setOverviewSubView('recommendations')} className="text-[11px] text-emerald-400 font-bold">
+                                View All ({recommendedJobs.length}) →
+                              </button>
+                            </div>
+                            <div className="space-y-2">
+                              {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                                <div key={`mob-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="font-bold text-xs text-white truncate">{job.title}</div>
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 shrink-0">
+                                      {fitPercent}% Match
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectJob && onSelectJob(job)}
+                                    className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer"
+                                  >
+                                    View Details
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Mobile Style 2: Welcome & Instant Packages (Screenshot 2 bottom-middle) */}
+                    {mobileStyle === 'mobile_app_packages' && (
+                      <div className="space-y-3">
+                        <div className="p-4 bg-gradient-to-r from-emerald-950 to-slate-900 border border-emerald-500/30 rounded-2xl">
+                          <h2 className="text-base font-black text-white">Welcome Back, {currentUser.name || 'User'}!</h2>
+                          <p className="text-[11px] text-slate-300 mt-0.5">Quick access to wallet and renewal packages.</p>
+                        </div>
+
+                        {/* Green Wallet Card */}
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                          className="w-full p-4 rounded-2xl bg-emerald-600 text-slate-950 text-left flex items-center justify-between shadow-lg cursor-pointer"
+                        >
+                          <div>
+                            <div className="text-[11px] font-bold text-emerald-100 uppercase">Wallet Balance</div>
+                            <div className="text-xl font-black text-white font-mono">
+                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                            </div>
+                          </div>
+                          <ArrowRight className="w-5 h-5 text-white" />
+                        </button>
+
+                        {/* Premium Membership Card with Renew Button */}
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <div className="flex items-center space-x-2">
+                            <Crown className="w-5 h-5 text-amber-400" />
+                            <div>
+                              <div className="text-xs font-black text-white">Premium Membership</div>
+                              <div className="text-[10px] text-slate-400">Get more benefits and priority access.</div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={onRenewSubscription}
+                            className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer"
+                          >
+                            Renew Subscription
+                          </button>
+                        </div>
+
+                        {/* Available Packages Grid */}
+                        <div className="grid grid-cols-2 gap-2">
+                          {renewalPackages.slice(0, 2).map((pkg: any) => (
+                            <div key={`mob-pkg-${pkg.id}`} className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
+                              <div className="text-xs font-bold text-white truncate">{pkg.name}</div>
+                              <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
+                              <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
+                              <button
+                                type="button"
+                                onClick={onOpenSubscriptionModal}
+                                className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
+                              >
+                                Subscribe
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+
+                        {renderPromoAdSlot()}
+                      </div>
+                    )}
+
+                    {/* Mobile Style 3: Compact Native App & Latest Jobs (Screenshot 2 bottom-right) */}
+                    {mobileStyle === 'mobile_compact_feed' && (
+                      <div className="space-y-3">
+                        {/* Premium Member Active Banner */}
+                        <button
+                          type="button"
+                          onClick={onOpenSubscriptionModal}
+                          className="w-full p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-left flex items-center justify-between cursor-pointer"
+                        >
+                          <div className="flex items-center space-x-2.5">
+                            <Crown className="w-5 h-5 text-amber-400" />
+                            <div>
+                              <div className="text-xs font-black text-amber-300">Premium Member</div>
+                              <div className="text-[10px] text-slate-400">Active Plan: {planDisplayName}</div>
+                            </div>
+                          </div>
+                          <ArrowRight className="w-4 h-4 text-amber-400" />
+                        </button>
+
+                        {/* 4 Square Quick Stats Buttons */}
+                        <div className="grid grid-cols-4 gap-2">
+                          <button type="button" onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
+                            <Briefcase className="w-4 h-4 text-emerald-400 mx-auto" />
+                            <div className="text-sm font-black text-white font-mono mt-1">{userJobs.length}</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">Jobs</div>
+                          </button>
+                          <button type="button" onClick={() => { setActiveTab('campaigns'); setActiveNavId('ads-list'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
+                            <Megaphone className="w-4 h-4 text-teal-400 mx-auto" />
+                            <div className="text-sm font-black text-white font-mono mt-1">{userAds.length}</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">Ads</div>
+                          </button>
+                          <button type="button" onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
+                            <Bell className="w-4 h-4 text-amber-400 mx-auto" />
+                            <div className="text-sm font-black text-white font-mono mt-1">{jobAlerts.length}</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">Alerts</div>
+                          </button>
+                          <button type="button" onClick={onOpenSubscriptionModal} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
+                            <Star className="w-4 h-4 text-amber-400 mx-auto" />
+                            <div className="text-xs font-black text-emerald-400 mt-1">Premium</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">Active</div>
+                          </button>
+                        </div>
+
+                        {renderPromoAdSlot()}
+
+                        {/* Latest Jobs Feed */}
+                        <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white">Latest Jobs</span>
+                            <button type="button" onClick={() => onNavigateGlobalTab && onNavigateGlobalTab('jobs')} className="text-[11px] text-emerald-400 font-bold">
+                              View All →
+                            </button>
+                          </div>
+                          <div className="space-y-2">
+                            {displayUserJobs.slice(0, 3).map((job) => (
+                              <div key={`mob-late-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                                <div className="font-bold text-xs text-white truncate">{job.title}</div>
+                                <div className="text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectJob && onSelectJob(job)}
+                                  className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-lg cursor-pointer"
+                                >
+                                  View Details
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* DESKTOP VIEWS (Screens >= 768px, or on all screens if mobileStyle is responsive) */}
+                <div className={mobileStyle !== 'responsive' ? 'hidden md:block space-y-4 sm:space-y-6' : 'space-y-4 sm:space-y-6'}>
+                {/* 1. STYLE: SaaS Emerald Forest (Screenshot 2 top-middle) */}
+                {desktopStyle === 'saas_forest' && (
+                  <div className="space-y-4">
+                    {/* Header */}
+                    <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-950 via-slate-950 to-slate-900 border border-emerald-500/20 rounded-2xl">
+                      <h2 className="text-xl font-black text-white">Dashboard Overview</h2>
+                      <p className="text-xs text-slate-300 mt-0.5">Manage your subscription, jobs and alerts from here.</p>
+                    </div>
+
+                    {/* Horizontal Metric Strip */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">Wallet Balance</div>
+                        <div className="text-base font-black text-emerald-400 font-mono">PKR {(currentUser.walletBalance ?? 0).toLocaleString()}</div>
+                      </div>
+                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">Premium Plan</div>
+                        <div className="text-base font-black text-amber-300 font-mono">{membershipStatusLabel}</div>
+                      </div>
+                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">Post Job</div>
+                        <div className="text-base font-black text-white font-mono">{userJobs.length}</div>
+                      </div>
+                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase">Active Ads</div>
+                        <div className="text-base font-black text-white font-mono">{userAds.length}</div>
+                      </div>
+                    </div>
+
+                    {renderPromoAdSlot()}
+                    {renderEscrowNotice()}
+
+                    {/* 2-Column Split: Content Left (2/3) + Sidebar Right (1/3) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      <div className="lg:col-span-2 space-y-4">
+                        {/* Premium Membership Card */}
+                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <div className="flex items-center space-x-3">
+                            <Crown className="w-8 h-8 text-amber-400 shrink-0" />
+                            <div>
+                              <h3 className="text-base font-black text-white">Premium Membership</h3>
+                              <p className="text-xs text-slate-400">Get more visibility, priority access and premium features.</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button type="button" onClick={onRenewSubscription} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl cursor-pointer">
+                              Renew Subscription
+                            </button>
+                            <button type="button" onClick={onOpenSubscriptionModal} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs rounded-xl cursor-pointer">
+                              View Packages
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Available Packages */}
+                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white">Available Packages ({renewalPackages.length})</span>
+                            <button type="button" onClick={onOpenSubscriptionModal} className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer">View All →</button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {renewalPackages.slice(0, 2).map((pkg: any) => (
+                              <div key={`forest-pkg-${pkg.id}`} className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                                <div className="text-xs font-bold text-white">{pkg.name}</div>
+                                <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
+                                <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
+                                <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
+                                  Subscribe
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Recommended Jobs */}
+                        {recommendedJobs.length > 0 && (
+                          <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                              <span className="font-bold text-xs text-white">Recommended Jobs</span>
+                              <button type="button" onClick={() => setOverviewSubView('recommendations')} className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer">View All →</button>
+                            </div>
+                            <div className="space-y-2">
+                              {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                                <div key={`forest-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                                  <div>
+                                    <div className="font-bold text-xs text-white">{job.title}</div>
+                                    <div className="text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                      {fitPercent}%
+                                    </span>
+                                    <button type="button" onClick={() => onSelectJob && onSelectJob(job)} className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-lg cursor-pointer">
+                                      View
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right Column: Your Account Widget & Recent Transactions */}
+                      <div className="space-y-4">
+                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                          <h4 className="text-xs font-bold text-slate-300">Your Account</h4>
+                          <div className="flex items-center space-x-3">
+                            <div className="w-12 h-12 rounded-full bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center text-lg font-black text-emerald-300 shrink-0">
+                              {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-xs text-white truncate">{currentUser.name || 'User'}</div>
+                              <div className="text-[10px] text-slate-400 truncate">{currentUser.email}</div>
+                              <span className="inline-block px-2 py-0.5 mt-1 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300">
+                                {planDisplayName}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="pt-2 border-t border-slate-800 text-xs space-y-1">
+                            <div className="flex justify-between text-slate-400"><span>Plan:</span><span className="text-white font-bold">{planDisplayName}</span></div>
+                            <div className="flex justify-between text-slate-400"><span>Balance:</span><span className="text-emerald-400 font-mono font-bold">PKR {(currentUser.walletBalance ?? 0).toLocaleString()}</span></div>
+                          </div>
+                          <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl cursor-pointer">
+                            Manage Subscription
+                          </button>
+                        </div>
+
+                        {/* Recent Transactions */}
+                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-2">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span className="font-bold text-xs text-white">Recent Transactions</span>
+                            <button type="button" onClick={() => setOverviewSubView('history')} className="text-xs text-emerald-400 font-bold">View All →</button>
+                          </div>
+                          <div className="space-y-1.5">
+                            {userTransactions.slice(0, 3).map((tx) => (
+                              <div key={`forest-tx-${tx.id}`} className="p-2.5 bg-slate-950 rounded-lg border border-slate-800/80 flex items-center justify-between text-xs">
+                                <div>
+                                  <div className="font-mono text-[10px] text-slate-400">{tx.dateTime}</div>
+                                  <div className="font-bold text-white truncate max-w-[140px]">{tx.jobTitleRef || tx.type}</div>
+                                </div>
+                                <span className="font-mono font-bold text-emerald-400">PKR {tx.amount.toLocaleString()}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. STYLE: Modern Card Grid (Screenshot 2 top-right) */}
+                {desktopStyle === 'saas_card_grid' && (
+                  <div className="space-y-4 sm:space-y-6">
+                    <div className="space-y-1">
+                      <h2 className="text-xl sm:text-2xl font-black text-white">Welcome, {currentUser.name || 'User'}!</h2>
+                      <p className="text-xs text-slate-400">Your dashboard at a glance.</p>
+                    </div>
+
+                    {/* Side-by-Side Hero Cards: Left Premium Membership + Right Wallet Balance */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Left: Premium Membership Card */}
+                      <div className="p-5 bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900/40 border border-emerald-500/40 rounded-2xl space-y-4 shadow-xl">
+                        <div className="flex items-center space-x-3">
+                          <Crown className="w-7 h-7 text-amber-400" />
+                          <h3 className="text-base font-black text-white">Premium Membership</h3>
+                        </div>
+                        <div className="text-xs text-slate-300">
+                          Active Plan: <span className="font-bold text-white">{planDisplayName}</span>
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Expiry: <span className="font-mono text-white">{expiryTimeStr}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenSubscriptionModal}
+                          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl inline-flex items-center space-x-1 cursor-pointer"
+                        >
+                          <span>Manage Subscription</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* Right: Wallet Balance Card */}
+                      <div className="p-5 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/60 border border-teal-500/40 rounded-2xl space-y-4 shadow-xl flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center space-x-3">
+                            <Wallet className="w-7 h-7 text-teal-400" />
+                            <h3 className="text-base font-black text-white">Wallet Balance</h3>
+                          </div>
+                          <div className="text-2xl font-black text-emerald-400 font-mono mt-3">
+                            PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStandaloneDepositPlan(null);
+                            setStandaloneDepositAmount(2500);
+                            setOpenStandaloneDepositModal(true);
+                          }}
+                          className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl inline-flex items-center space-x-1 cursor-pointer self-start"
+                        >
+                          <span>Add Funds</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Stats 4-Card Row */}
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-bold text-slate-300">Quick Stats</h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                          <Briefcase className="w-5 h-5 text-emerald-400" />
+                          <div className="text-lg font-black text-white font-mono mt-1">{userJobs.length}</div>
+                          <div className="text-xs text-slate-400">Jobs Posted</div>
+                        </div>
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                          <Megaphone className="w-5 h-5 text-teal-400" />
+                          <div className="text-lg font-black text-white font-mono mt-1">{userAds.length}</div>
+                          <div className="text-xs text-slate-400">Ads Running</div>
+                        </div>
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                          <Bell className="w-5 h-5 text-amber-400" />
+                          <div className="text-lg font-black text-white font-mono mt-1">{jobAlerts.length}</div>
+                          <div className="text-xs text-slate-400">Alerts</div>
+                        </div>
+                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                          <Star className="w-5 h-5 text-amber-400" />
+                          <div className="text-xs font-black text-emerald-400 mt-2">Active</div>
+                          <div className="text-xs text-slate-400">Premium</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {renderPromoAdSlot()}
+                    {renderEscrowNotice()}
+
+                    {/* Recommended Jobs & Recent Activity */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* Left: Recommended Jobs */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                          <span className="font-bold text-xs text-white">Recommended Jobs</span>
+                          <button type="button" onClick={() => setOverviewSubView('recommendations')} className="text-xs text-emerald-400 font-bold">View All →</button>
+                        </div>
+                        <div className="space-y-2">
+                          {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                            <div key={`grid-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                              <div>
+                                <div className="font-bold text-xs text-white">{job.title}</div>
+                                <div className="text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300">
+                                {fitPercent}%
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Right: Recent Activity */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                          <span className="font-bold text-xs text-white">Recent Activity</span>
+                          <button type="button" onClick={() => setOverviewSubView('history')} className="text-xs text-emerald-400 font-bold">View All →</button>
+                        </div>
+                        <div className="space-y-2">
+                          {userTransactions.slice(0, 3).map((tx) => (
+                            <div key={`grid-act-${tx.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+                              <div>
+                                <div className="font-mono text-[10px] text-slate-400">{tx.dateTime}</div>
+                                <div className="font-bold text-white truncate max-w-[160px]">{tx.jobTitleRef || tx.type}</div>
+                              </div>
+                              <span className="font-mono font-bold text-emerald-400">PKR {tx.amount.toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. STYLE: Clean SaaS Pro (Default Recommended - Matches Screenshot 1 & Screenshot 2 top-left) */}
+                {desktopStyle === 'saas_clean' && (
+                  <div className="space-y-4 sm:space-y-6">
+                    {/* Welcome Banner with Avatar & Golden Ribbon */}
+                    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 border border-emerald-500/30 p-4 sm:p-6 shadow-2xl">
+                      <div className="absolute right-0 top-0 translate-x-4 -translate-y-4 opacity-10 pointer-events-none">
+                        <Crown className="w-64 h-64 text-amber-400" />
+                      </div>
+                      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center space-x-4">
+                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-600/30 border-2 border-emerald-400/50 flex items-center justify-center text-2xl font-black text-emerald-300 shadow-inner shrink-0">
+                            {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                          </div>
+                          <div className="space-y-1">
+                            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                              Welcome Back, {currentUser.name || 'User'}!
+                            </h2>
+                            <p className="text-xs sm:text-sm text-slate-300">
+                              Here's your account overview and latest updates.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Golden Ribbon Badge */}
+                        <div className="flex items-center space-x-2 shrink-0">
+                          <div className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs shadow-lg flex items-center space-x-1.5 uppercase tracking-wide">
+                            <Crown className="w-4 h-4 text-slate-950 shrink-0" />
+                            <span>Premium Member</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4 Top Metric Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Post Job</span>
+                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                            <Briefcase className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-2xl font-black text-white font-mono">{userJobs.length}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>View Jobs</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Deposit</span>
+                          <div className="p-2 rounded-xl bg-teal-500/10 text-teal-400">
+                            <Megaphone className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
+                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStandaloneDepositPlan(null);
+                            setStandaloneDepositAmount(2500);
+                            setOpenStandaloneDepositModal(true);
+                          }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>Add Funds</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Wallet Balance</span>
+                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                            <Wallet className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
+                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>View Wallet</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Active Alerts</span>
+                          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
+                            <Bell className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-2xl font-black text-white font-mono">{jobAlerts.length}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>Manage Alerts</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {renderPromoAdSlot()}
+                    {renderEscrowNotice()}
+
+                    {/* Premium Membership Card with 3D Crown */}
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                        <div className="flex items-center space-x-3.5">
+                          <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-lg">
+                            <Crown className="w-6 h-6" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base sm:text-lg font-black text-white">Premium Membership</h3>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                {membershipStatusLabel}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              Manage your subscription, jobs and alerts from here.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={onRenewSubscription}
+                            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Renew Subscription</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onOpenSubscriptionModal}
+                            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+                          >
+                            View Packages &amp; Upgrade
                           </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
-              {/* Quick Preview of Recent Billing Transactions */}
-              <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-3 sm:space-y-4 shadow-xl">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                  <div className="flex items-center space-x-2">
-                    <History className="w-4 h-4 text-emerald-400" />
-                    <h4 className="text-sm sm:text-base font-black">Recent Billing Transactions</h4>
-                  </div>
-                  <button
-                    onClick={() => setOverviewSubView('history')}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center space-x-1 cursor-pointer"
-                  >
-                    <span>View All ({userTransactions.length})</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
+                      {/* Right Specs Strip */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Plan Type</div>
+                          <div className="text-sm font-black text-emerald-400 mt-0.5">{planDisplayName}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Activation</div>
+                          <div className="text-sm font-bold text-white font-mono mt-0.5">{activationTimeStr}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Expiry Date</div>
+                          <div className="text-sm font-bold text-amber-300 font-mono mt-0.5">{expiryTimeStr}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Renewals</div>
+                          <div className="text-sm font-bold text-indigo-400 font-mono mt-0.5">
+                            {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-300">
-                    <thead className="bg-slate-950 text-slate-400 uppercase text-[9px] font-bold border-b border-slate-800">
-                      <tr>
-                        <th className="py-2 px-3">Date</th>
-                        <th className="py-2 px-3">Item</th>
-                        <th className="py-2 px-3">Amount</th>
-                        <th className="py-2 px-3">Method</th>
-                        <th className="py-2 px-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      {userTransactions.slice(0, 3).map((tx) => (
-                        <tr key={tx.id} className="hover:bg-slate-800/40">
-                          <td className="py-2.5 px-3 font-mono text-white text-[11px]">{tx.dateTime}</td>
-                          <td className="py-2.5 px-3 text-slate-300 font-medium truncate max-w-[160px]">{tx.jobTitleRef || tx.type}</td>
-                          <td className="py-2.5 px-3 font-bold text-emerald-400 font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 text-slate-400">{tx.paymentMethod}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              {tx.status}
+                    {/* Two-Column Middle Section: Available Subscription Packages + Premium Alert Channels */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      {/* Left: Available Packages (2 columns span) */}
+                      <div className="lg:col-span-2 p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-emerald-400" /> Available Subscription Packages ({renewalPackages.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onOpenSubscriptionModal}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All Plans →
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {renewalPackages.slice(0, 2).map((pkg: any) => (
+                            <div key={`saas-pkg-${pkg.id}`} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-2.5 flex flex-col justify-between">
+                              <div className="space-y-1">
+                                <div className="text-xs font-black text-white">{pkg.name}</div>
+                                <div className="text-[11px] text-slate-400">
+                                  {pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 1} features
+                                </div>
+                                <div className="text-sm font-black font-mono text-emerald-400">
+                                  PKR {Number(pkg.pricePkr || 0).toLocaleString()}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={onOpenSubscriptionModal}
+                                className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
+                              >
+                                Subscribe Now
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Right: Premium Alert Channels */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
+                          </span>
+                          <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
+                        </div>
+                        <div className="space-y-2">
+                          {[
+                            { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
+                            { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
+                            { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
+                          ].map((ch) => {
+                            const IconComponent = ch.icon;
+                            return (
+                              <label key={ch.field} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors">
+                                <div className="flex items-center space-x-2">
+                                  <IconComponent className={`w-4 h-4 ${ch.color}`} />
+                                  <span className="font-semibold">{ch.label}</span>
+                                </div>
+                                <input
+                                  type="checkbox"
+                                  checked={(currentUser as any)[ch.field] === true}
+                                  onChange={async (e) => {
+                                    const enabled = e.target.checked;
+                                    try {
+                                      await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
+                                      if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
+                                    } catch {}
+                                  }}
+                                  className="accent-emerald-500 w-4 h-4 rounded"
+                                />
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bottom Two-Column Row: Recommended Openings + Recent Billing Transactions */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* Left: Recommended Openings For You */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Briefcase className="w-4 h-4 text-emerald-400" /> Recommended Openings For You
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOverviewSubView('recommendations')}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All ({recommendedJobs.length}) →
+                          </button>
+                        </div>
+                        <div className="space-y-2.5">
+                          {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                            <div key={`saas-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-3 transition-colors">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold text-xs sm:text-sm text-white truncate">{job.title}</div>
+                                <div className="text-[11px] text-slate-400 truncate">{job.company} · {job.city || job.region}</div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  {fitPercent}% Match
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectJob && onSelectJob(job)}
+                                  className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer whitespace-nowrap"
+                                >
+                                  View Details →
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Right: Recent Billing Transactions */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <History className="w-4 h-4 text-emerald-400" /> Recent Billing Transactions
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOverviewSubView('history')}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All ({userTransactions.length}) →
+                          </button>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-slate-300">
+                            <thead className="bg-slate-950 text-slate-400 uppercase text-[9px] font-bold border-b border-slate-800">
+                              <tr>
+                                <th className="py-2 px-2.5">Date</th>
+                                <th className="py-2 px-2.5">Item</th>
+                                <th className="py-2 px-2.5">Amount</th>
+                                <th className="py-2 px-2.5">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/80">
+                              {userTransactions.slice(0, 3).map((tx) => (
+                                <tr key={`saas-tx-${tx.id}`} className="hover:bg-slate-800/40">
+                                  <td className="py-2.5 px-2.5 font-mono text-slate-300 text-[10px]">{tx.dateTime}</td>
+                                  <td className="py-2.5 px-2.5 text-white font-medium truncate max-w-[140px]">{tx.jobTitleRef || tx.type}</td>
+                                  <td className="py-2.5 px-2.5 font-bold text-emerald-400 font-mono text-[11px]">PKR {tx.amount.toLocaleString()}</td>
+                                  <td className="py-2.5 px-2.5">
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                      {tx.status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. STYLE: Classic Default (क्लासिक डिफ़ॉल्ट) - Original Layout */}
+                {(desktopStyle === 'classic_default' || desktopStyle === 'default') && (
+                  <div className="space-y-4 sm:space-y-6">
+                    {/* Membership & Subscription Hero Card */}
+                    <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl text-white space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-xs text-slate-400">
+                            <span className="font-bold text-emerald-400">{planDisplayName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className={`font-bold ${membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                              {membershipStatusLabel}
                             </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </div>
+                          <h3 className="text-base sm:text-xl font-black text-white tracking-tight flex items-center space-x-2">
+                            <span>{planDisplayName} Membership</span>
+                            <Crown className="w-5 h-5 text-amber-400 shrink-0" />
+                          </h3>
+                          <p className="text-[11px] sm:text-xs text-slate-400">
+                            Manage active subscription packages, alert channels, CV builder access, and wallet billing in one place.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={onRenewSubscription}
+                            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer shadow-md inline-flex items-center gap-1.5"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Renew Subscription</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onOpenSubscriptionModal}
+                            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs cursor-pointer"
+                          >
+                            View Packages &amp; Upgrade
+                          </button>
+                        </div>
+                      </div>
+
+                      {renderEscrowNotice()}
+
+                      {/* 4 Specs */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Plan Type</div>
+                          <div className="text-sm font-black text-emerald-400 mt-1">{planDisplayName}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Activation</div>
+                          <div className="text-sm font-bold text-white font-mono mt-1">{activationTimeStr}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Expiry Date</div>
+                          <div className="text-sm font-bold text-amber-300 font-mono mt-1">{expiryTimeStr}</div>
+                        </div>
+                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Renewals</div>
+                          <div className="text-sm font-bold text-indigo-400 font-mono mt-1">
+                            {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4 Key Metric Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Post Job</span>
+                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                            <Briefcase className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-2xl font-black text-white font-mono">{userJobs.length}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>View Jobs</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Deposit</span>
+                          <div className="p-2 rounded-xl bg-teal-500/10 text-teal-400">
+                            <Megaphone className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
+                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStandaloneDepositPlan(null);
+                            setStandaloneDepositAmount(2500);
+                            setOpenStandaloneDepositModal(true);
+                          }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>Add Funds</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Wallet Balance</span>
+                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                            <Wallet className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
+                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>View Wallet</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">Active Alerts</span>
+                          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
+                            <Bell className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="text-2xl font-black text-white font-mono">{jobAlerts.length}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                        >
+                          <span>Manage Alerts</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Promotional Ad Slot */}
+                    {renderPromoAdSlot()}
+
+                    {/* Two-Column Middle Section: Available Subscription Packages + Premium Alert Channels */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      {/* Left: Available Packages (2 columns span) */}
+                      <div className="lg:col-span-2 p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-emerald-400" /> Available Subscription Packages ({renewalPackages.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onOpenSubscriptionModal}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All Plans →
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {renewalPackages.slice(0, 2).map((pkg: any) => (
+                            <div key={`cls-pkg-${pkg.id}`} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-2.5 flex flex-col justify-between">
+                              <div className="space-y-1">
+                                <div className="text-xs font-black text-white">{pkg.name}</div>
+                                <div className="text-[11px] text-slate-400">
+                                  {pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 1} features
+                                </div>
+                                <div className="text-sm font-black font-mono text-emerald-400">
+                                  PKR {Number(pkg.pricePkr || 0).toLocaleString()}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={onOpenSubscriptionModal}
+                                className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
+                              >
+                                Subscribe Now
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Right: Premium Alert Channels */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
+                          </span>
+                          <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
+                        </div>
+                        <div className="space-y-2">
+                          {[
+                            { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
+                            { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
+                            { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
+                          ].map((ch) => {
+                            const IconComponent = ch.icon;
+                            return (
+                              <label key={`cls-ch-${ch.field}`} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors">
+                                <div className="flex items-center space-x-2">
+                                  <IconComponent className={`w-4 h-4 ${ch.color}`} />
+                                  <span className="font-semibold">{ch.label}</span>
+                                </div>
+                                <input
+                                  type="checkbox"
+                                  checked={(currentUser as any)[ch.field] === true}
+                                  onChange={async (e) => {
+                                    const enabled = e.target.checked;
+                                    try {
+                                      await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
+                                      if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
+                                    } catch {}
+                                  }}
+                                  className="accent-emerald-500 w-4 h-4 rounded"
+                                />
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bottom Two-Column Row: Recommended Openings + Recent Billing Transactions */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* Left: Recommended Openings For You */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <Briefcase className="w-4 h-4 text-emerald-400" /> Recommended Openings For You
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOverviewSubView('recommendations')}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All ({recommendedJobs.length}) →
+                          </button>
+                        </div>
+                        <div className="space-y-2.5">
+                          {recommendedJobs.slice(0, 3).map(({ job, fitPercent }) => (
+                            <div key={`cls-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-3 transition-colors">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold text-xs sm:text-sm text-white truncate">{job.title}</div>
+                                <div className="text-[11px] text-slate-400 truncate">{job.company} · {job.city || job.region}</div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  {fitPercent}% Match
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectJob && onSelectJob(job)}
+                                  className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer whitespace-nowrap"
+                                >
+                                  View Details →
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Right: Recent Billing Transactions */}
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="font-bold text-sm text-white flex items-center gap-2">
+                            <History className="w-4 h-4 text-emerald-400" /> Recent Billing Transactions
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOverviewSubView('history')}
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                          >
+                            View All ({userTransactions.length}) →
+                          </button>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-slate-300">
+                            <thead className="bg-slate-950 text-slate-400 uppercase text-[9px] font-bold border-b border-slate-800">
+                              <tr>
+                                <th className="py-2 px-2.5">Date</th>
+                                <th className="py-2 px-2.5">Item</th>
+                                <th className="py-2 px-2.5">Amount</th>
+                                <th className="py-2 px-2.5">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/80">
+                              {userTransactions.slice(0, 3).map((tx) => (
+                                <tr key={`cls-tx-${tx.id}`} className="hover:bg-slate-800/40">
+                                  <td className="py-2.5 px-2.5 font-mono text-slate-300 text-[10px]">{tx.dateTime}</td>
+                                  <td className="py-2.5 px-2.5 text-white font-medium truncate max-w-[140px]">{tx.jobTitleRef || tx.type}</td>
+                                  <td className="py-2.5 px-2.5 font-bold text-emerald-400 font-mono text-[11px]">PKR {tx.amount.toLocaleString()}</td>
+                                  <td className="py-2.5 px-2.5">
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                      {tx.status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 </div>
               </div>
+            );
+          })()}
 
-            </div>
-          )}
-
-          {/* SUB-VIEW 2: FULL PERSONALIZED RECOMMENDATIONS */}
+          {/* SUB-VIEW 2: DEDICATED RECOMMENDED JOBS PAGE */}
           {overviewSubView === 'recommendations' && (
             <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
                 <div>
-                  <h3 className="text-base font-black flex items-center space-x-2 text-white">
+                  <h3 className="text-base sm:text-lg font-black flex items-center space-x-2 text-white">
                     <Sparkles className="w-5 h-5 text-amber-400" />
-                    <span>Personalized Job Recommendations</span>
+                    <span>Recommended Jobs For You</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Matched automatically to your profile skills, applied roles, and saved preferences.
+                    Jobs picked based on your profile skills, past applications, and saved jobs.
                   </p>
                 </div>
-                <span className="text-xs text-amber-400 font-bold bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20 self-start sm:self-auto">
-                  {recommendedJobs.length} Recommendations Found
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-amber-400 font-bold bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20">
+                    {recommendedJobs.length} Matches
+                  </span>
+                  {onNavigateGlobalTab && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateGlobalTab('jobs', { scrollToId: 'jobs-section' })}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Explore All Jobs</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => changeOverviewSubView('metrics')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+                  >
+                    Back to Overview
+                  </button>
+                </div>
               </div>
 
               {recommendedJobs.length === 0 ? (
@@ -2947,210 +3952,201 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           )}
 
-          {/* SUB-VIEW 3: FULL PAYMENT HISTORY */}
+          {/* SUB-VIEW 3: DEDICATED PAYMENT HISTORY PAGE */}
           {overviewSubView === 'history' && (
-            <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="text-base font-black flex items-center space-x-2">
-                    <History className="w-5 h-5 text-emerald-400" />
-                    <span>Payment History & Billing Transactions</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">Timeline of all subscription renewals and per-job posting fees paid.</p>
-                </div>
-                <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                  {userTransactions.length} Transactions
-                </span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-300">
-                  <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
-                    <tr>
-                      <th className="py-3 px-4">Date & Time</th>
-                      <th className="py-3 px-4">Type</th>
-                      <th className="py-3 px-4">Reference / Item</th>
-                      <th className="py-3 px-4">Amount</th>
-                      <th className="py-3 px-4">Payment Method</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {userTransactions.length === 0 ? (
-                      <tr><td colSpan={7} className="py-8 px-4 text-center text-slate-400">No payment records yet.</td></tr>
-                    ) : userTransactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-slate-800/50 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-semibold text-white">{tx.dateTime}</td>
-                        <td className="py-3.5 px-4 font-bold text-emerald-400">{tx.type}</td>
-                        <td className="py-3.5 px-4 text-slate-300">{tx.jobTitleRef || tx.adTitleRef || (tx as any).requestedJobPurchase?.tierName || (tx.type === 'Subscription' ? 'Subscription' : tx.type === 'Wallet Deposit' ? 'Wallet Deposit' : '—')}</td>
-                        <td className="py-3.5 px-4 font-black text-white font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
-                        <td className="py-3.5 px-4 font-medium text-slate-300">{tx.paymentMethod}</td>
-                        <td className="py-3.5 px-4">
-                          {(() => {
-                            const status = getPaymentStatusPresentation(tx.status);
-                            return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${status.className}`}>{status.label}</span>;
-                          })()}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <button type="button" onClick={() => {
-                            setSelectedPaymentTransaction(tx);
-                            setPaymentResubmitDraft({ transactionId: tx.transactionId || '', proofScreenshotUrl: '', senderName: tx.senderName || '', senderPhoneOrAccount: tx.senderPhoneOrAccount || '', depositBankOrWalletName: tx.depositBankOrWalletName || '', proofNote: '' });
-                            setPaymentResubmitCustomFields({});
-                            setPaymentResubmitMessage('');
-                          }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px]">View details</button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {selectedPaymentTransaction && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Payment transaction details">
-                  <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4 shadow-2xl">
-                    <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
-                      <div>
-                        <h3 className="text-base sm:text-lg font-black text-white">Payment Transaction Details</h3>
-                        <p className="text-[11px] text-slate-400 mt-1">Reference: {selectedPaymentTransaction.transactionId || selectedPaymentTransaction.id}</p>
-                      </div>
-                      <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white" aria-label="Close details"><X className="w-4 h-4" /></button>
+            <div className="space-y-4">
+              {/* Compact Wallet Summary Strip */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-white">
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase font-bold text-slate-400">Available Wallet</div>
+                    <div className="text-sm sm:text-base font-black font-mono text-emerald-400 tabular-nums">
+                      PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      {[
-                        ['Date & Time', selectedPaymentTransaction.dateTime],
-                        ['Transaction Type', selectedPaymentTransaction.type],
-                        ['Amount', `${selectedPaymentTransaction.currency || 'PKR'} ${Number(selectedPaymentTransaction.amount || 0).toLocaleString()}`],
-                        ['Payment Method', selectedPaymentTransaction.paymentMethod],
-                        ['Status', getPaymentStatusPresentation(selectedPaymentTransaction.status).label],
-                        ['Item / Campaign', selectedPaymentTransaction.jobTitleRef || selectedPaymentTransaction.adTitleRef || '—'],
-                        ['Sender Name', selectedPaymentTransaction.senderName],
-                        ['Sender Account / Phone', selectedPaymentTransaction.senderPhoneOrAccount],
-                        ['Bank / Wallet', selectedPaymentTransaction.depositBankOrWalletName],
-                        ['Verified At', selectedPaymentTransaction.verifiedAt],
-                        ['Verified By', selectedPaymentTransaction.verifiedBy],
-                        ['Admin Note', selectedPaymentTransaction.adminNote],
-                        ['Rejection Reason', selectedPaymentTransaction.rejectionReason],
-                        ['Proof Note', selectedPaymentTransaction.proofNote]
-                      ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
-                        <div key={label} className="p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0">
-                          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
-                          <div className="text-slate-200 break-words">{String(value)}</div>
-                        </div>
-                      ))}
-                    </div>
-                    {(() => {
-                      const txId = String(selectedPaymentTransaction.id);
-                      const resolvedProofUrl = selectedPaymentTransaction.proofScreenshotUrl || loadedProofUrls[txId];
-                      if (resolvedProofUrl) {
-                        return (
-                          <div className="space-y-2">
-                            <div className="rounded-xl border border-slate-800 bg-slate-950 p-2 flex items-center justify-center">
-                              <img src={resolvedProofUrl} alt="Submitted payment receipt" className="max-h-60 object-contain rounded-lg" />
-                            </div>
-                            <a href={resolvedProofUrl} download={`receipt-${selectedPaymentTransaction.transactionId || txId}.jpg`} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                              <FileText className="w-4 h-4" /> Download submitted payment proof
-                            </a>
-                          </div>
-                        );
-                      }
-                      if (loadingProofId === txId) {
-                        return (
-                          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Loading submitted payment proof...
-                          </div>
-                        );
-                      }
-                      if ((selectedPaymentTransaction as any).hasProofScreenshot) {
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoadingProofId(txId);
-                              api.transactions.getProof(txId)
-                                .then((res) => {
-                                  if (res?.success && res.proofScreenshotUrl) {
-                                    setLoadedProofUrls((prev) => ({ ...prev, [txId]: res.proofScreenshotUrl as string }));
-                                  }
-                                })
-                                .catch(() => {})
-                                .finally(() => setLoadingProofId((curr) => (curr === txId ? null : curr)));
-                            }}
-                            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold cursor-pointer"
-                          >
-                            <FileText className="w-4 h-4" /> View submitted payment proof
-                          </button>
-                        );
-                      }
-                      return null;
-                    })()}
-                    {selectedPaymentTransaction.status === 'Failed' &&
-                      (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
-                      (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && (Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase) || Boolean((selectedPaymentTransaction as any).requestedJobPurchase)))) &&
-                      selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
-                      <form onSubmit={async (event) => {
-                        event.preventDefault();
-                        if (paymentResubmitBusy) return;
-                        setPaymentResubmitBusy(true);
-                        setPaymentResubmitMessage('');
-                        try {
-                          const result: any = await api.transactions.resubmit(String(selectedPaymentTransaction.id), { ...paymentResubmitDraft, customFieldValues: paymentResubmitCustomFields });
-                          if (!result?.success || !result.transaction) throw new Error(result?.message || 'Payment proof could not be resubmitted.');
-                          const updatedTx = result.transaction as PaymentTransaction;
-                          setPaymentTransactionOverrides((previous) => ({ ...previous, [String(updatedTx.id)]: updatedTx }));
-                          setSelectedPaymentTransaction(updatedTx);
-                          setPaymentResubmitMessage(result.message || 'Proof submitted for verification.');
-                        } catch (error: any) {
-                          setPaymentResubmitMessage(error?.message || 'Payment proof could not be resubmitted.');
-                        } finally {
-                          setPaymentResubmitBusy(false);
-                        }
-                      }} className="p-3 bg-amber-500/5 border border-amber-500/30 rounded-xl space-y-3">
-                        <div>
-                          <h4 className="text-sm font-black text-amber-300">Resubmit payment proof</h4>
-                          <p className="text-[11px] text-slate-400 mt-1">Your original Purchase ID and selected amount/package will remain unchanged. Only new proof details are submitted.</p>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input value={paymentResubmitDraft.transactionId} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, transactionId: event.target.value }))} placeholder="New transaction ID / reference" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                          <input value={paymentResubmitDraft.senderName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderName: event.target.value }))} placeholder="Sender / account holder name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                          <input value={paymentResubmitDraft.senderPhoneOrAccount} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderPhoneOrAccount: event.target.value }))} placeholder="Sender phone / account" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                          <input value={paymentResubmitDraft.depositBankOrWalletName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, depositBankOrWalletName: event.target.value }))} placeholder="Bank / wallet name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-400 mb-1">New payment receipt (JPEG, PNG or WebP)</label>
-                          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (!file) return;
-                            if (file.size > 5 * 1024 * 1024) {
-                              setPaymentResubmitMessage('Receipt image must be 5 MB or smaller.');
-                              event.target.value = '';
-                              return;
-                            }
-                            readAndCompressReceiptImage(file, 5 * 1024 * 1024)
-                              .then((dataUrl) => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: dataUrl })))
-                              .catch(() => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.'));
-                          }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white" />
-                        </div>
-                        {(enabledPaymentMethods.find((method) => method.name === selectedPaymentTransaction.paymentMethod || method.id === selectedPaymentTransaction.paymentMethod)?.customFields || []).map((field: any) => (
-                          <div key={String(field.id)} className="space-y-1">
-                            <label className="block text-[10px] font-bold text-slate-400">{field.label}{field.required ? ' *' : ''}</label>
-                            <input type={field.type === 'number' ? 'number' : 'text'} required={field.required === true} value={paymentResubmitCustomFields[String(field.id)] || ''} onChange={(event) => setPaymentResubmitCustomFields((old) => ({ ...old, [String(field.id)]: event.target.value }))} placeholder={field.placeholder || field.label} className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                          </div>
-                        ))}
-                        <textarea value={paymentResubmitDraft.proofNote} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, proofNote: event.target.value }))} rows={2} placeholder="Payment note / additional proof details" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
-                        <div className="flex justify-end">
-                          <button type="submit" disabled={paymentResubmitBusy} className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black">
-                            {paymentResubmitBusy ? 'Submitting...' : 'Resubmit same Purchase ID'}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                    {paymentResubmitMessage && <p className="text-[11px] text-amber-200">{paymentResubmitMessage}</p>}
-                    <div className="flex justify-end pt-2 border-t border-slate-800">
-                      <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold">Close</button>
+                  </div>
+                  <div className="border-l border-slate-800 pl-4">
+                    <div className="text-[10px] uppercase font-bold text-slate-400">Held Funds</div>
+                    <div className="text-sm sm:text-base font-black font-mono text-amber-300 tabular-nums">
+                      PKR {displayedEscrowHeld.toLocaleString()}
                     </div>
                   </div>
                 </div>
-              )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('wallet');
+                      setActiveNavId('mem-wallet');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Wallet &amp; Balance</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('wallet');
+                      setActiveNavId('wallet-deposit');
+                      setStandaloneDepositPlan(null);
+                      setStandaloneDepositAmount(2500);
+                      setOpenStandaloneDepositModal(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Funds</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSubscriptionModal}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs cursor-pointer"
+                  >
+                    Plans
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black flex items-center space-x-2">
+                      <History className="w-5 h-5 text-emerald-400" />
+                      <span>Payment History</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">All your payments, deposits, plan renewals, and receipts.</p>
+                  </div>
+                  <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                    {userTransactions.length} Payments
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-slate-300">
+                    <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                      <tr>
+                        <th className="py-3 px-4">Date & Time</th>
+                        <th className="py-3 px-4">Type</th>
+                        <th className="py-3 px-4">Item</th>
+                        <th className="py-3 px-4">Amount</th>
+                        <th className="py-3 px-4">Payment Method</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {userTransactions.length === 0 ? (
+                        <tr><td colSpan={7} className="py-8 px-4 text-center text-slate-400">No payments yet.</td></tr>
+                      ) : userTransactions.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-slate-800/50 transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-semibold text-white">{tx.dateTime}</td>
+                          <td className="py-3.5 px-4 font-bold text-emerald-400">{tx.type}</td>
+                          <td className="py-3.5 px-4 text-slate-300">{tx.jobTitleRef || tx.adTitleRef || (tx as any).requestedJobPurchase?.tierName || ((tx as any).requestedCampaignPurchase?.placement ? getPlacementDisplayName((tx as any).requestedCampaignPurchase.placement as AdPlacement) : null) || (tx.type === 'Subscription' ? 'Subscription' : tx.type === 'Wallet Deposit' ? 'Wallet Deposit' : '—')}</td>
+                          <td className="py-3.5 px-4 font-black text-white font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
+                          <td className="py-3.5 px-4 font-medium text-slate-300">{tx.paymentMethod}</td>
+                          <td className="py-3.5 px-4">
+                            {(() => {
+                              const status = getPaymentStatusPresentation(tx.status);
+                              return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${status.className}`}>{status.label}</span>;
+                            })()}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <button type="button" onClick={() => {
+                              setSelectedPaymentTransaction(tx);
+                              setPaymentResubmitDraft({ transactionId: tx.transactionId || '', proofScreenshotUrl: '', senderName: tx.senderName || '', senderPhoneOrAccount: tx.senderPhoneOrAccount || '', depositBankOrWalletName: tx.depositBankOrWalletName || '', proofNote: '' });
+                              setPaymentResubmitCustomFields({});
+                              setPaymentResubmitMessage('');
+                            }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px] cursor-pointer">View details</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-VIEW 4: DEDICATED MY PACKAGES VIEW */}
+          {overviewSubView === 'packages' && (
+            <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base sm:text-lg font-black flex items-center space-x-2 text-white">
+                    <Crown className="w-5 h-5 text-amber-400" />
+                    <span>My Packages &amp; Subscriptions</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    View your active subscription packages, renewal status, loyalty cycles, instant vs approval payment history, and future purchases.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenSubscriptionModal}
+                    className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Buy New Package / Upgrade</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverviewSubView('metrics')}
+                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+                  >
+                    Back to Overview
+                  </button>
+                </div>
+              </div>
+
+              {/* Active Plan Card */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Current Active Package</div>
+                  <div className="text-base font-black text-emerald-400">{planDisplayName}</div>
+                  <div className="text-xs text-slate-300">Status: <span className={membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>{membershipStatusLabel}</span></div>
+                  <div className="text-[11px] text-slate-400">Expiry: <span className="font-mono text-white">{expiryTimeStr}</span></div>
+                </div>
+                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Renewal Cycles &amp; Auto-Renew</div>
+                  <div className="text-base font-black text-indigo-400">{renewalCount === null ? '0 Cycles' : `${renewalCount} Cycles`}</div>
+                  <div className="text-xs text-slate-300">Auto-Renew: <span className={currentUser.autoRenew ? 'text-emerald-300 font-bold' : 'text-slate-400'}>{currentUser.autoRenew ? 'ON (Wallet deducted automatically)' : 'OFF (Manual)'}</span></div>
+                  <button type="button" onClick={onRenewSubscription} className="mt-1 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold rounded-lg cursor-pointer">
+                    {isPlanExpired ? 'Request Renewal Now' : 'Renew / Extend Now'}
+                  </button>
+                </div>
+                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Instant vs. Approval Status</div>
+                  <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400"/> Instant Verification Enabled</div>
+                  <p className="text-[10px] text-slate-400">Packages paid via wallet balance activate instantly. Bank/JazzCash manual transfers require quick admin review.</p>
+                </div>
+              </div>
+
+              {/* Available Packages to Purchase */}
+              <div className="space-y-3 pt-2">
+                <h4 className="text-xs font-bold text-emerald-300">Available Packages &amp; Upgrade Catalog ({renewalPackages.length})</h4>
+                {renewalPackages.length === 0 ? (
+                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-400">No subscription packages loaded. Click "Buy New Package / Upgrade" to view the full catalog.</div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {renewalPackages.map((pkg: any) => (
+                      <div key={pkg.id} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-3 flex flex-col justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-white">{pkg.name}</span>
+                            <span className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">Duration: {pkg.durationDays || 30} days</div>
+                          <div className="text-[11px] text-slate-300 line-clamp-2">{pkg.cvBenefitsDescription || 'Full professional package access.'}</div>
+                        </div>
+                        <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
+                          Purchase / Upgrade Package
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -3365,7 +4361,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
           {/* EMPLOYER BUSINESS VERIFICATION (KYC) CARD */}
           {(navigationMode === 'classic' || accountSubTab === 'profile') && currentUser.role === 'Employer/Job Poster' && (
-            <div className="lg:col-span-12 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-6 space-y-4 shadow-xl">
+            <div id="employer-kyc-section" className="lg:col-span-12 scroll-mt-24 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-6 space-y-4 shadow-xl">
               <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-white flex items-center space-x-2">
@@ -5223,6 +6219,268 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         />
       )}
 
+      {/* TAB 8: DEDICATED WALLET & BALANCE */}
+      {activeTab === 'wallet' && (
+        <div className="space-y-4 text-white">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+                  <Wallet className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>Wallet &amp; Balance</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Check your available money, held funds, and add funds anytime.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStandaloneDepositPlan(null);
+                    setStandaloneDepositAmount(2500);
+                    setOpenStandaloneDepositModal(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Funds / Deposit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('overview');
+                    setOverviewSubView('history');
+                    setActiveNavId('mem-history');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Payment History ({userTransactions.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSubscriptionModal}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Plans</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-1">
+                <div className="text-[11px] uppercase font-bold text-slate-400">Available Balance</div>
+                <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 tabular-nums">
+                  PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                </div>
+                <p className="text-xs text-slate-400">Ready to use for plans, job posts, and ads.</p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/30 space-y-1">
+                <div className="text-[11px] uppercase font-bold text-slate-400">Held Funds (Escrow)</div>
+                <div className="text-2xl sm:text-3xl font-black font-mono text-amber-300 tabular-nums">
+                  PKR {displayedEscrowHeld.toLocaleString()}
+                </div>
+                <p className="text-xs text-slate-400">Money set aside for pending or ready packages.</p>
+              </div>
+            </div>
+
+            {(campaignPurchasesNeedingTopUp.length > 0 || jobPurchasesNeedingTopUp.length > 0 || readyCampaignPurchases.length > 0 || readyJobPurchases.length > 0) && (
+              <div className="space-y-2 pt-1">
+                <div className="text-xs font-bold text-slate-300">Pending &amp; Ready Wallet Packages</div>
+                {campaignPurchasesNeedingTopUp.map((tx: any) => {
+                  const snapshot = tx.requestedCampaignPurchase || {};
+                  const placementLabel = snapshot.placement
+                    ? getPlacementDisplayName(snapshot.placement as AdPlacement)
+                    : 'Ad Package';
+                  const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Package');
+                  const shortfall = Math.max(0, Number(tx.campaignPurchaseShortfallPkr || 0));
+                  return (
+                    <div key={`wallet-ad-topup-${String(tx.id)}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">Top-up Needed: {placementLabel} · {durationLabel}</div>
+                        <div className="text-[11px] text-amber-300">Remaining: PKR {shortfall.toLocaleString()} · Ref {String(tx.transactionId || tx.id)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStandaloneDepositAmount(Math.max(100, shortfall || 2500));
+                          setStandaloneDepositPlan({
+                            id: String(tx.requestedPlanId || `ad_${snapshot.placement || 'feed-inline'}_${snapshot.durationPresetId || '7d'}`),
+                            name: `${placementLabel} (${durationLabel})`,
+                            pricePkr: Number(snapshot.totalCostPkr || 0),
+                            durationDays: 30
+                          });
+                          setOpenStandaloneDepositModal(true);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                      >
+                        Top up &amp; Reserve
+                      </button>
+                    </div>
+                  );
+                })}
+                {jobPurchasesNeedingTopUp.map((tx: any) => {
+                  const snapshot = tx.requestedJobPurchase || {};
+                  const tierLabel = String(snapshot.tierName || 'Job Package');
+                  const shortfall = Math.max(0, Number(tx.jobPurchaseShortfallPkr || 0));
+                  return (
+                    <div key={`wallet-job-topup-${String(tx.id)}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">Top-up Needed: {tierLabel}</div>
+                        <div className="text-[11px] text-amber-300">Remaining: PKR {shortfall.toLocaleString()} · Ref {String(tx.transactionId || tx.id)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setJobTopUpTargetTx(tx)}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                      >
+                        Top up &amp; Reserve
+                      </button>
+                    </div>
+                  );
+                })}
+                {readyCampaignPurchases.map((tx: any) => {
+                  const snapshot = tx.campaignPurchaseSnapshot || {};
+                  const placementLabel = snapshot.placement ? getPlacementDisplayName(snapshot.placement as AdPlacement) : 'Ad Package';
+                  return (
+                    <div key={`wallet-ad-ready-${String(tx.id)}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">Ready to Use: {placementLabel}</div>
+                        <div className="text-[11px] text-emerald-300">Held: PKR {Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0)).toLocaleString()}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingTopUpPurchaseTxId(null);
+                          setPendingCampaignPurchaseTxId(String(tx.id));
+                          setCampaignActionNonce((n) => n + 1);
+                          setCampaignSubTab('create');
+                          setActiveTab('campaigns');
+                          setActiveNavId('ads-create');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                      >
+                        Complete Ad
+                      </button>
+                    </div>
+                  );
+                })}
+                {readyJobPurchases.map((tx: any) => {
+                  const snapshot = tx.jobPurchaseSnapshot || {};
+                  return (
+                    <div key={`wallet-job-ready-${String(tx.id)}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">Ready to Use: {String(snapshot.tierName || 'Job Package')}</div>
+                        <div className="text-[11px] text-sky-300">Held: PKR {Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0)).toLocaleString()}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLockedJobPurchase(tx);
+                          if (snapshot.priorityTier) setPriorityTier(snapshot.priorityTier);
+                          setActiveTab('post-job');
+                          setActiveNavId('emp-post');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                      >
+                        Complete Job
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-slate-300">Accepted Payment Methods</div>
+              {enabledPaymentMethods.length === 0 ? (
+                <p className="text-xs text-slate-400">Payment methods will show here once added by Admin.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {enabledPaymentMethods.map((m) => (
+                    <div key={m.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-0.5">
+                      <div className="font-bold text-white">{m.name}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{m.accountTitle}</div>
+                      <div className="text-[11px] font-mono text-emerald-400 truncate">{m.accountNumber}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h4 className="text-sm sm:text-base font-black text-white">Recent Wallet Activity</h4>
+                <p className="text-xs text-slate-400">Your latest wallet deposits and payments.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('overview');
+                  setOverviewSubView('history');
+                  setActiveNavId('mem-history');
+                }}
+                className="text-xs font-bold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>See All</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-300">
+                <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">Amount</th>
+                    <th className="py-2.5 px-3">Method</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {userTransactions.slice(0, 6).length === 0 ? (
+                    <tr><td colSpan={6} className="py-6 px-3 text-center text-slate-400">No wallet activity yet.</td></tr>
+                  ) : userTransactions.slice(0, 6).map((tx) => {
+                    const status = getPaymentStatusPresentation(tx.status);
+                    return (
+                      <tr key={`wallet-tx-${tx.id}`} className="hover:bg-slate-800/40">
+                        <td className="py-2.5 px-3 font-mono text-white text-[11px]">{tx.dateTime}</td>
+                        <td className="py-2.5 px-3 font-bold text-emerald-400">{tx.type}</td>
+                        <td className="py-2.5 px-3 font-black text-white font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
+                        <td className="py-2.5 px-3 text-slate-300">{tx.paymentMethod}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${status.className}`}>{status.label}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPaymentTransaction(tx);
+                              setPaymentResubmitDraft({ transactionId: tx.transactionId || '', proofScreenshotUrl: '', senderName: tx.senderName || '', senderPhoneOrAccount: tx.senderPhoneOrAccount || '', depositBankOrWalletName: tx.depositBankOrWalletName || '', proofNote: '' });
+                              setPaymentResubmitCustomFields({});
+                              setPaymentResubmitMessage('');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px] cursor-pointer"
+                          >
+                            View details
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* JOB POSTING FEE PAYMENT INVOICE MODAL */}
       {showFeeInvoiceModal && pendingJobData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-2.5 sm:p-4">
@@ -5861,6 +7119,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         />
       )}
 
+      {/* STANDALONE WALLET DEPOSIT MODAL */}
+      {openStandaloneDepositModal && (
+        <WalletDepositModal
+          isOpen={true}
+          initialAmount={standaloneDepositAmount}
+          attachedPlan={standaloneDepositPlan}
+          currentWalletBalance={Number(currentUser.walletBalance || 0)}
+          onClose={() => {
+            setOpenStandaloneDepositModal(false);
+            setStandaloneDepositPlan(null);
+          }}
+          onDepositWallet={async (depositData) => {
+            if (onDepositFunds) {
+              return await onDepositFunds(depositData);
+            }
+            return { success: false, message: 'Deposit service unavailable.' };
+          }}
+        />
+      )}
+
       {/* DIRECT TOP-UP MODAL FOR PAID JOB PACKAGES NEEDING WALLET TOP-UP */}
       {jobTopUpTargetTx && (
         <WalletDepositModal
@@ -5881,6 +7159,154 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             return { success: false, message: 'Deposit service unavailable.' };
           }}
         />
+      )}
+
+      {/* PAYMENT TRANSACTION DETAILS & RESUBMIT MODAL */}
+      {selectedPaymentTransaction && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Payment transaction details">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-white">Payment Transaction Details</h3>
+                <p className="text-[11px] text-slate-400 mt-1">Reference: {selectedPaymentTransaction.transactionId || selectedPaymentTransaction.id}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white" aria-label="Close details"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {[
+                ['Date & Time', selectedPaymentTransaction.dateTime],
+                ['Transaction Type', selectedPaymentTransaction.type],
+                ['Amount', `${selectedPaymentTransaction.currency || 'PKR'} ${Number(selectedPaymentTransaction.amount || 0).toLocaleString()}`],
+                ['Payment Method', selectedPaymentTransaction.paymentMethod],
+                ['Status', getPaymentStatusPresentation(selectedPaymentTransaction.status).label],
+                ['Item / Campaign', selectedPaymentTransaction.jobTitleRef || selectedPaymentTransaction.adTitleRef || '—'],
+                ['Sender Name', selectedPaymentTransaction.senderName],
+                ['Sender Account / Phone', selectedPaymentTransaction.senderPhoneOrAccount],
+                ['Bank / Wallet', selectedPaymentTransaction.depositBankOrWalletName],
+                ['Verified At', selectedPaymentTransaction.verifiedAt],
+                ['Verified By', selectedPaymentTransaction.verifiedBy],
+                ['Admin Note', selectedPaymentTransaction.adminNote],
+                ['Rejection Reason', selectedPaymentTransaction.rejectionReason],
+                ['Proof Note', selectedPaymentTransaction.proofNote]
+              ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
+                <div key={label} className="p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
+                  <div className="text-slate-200 break-words">{String(value)}</div>
+                </div>
+              ))}
+            </div>
+            {(() => {
+              const txId = String(selectedPaymentTransaction.id);
+              const resolvedProofUrl = selectedPaymentTransaction.proofScreenshotUrl || loadedProofUrls[txId];
+              if (resolvedProofUrl) {
+                return (
+                  <div className="space-y-2">
+                    <div className="rounded-xl border border-slate-800 bg-slate-950 p-2 flex items-center justify-center">
+                      <img src={resolvedProofUrl} alt="Submitted payment receipt" className="max-h-60 object-contain rounded-lg" />
+                    </div>
+                    <a href={resolvedProofUrl} download={`receipt-${selectedPaymentTransaction.transactionId || txId}.jpg`} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                      <FileText className="w-4 h-4" /> Download submitted payment proof
+                    </a>
+                  </div>
+                );
+              }
+              if (loadingProofId === txId) {
+                return (
+                  <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Loading submitted payment proof...
+                  </div>
+                );
+              }
+              if ((selectedPaymentTransaction as any).hasProofScreenshot) {
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoadingProofId(txId);
+                      api.transactions.getProof(txId)
+                        .then((res) => {
+                          if (res?.success && res.proofScreenshotUrl) {
+                            setLoadedProofUrls((prev) => ({ ...prev, [txId]: res.proofScreenshotUrl as string }));
+                          }
+                        })
+                        .catch(() => {})
+                        .finally(() => setLoadingProofId((curr) => (curr === txId ? null : curr)));
+                    }}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4" /> View submitted payment proof
+                  </button>
+                );
+              }
+              return null;
+            })()}
+            {selectedPaymentTransaction.status === 'Failed' &&
+              (selectedPaymentTransaction as any).paymentResubmissionAllowed === true &&
+              (['Advertisement', 'Job Posting', 'Job Posting Fee'].includes(String(selectedPaymentTransaction.type)) || (selectedPaymentTransaction.type === 'Wallet Deposit' && (Boolean((selectedPaymentTransaction as any).requestedCampaignPurchase) || Boolean((selectedPaymentTransaction as any).requestedJobPurchase)))) &&
+              selectedPaymentTransaction.paymentMethod !== 'Wallet Balance' && (
+              <form onSubmit={async (event) => {
+                event.preventDefault();
+                if (paymentResubmitBusy) return;
+                setPaymentResubmitBusy(true);
+                setPaymentResubmitMessage('');
+                try {
+                  const result: any = await api.transactions.resubmit(String(selectedPaymentTransaction.id), { ...paymentResubmitDraft, customFieldValues: paymentResubmitCustomFields });
+                  if (!result?.success || !result.transaction) throw new Error(result?.message || 'Payment proof could not be resubmitted.');
+                  const updatedTx = result.transaction as PaymentTransaction;
+                  setPaymentTransactionOverrides((previous) => ({ ...previous, [String(updatedTx.id)]: updatedTx }));
+                  setSelectedPaymentTransaction(updatedTx);
+                  setPaymentResubmitMessage(result.message || 'Proof submitted for verification.');
+                } catch (error: any) {
+                  setPaymentResubmitMessage(error?.message || 'Payment proof could not be resubmitted.');
+                } finally {
+                  setPaymentResubmitBusy(false);
+                }
+              }} className="p-3 bg-amber-500/5 border border-amber-500/30 rounded-xl space-y-3">
+                <div>
+                  <h4 className="text-sm font-black text-amber-300">Resubmit payment proof</h4>
+                  <p className="text-[11px] text-slate-400 mt-1">Your original Purchase ID and selected amount/package will remain unchanged. Only new proof details are submitted.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input value={paymentResubmitDraft.transactionId} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, transactionId: event.target.value }))} placeholder="New transaction ID / reference" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                  <input value={paymentResubmitDraft.senderName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderName: event.target.value }))} placeholder="Sender / account holder name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                  <input value={paymentResubmitDraft.senderPhoneOrAccount} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, senderPhoneOrAccount: event.target.value }))} placeholder="Sender phone / account" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                  <input value={paymentResubmitDraft.depositBankOrWalletName} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, depositBankOrWalletName: event.target.value }))} placeholder="Bank / wallet name" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">New payment receipt (JPEG, PNG or WebP)</label>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 5 * 1024 * 1024) {
+                      setPaymentResubmitMessage('Receipt image must be 5 MB or smaller.');
+                      event.target.value = '';
+                      return;
+                    }
+                    readAndCompressReceiptImage(file, 5 * 1024 * 1024)
+                      .then((dataUrl) => setPaymentResubmitDraft((old) => ({ ...old, proofScreenshotUrl: dataUrl })))
+                      .catch(() => setPaymentResubmitMessage('Could not read the receipt image. Please select it again.'));
+                  }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white" />
+                </div>
+                {(enabledPaymentMethods.find((method) => method.name === selectedPaymentTransaction.paymentMethod || method.id === selectedPaymentTransaction.paymentMethod)?.customFields || []).map((field: any) => (
+                  <div key={String(field.id)} className="space-y-1">
+                    <label className="block text-[10px] font-bold text-slate-400">{field.label}{field.required ? ' *' : ''}</label>
+                    <input type={field.type === 'number' ? 'number' : 'text'} required={field.required === true} value={paymentResubmitCustomFields[String(field.id)] || ''} onChange={(event) => setPaymentResubmitCustomFields((old) => ({ ...old, [String(field.id)]: event.target.value }))} placeholder={field.placeholder || field.label} className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                  </div>
+                ))}
+                <textarea value={paymentResubmitDraft.proofNote} onChange={(event) => setPaymentResubmitDraft((old) => ({ ...old, proofNote: event.target.value }))} rows={2} placeholder="Payment note / additional proof details" className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs" />
+                <div className="flex justify-end">
+                  <button type="submit" disabled={paymentResubmitBusy} className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black">
+                    {paymentResubmitBusy ? 'Submitting...' : 'Resubmit same Purchase ID'}
+                  </button>
+                </div>
+              </form>
+            )}
+            {paymentResubmitMessage && <p className="text-[11px] text-amber-200">{paymentResubmitMessage}</p>}
+            <div className="flex justify-end pt-2 border-t border-slate-800">
+              <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold">Close</button>
+            </div>
+          </div>
+        </div>
       )}
 
       </div>

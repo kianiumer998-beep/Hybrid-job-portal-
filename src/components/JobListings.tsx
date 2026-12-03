@@ -26,7 +26,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Job, HomepagePrioritySlotConfig } from '../types/job';
-import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig } from '../types/ad';
+import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig, CampaignCustomizationConfig } from '../types/ad';
 import { getRotatedItems } from '../utils/adRotation';
 import { sanitizeJobTitle, sanitizeJobCompanyName, sanitizeJobTags } from '../utils/jobSanitizer';
 import { InlineFeedAd } from './ads/InlineFeedAd';
@@ -127,6 +127,7 @@ interface JobListingsProps {
   onPaidAdCta?: (ad: Advertisement) => void;
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
+  adTextLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const JobListings: React.FC<JobListingsProps> = ({
@@ -157,7 +158,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
   onJobsCta,
   onPaidAdCta,
   inlineMiniBar,
-  inlineMiniBarPosition = 'right'
+  inlineMiniBarPosition = 'right',
+  adTextLimits
 }) => {
   // Local state fallback if not controlled from parent
   const [internalPage, setInternalPage] = useState<number>(1);
@@ -292,6 +294,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
     (feedInlineRule.displayMode === 'manual' && (feedInlineRule.showOnCategory || feedInlineRule.showOnPlacement))
   );
   const feedInlineCtaPosition: 'top' | 'bottom' = feedInlineRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+  const showFeedEachCardCta = showAdOpportunity && feedInlineRule?.enabled !== false && Boolean(
+    feedInlineRule && (feedInlineRule.displayMode === 'each_card' || (feedInlineRule.displayMode === 'manual' && feedInlineRule.showOnEachCard))
+  );
+  const feedWithinCardCtaPosition = feedInlineRule?.withinCardCtaPosition || 'inline_heading';
   const jobTierRule = availablePaidJobTier ? adOpportunityDisplay?.jobTiers?.[availablePaidJobTier] : undefined;
   const showJobOpportunityCta = Boolean(availablePaidJobTier && onJobsCta) && jobTierRule?.enabled !== false && (
     !jobTierRule ||
@@ -1044,7 +1050,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
                   feedCardAppearance={feedCardAppearance}
                   feedInlineSettings={feedInlineSettings}
                   imageLayout={feedImageLayout}
-                  onPaidAdCta={onPaidAdCta}
+                  onPaidAdCta={showFeedEachCardCta ? (onPaidAdCta || onAdClick) : undefined}
+                  showEachCardCta={showFeedEachCardCta}
+                  withinCardCtaPosition={feedWithinCardCtaPosition}
+                  textLimits={adTextLimits}
                 />
               );
               adInsertedCount++;

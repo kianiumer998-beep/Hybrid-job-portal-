@@ -233,6 +233,7 @@ interface AdminDashboardProps {
   onUpdatePricingConfig?: (config: AdPricingConfig) => void | Promise<unknown>;
   campaignConfig?: CampaignCustomizationConfig;
   onUpdateCampaignConfig?: (config: CampaignCustomizationConfig) => void | Promise<unknown>;
+  onUpdatePricingAndCampaignConfig?: (pricing: AdPricingConfig, campaign: CampaignCustomizationConfig) => void | Promise<unknown>;
   onApproveAd?: (adId: string) => void;
   onRejectAd?: (adId: string, reason: string) => void;
   jobPostingPricing?: JobPostingPricingConfig;
@@ -941,6 +942,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdatePricingConfig,
   campaignConfig,
   onUpdateCampaignConfig,
+  onUpdatePricingAndCampaignConfig,
   onApproveAd,
   onRejectAd,
   landingConfig,
@@ -4166,6 +4168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onUpdatePricingConfig={onUpdatePricingConfig}
               campaignConfig={campaignConfig}
               onUpdateCampaignConfig={onUpdateCampaignConfig}
+              onUpdatePricingAndCampaignConfig={onUpdatePricingAndCampaignConfig}
               onSyncAuthoritativePricing={onSyncAuthoritativePricing}
               onUpdateCommConfig={handleUpdateCommConfig}
               canManagePricing={hasAdminUiPermission('finance.manage')}
@@ -4754,6 +4757,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onUpdatePricingConfig={onUpdatePricingConfig}
           campaignConfig={campaignConfig}
           onUpdateCampaignConfig={onUpdateCampaignConfig}
+          onUpdatePricingAndCampaignConfig={onUpdatePricingAndCampaignConfig}
           onApproveAd={onApproveAd}
           onRejectAd={onRejectAd}
           canManageAdConfiguration={hasAdminUiPermission('finance.manage')}
@@ -8221,6 +8225,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showFastTrackPresets === true}
                     disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
                     onChange={(e) => void handleToggleCampaignPolicy('showFastTrackPresets', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
+                  />
+                </div>
+                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-white">Campaign Format / Medium Selector</div>
+                    <div className="text-[11px] text-slate-400">Allow users to manually select format medium (visual banner, modal, toast, SMS) or hide to auto-derive from placement.</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Show Campaign Format and Medium Selector"
+                    checked={(campaignConfig || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG).formRules.showCampaignFormat !== false}
+                    disabled={isCampaignPolicySaving || !onUpdateCampaignConfig || !campaignConfig}
+                    onChange={(e) => void handleToggleCampaignPolicy('showCampaignFormat', e.target.checked)}
                     className="w-4 h-4 accent-emerald-500 rounded cursor-pointer disabled:opacity-50"
                   />
                 </div>

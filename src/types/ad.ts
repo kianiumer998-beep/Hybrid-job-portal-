@@ -16,6 +16,7 @@ export type AdPlacement =
 export type MiniBarDisplayLocation =
   | 'top-header'
   | 'below-top-header'
+  | 'below-navbar'
   | 'below-announcement'
   | 'above-promo-banner'
   | 'below-promo-banner'
@@ -26,6 +27,7 @@ export type MiniBarDisplayLocation =
 
 export type MiniBarYourAdHereSyncLocation =
   | 'top-header'
+  | 'below-navbar'
   | 'promo-discount-banner'
   | 'dynamic-announcement-card'
   | 'feed-inline';
@@ -423,6 +425,7 @@ export interface CampaignPlacementOption {
 }
 
 export type AdOpportunityDisplayMode = 'whole_category' | 'each_card' | 'placement_level' | 'manual';
+export type AdOpportunityWithinCardPosition = 'inline_heading' | 'top' | 'bottom';
 export interface AdOpportunityPlacementRule {
   enabled: boolean;
   displayMode: AdOpportunityDisplayMode;
@@ -430,6 +433,7 @@ export interface AdOpportunityPlacementRule {
   showOnPlacement: boolean;
   showOnEachCard: boolean;
   ctaPosition?: 'top' | 'bottom';
+  withinCardCtaPosition?: AdOpportunityWithinCardPosition;
 }
 export interface AdOpportunityDisplayConfig { jobTiers: Record<'vip' | 'pinned' | 'featured' | 'urgent' | 'future', AdOpportunityPlacementRule>; adPlacements: Record<string, AdOpportunityPlacementRule>; }
 export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig = {
@@ -441,14 +445,15 @@ export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig =
   future: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' }
  },
  adPlacements: {
-  'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'toast-float': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'promo-discount-banner': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
-  'dynamic-announcement-card': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top' },
+  'top-header': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'below-navbar': { enabled: false, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'top-header-mini-bar': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'feed-inline': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  sidebar: { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'popup-modal': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'toast-float': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'promo-discount-banner': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
+  'dynamic-announcement-card': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
  }
 };
 export interface CampaignCustomizationConfig {
@@ -480,6 +485,7 @@ export interface CampaignCustomizationConfig {
     showBadgeField?: boolean;
     showDurationSelector?: boolean;
     showFastTrackPresets?: boolean;
+    showCampaignFormat?: boolean;
   };
   textLimits?: {
     headingMaxLength: number;
@@ -487,14 +493,17 @@ export interface CampaignCustomizationConfig {
     badgeMaxLength: number;
     ctaLabelMaxLength: number;
     enabled: boolean;
+    enableDisplayWordLimits?: boolean;
+    displayHeadingMaxWords?: number;
+    displayDescriptionMaxWords?: number;
   };
 }
 
 export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   {
     id: 'all',
-    name: 'All Portal Pages (Site-Wide)',
-    description: 'Displays across header and global notifications on every page.',
+    name: 'All Pages (Entire Site)',
+    description: 'Shown across all pages of the website.',
     routePath: '#all',
     iconName: 'Globe',
     isEnabled: true,
@@ -508,7 +517,7 @@ export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   {
     id: 'alerts',
     name: 'Job Alerts Page',
-    description: 'Target users actively subscribing to daily/weekly career alerts.',
+    description: 'Shown on the Job Alerts subscription page.',
     routePath: '#alerts',
     iconName: 'Bell',
     isEnabled: true,
@@ -521,8 +530,8 @@ export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   },
   {
     id: 'jobs',
-    name: 'Explore Jobs Search Feed',
-    description: 'High intent applicants browsing verified jobs and filters.',
+    name: 'Jobs & Home Page',
+    description: 'Shown on the main Jobs & Landing page.',
     routePath: '#jobs',
     iconName: 'Briefcase',
     isEnabled: true,
@@ -535,8 +544,8 @@ export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   },
   {
     id: 'cv',
-    name: 'ATS CV & Resume Builder',
-    description: 'Job seekers actively building, formatting, and scoring CVs.',
+    name: 'CV Builder Page',
+    description: 'Shown on the Resume & CV Builder page.',
     routePath: '#cv',
     iconName: 'FileText',
     isEnabled: true,
@@ -549,8 +558,8 @@ export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   },
   {
     id: 'dashboard',
-    name: 'User Account Dashboard',
-    description: 'Registered candidates and employers checking application statuses.',
+    name: 'User Dashboard',
+    description: 'Shown inside user and employer account dashboards.',
     routePath: '#dashboard',
     iconName: 'Users',
     isEnabled: true,
@@ -563,8 +572,8 @@ export const DEFAULT_PORTAL_PAGES_CONFIG: PortalPageConfig[] = [
   },
   {
     id: 'detail-modal',
-    name: 'Job Detail Popup Modal',
-    description: 'Shown when an applicant opens a specific job description modal.',
+    name: 'Job Details Popup',
+    description: 'Shown when a visitor opens a job details window.',
     routePath: '#jobs',
     iconName: 'Layers',
     isEnabled: true,
@@ -681,24 +690,26 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
   {
     id: 'top-header',
     name: 'Top Header Announcement Banner',
-    description: 'Sticky banner above the main portal navigation. Highest visibility across screens.',
+    description: 'Banner displayed at the very top of portal pages.',
     type: 'banner',
     multiplier: 1.25,
     iconName: 'Megaphone',
     badge: 'High CTR',
     isEnabled: true,
+    allowedPageIds: ['all', 'jobs', 'alerts', 'cv', 'dashboard', 'detail-modal'],
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 6, sequenceMode: 'sequential_per_visit' }
   },
   {
     id: 'top-header-mini-bar',
-    name: 'Your Ad Here Mini Commercial Bar',
-    description: 'Compact paid commercial message shown beside the existing Your Ad Here button without increasing the header row height.',
+    name: 'Mini Scrolling Bar (Top / Sticky Header)',
+    description: 'Slim scrolling text bar beside or below the header without expanding bar height.',
     type: 'banner',
     multiplier: 0.85,
     iconName: 'Megaphone',
     badge: 'Compact Header Slot',
     isEnabled: false,
     maxConcurrentSlots: 1,
+    allowedPageIds: ['all', 'jobs', 'alerts', 'cv', 'dashboard'],
     miniBarHeightPx: 28,
     miniBarLocations: ['top-header'],
     miniBarScrollDirection: 'right-to-left',
@@ -711,8 +722,8 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
   },
   {
     id: 'feed-inline',
-    name: 'Job Listings Feed Inline Card',
-    description: 'Blended seamlessly between job postings in search results and category feeds.',
+    name: 'Jobs Feed Inline Card',
+    description: 'Appears between job listings on the Jobs & Home page.',
     type: 'banner',
     multiplier: 1.0,
     iconName: 'Layers',
@@ -723,51 +734,55 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
   },
   {
     id: 'popup-modal',
-    name: 'Centered Pop-up Lightbox Modal',
-    description: 'Prominent lightbox dialog overlay on entering target pages or job alert signups.',
+    name: 'Pop-up Window Ad',
+    description: 'Centered pop-up window when visitors open selected pages.',
     type: 'popup',
     multiplier: 1.5,
     iconName: 'Sparkles',
     badge: 'Maximum Impact',
     isEnabled: true,
+    allowedPageIds: ['all', 'jobs', 'alerts', 'cv', 'dashboard'],
     rotationSettings: { enabled: true, autoRotateTimed: false, intervalSeconds: 8, sequenceMode: 'sequential_per_visit' }
   },
   {
     id: 'toast-float',
-    name: 'Floating Toast Notification (Bottom-Right)',
-    description: 'Non-intrusive floating alert card with animated entry in the corner.',
+    name: 'Corner Floating Notification',
+    description: 'Small floating alert box in the bottom-right corner.',
     type: 'notification',
     multiplier: 0.9,
     iconName: 'Bell',
     badge: 'Subtle Alert',
     isEnabled: true,
+    allowedPageIds: ['all', 'jobs', 'alerts', 'cv', 'dashboard'],
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 6, sequenceMode: 'sequential_per_visit' }
   },
   {
     id: 'sidebar',
-    name: 'Sidebar & Filter Widget Card',
-    description: 'Pinned alongside job search filters and alert subscription widgets.',
+    name: 'Sidebar Ad Card',
+    description: 'Pinned side card next to job listings on the Jobs & Home page.',
     type: 'text',
     multiplier: 0.75,
     iconName: 'Smartphone',
     badge: 'Desktop & Tablet',
     isEnabled: true,
+    allowedPageIds: ['jobs'],
     rotationSettings: { enabled: true, autoRotateTimed: true, intervalSeconds: 6, sequenceMode: 'sequential_per_visit' }
   },
   {
     id: 'sms-broadcast',
-    name: 'Direct SMS Text Message Broadcast',
-    description: 'Direct cellular SMS broadcast sent to registered job seeker phone numbers.',
+    name: 'Direct SMS Broadcast',
+    description: 'Direct mobile SMS sent to registered job seeker phone numbers.',
     type: 'sms',
     multiplier: 1.1,
     iconName: 'Send',
     badge: 'Direct Phone',
-    isEnabled: true
+    isEnabled: true,
+    allowedPageIds: ['all']
   },
   {
     id: 'promo-discount-banner',
-    name: 'Promotional Discount Banner',
-    description: 'Paid discount promotion shown in the landing page promotional banner section.',
+    name: 'Home Page Promo Banner',
+    description: 'Discount promotion banner shown on the Jobs & Home page.',
     type: 'banner',
     multiplier: 1.15,
     iconName: 'Tag',
@@ -779,8 +794,8 @@ export const DEFAULT_PLACEMENT_OPTIONS: CampaignPlacementOption[] = [
   },
   {
     id: 'dynamic-announcement-card',
-    name: 'Dynamic Announcement Card',
-    description: 'Paid image or text announcement card shown with the landing page announcements.',
+    name: 'Home Page Announcement Card',
+    description: 'Featured announcement card shown on the Jobs & Home page.',
     type: 'banner',
     multiplier: 1.0,
     iconName: 'Layers',
@@ -895,14 +910,18 @@ export const DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG: CampaignCustomizationConfig 
     showLiveSlotAvailability: true,
     showBadgeField: true,
     showDurationSelector: true,
-    showFastTrackPresets: false
+    showFastTrackPresets: false,
+    showCampaignFormat: true
   },
   textLimits: {
     headingMaxLength: 60,
     descriptionMaxLength: 200,
     badgeMaxLength: 30,
     ctaLabelMaxLength: 30,
-    enabled: true
+    enabled: true,
+    enableDisplayWordLimits: false,
+    displayHeadingMaxWords: 10,
+    displayDescriptionMaxWords: 20
   }
 };
 
@@ -1562,20 +1581,46 @@ export function getPlacementDisplayName(placement: AdPlacement): string {
 export function getPageDisplayName(page: AdTargetPage): string {
   switch (page) {
     case 'all':
-      return 'All Pages (Site-Wide)';
+      return 'All Pages (Entire Site)';
     case 'jobs':
-      return 'Explore Jobs Feed';
+      return 'Jobs & Home Page';
     case 'cv':
-      return 'ATS CV Builder';
+      return 'CV Builder Page';
     case 'alerts':
       return 'Job Alerts Page';
     case 'dashboard':
-      return 'User Account Dashboard';
+      return 'User Dashboard';
     case 'detail-modal':
-      return 'Job Detail Modal';
+      return 'Job Details Popup';
     default:
       return page;
   }
+}
+
+export function truncateDisplayWords(
+  text: string | undefined | null,
+  maxWords?: number,
+  enabled: boolean = true
+): string {
+  const raw = typeof text === 'string' ? text.trim() : '';
+  if (!raw || !enabled) return raw;
+  const limit = Math.floor(Number(maxWords) || 0);
+  if (limit <= 0) return raw;
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length <= limit) return raw;
+  return `${words.slice(0, limit).join(' ')}…`;
+}
+
+export function getAllowedPageIdsForPlacement(
+  placement: AdPlacement,
+  placementOption?: Partial<CampaignPlacementOption> | null
+): string[] | undefined {
+  if (placement === 'feed-inline') return ['jobs'];
+  if (Array.isArray(placementOption?.allowedPageIds) && placementOption.allowedPageIds.length > 0) {
+    return placementOption.allowedPageIds;
+  }
+  const fallback = DEFAULT_PLACEMENT_OPTIONS.find((item) => item.id === placement);
+  return fallback?.allowedPageIds;
 }
 
 /**

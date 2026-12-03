@@ -426,7 +426,11 @@ function validateUserDashboardNavigationConfig(raw: any): { valid: boolean; mess
     }
     quickActions.push({ id, label, icon, destination, enabled: item.enabled, mobile: item.mobile, desktop: item.desktop });
   }
-  return { valid: true, config: { enabledModes, defaultMode, allowModeSwitching: raw.allowModeSwitching, quickActions } };
+  const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default'];
+  const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive'];
+  const overviewStyle = validDesktopStyles.includes(raw.overviewStyle) ? raw.overviewStyle : 'saas_clean';
+  const mobileOverviewStyle = validMobileStyles.includes(raw.mobileOverviewStyle) ? raw.mobileOverviewStyle : 'mobile_app_profile';
+  return { valid: true, config: { enabledModes, defaultMode, allowModeSwitching: raw.allowModeSwitching, overviewStyle, mobileOverviewStyle, quickActions } };
 }
 
 // Public read exposes presentation settings only. Updates require settings.manage permission.

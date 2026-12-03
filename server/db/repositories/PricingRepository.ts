@@ -694,6 +694,10 @@ function deepMergePricing(base: any, incoming: any): any {
         ...(base.campaignCustomizationConfig?.feedInlineSettings || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.feedInlineSettings),
         ...(src.campaignCustomizationConfig?.feedInlineSettings || {})
       },
+      textLimits: {
+        ...(base.campaignCustomizationConfig?.textLimits || DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG.textLimits),
+        ...(src.campaignCustomizationConfig?.textLimits || {})
+      },
       adOpportunityDisplay: (() => {
         const baseDisplay = base.campaignCustomizationConfig?.adOpportunityDisplay || DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG;
         const srcDisplay = src.campaignCustomizationConfig?.adOpportunityDisplay || {};
@@ -980,6 +984,12 @@ export class PricingRepository {
             throw new Error(`Placement ${option.id} allowedDurationIds must be an array of valid duration package ids.`);
           }
         }
+        if (option.allowedPageIds !== undefined) {
+          const validPageIds = new Set(['all', 'jobs', 'blogs', 'about', 'post-job', 'cv-builder', 'ad-campaign']);
+          if (!Array.isArray(option.allowedPageIds) || option.allowedPageIds.some((id: unknown) => typeof id !== 'string' || !validPageIds.has(id.trim()))) {
+            throw new Error(`Placement ${option.id} allowedPageIds contains an invalid target page id.`);
+          }
+        }
         if (option.percentageUpliftPercent !== undefined) validateNonNegativeNumber(option.percentageUpliftPercent, `campaignPlacement.${option.id}.percentageUpliftPercent`, 1000);
         if (option.multiplier !== undefined) validateNonNegativeNumber(option.multiplier, `campaignPlacement.${option.id}.multiplier`, 100);
         if (option.isEnabled !== undefined && typeof option.isEnabled !== 'boolean') throw new Error(`Placement ${option.id} isEnabled must be a boolean.`);
@@ -1074,7 +1084,7 @@ export class PricingRepository {
         }
         if (option.miniBarLocations !== undefined) {
           const validMiniBarLocs = new Set([
-            'top-header', 'below-top-header', 'below-announcement',
+            'top-header', 'below-top-header', 'below-navbar', 'below-announcement',
             'above-promo-banner', 'below-promo-banner',
             'above-announcement-campaign', 'below-announcement-campaign',
             'before-job-feed', 'inline-job-feed'
@@ -1087,7 +1097,7 @@ export class PricingRepository {
           throw new Error(`Placement ${option.id} miniBarSyncWithYourAdHere must be a boolean.`);
         }
         if (option.miniBarYourAdHereSyncLocations !== undefined) {
-          const validSyncLocs = new Set(['top-header', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline']);
+          const validSyncLocs = new Set(['top-header', 'below-navbar', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline']);
           if (!Array.isArray(option.miniBarYourAdHereSyncLocations) || option.miniBarYourAdHereSyncLocations.some((loc: any) => !validSyncLocs.has(String(loc)))) {
             throw new Error(`Placement ${option.id} miniBarYourAdHereSyncLocations contains an unsupported placement id.`);
           }
@@ -1129,6 +1139,31 @@ export class PricingRepository {
           if (rule.ctaPosition !== undefined && !['top', 'bottom'].includes(String(rule.ctaPosition))) {
             throw new Error(`adOpportunityDisplay.${ruleKey}.ctaPosition must be top or bottom.`);
           }
+          if (rule.withinCardCtaPosition !== undefined && !['inline_heading', 'top', 'bottom'].includes(String(rule.withinCardCtaPosition))) {
+            throw new Error(`adOpportunityDisplay.${ruleKey}.withinCardCtaPosition must be inline_heading, top, or bottom.`);
+          }
+        }
+      }
+    }
+
+    if (updates.campaignCustomizationConfig?.textLimits !== undefined) {
+      const tl = updates.campaignCustomizationConfig.textLimits;
+      if (!tl || typeof tl !== 'object' || Array.isArray(tl)) {
+        throw new Error('campaignCustomizationConfig.textLimits must be an object.');
+      }
+      if (tl.enableDisplayWordLimits !== undefined && typeof tl.enableDisplayWordLimits !== 'boolean') {
+        throw new Error('textLimits.enableDisplayWordLimits must be a boolean.');
+      }
+      if (tl.displayHeadingMaxWords !== undefined) {
+        const hw = Number(tl.displayHeadingMaxWords);
+        if (!Number.isInteger(hw) || hw < 1 || hw > 50) {
+          throw new Error('textLimits.displayHeadingMaxWords must be an integer between 1 and 50.');
+        }
+      }
+      if (tl.displayDescriptionMaxWords !== undefined) {
+        const dw = Number(tl.displayDescriptionMaxWords);
+        if (!Number.isInteger(dw) || dw < 2 || dw > 150) {
+          throw new Error('textLimits.displayDescriptionMaxWords must be an integer between 2 and 150.');
         }
       }
     }

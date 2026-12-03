@@ -17,7 +17,7 @@ interface QuickAction {
 interface UserGlobalQuickActionsProps {
   currentUser: { id?: string; role?: string } | null;
   activeTab: GlobalTab;
-  onNavigateTab: (tab: GlobalTab) => void;
+  onNavigateTab: (tab: GlobalTab, options?: { scrollToId?: string; dashboardPath?: string }) => void;
 }
 
 const DEFAULT_ACTIONS: QuickAction[] = [
@@ -67,11 +67,12 @@ export const UserGlobalQuickActions: React.FC<UserGlobalQuickActionsProps> = ({
     const route = USER_DASHBOARD_ROUTES[id];
     if (!route) return;
     if (route.globalTab) {
-      onNavigateTab(route.globalTab);
+      onNavigateTab(route.globalTab, route.globalTab === 'jobs' ? { scrollToId: 'jobs-section' } : undefined);
       return;
     }
-    window.history.pushState({}, '', getUserDashboardPath(id));
-    onNavigateTab('dashboard');
+    const targetPath = getUserDashboardPath(id);
+    window.history.pushState({}, '', targetPath);
+    onNavigateTab('dashboard', { dashboardPath: targetPath });
   };
 
 

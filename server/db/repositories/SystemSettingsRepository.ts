@@ -384,10 +384,12 @@ export class SystemSettingsRepository {
   }
 
   static async getUserDashboardNavigationConfig(): Promise<any> {
-    return this.getSetting('user_dashboard_navigation_config', {
+    const defaultData = {
       enabledModes: ['classic', 'professional', 'new', 'classic-new'],
       defaultMode: 'professional',
       allowModeSwitching: true,
+      overviewStyle: 'saas_clean',
+      mobileOverviewStyle: 'mobile_app_profile',
       quickActions: [
         { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
         { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -395,13 +397,27 @@ export class SystemSettingsRepository {
         { id: 'mem-whatsapp', label: 'Alerts', icon: 'Bell', destination: '/alerts', enabled: true, mobile: true, desktop: false },
         { id: 'acc-profile', label: 'Account', icon: 'User', destination: '/user/dashboard/acc-profile', enabled: true, mobile: true, desktop: false }
       ]
-    });
+    };
+    const stored = await this.getSetting('user_dashboard_navigation_config', defaultData);
+    return {
+      ...defaultData,
+      ...stored,
+      overviewStyle: stored?.overviewStyle || 'saas_clean',
+      mobileOverviewStyle: stored?.mobileOverviewStyle || 'mobile_app_profile'
+    };
   }
 
   static async saveUserDashboardNavigationConfig(config: any): Promise<any> {
-    await this.saveSetting('user_dashboard_navigation_config', config);
+    const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default'];
+    const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive'];
+    const sanitized = {
+      ...config,
+      overviewStyle: validDesktopStyles.includes(config?.overviewStyle) ? config.overviewStyle : 'saas_clean',
+      mobileOverviewStyle: validMobileStyles.includes(config?.mobileOverviewStyle) ? config.mobileOverviewStyle : 'mobile_app_profile'
+    };
+    await this.saveSetting('user_dashboard_navigation_config', sanitized);
     const verified = await this.getSetting<any>('user_dashboard_navigation_config', null);
-    if (!verified || JSON.stringify(verified) !== JSON.stringify(config)) {
+    if (!verified || JSON.stringify(verified) !== JSON.stringify(sanitized)) {
       throw new Error('Database readback verification failed for user dashboard navigation settings.');
     }
     return verified;

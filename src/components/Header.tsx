@@ -21,6 +21,7 @@ interface HeaderProps {
   onOpenCountryModal?: () => void;
   dashboardMenuOpen?: boolean;
   onToggleDashboardMenu?: () => void;
+  belowHeaderSlot?: React.ReactNode;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -41,7 +42,8 @@ export const Header: React.FC<HeaderProps> = ({
   selectedCountryFlag,
   onOpenCountryModal,
   dashboardMenuOpen = false,
-  onToggleDashboardMenu
+  onToggleDashboardMenu,
+  belowHeaderSlot
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const bellBadgeCount = unreadNotificationsCount > 0 ? unreadNotificationsCount : activeAdsCount;
@@ -329,6 +331,9 @@ export const Header: React.FC<HeaderProps> = ({
 
         </div>
       </div>
+
+      {/* Flush below-navbar bar (Mini Bar / Your Ad Here) stays attached to sticky header with zero gap */}
+      {belowHeaderSlot}
 
       {/* Mobile & Tablet Navigation Dropdown */}
       {mobileMenuOpen && (

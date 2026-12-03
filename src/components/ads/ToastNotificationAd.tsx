@@ -8,7 +8,10 @@ import {
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   isAdCurrentlyRunning,
-  AdOpportunityDisplayConfig
+  AdOpportunityDisplayConfig,
+  AdOpportunityWithinCardPosition,
+  CampaignCustomizationConfig,
+  truncateDisplayWords
 } from '../../types/ad';
 import {
   PlacementBackgroundLayer,
@@ -29,6 +32,7 @@ interface ToastNotificationAdProps {
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   rotationSettings?: PlacementRotationConfig;
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
@@ -40,7 +44,8 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
   imageLayout,
   onAdClick,
   onNavigateTab,
-  rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG
+  rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  textLimits
 }) => {
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'toast-float': imageLayout } : { 'toast-float': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['toast-float'] },
@@ -55,6 +60,8 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
     toastRule.displayMode === 'whole_category' ||
     (toastRule.displayMode === 'manual' && (toastRule.showOnEachCard || toastRule.showOnPlacement || toastRule.showOnCategory))
   );
+  const toastWithinCardPos: AdOpportunityWithinCardPosition = toastRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const [dismissedToastIds, setDismissedToastIds] = useState<string[]>([]);
   const [isReady, setIsReady] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -132,6 +139,45 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
     ? getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-3', 'items-center')
     : 'flex flex-row items-start gap-3';
 
+  const renderToastEachCta = (extraClass = '') => (
+    showToastOpportunityCta ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onAdClick({
+            id: 'demo-your-ad-here-toast',
+            title: 'Your Ad Here — Floating Notification',
+            type: 'notification',
+            placement: 'toast-float',
+            targetPages: ['all'],
+            status: 'active',
+            approvalStatus: 'Approved',
+            submittedByUserId: 'system-demo',
+            submittedByUserName: 'Platform Promotion',
+            headline: 'Your Ad Here',
+            bodyText: 'Reach candidates with floating alert ads.',
+            badgeText: 'Advertise Here',
+            ctaText: 'Choose Ad Package',
+            ctaUrl: '',
+            theme: 'amber',
+            dismissable: true,
+            impressions: 0,
+            clicks: 0,
+            createdAt: new Date().toISOString(),
+            durationUnit: 'days',
+            durationValue: 1
+          } as Advertisement);
+        }}
+        className={`px-2 py-0.5 rounded-full border border-amber-400/60 bg-amber-400/15 text-[9px] font-black text-amber-200 hover:bg-amber-400/25 cursor-pointer shrink-0 ${extraClass}`}
+      >
+        Your Ad Here →
+      </button>
+    ) : null
+  );
+  const displayHeadline = truncateDisplayWords(visibleAd.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+  const displayBody = truncateDisplayWords(visibleAd.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+
   return (
     <div
       onMouseEnter={() => setIsPaused(true)}
@@ -146,6 +192,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
           layout={effectiveImageLayout}
         />
       )}
+      {toastWithinCardPos === 'top' && renderToastEachCta('absolute top-3 right-11 z-20')}
       <div
         style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
         className={`relative z-10 ${toastRowClass}`}
@@ -168,27 +215,30 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
         ) : null}
 
         {/* Text Content */}
-        <div className={`flex-1 min-w-0 ${isSideSplit && hasToastMedia ? '' : 'w-full'} pr-4`}>
-          <div className="flex items-center space-x-2 mb-1">
-            <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              {visibleAd.badgeText || 'Job Alert'}
-            </span>
-            {orderedCandidates.length > 1 ? (
-              <span className="text-[10px] text-slate-400 font-mono font-bold">
-                {safeIndex + 1}/{orderedCandidates.length}
+        <div className={`flex-1 min-w-0 ${isSideSplit && hasToastMedia ? '' : 'w-full'} pr-5`}>
+          <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
+            <div className="flex items-center space-x-2">
+              <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                {visibleAd.badgeText || 'Job Alert'}
               </span>
-            ) : (
-              <span className="text-[10px] text-slate-500">Just now</span>
-            )}
+              {orderedCandidates.length > 1 ? (
+                <span className="text-[10px] text-slate-400 font-mono font-bold">
+                  {safeIndex + 1}/{orderedCandidates.length}
+                </span>
+              ) : (
+                <span className="text-[10px] text-slate-500">Just now</span>
+              )}
+            </div>
+            {toastWithinCardPos === 'inline_heading' && renderToastEachCta()}
           </div>
 
           <h4 className="text-xs font-bold text-white group-hover:text-emerald-300 transition-colors line-clamp-2">
-            {visibleAd.headline}
+            {displayHeadline}
           </h4>
 
-          {visibleAd.bodyText && (
+          {displayBody && (
             <p className="text-[11px] text-slate-300 mt-1 line-clamp-2 leading-tight">
-              {visibleAd.bodyText}
+              {displayBody}
             </p>
           )}
 
@@ -200,40 +250,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
               </div>
             ) : <span />}
 
-            {showToastOpportunityCta && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAdClick({
-                    id: 'demo-your-ad-here-toast',
-                    title: 'Your Ad Here — Floating Notification',
-                    type: 'notification',
-                    placement: 'toast-float',
-                    targetPages: ['all'],
-                    status: 'active',
-                    approvalStatus: 'Approved',
-                    submittedByUserId: 'system-demo',
-                    submittedByUserName: 'Platform Promotion',
-                    headline: 'Your Ad Here',
-                    bodyText: 'Reach candidates with floating alert ads.',
-                    badgeText: 'Advertise Here',
-                    ctaText: 'Choose Ad Package',
-                    ctaUrl: '',
-                    theme: 'amber',
-                    dismissable: true,
-                    impressions: 0,
-                    clicks: 0,
-                    createdAt: new Date().toISOString(),
-                    durationUnit: 'days',
-                    durationValue: 1
-                  } as Advertisement);
-                }}
-                className="px-2 py-0.5 rounded-full border border-amber-400/60 bg-amber-400/15 text-[9px] font-black text-amber-200 hover:bg-amber-400/25 cursor-pointer shrink-0"
-              >
-                Your Ad Here →
-              </button>
-            )}
+            {toastWithinCardPos === 'bottom' && renderToastEachCta()}
 
             {orderedCandidates.length > 1 && (
               <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>

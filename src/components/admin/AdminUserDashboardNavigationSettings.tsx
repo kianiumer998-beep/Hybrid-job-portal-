@@ -3,13 +3,24 @@ import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Mon
 import { api } from '../../services/api';
 
 type MenuMode = 'classic' | 'professional' | 'new' | 'classic-new';
+type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default';
+type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive';
 type QuickAction = { id: string; label: string; icon: string; destination: string; enabled: boolean; mobile: boolean; desktop: boolean };
-type Config = { enabledModes: MenuMode[]; defaultMode: MenuMode; allowModeSwitching: boolean; quickActions: QuickAction[] };
+type Config = {
+  enabledModes: MenuMode[];
+  defaultMode: MenuMode;
+  allowModeSwitching: boolean;
+  overviewStyle: OverviewDesktopStyle;
+  mobileOverviewStyle: OverviewMobileStyle;
+  quickActions: QuickAction[];
+};
 
 const DEFAULT_CONFIG: Config = {
   enabledModes: ['classic', 'professional', 'new', 'classic-new'],
   defaultMode: 'professional',
   allowModeSwitching: true,
+  overviewStyle: 'saas_clean',
+  mobileOverviewStyle: 'mobile_app_profile',
   quickActions: [
     { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
     { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -28,6 +39,7 @@ const DESTINATIONS = [
   ['emp-verification','Business Verification','/user/dashboard/emp-verification'],['ads-list','My Campaigns','/user/dashboard/ads-list'],
   ['ads-create','Create Campaign','/user/dashboard/ads-create'],['mem-wallet','Wallet & Balance','/user/dashboard/mem-wallet'],
   ['membership-plan','Membership & Plans','/user/dashboard/membership-plan'],['wallet-deposit','Add Funds / Deposit','/user/dashboard/wallet-deposit'],
+  ['mem-packages','My Packages & Subscriptions','/user/dashboard/mem-packages'],
   ['mem-history','Payment History','/user/dashboard/mem-history'],['mem-whatsapp','WhatsApp & Job Alerts','/alerts'],
   ['notifications-center','Notifications Center','/user/dashboard/notifications-center'],['acc-chat','Support Inbox','/user/dashboard/acc-chat'],
   ['acc-profile','Profile & Preferences','/user/dashboard/acc-profile'],['acc-security','Security & Password','/user/dashboard/acc-security']
@@ -97,6 +109,105 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
         <label className="flex items-center gap-2 self-end text-slate-300"><input type="checkbox" checked={config.allowModeSwitching} onChange={e => setConfig(p => ({...p, allowModeSwitching:e.target.checked}))}/> Allow users to switch enabled menu styles</label>
       </div>
       <p className="text-[10px] text-slate-500">When only one style is enabled, users will use it directly without a style comparison switcher.</p>
+    </div>
+    <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <h4 className="text-xs font-bold text-emerald-300">Desktop Overview Style (Login View)</h4>
+        <span className="text-[10px] text-slate-400">Controls what logged-in users see on desktop</span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.overviewStyle === 'saas_clean' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+          <input type="radio" name="overviewStyle" checked={config.overviewStyle === 'saas_clean'} onChange={() => setConfig(p => ({ ...p, overviewStyle: 'saas_clean' }))} className="mt-0.5 accent-emerald-500" />
+          <div>
+            <div className="font-bold text-white flex items-center gap-1.5">
+              <span>Clean SaaS Pro</span>
+              <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300">Default Recommended</span>
+            </div>
+            <div className="text-[10px] text-slate-400 mt-0.5">Top emerald hero banner with Golden Ribbon, 4 quick metric stat cards, Membership status with renewal &amp; upgrade, 2-column available packages &amp; alert channels, job recommendations &amp; recent transactions.</div>
+          </div>
+        </label>
+
+        <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.overviewStyle === 'saas_forest' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+          <input type="radio" name="overviewStyle" checked={config.overviewStyle === 'saas_forest'} onChange={() => setConfig(p => ({ ...p, overviewStyle: 'saas_forest' }))} className="mt-0.5 accent-emerald-500" />
+          <div>
+            <div className="font-bold text-white">SaaS Emerald Forest</div>
+            <div className="text-[10px] text-slate-400 mt-0.5">Deep forest glowing theme with "Dashboard Overview", top metrics strip, prominent membership card, "Your Account" sidebar widget, and streamlined packages &amp; jobs feed.</div>
+          </div>
+        </label>
+
+        <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.overviewStyle === 'saas_card_grid' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+          <input type="radio" name="overviewStyle" checked={config.overviewStyle === 'saas_card_grid'} onChange={() => setConfig(p => ({ ...p, overviewStyle: 'saas_card_grid' }))} className="mt-0.5 accent-emerald-500" />
+          <div>
+            <div className="font-bold text-white">Modern Card Grid</div>
+            <div className="text-[10px] text-slate-400 mt-0.5">"Welcome, [User]! Your dashboard at a glance" with Side-by-Side Premium Membership + Wallet Balance hero cards, Quick Stats 4-card row, and timeline activity.</div>
+          </div>
+        </label>
+
+        <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${(config.overviewStyle === 'classic_default' || config.overviewStyle === 'default') ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+          <input type="radio" name="overviewStyle" checked={config.overviewStyle === 'classic_default' || config.overviewStyle === 'default'} onChange={() => setConfig(p => ({ ...p, overviewStyle: 'classic_default' }))} className="mt-0.5 accent-emerald-500" />
+          <div>
+            <div className="font-bold text-white flex items-center gap-1.5">
+              <span>Classic Default (क्लासिक डिफ़ॉल्ट)</span>
+              <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-slate-800 text-slate-300 border border-slate-700">Original Layout</span>
+            </div>
+            <div className="text-[10px] text-slate-400 mt-0.5">पहले वाला मूल क्लासिक लेआउट: सदस्यता कार्ड, 4 त्वरित मेट्रिक्स, पैकेज कैटलॉग, अलर्ट चैनल्स, अनुशंसित नौकरियां और बिलिंग ट्रांजेक्शन तालिका।</div>
+          </div>
+        </label>
+      </div>
+
+      <div className="pt-2 border-t border-slate-800/80">
+        <div className="flex items-center justify-between mb-2">
+          <h4 className="text-xs font-bold text-emerald-300">Mobile Overview Style (App View)</h4>
+          <span className="text-[10px] text-slate-400">Controls what mobile &amp; tablet users see</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === 'classic_default' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === 'classic_default'} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: 'classic_default' }))} className="mt-0.5 accent-emerald-500" />
+            <div>
+              <div className="font-bold text-white flex items-center gap-1.5">
+                <span>Classic Default (क्लासिक डिफ़ॉल्ट)</span>
+                <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-slate-800 text-slate-300 border border-slate-700">Original Layout</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">मोबाइल के लिए पहले वाला मूल लेआउट जिसमें सदस्यता कार्ड, त्वरित मेट्रिक्स, पैकेज कैटलॉग, अलर्ट टॉगल, अनुशंसित नौकरियां और ट्रांजेक्शन सभी उपलब्ध हैं।</div>
+            </div>
+          </label>
+
+          <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === 'mobile_app_profile' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === 'mobile_app_profile'} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: 'mobile_app_profile' }))} className="mt-0.5 accent-emerald-500" />
+            <div>
+              <div className="font-bold text-white flex items-center gap-1.5">
+                <span>App Style 1: Profile &amp; Wallet Action</span>
+                <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300">Modern App</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Mobile app user banner with avatar, large clickable green Wallet Balance card, Premium Membership card with crown badge, 4-icon Quick Stats row, and recommended jobs.</div>
+            </div>
+          </label>
+
+          <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === 'mobile_app_packages' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === 'mobile_app_packages'} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: 'mobile_app_packages' }))} className="mt-0.5 accent-emerald-500" />
+            <div>
+              <div className="font-bold text-white">App Style 2: Welcome &amp; Instant Packages</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Welcome Back greeting, big green wallet card, prominent membership renew card, and 2-column available packages with instant "Subscribe" buttons.</div>
+            </div>
+          </label>
+
+          <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === 'mobile_compact_feed' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === 'mobile_compact_feed'} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: 'mobile_compact_feed' }))} className="mt-0.5 accent-emerald-500" />
+            <div>
+              <div className="font-bold text-white">App Style 3: Compact Native App &amp; Latest Jobs</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Top active plan status banner with arrow, 4 square Quick Stats buttons (Jobs, Ads, Alerts, Premium), and latest job stream cards with quick "View Details".</div>
+            </div>
+          </label>
+
+          <label className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === 'responsive' ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === 'responsive'} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: 'responsive' }))} className="mt-0.5 accent-emerald-500" />
+            <div>
+              <div className="font-bold text-white">Responsive Desktop Layout</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Adapts the desktop layout to mobile screens automatically using standard responsive columns.</div>
+            </div>
+          </label>
+        </div>
+      </div>
     </div>
     <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
       <div className="flex items-center justify-between gap-2"><h4 className="text-xs font-bold text-emerald-300">Quick Actions Manager</h4><span className="text-[10px] text-slate-500">{config.quickActions.length}/5</span></div>

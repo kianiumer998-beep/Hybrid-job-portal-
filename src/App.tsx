@@ -69,7 +69,7 @@ import {
   DEFAULT_JOB_POSTING_PRICING_CONFIG,
   FeePaymentData
 } from './types/job';
-import { Bell, Sparkles, CheckCircle2, Shield, Search, AlertTriangle, Info, CheckCircle, ArrowRight, X, Layers, Globe, MapPin, Zap } from 'lucide-react';
+import { Bell, Sparkles, CheckCircle2, Shield, Search, AlertTriangle, Info, CheckCircle, ArrowRight, X, Layers, Globe, MapPin, Zap, Crown } from 'lucide-react';
 import { SiteSeoConfig } from './types/adminSuite';
 import { INITIAL_SITE_SEO_CONFIG } from './data/mockAdminSuiteData';
 import { 
@@ -458,9 +458,44 @@ export default function App() {
     window.addEventListener('popstate', restoreTopLevelRoute);
     return () => window.removeEventListener('popstate', restoreTopLevelRoute);
   }, []);
-  const navigateGlobalTab = (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => {
-    const nextPath = tab === 'dashboard' ? '/user/dashboard/dash-overview' : tab === 'jobs' ? '/jobs' : `/${tab}`;
+  const pendingScrollTargetRef = useRef<string | null>(null);
+  const scrollToElementId = useCallback((elementId: string) => {
+    let attempts = 0;
+    const tryScroll = () => {
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        pendingScrollTargetRef.current = null;
+        return;
+      }
+      attempts += 1;
+      if (attempts < 12) {
+        window.requestAnimationFrame(tryScroll);
+      } else {
+        pendingScrollTargetRef.current = null;
+      }
+    };
+    window.requestAnimationFrame(tryScroll);
+  }, []);
+
+  const navigateGlobalTab = (
+    tab: 'jobs' | 'cv' | 'alerts' | 'dashboard',
+    options?: { scrollToId?: string; dashboardPath?: string }
+  ) => {
+    const nextPath =
+      tab === 'dashboard'
+        ? options?.dashboardPath ||
+          (window.location.pathname.startsWith('/user/dashboard')
+            ? window.location.pathname
+            : '/user/dashboard/dash-overview')
+        : tab === 'jobs'
+        ? '/jobs'
+        : `/${tab}`;
     if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
+    pendingScrollTargetRef.current = options?.scrollToId || null;
+    if (activeTab === tab && options?.scrollToId) {
+      scrollToElementId(options.scrollToId);
+    }
     setActiveTab(tab);
     setDashboardMenuOpen(false);
   };
@@ -491,6 +526,11 @@ export default function App() {
     } catch {}
     return true;
   });
+  useEffect(() => {
+    if (!showAdminView && pendingScrollTargetRef.current) {
+      scrollToElementId(pendingScrollTargetRef.current);
+    }
+  }, [activeTab, showAdminView, scrollToElementId]);
   const [dismissAnnouncement, setDismissAnnouncement] = useState<boolean>(false);
 
   // User Country Selection State (Pop-up on entry if not set)
@@ -952,6 +992,36 @@ export default function App() {
       }
     },
     [campaignConfig, applyAuthoritativePricing]
+  );
+
+  const handleUpdatePricingAndCampaignConfig = useCallback(
+    async (nextPricingConfig: AdPricingConfig, nextCampaignConfig: CampaignCustomizationConfig) => {
+      const previousPricing = pricingConfig;
+      const previousCampaign = campaignConfig;
+      setPricingConfig(nextPricingConfig);
+      setCampaignConfig(nextCampaignConfig);
+      try {
+        // Atomic single PUT prevents concurrent/sequential adPricingConfig responses
+        // from overwriting newly toggled campaign settings such as below-navbar Mini Bar.
+        const res = await api.pricing.update({
+          adPricingConfig: nextPricingConfig,
+          campaignCustomizationConfig: nextCampaignConfig
+        });
+        if (!res || !res.success) {
+          throw new Error(res?.message || 'Failed to update ad pricing and campaign configuration');
+        }
+        if (res.pricing) {
+          applyAuthoritativePricing(res.pricing);
+        }
+        return res;
+      } catch (err) {
+        console.error('[App] Failed to persist atomic pricing and campaign configuration:', err);
+        setPricingConfig(previousPricing);
+        setCampaignConfig(previousCampaign);
+        throw err;
+      }
+    },
+    [pricingConfig, campaignConfig, applyAuthoritativePricing]
   );
   
   const handleUpdateLandingConfig = useCallback(async (nextLandingConfig: LandingPageConfig) => {
@@ -1870,7 +1940,7 @@ export default function App() {
       setUserDashboardInitialJobTier(resolvedTier);
       setDashboardNavigationNonce((n) => n + 1);
       if (window.location.pathname.startsWith('/user/dashboard')) {
-        window.history.replaceState({}, '', '/user/dashboard/jobs-post');
+        window.history.replaceState({}, '', '/user/dashboard/emp-post');
       }
       setActiveTab('dashboard');
     } else {
@@ -3408,7 +3478,7 @@ export default function App() {
       setUserDashboardInitialJobTier(pending.priorityTier);
       setDashboardNavigationNonce((n) => n + 1);
       if (window.location.pathname.startsWith('/user/dashboard')) {
-        window.history.replaceState({}, '', '/user/dashboard/jobs-post');
+        window.history.replaceState({}, '', '/user/dashboard/emp-post');
       }
       setActiveTab('dashboard');
     } else {
@@ -4784,29 +4854,23 @@ export default function App() {
       mobileFontSize={miniBarOption?.miniBarMobileFontSize}
       showSponsoredLabel={miniBarOption?.miniBarShowSponsoredLabel !== false}
       heightPx={miniBarOption?.miniBarHeightPx ?? 28}
+      textLimits={campaignConfig.textLimits}
     />
   ) : null;
 
   const topSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
   const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
-  const topHeaderCategoryEligible =
+  const topHeaderOpportunityEnabled =
     topSectionEnabled &&
     topHeaderCfg?.isEnabled === true &&
+    campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false;
+  const topHeaderCategoryEligible =
+    topHeaderOpportunityEnabled &&
     isPlacementCategoryCtaEligible('top-header');
-  const hasRunningTopBanner = advertisements.some(
-    (ad) =>
-      isAdCurrentlyRunning(ad) &&
-      ad.placement === 'top-header' &&
-      (ad.targetPages.includes('all') || ad.targetPages.includes(activeTab))
-  );
-  const hasConfiguredTopBanner = advertisements.some(
-    (ad) => ad && ad.placement === 'top-header' && Boolean(ad.id) && !String(ad.id).startsWith('demo-')
-  );
   const isTopHeaderInlineSynced =
     miniBarSyncEnabled &&
     miniBarSyncLocations.includes('top-header') &&
-    topHeaderCategoryEligible &&
-    (hasRunningTopBanner || !hasConfiguredTopBanner);
+    topHeaderCategoryEligible;
 
   const miniBarShowsTopHeaderYourAdHere =
     miniBarEnabled && miniBarLocations.includes('top-header') && miniBarShowYourAdHere && !isTopHeaderInlineSynced;
@@ -4834,9 +4898,104 @@ export default function App() {
         mobileFontSize={miniBarOption?.miniBarMobileFontSize}
         showSponsoredLabel={miniBarOption?.miniBarShowSponsoredLabel !== false}
         heightPx={miniBarOption?.miniBarHeightPx ?? 28}
+        textLimits={campaignConfig.textLimits}
       />
     );
   };
+
+  const belowNavbarRule = campaignConfig.adOpportunityDisplay?.adPlacements?.['below-navbar'];
+  const belowNavbarCtaEnabled = Boolean(
+    belowNavbarRule?.enabled === true &&
+    (
+      belowNavbarRule.displayMode === 'whole_category' ||
+      belowNavbarRule.displayMode === 'placement_level' ||
+      belowNavbarRule.displayMode === 'each_card' ||
+      (belowNavbarRule.displayMode === 'manual' && (belowNavbarRule.showOnCategory || belowNavbarRule.showOnPlacement || belowNavbarRule.showOnEachCard))
+    )
+  );
+  const belowNavbarHasMiniBar = miniBarEnabled && miniBarLocations.includes('below-navbar');
+  const isBelowNavbarInlineSynced =
+    miniBarSyncEnabled &&
+    miniBarSyncLocations.includes('below-navbar') &&
+    belowNavbarCtaEnabled;
+
+  const handleBelowNavbarYourAdHereClick = () => {
+    const targetPlacement = miniBarEnabled ? 'top-header-mini-bar' : 'top-header';
+    void handleAdClick({
+      id: 'demo-your-ad-here-below-navbar',
+      title: 'Your Ad Here — Sticky Header Bar',
+      type: 'banner',
+      targetPages: ['all'],
+      placement: targetPlacement,
+      status: 'active',
+      approvalStatus: 'Approved',
+      submittedByUserId: 'system-demo',
+      submittedByUserName: 'Platform Promotion',
+      headline: 'Your Ad Here',
+      bodyText: 'Feature your campaign right beneath the sticky navigation bar.',
+      badgeText: 'Header Slot',
+      ctaText: 'Book Slot',
+      ctaUrl: '',
+      theme: 'amber',
+      dismissable: false,
+      impressions: 0,
+      clicks: 0,
+      createdAt: new Date().toISOString(),
+      durationUnit: 'days',
+      durationValue: 1
+    });
+  };
+
+  const belowNavbarCtaButton = belowNavbarCtaEnabled ? (
+    <button
+      type="button"
+      onClick={handleBelowNavbarYourAdHereClick}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer ${
+        isBelowNavbarInlineSynced ? '' : (miniBarSyncSide === 'left' ? 'mr-auto' : 'ml-auto')
+      }`}
+      aria-label="Advertise directly below the sticky navigation bar"
+    >
+      <Crown className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+      <span>{miniBarOption?.miniBarYourAdHereText?.trim() || 'Your Ad Here'}</span>
+      <ArrowRight className="h-2.5 w-2.5 shrink-0" />
+    </button>
+  ) : null;
+
+  const renderedBelowNavbarInlineMiniBar = isBelowNavbarInlineSynced ? renderInlineMiniBar('below-navbar') : null;
+  const renderedBelowNavbarMiniBar = !isBelowNavbarInlineSynced && belowNavbarHasMiniBar ? renderMiniBarAt('below-navbar') : null;
+  const shouldRenderBelowNavbarCtaRow =
+    !isBelowNavbarInlineSynced &&
+    belowNavbarCtaEnabled &&
+    (!renderedBelowNavbarMiniBar || !miniBarShowYourAdHere);
+
+  const belowNavbarSlot = (isBelowNavbarInlineSynced || renderedBelowNavbarMiniBar || shouldRenderBelowNavbarCtaRow) ? (
+    <div className="w-full m-0 p-0 border-t border-slate-800/80 bg-slate-950/95">
+      {isBelowNavbarInlineSynced ? (
+        <div className="max-w-7xl mx-auto w-full px-2 sm:px-6 flex items-center justify-between gap-2 py-0.5 text-white">
+          {miniBarSyncSide === 'left' ? (
+            <>
+              {belowNavbarCtaButton}
+              {renderedBelowNavbarInlineMiniBar}
+            </>
+          ) : (
+            <>
+              {renderedBelowNavbarInlineMiniBar}
+              {belowNavbarCtaButton}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {renderedBelowNavbarMiniBar}
+          {shouldRenderBelowNavbarCtaRow && (
+            <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-between py-0.5 text-white">
+              {belowNavbarCtaButton}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  ) : null;
 
   const hasHeroSectionEnabled = (landingConfig.sections || []).some((sec) => sec.isEnabled && sec.id === 'hero');
   const earlyAccessPosition = earlyAccessConfig?.displayPosition || earlyAccessConfig?.displayLocation || 'above_filters';
@@ -4925,7 +5084,7 @@ export default function App() {
           currentPage={activeTab}
           onAdClick={handleAdClick}
           onNavigateTab={setActiveTab}
-          showDemoCardIfEmpty={topHeaderCategoryEligible}
+          showDemoCardIfEmpty={topHeaderOpportunityEnabled}
           suppressEmptyPlaceholder={miniBarShowsTopHeaderYourAdHere}
           isEnabled={topHeaderCfg?.isEnabled !== false}
           bannerDimensions={campaignConfig.bannerDimensions}
@@ -4935,6 +5094,7 @@ export default function App() {
           rotationSettings={topHeaderCfg?.rotationSettings}
           maxConcurrentSlots={topHeaderCfg?.maxConcurrentSlots}
           adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+          textLimits={campaignConfig.textLimits}
           inlineMiniBar={isTopHeaderInlineSynced ? renderInlineMiniBar('top-header') : undefined}
           inlineMiniBarPosition={miniBarSyncSide}
         />
@@ -4985,6 +5145,7 @@ export default function App() {
         onOpenCountryModal={() => setShowCountryModal(true)}
         dashboardMenuOpen={dashboardMenuOpen}
         onToggleDashboardMenu={() => setDashboardMenuOpen(value => !value)}
+        belowHeaderSlot={belowNavbarSlot}
       />
 
       {/* Main View Area */}
@@ -5059,6 +5220,7 @@ export default function App() {
             onUpdatePricingConfig={handleUpdatePricingConfig}
             campaignConfig={campaignConfig}
             onUpdateCampaignConfig={handleUpdateCampaignConfig}
+            onUpdatePricingAndCampaignConfig={handleUpdatePricingAndCampaignConfig}
             onApproveAd={handleApproveAd}
             onRejectAd={handleRejectAd}
             jobPostingPricing={jobPostingPricing}
@@ -5191,6 +5353,7 @@ export default function App() {
                             showAdOpportunity={promoPlacementEnabled}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['promo-discount-banner']}
+                            textLimits={campaignConfig.textLimits}
                             inlineMiniBar={isPromoInlineSynced ? renderInlineMiniBar('promo-banner') : undefined}
                             inlineMiniBarPosition={miniBarSyncSide}
                             onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
@@ -5289,6 +5452,7 @@ export default function App() {
                             showAdOpportunity={announcementPlacementEnabled}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['dynamic-announcement-card']}
+                            textLimits={campaignConfig.textLimits}
                             inlineMiniBar={isAnnInlineSynced ? renderInlineMiniBar('announcement-card') : undefined}
                             inlineMiniBarPosition={miniBarSyncSide}
                             onPaidAdCta={(ad) => { void handlePaidAdCta(ad); }}
@@ -5326,7 +5490,7 @@ export default function App() {
                         activeFeedAdsForSync === 0 &&
                         feedSlotLimit > 0;
                       return (
-                        <div key="section-jobs-feed" id="jobs-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+                        <div key="section-jobs-feed" id="jobs-section" className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
                           {renderMiniBarAt('before-job-feed')}
                           {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}
@@ -5371,6 +5535,7 @@ export default function App() {
                             feedRotationSettings={feedOpt?.rotationSettings}
                             homepagePrioritySlotConfig={jobPostingPricing.homepagePrioritySlotConfig}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                            adTextLimits={campaignConfig.textLimits}
                             inlineMiniBar={isFeedInlineSynced ? renderInlineMiniBar('feed-inline') : undefined}
                             inlineMiniBarPosition={miniBarSyncSide}
                             onAdClick={handleAdClick}
@@ -5410,6 +5575,7 @@ export default function App() {
                                     onPaidAdCta={handleAdClick}
                                     adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                                     imageLayout={campaignConfig.placementImageLayouts?.['sidebar']}
+                                    textLimits={campaignConfig.textLimits}
                                     onNavigateTab={setActiveTab}
                                   />
                                 )}
@@ -5487,6 +5653,7 @@ export default function App() {
                 onDeleteDocument={handleDeleteUserDocument}
                 onLoadJobApplications={handleLoadEmployerJobApplications}
                 onUpdateApplicationStatus={handleUpdateEmployerApplicationStatus}
+                channelAvailability={channelAvailability}
                 onLogout={async () => {
                   await api.auth.logout();
                   try {
@@ -5766,6 +5933,7 @@ export default function App() {
         initialOpenCheckout={subscriptionInitialOpenCheckout}
         currentUser={currentUser}
         whatsappEnabledGlobal={channelAvailability.whatsapp}
+        channelAvailability={channelAvailability}
         onDepositWallet={handleDepositFunds}
         onNavigateToCampaigns={(placement, durationPresetId) => {
           const targetPlacement = (placement || subscriptionInitialPlacement) as import('./types/ad').AdPlacement | undefined;
@@ -5931,6 +6099,7 @@ export default function App() {
           onAdClick={handleAdClick}
           onNavigateTab={setActiveTab}
           adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+          textLimits={campaignConfig.textLimits}
         />
       )}
 
@@ -5945,6 +6114,7 @@ export default function App() {
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}
         adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+        textLimits={campaignConfig.textLimits}
       />
 
       {/* Slide-out Notifications / Announcements Drawer */}

@@ -9,7 +9,10 @@ import {
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   isAdCurrentlyRunning,
-  AdOpportunityDisplayConfig
+  AdOpportunityDisplayConfig,
+  AdOpportunityWithinCardPosition,
+  CampaignCustomizationConfig,
+  truncateDisplayWords
 } from '../../types/ad';
 import {
   PlacementBackgroundLayer,
@@ -33,6 +36,7 @@ interface RotatingPaidPromoAdsProps {
   onPromoBannerCta: (banner: PromoDiscountBanner) => void;
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = ({
@@ -46,7 +50,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   onPaidAdCta,
   onPromoBannerCta,
   inlineMiniBar,
-  inlineMiniBarPosition = 'right'
+  inlineMiniBarPosition = 'right',
+  textLimits
 }) => {
   const effectivePromoImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
@@ -64,6 +69,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   const showPromoEachCardCta = promoRuleEnabled && Boolean(
     promoRule && (promoRule.displayMode === 'each_card' || (promoRule.displayMode === 'manual' && promoRule.showOnEachCard))
   );
+  const promoWithinCardPosition: AdOpportunityWithinCardPosition = promoRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -181,6 +188,25 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
             const hasImage = showPromoImage && Boolean(ad.imageUrl);
             const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');
             const isTop = hasImage && effectivePromoImageLayout.layoutMode === 'top';
+            const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+            const displayBody = truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+            const renderPromoEachCta = (extraClass = '') => (
+              showPromoEachCardCta ? (
+                <button
+                  type="button"
+                  onClick={() => onPromoBannerCta({
+                    id: 'promo-ad-opportunity',
+                    title: 'Your Ad Here — Promotional Banner',
+                    description: 'Promote your campaign in the promotional banner placement.',
+                    discountPercent: 0,
+                    ctaText: 'Choose Ad Package'
+                  } as PromoDiscountBanner)}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/70 bg-slate-950/90 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer ${extraClass}`}
+                >
+                  <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" /> Your Ad Here
+                </button>
+              ) : null
+            );
             return (
               <div
                 key={ad.id}
@@ -194,6 +220,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                     layout={effectivePromoImageLayout}
                   />
                 )}
+                {promoWithinCardPosition === 'top' && renderPromoEachCta('absolute top-2 right-3 z-20')}
+                {promoWithinCardPosition === 'bottom' && renderPromoEachCta('absolute bottom-2 right-3 z-20')}
                 <div
                   className={`relative z-10 ${
                     isSideSplit
@@ -213,7 +241,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                     />
                   )}
                   <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}>
-                    <div className="space-y-2 min-w-0">
+                    <div className="space-y-2 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30">
                           {ad.badgeText || 'SPECIAL OFFER'}
@@ -228,26 +256,12 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                             Use Code: {ad.promoCode}
                           </span>
                         )}
+                        {promoWithinCardPosition === 'inline_heading' && renderPromoEachCta('ml-auto')}
                       </div>
-                      <h4 className="text-sm sm:text-base font-black tracking-tight">{ad.headline}</h4>
-                      <p className="text-xs text-white/90 max-w-2xl">{ad.bodyText}</p>
+                      <h4 className="text-sm sm:text-base font-black tracking-tight">{displayHeadline}</h4>
+                      <p className="text-xs text-white/90 max-w-2xl">{displayBody}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {showPromoEachCardCta && (
-                        <button
-                          type="button"
-                          onClick={() => onPromoBannerCta({
-                            id: 'promo-ad-opportunity',
-                            title: 'Your Ad Here — Promotional Banner',
-                            description: 'Promote your campaign in the promotional banner placement.',
-                            discountPercent: 0,
-                            ctaText: 'Choose Ad Package'
-                          } as PromoDiscountBanner)}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-slate-950/90 px-2 py-1 text-[9px] font-black text-amber-200 cursor-pointer"
-                        >
-                          <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
-                        </button>
-                      )}
                       <button
                         onClick={() => onPaidAdCta(ad)}
                         className="px-5 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
@@ -306,6 +320,7 @@ interface RotatingAnnouncementCardsSectionProps {
   onAdDestination: (url: string) => void;
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCardsSectionProps> = ({
@@ -322,7 +337,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   onPaidAdCta,
   onAdDestination,
   inlineMiniBar,
-  inlineMiniBarPosition = 'right'
+  inlineMiniBarPosition = 'right',
+  textLimits
 }) => {
   const effectiveAnnouncementLayout = resolvePlacementImageLayout(
     imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
@@ -340,6 +356,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   const showAnnEachCardCta = annRuleEnabled && Boolean(
     annRule && (annRule.displayMode === 'each_card' || (annRule.displayMode === 'manual' && annRule.showOnEachCard))
   );
+  const annWithinCardPosition: AdOpportunityWithinCardPosition = annRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -470,6 +488,41 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
         {visiblePaidAds.map((ad, idx) => {
           const hasImage = showAnnouncementImage && Boolean(ad.imageUrl);
           const isSideSplit = hasImage && (effectiveAnnouncementLayout.layoutMode === 'left' || effectiveAnnouncementLayout.layoutMode === 'right');
+          const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+          const displayBody = truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+          const renderAnnEachCta = (extraClass = '') => (
+            showAnnEachCardCta ? (
+              <button
+                type="button"
+                onClick={() => onPaidAdCta({
+                  id: 'demo-your-ad-here-announcement',
+                  title: 'Your Ad Here — Announcement Card',
+                  type: 'banner',
+                  placement: 'dynamic-announcement-card',
+                  targetPages: ['jobs'],
+                  status: 'active',
+                  approvalStatus: 'Approved',
+                  submittedByUserId: 'system-demo',
+                  submittedByUserName: 'Platform Promotion',
+                  headline: 'Your Ad Here',
+                  bodyText: 'Promote your company or campaign in a featured announcement card.',
+                  badgeText: 'Advertise Here',
+                  ctaText: 'Explore Ad Plans',
+                  ctaUrl: '',
+                  theme: 'amber',
+                  dismissable: false,
+                  impressions: 0,
+                  clicks: 0,
+                  createdAt: new Date().toISOString(),
+                  durationUnit: 'days',
+                  durationValue: 1
+                } as Advertisement)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer ${extraClass}`}
+              >
+                <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" /> Your Ad Here
+              </button>
+            ) : null
+          );
           return (
             <div
               key={`${ad.id}-${idx}`}
@@ -483,6 +536,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                   layout={effectiveAnnouncementLayout}
                 />
               )}
+              {annWithinCardPosition === 'top' && renderAnnEachCta('absolute top-2.5 right-3 z-20')}
+              {annWithinCardPosition === 'bottom' && renderAnnEachCta('absolute bottom-2.5 right-3 z-20')}
               <div
                 className={`relative z-10 ${
                   isSideSplit
@@ -501,11 +556,14 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                 )}
                 <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col justify-between gap-3`}>
                   <div className="min-w-0 space-y-1.5">
-                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/40 text-amber-300 border border-white/20 inline-block">
-                      {ad.badgeText || 'SPONSORED ANNOUNCEMENT'}
-                    </span>
-                    <h4 className="text-base sm:text-lg font-black leading-snug">{ad.headline}</h4>
-                    <p className="text-xs text-slate-300 leading-snug">{ad.bodyText}</p>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/40 text-amber-300 border border-white/20 inline-block">
+                        {ad.badgeText || 'SPONSORED ANNOUNCEMENT'}
+                      </span>
+                      {annWithinCardPosition === 'inline_heading' && renderAnnEachCta()}
+                    </div>
+                    <h4 className="text-base sm:text-lg font-black leading-snug">{displayHeadline}</h4>
+                    <p className="text-xs text-slate-300 leading-snug">{displayBody}</p>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -514,37 +572,6 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                     >
                       {ad.ctaText || 'Learn More'} →
                     </button>
-                    {showAnnEachCardCta && (
-                      <button
-                        type="button"
-                        onClick={() => onPaidAdCta({
-                          id: 'demo-your-ad-here-announcement',
-                          title: 'Your Ad Here — Announcement Card',
-                          type: 'banner',
-                          placement: 'dynamic-announcement-card',
-                          targetPages: ['jobs'],
-                          status: 'active',
-                          approvalStatus: 'Approved',
-                          submittedByUserId: 'system-demo',
-                          submittedByUserName: 'Platform Promotion',
-                          headline: 'Your Ad Here',
-                          bodyText: 'Promote your company or campaign in a featured announcement card.',
-                          badgeText: 'Advertise Here',
-                          ctaText: 'Explore Ad Plans',
-                          ctaUrl: '',
-                          theme: 'amber',
-                          dismissable: false,
-                          impressions: 0,
-                          clicks: 0,
-                          createdAt: new Date().toISOString(),
-                          durationUnit: 'days',
-                          durationValue: 1
-                        } as Advertisement)}
-                        className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
-                      >
-                        <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>
@@ -623,6 +650,7 @@ interface RotatingSidebarAdsProps {
   onAdClick: (ad: Advertisement) => void;
   onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
@@ -636,7 +664,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   imageLayout,
   onAdClick,
   onPaidAdCta,
-  onNavigateTab
+  onNavigateTab,
+  textLimits
 }) => {
   const effectiveSidebarImageLayout = resolvePlacementImageLayout(
     imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
@@ -654,6 +683,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   const showSidebarEachCardCta = sidebarRuleEnabled && Boolean(
     sidebarRule && (sidebarRule.displayMode === 'each_card' || (sidebarRule.displayMode === 'manual' && sidebarRule.showOnEachCard))
   );
+  const sidebarWithinCardPosition: AdOpportunityWithinCardPosition = sidebarRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -752,6 +783,44 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
       {visibleAds.map((ad, idx) => {
         const hasImage = showSidebarImage && Boolean(ad.imageUrl);
         const isSideSplit = hasImage && (effectiveSidebarImageLayout.layoutMode === 'left' || effectiveSidebarImageLayout.layoutMode === 'right');
+        const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+        const displayBody = truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+        const renderSidebarEachCta = (extraClass = '') => (
+          showSidebarEachCardCta ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                (onPaidAdCta || onAdClick)({
+                  id: 'demo-your-ad-here',
+                  title: 'Your Ad Here — Sidebar Advertisement',
+                  type: 'banner',
+                  placement: 'sidebar',
+                  targetPages: ['all'],
+                  status: 'active',
+                  approvalStatus: 'Approved',
+                  submittedByUserId: 'system-demo',
+                  submittedByUserName: 'Platform Promotion',
+                  headline: 'Your Ad Here',
+                  bodyText: 'Promote your business in the sidebar placement.',
+                  badgeText: 'Advertise Here',
+                  ctaText: 'Choose Ad Package',
+                  ctaUrl: '',
+                  theme: 'amber',
+                  dismissable: false,
+                  impressions: 0,
+                  clicks: 0,
+                  createdAt: new Date().toISOString(),
+                  durationUnit: 'days',
+                  durationValue: 1
+                } as Advertisement);
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer ${extraClass}`}
+            >
+              <Sparkles className="h-2.5 w-2.5 text-amber-300 shrink-0" /> Your Ad Here
+            </button>
+          ) : null
+        );
         return (
           <div
             key={`${ad.id}-${idx}`}
@@ -766,17 +835,22 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                 layout={effectiveSidebarImageLayout}
               />
             )}
+            {sidebarWithinCardPosition === 'top' && renderSidebarEachCta('absolute top-2 right-2.5 z-20')}
+            {sidebarWithinCardPosition === 'bottom' && renderSidebarEachCta('absolute bottom-2 right-2.5 z-20')}
             <div className="relative z-10 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
                   <span>{ad.badgeText || 'Sponsored'}</span>
                 </span>
-                {total > visibleCount && idx === 0 && (
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {(currentIndex % total) + 1}/{total}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5 ml-auto">
+                  {sidebarWithinCardPosition === 'inline_heading' && renderSidebarEachCta()}
+                  {total > visibleCount && idx === 0 && (
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {(currentIndex % total) + 1}/{total}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div
@@ -798,12 +872,12 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
 
                 <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
                   <h4 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors leading-snug">
-                    {ad.headline}
+                    {displayHeadline}
                   </h4>
 
-                  {ad.bodyText && (
+                  {displayBody && (
                     <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
-                      {ad.bodyText}
+                      {displayBody}
                     </p>
                   )}
                 </div>
@@ -841,40 +915,6 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
-            {showSidebarEachCardCta && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  (onPaidAdCta || onAdClick)({
-                    id: 'demo-your-ad-here',
-                    title: 'Your Ad Here — Sidebar Advertisement',
-                    type: 'banner',
-                    placement: 'sidebar',
-                    targetPages: ['all'],
-                    status: 'active',
-                    approvalStatus: 'Approved',
-                    submittedByUserId: 'system-demo',
-                    submittedByUserName: 'Platform Promotion',
-                    headline: 'Your Ad Here',
-                    bodyText: 'Promote your business in the sidebar placement.',
-                    badgeText: 'Advertise Here',
-                    ctaText: 'Choose Ad Package',
-                    ctaUrl: '',
-                    theme: 'amber',
-                    dismissable: false,
-                    impressions: 0,
-                    clicks: 0,
-                    createdAt: new Date().toISOString(),
-                    durationUnit: 'days',
-                    durationValue: 1
-                  } as Advertisement);
-                }}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2 py-0.5 text-[9px] font-black text-amber-200 cursor-pointer"
-              >
-                <Sparkles className="h-2.5 w-2.5 text-amber-300" /> Your Ad Here
-              </button>
             )}
           </div>
             </div>

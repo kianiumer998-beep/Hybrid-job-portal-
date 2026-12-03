@@ -145,13 +145,15 @@ export const PlacementBackgroundLayer: React.FC<PlacementBackgroundLayerProps> =
   );
 };
 
-interface PlacementImageBoxProps {
+export interface PlacementImageBoxProps {
   imageUrl?: string;
   alt: string;
   placement: PlacementImageLayoutKey;
   layout: Required<PlacementImageLayoutConfig>;
   roundedClass?: string;
   className?: string;
+  maxHeight?: number | string;
+  style?: React.CSSProperties;
   children?: React.ReactNode;
 }
 
@@ -162,31 +164,47 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   layout,
   roundedClass = 'rounded-xl',
   className = '',
+  maxHeight,
+  style,
   children
 }) => {
   if (!imageUrl || !layout.enabled || layout.layoutMode === 'hidden' || layout.layoutMode === 'background') {
     return null;
   }
 
-  const heightClass = getMediaHeightClass(placement, layout);
+  const formattedMaxHeight = typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight;
+  const heightClass = formattedMaxHeight ? '' : getMediaHeightClass(placement, layout);
   const frameClass = getFrameStyleClasses(layout.frameStyle);
   const isSideSplit = layout.layoutMode === 'left' || layout.layoutMode === 'right';
   const clampedPct = Math.min(70, Math.max(15, Math.round(Number(layout.imagePercent) || 25)));
-  const sideSplitStyle: React.CSSProperties | undefined = isSideSplit
-    ? {
-        width: `${clampedPct}%`,
-        flexBasis: `${clampedPct}%`,
-        flexGrow: 0,
-        flexShrink: 0,
-        minWidth: 0
-      }
-    : undefined;
+
+  const sideSplitStyle: React.CSSProperties = {
+    ...(isSideSplit
+      ? {
+          width: formattedMaxHeight ? 'auto' : `${clampedPct}%`,
+          maxWidth: `${clampedPct}%`,
+          flexBasis: formattedMaxHeight ? 'auto' : `${clampedPct}%`,
+          flexGrow: 0,
+          flexShrink: 0,
+          minWidth: 0
+        }
+      : {}),
+    ...(formattedMaxHeight
+      ? {
+          height: formattedMaxHeight,
+          maxHeight: formattedMaxHeight
+        }
+      : {}),
+    ...style
+  };
+
+  const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);
 
   return (
     <div
       style={sideSplitStyle}
       className={`relative overflow-hidden ${roundedClass} ${frameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${
-        layout.imageFit === 'contain' ? 'p-1.5 flex items-center justify-center' : ''
+        isContained ? 'p-0.5 sm:p-1 flex items-center justify-center' : ''
       } ${className}`}
     >
       <img
@@ -195,7 +213,7 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
         loading="lazy"
         referrerPolicy="no-referrer"
         className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.02] ${
-          layout.imageFit === 'contain' ? 'object-contain rounded-lg' : 'object-cover'
+          isContained ? 'object-contain rounded-md' : 'object-cover'
         } ${getObjectPositionClass(layout.imageFocalPosition)}`}
       />
       {children}

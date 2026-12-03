@@ -12,6 +12,8 @@ import {
   CampaignCustomizationConfig,
   DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
   DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG,
+  DEFAULT_PORTAL_PAGES_CONFIG,
+  AdOpportunityWithinCardPosition,
   PopupDisplaySettings,
   PopupAppearanceSettings,
   DEFAULT_POPUP_APPEARANCE,
@@ -33,6 +35,7 @@ import {
   resolvePlacementImageLayout,
   calculateCampaignCost,
   getDurationPresetHours,
+  getAllowedPageIdsForPlacement,
   getPlacementDisplayName,
   getPageDisplayName,
   formatTimeRemaining,
@@ -100,6 +103,7 @@ interface AdminAdHubProps {
   onUpdatePricingConfig?: (config: AdPricingConfig) => void | Promise<unknown>;
   campaignConfig?: CampaignCustomizationConfig;
   onUpdateCampaignConfig?: (config: CampaignCustomizationConfig) => void | Promise<unknown>;
+  onUpdatePricingAndCampaignConfig?: (pricing: AdPricingConfig, campaign: CampaignCustomizationConfig) => void | Promise<unknown>;
   onApproveAd?: (adId: string) => void;
   onRejectAd?: (adId: string, reason: string) => void;
   canManageAdConfiguration?: boolean;
@@ -114,7 +118,10 @@ const normalizeCampaignTextLimits = (config: CampaignCustomizationConfig): Campa
     descriptionMaxLength: 200,
     badgeMaxLength: 30,
     ctaLabelMaxLength: 30,
-    enabled: true
+    enabled: true,
+    enableDisplayWordLimits: false,
+    displayHeadingMaxWords: 10,
+    displayDescriptionMaxWords: 20
   };
   const bounded = (value: unknown, fallback: number, min: number, max: number): number => {
     const parsed = Number(value);
@@ -127,7 +134,10 @@ const normalizeCampaignTextLimits = (config: CampaignCustomizationConfig): Campa
       headingMaxLength: bounded(current.headingMaxLength, 60, 10, 200),
       descriptionMaxLength: bounded(current.descriptionMaxLength, 200, 20, 1000),
       badgeMaxLength: bounded(current.badgeMaxLength, 30, 5, 60),
-      ctaLabelMaxLength: bounded(current.ctaLabelMaxLength, 30, 5, 60)
+      ctaLabelMaxLength: bounded(current.ctaLabelMaxLength, 30, 5, 60),
+      enableDisplayWordLimits: Boolean(current.enableDisplayWordLimits),
+      displayHeadingMaxWords: bounded(current.displayHeadingMaxWords, 10, 2, 50),
+      displayDescriptionMaxWords: bounded(current.displayDescriptionMaxWords, 20, 4, 120)
     }
   };
 };
@@ -143,6 +153,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   onUpdatePricingConfig,
   campaignConfig = DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG,
   onUpdateCampaignConfig,
+  onUpdatePricingAndCampaignConfig,
   onApproveAd,
   onRejectAd,
   canManageAdConfiguration = false,
@@ -237,13 +248,15 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     setIsPlacementRatesSaving(true);
     setIsPlacementRatesSaved(false);
     try {
-      // These two payloads update the same authoritative pricing document.
-      // Save pricing first and campaign settings second to avoid concurrent PUTs
-      // racing and one response overwriting the other's Mini Bar settings.
-      if (onUpdatePricingConfig) {
-        await onUpdatePricingConfig(editablePricing);
+      const normalizedCampaign = normalizeCampaignTextLimits(editableCampaignConfig);
+      if (onUpdatePricingAndCampaignConfig && onUpdatePricingConfig) {
+        await onUpdatePricingAndCampaignConfig(editablePricing, normalizedCampaign);
+      } else {
+        if (onUpdatePricingConfig) {
+          await onUpdatePricingConfig(editablePricing);
+        }
+        await onUpdateCampaignConfig(normalizedCampaign);
       }
-      await onUpdateCampaignConfig(normalizeCampaignTextLimits(editableCampaignConfig));
       setIsPlacementRatesSaved(true);
       setIsPricingSaved(true);
       setTimeout(() => {
@@ -901,10 +914,15 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     setIsPricingSaving(true);
     setIsPricingSaved(false);
     try {
-      await Promise.all([
-        onUpdatePricingConfig(editablePricing),
-        onUpdateCampaignConfig ? onUpdateCampaignConfig(editableCampaignConfig) : Promise.resolve()
-      ]);
+      const normalizedCampaign = normalizeCampaignTextLimits(editableCampaignConfig);
+      if (onUpdatePricingAndCampaignConfig) {
+        await onUpdatePricingAndCampaignConfig(editablePricing, normalizedCampaign);
+      } else {
+        await onUpdatePricingConfig(editablePricing);
+        if (onUpdateCampaignConfig) {
+          await onUpdateCampaignConfig(normalizedCampaign);
+        }
+      }
       setIsPricingSaved(true);
       setIsPlacementRatesSaved(true);
       setTimeout(() => {
@@ -1701,6 +1719,32 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                       <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
                     </label>
                   </div>
+
+                  {/* Toggle 5: Campaign Format / Medium Selector */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-white">Campaign Format / Medium Selector</div>
+                      <div className="text-[11px] text-slate-400">Allow users to manually select format medium (visual banner, modal, toast, SMS) or hide to auto-sync from placement slot.</div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.formRules?.showCampaignFormat !== false}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            formRules: {
+                              ...prev.formRules,
+                              showCampaignFormat: checked
+                            }
+                          }));
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1838,6 +1882,132 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                       }}
                       className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-white font-bold"
                     />
+                  </div>
+                </div>
+
+                {/* Live Paid Ad Display Word Limits */}
+                <div className="bg-slate-950 p-4 rounded-2xl border border-emerald-500/25 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h5 className="text-xs sm:text-sm font-black text-emerald-300">Live Paid Ad Display Word Limits (Frontend Trim)</h5>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Limit how many words visitors see inside live paid ad cards and banners so key details remain visible without clipping or layout overflow.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-slate-900 px-3 py-2 text-xs font-bold text-emerald-200 cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={editableCampaignConfig.textLimits?.enableDisplayWordLimits === true}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            textLimits: {
+                              ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
+                              enableDisplayWordLimits: checked,
+                              displayHeadingMaxWords: prev.textLimits?.displayHeadingMaxWords ?? 10,
+                              displayDescriptionMaxWords: prev.textLimits?.displayDescriptionMaxWords ?? 20
+                            }
+                          }));
+                        }}
+                        className="h-4 w-4 accent-emerald-400"
+                      />
+                      <span>Enable Display Word Limits</span>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-white">
+                        <span>Visible Headline Words (Max)</span>
+                        <span className="font-mono text-emerald-400">{editableCampaignConfig.textLimits?.displayHeadingMaxWords ?? 10} words</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[6, 8, 10, 12, 15].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setEditableCampaignConfig(prev => ({
+                              ...prev,
+                              textLimits: {
+                                ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
+                                displayHeadingMaxWords: preset
+                              }
+                            }))}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                              (editableCampaignConfig.textLimits?.displayHeadingMaxWords ?? 10) === preset
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {preset} words
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min={2}
+                        max={50}
+                        value={editableCampaignConfig.textLimits?.displayHeadingMaxWords ?? 10}
+                        onChange={(e) => {
+                          const val = Math.min(50, Math.max(2, parseInt(e.target.value) || 10));
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            textLimits: {
+                              ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
+                              displayHeadingMaxWords: val
+                            }
+                          }));
+                        }}
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono text-white font-bold"
+                      />
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-white">
+                        <span>Visible Description Words (Max)</span>
+                        <span className="font-mono text-emerald-400">{editableCampaignConfig.textLimits?.displayDescriptionMaxWords ?? 20} words</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[10, 15, 20, 25, 35].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setEditableCampaignConfig(prev => ({
+                              ...prev,
+                              textLimits: {
+                                ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
+                                displayDescriptionMaxWords: preset
+                              }
+                            }))}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                              (editableCampaignConfig.textLimits?.displayDescriptionMaxWords ?? 20) === preset
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {preset} words
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min={4}
+                        max={120}
+                        value={editableCampaignConfig.textLimits?.displayDescriptionMaxWords ?? 20}
+                        onChange={(e) => {
+                          const val = Math.min(120, Math.max(4, parseInt(e.target.value) || 20));
+                          setEditableCampaignConfig(prev => ({
+                            ...prev,
+                            textLimits: {
+                              ...(prev.textLimits || { headingMaxLength: 60, descriptionMaxLength: 200, badgeMaxLength: 30, ctaLabelMaxLength: 30, enabled: true }),
+                              displayDescriptionMaxWords: val
+                            }
+                          }));
+                        }}
+                        className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono text-white font-bold"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2423,10 +2593,10 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   <section className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
                     <div>
                       <h4 className="text-sm font-black text-white">Your Ad Here Display Rules</h4>
-                      <p className="text-[11px] text-slate-400">Control the opportunity CTA independently for each paid ad placement. Disabled rules hide the CTA without disabling the paid placement itself.</p>
+                      <p className="text-[11px] text-slate-400">Control the opportunity CTA independently for each paid ad placement (including Below Sticky Navigation Bar &amp; inside-card position without expanding card size).</p>
                     </div>
                     {([
-                      ['top-header', 'Top header / banner'], ['top-header-mini-bar', 'Mini Bar Ticker'], ['feed-inline', 'Inline job-feed ad'], ['sidebar', 'Sidebar advertisement'],
+                      ['top-header', 'Top header / banner'], ['below-navbar', 'Below sticky navigation bar (Header)'], ['top-header-mini-bar', 'Mini Bar Ticker'], ['feed-inline', 'Inline job-feed ad'], ['sidebar', 'Sidebar advertisement'],
                       ['popup-modal', 'Popup / lightbox'], ['toast-float', 'Floating toast'], ['promo-discount-banner', 'Promotional banner'],
                       ['dynamic-announcement-card', 'Announcement card']
                     ] as Array<[string, string]>).map(([placementKey, label]) => {
@@ -2442,7 +2612,11 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           }
                         }
                       }));
-                      const supportsTopBottom = placementKey === 'top-header' || placementKey === 'feed-inline' || placementKey === 'sidebar' || placementKey === 'promo-discount-banner' || placementKey === 'dynamic-announcement-card';
+                      const supportsTopBottom = placementKey === 'top-header' || placementKey === 'below-navbar' || placementKey === 'feed-inline' || placementKey === 'sidebar' || placementKey === 'promo-discount-banner' || placementKey === 'dynamic-announcement-card';
+                      const supportsWithinCardPosition =
+                        placementKey !== 'top-header-mini-bar' &&
+                        placementKey !== 'below-navbar' &&
+                        (rule.displayMode === 'each_card' || (rule.displayMode === 'manual' && rule.showOnEachCard));
                       return (
                         <div key={placementKey} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto_auto] gap-2 items-center rounded-lg border border-slate-800 p-2.5">
                           <span className="text-xs font-bold text-slate-200">{label}</span>
@@ -2461,6 +2635,20 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                           <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                             <input type="checkbox" checked={rule.enabled} onChange={(e) => updateRule({ enabled: e.target.checked })} className="accent-amber-400" /> Enabled
                           </label>
+                          {supportsWithinCardPosition && (
+                            <div className="sm:col-span-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/70 border border-amber-500/20 px-3 py-2 text-[11px]">
+                              <span className="font-bold text-amber-200">Inside-Card “Your Ad Here” Placement (Keeps card height fixed):</span>
+                              <select
+                                value={rule.withinCardCtaPosition || 'inline_heading'}
+                                onChange={(e) => updateRule({ withinCardCtaPosition: e.target.value as AdOpportunityWithinCardPosition })}
+                                className="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs text-white font-semibold"
+                              >
+                                <option value="inline_heading">End of Heading Row (Inline Blank Space)</option>
+                                <option value="top">Top Inner Edge (No Size Change)</option>
+                                <option value="bottom">Bottom Inner Edge (No Size Change)</option>
+                              </select>
+                            </div>
+                          )}
                           {rule.displayMode === 'manual' && (
                             <div className="sm:col-span-4 flex flex-wrap gap-3 text-xs text-slate-300">
                               <label><input type="checkbox" checked={rule.showOnCategory} onChange={(e) => updateRule({ showOnCategory: e.target.checked })} /> Category</label>
@@ -2630,6 +2818,30 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                               />
                             </label>
                           </div>
+                        </div>
+
+                        {/* Row 1b: Editable Advertiser Label & Description */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+                          <label className="space-y-1">
+                            <span className="block text-[10px] font-bold text-slate-400">Display Name (Shown to Advertisers)</span>
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={placement.name ?? getPlacementDisplayName(typedKey)}
+                              onChange={(e) => handleUpdatePlacementRate(typedKey, { name: e.target.value })}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-semibold"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="block text-[10px] font-bold text-slate-400">Short Description (Shown to Advertisers)</span>
+                            <input
+                              type="text"
+                              maxLength={180}
+                              value={placement.description ?? ''}
+                              onChange={(e) => handleUpdatePlacementRate(typedKey, { description: e.target.value })}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                            />
+                          </label>
                         </div>
 
                         {typedKey === 'top-header-mini-bar' && (
@@ -3051,6 +3263,50 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                                   </button>
                                 );
                               })}
+                          </div>
+                        </div>
+
+                        {/* Row 3c: Allowed Target Pages for this Placement */}
+                        <div className="pt-2 border-t border-slate-800/70 bg-slate-950/45 px-3 py-2 rounded-xl space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-slate-300">
+                              Allowed Target Pages for Advertisers
+                            </span>
+                            {typedKey === 'feed-inline' && (
+                              <span className="text-[10px] text-amber-300 font-semibold">Locked to Jobs &amp; Home Page</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(editableCampaignConfig.portalPages?.length ? editableCampaignConfig.portalPages : DEFAULT_PORTAL_PAGES_CONFIG).map((pg) => {
+                              const allowedIds = getAllowedPageIdsForPlacement(typedKey, placement) || ['jobs'];
+                              const isAllowed = allowedIds.includes(pg.id);
+                              const isLocked = typedKey === 'feed-inline';
+                              return (
+                                <button
+                                  key={pg.id}
+                                  type="button"
+                                  disabled={isLocked}
+                                  onClick={() => {
+                                    if (isLocked) return;
+                                    const nextPages = isAllowed
+                                      ? allowedIds.filter((id) => id !== pg.id)
+                                      : [...allowedIds, pg.id];
+                                    handleUpdatePlacementRate(typedKey, {
+                                      allowedPageIds: nextPages.length > 0 ? nextPages : ['jobs']
+                                    });
+                                  }}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
+                                    isLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                                  } ${
+                                    isAllowed
+                                      ? 'bg-teal-500/15 text-teal-300 border-teal-500/40'
+                                      : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
+                                  }`}
+                                >
+                                  {pg.name}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
@@ -4859,62 +5115,221 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Desktop Screen Dimensions */}
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div className="text-[10px] font-black text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                      <Layout className="w-3.5 h-3.5 text-indigo-400" />
-                      <span>Desktop Screen Dimensions</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-300 mb-1">Desktop Max-Width</label>
-                        <input
-                          type="text"
-                          value={editableCampaignConfig.bannerDimensions?.desktopWidth || '100%'}
-                          onChange={(e) => handleUpdateBannerDimensions({ desktopWidth: e.target.value })}
-                          placeholder="100%, 1280px"
-                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-indigo-500"
-                        />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Mobile Screen Dimensions - Featured with quick compact presets */}
+                  <div className="bg-slate-950/80 border border-cyan-900/40 rounded-xl p-3.5 space-y-3 order-1 md:order-2">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="text-[11px] font-black text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Mobile Screen Dimensions</span>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-300 mb-1">Desktop Min-Height</label>
-                        <input
-                          type="text"
-                          value={editableCampaignConfig.bannerDimensions?.desktopHeight || 'auto'}
-                          onChange={(e) => handleUpdateBannerDimensions({ desktopHeight: e.target.value })}
-                          placeholder="auto, 120px"
-                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
+                      <span className="text-[9px] px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-700/50 text-cyan-300 font-bold">
+                        Mobile Priority
+                      </span>
                     </div>
-                  </div>
 
-                  {/* Mobile Screen Dimensions */}
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div className="text-[10px] font-black text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>Mobile Screen Dimensions</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-300 mb-1">Mobile Max-Width</label>
-                        <input
-                          type="text"
-                          value={editableCampaignConfig.bannerDimensions?.mobileWidth || '100%'}
-                          onChange={(e) => handleUpdateBannerDimensions({ mobileWidth: e.target.value })}
-                          placeholder="100%, 360px"
-                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-indigo-500"
-                        />
+                    {/* Mobile Height with Compact Presets */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold text-slate-300">
+                          Mobile Height / Compactness
+                        </label>
+                        <span className="text-[10px] font-mono text-cyan-400 font-bold">
+                          Current: {editableCampaignConfig.bannerDimensions?.mobileHeight || 'auto'}
+                        </span>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-300 mb-1">Mobile Min-Height</label>
+
+                      {/* Quick Presets for Mobile Height */}
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
+                        {[
+                          { val: 'auto', label: 'Auto' },
+                          { val: '36px', label: '36px Slim' },
+                          { val: '44px', label: '44px Compact' },
+                          { val: '56px', label: '56px Std' },
+                          { val: '72px', label: '72px Tall' },
+                        ].map((preset) => {
+                          const currentVal = editableCampaignConfig.bannerDimensions?.mobileHeight || 'auto';
+                          const isSelected = currentVal === preset.val;
+                          return (
+                            <button
+                              key={preset.val}
+                              type="button"
+                              onClick={() => handleUpdateBannerDimensions({ mobileHeight: preset.val })}
+                              className={`px-1.5 py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer text-center ${
+                                isSelected
+                                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-black shadow-sm shadow-cyan-500/20'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Custom Input */}
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-slate-400 shrink-0">Custom Height:</span>
                         <input
                           type="text"
                           value={editableCampaignConfig.bannerDimensions?.mobileHeight || 'auto'}
                           onChange={(e) => handleUpdateBannerDimensions({ mobileHeight: e.target.value })}
-                          placeholder="auto, 100px"
-                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-indigo-500"
+                          placeholder="e.g. 36px, 44px, 50px, auto"
+                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1 font-mono focus:outline-none focus:border-cyan-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Mobile Width */}
+                    <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold text-slate-300">
+                          Mobile Max-Width
+                        </label>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {editableCampaignConfig.bannerDimensions?.mobileWidth || '100%'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { val: '100%', label: '100% Full' },
+                          { val: '95%', label: '95% Contained' },
+                          { val: '360px', label: '360px Boxed' },
+                        ].map((preset) => {
+                          const currentVal = editableCampaignConfig.bannerDimensions?.mobileWidth || '100%';
+                          const isSelected = currentVal === preset.val;
+                          return (
+                            <button
+                              key={preset.val}
+                              type="button"
+                              onClick={() => handleUpdateBannerDimensions({ mobileWidth: preset.val })}
+                              className={`px-1.5 py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer text-center ${
+                                isSelected
+                                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-black shadow-sm'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-slate-400 shrink-0">Custom Width:</span>
+                        <input
+                          type="text"
+                          value={editableCampaignConfig.bannerDimensions?.mobileWidth || '100%'}
+                          onChange={(e) => handleUpdateBannerDimensions({ mobileWidth: e.target.value })}
+                          placeholder="e.g. 100%, 360px"
+                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1 font-mono focus:outline-none focus:border-cyan-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="text-[10px] text-cyan-300/80 bg-cyan-950/40 border border-cyan-900/40 rounded-lg p-2 leading-relaxed">
+                      💡 <strong>Proportional Auto-Fit:</strong> When you reduce the height (e.g. <strong>36px Slim</strong> or <strong>44px Compact</strong>), all elements—creative images, headlines, badges, and CTA buttons—automatically scale down proportionally to fit the banner without any cropping or cut-off.
+                    </div>
+                  </div>
+
+                  {/* Desktop Screen Dimensions */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3 order-2 md:order-1">
+                    <div className="text-[10px] font-black text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                      <Layout className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Desktop Screen Dimensions</span>
+                    </div>
+
+                    {/* Desktop Height */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold text-slate-300">Desktop Height</label>
+                        <span className="text-[10px] font-mono text-indigo-400 font-bold">
+                          Current: {editableCampaignConfig.bannerDimensions?.desktopHeight || 'auto'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { val: 'auto', label: 'Auto' },
+                          { val: '44px', label: '44px' },
+                          { val: '56px', label: '56px' },
+                          { val: '72px', label: '72px' },
+                        ].map((preset) => {
+                          const currentVal = editableCampaignConfig.bannerDimensions?.desktopHeight || 'auto';
+                          const isSelected = currentVal === preset.val;
+                          return (
+                            <button
+                              key={preset.val}
+                              type="button"
+                              onClick={() => handleUpdateBannerDimensions({ desktopHeight: preset.val })}
+                              className={`px-1.5 py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer text-center ${
+                                isSelected
+                                  ? 'bg-indigo-500 text-white border-indigo-400 font-black shadow-sm'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-slate-400 shrink-0">Custom Height:</span>
+                        <input
+                          type="text"
+                          value={editableCampaignConfig.bannerDimensions?.desktopHeight || 'auto'}
+                          onChange={(e) => handleUpdateBannerDimensions({ desktopHeight: e.target.value })}
+                          placeholder="e.g. auto, 50px, 64px"
+                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1 font-mono focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Desktop Width */}
+                    <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold text-slate-300">Desktop Max-Width</label>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {editableCampaignConfig.bannerDimensions?.desktopWidth || '100%'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { val: '100%', label: '100%' },
+                          { val: '1280px', label: '1280px' },
+                          { val: '1024px', label: '1024px' },
+                          { val: '768px', label: '768px' },
+                        ].map((preset) => {
+                          const currentVal = editableCampaignConfig.bannerDimensions?.desktopWidth || '100%';
+                          const isSelected = currentVal === preset.val;
+                          return (
+                            <button
+                              key={preset.val}
+                              type="button"
+                              onClick={() => handleUpdateBannerDimensions({ desktopWidth: preset.val })}
+                              className={`px-1.5 py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer text-center ${
+                                isSelected
+                                  ? 'bg-indigo-500 text-white border-indigo-400 font-black shadow-sm'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-slate-400 shrink-0">Custom Width:</span>
+                        <input
+                          type="text"
+                          value={editableCampaignConfig.bannerDimensions?.desktopWidth || '100%'}
+                          onChange={(e) => handleUpdateBannerDimensions({ desktopWidth: e.target.value })}
+                          placeholder="e.g. 100%, 1280px"
+                          className="w-full bg-slate-900 border border-slate-700 text-[11px] text-white rounded-lg px-2.5 py-1 font-mono focus:outline-none focus:border-indigo-500"
                         />
                       </div>
                     </div>

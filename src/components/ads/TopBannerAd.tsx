@@ -13,7 +13,10 @@ import {
   PlacementImageLayoutConfig,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   isAdCurrentlyRunning,
-  AdOpportunityDisplayConfig
+  AdOpportunityDisplayConfig,
+  AdOpportunityWithinCardPosition,
+  CampaignCustomizationConfig,
+  truncateDisplayWords
 } from '../../types/ad';
 import {
   PlacementBackgroundLayer,
@@ -50,6 +53,7 @@ interface TopBannerAdProps {
   maxConcurrentSlots?: number;
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -69,7 +73,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   maxConcurrentSlots = 1,
   adOpportunityDisplay,
   inlineMiniBar,
-  inlineMiniBarPosition = 'right'
+  inlineMiniBarPosition = 'right',
+  textLimits
 }) => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -139,6 +144,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     (topRule?.displayMode === 'manual' && topRule.showOnEachCard)
   );
   const topCtaPosition: 'top' | 'bottom' = topRule?.ctaPosition === 'bottom' ? 'bottom' : 'top';
+  const withinCardCtaPosition: AdOpportunityWithinCardPosition = topRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
 
   // Show the opportunity placeholder only when category/placement rule allows it,
   // no real top-header campaign exists, and Mini Bar is not already hosting it.
@@ -185,7 +192,18 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     return () => clearInterval(timer);
   }, [activeCount, visibleSlotsCount, stepSize, isPaused, isAutoRotate, isPauseOnHover, effectiveInterval]);
 
-  if (!isEnabled || visibleBanners.length === 0) return null;
+  const realVisibleBanners = useMemo(
+    () => visibleBanners.filter((banner) => banner.id !== 'demo-your-ad-here'),
+    [visibleBanners]
+  );
+  const hasRealVisibleBanners = realVisibleBanners.length > 0;
+  const shouldShowCategoryCta = Boolean(
+    showTopCategoryCta && (hasRealVisibleBanners || !suppressEmptyPlaceholder)
+  );
+  const hasOpportunityRow = Boolean(shouldShowCategoryCta || inlineMiniBar);
+
+  if (!isEnabled) return null;
+  if (!hasRealVisibleBanners && !hasOpportunityRow) return null;
 
   const handleDismiss = (e: React.MouseEvent, bannerId: string) => {
     e.stopPropagation();
@@ -282,23 +300,52 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     ? (bannerDimensions?.mobileWidth && bannerDimensions.mobileWidth !== '100%' ? bannerDimensions.mobileWidth : undefined)
     : (bannerDimensions?.desktopWidth && bannerDimensions.desktopWidth !== '100%' ? bannerDimensions.desktopWidth : undefined);
 
-  const targetHeight = isMobile
+  const rawHeight = isMobile
     ? (bannerDimensions?.mobileHeight && bannerDimensions.mobileHeight !== 'auto' ? bannerDimensions.mobileHeight : undefined)
     : (bannerDimensions?.desktopHeight && bannerDimensions.desktopHeight !== 'auto' ? bannerDimensions.desktopHeight : undefined);
 
-  const containerStyle: React.CSSProperties = {
-    maxWidth: targetWidth,
-    minHeight: targetHeight
+  const numericHeight = rawHeight ? parseInt(rawHeight, 10) : NaN;
+  const isExplicitHeight = !isNaN(numericHeight) && numericHeight > 0;
+
+  // Height classification tiers:
+  const isMicro = isExplicitHeight && numericHeight <= 42; // e.g. 36px, 40px
+  const isCompact = isExplicitHeight && numericHeight > 42 && numericHeight <= 54; // e.g. 44px, 48px, 50px
+  const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 68; // e.g. 56px, 60px, 64px
+  const isSpacious = isExplicitHeight && numericHeight > 68; // e.g. 72px, 80px+
+  const isAutoFluid = !isExplicitHeight;
+
+  // Single horizontal row layout for compact heights or mobile
+  const isSingleRowLayout = isMicro || isCompact || isStandardSlim || isMobile;
+
+  const rootContainerStyle: React.CSSProperties = {
+    maxWidth: targetWidth
   };
 
-  const paddingClass = bannerAppearance?.paddingPreset === 'compact' ? 'px-3 py-1.5 sm:py-2' : bannerAppearance?.paddingPreset === 'spacious' ? 'px-6 py-4 sm:py-5' : 'px-4 py-2.5 sm:py-3';
+  const paddingClass = isMicro
+    ? 'px-2 py-0.5 sm:px-3'
+    : isCompact
+    ? 'px-2.5 py-1 sm:px-4'
+    : isStandardSlim
+    ? 'px-3 py-1.5 sm:px-4'
+    : isSpacious
+    ? 'px-4 py-2 sm:px-6'
+    : bannerAppearance?.paddingPreset === 'compact'
+    ? 'px-3 py-1.5 sm:py-2'
+    : bannerAppearance?.paddingPreset === 'spacious'
+    ? 'px-6 py-4 sm:py-5'
+    : 'px-4 py-2.5 sm:py-3';
+
   const radiusClass = bannerAppearance?.borderRadiusPreset === 'none' ? 'rounded-none' : bannerAppearance?.borderRadiusPreset === 'sm' ? 'rounded-sm' : bannerAppearance?.borderRadiusPreset === 'md' ? 'rounded-md' : bannerAppearance?.borderRadiusPreset === 'lg' ? 'rounded-lg' : bannerAppearance?.borderRadiusPreset === 'xl' ? 'rounded-xl' : bannerAppearance?.borderRadiusPreset === '2xl' ? 'rounded-2xl' : bannerAppearance?.borderRadiusPreset === 'full' ? 'rounded-full' : 'rounded-none';
   const textAlignClass = bannerAppearance?.textAlignment === 'center' ? 'text-center' : bannerAppearance?.textAlignment === 'right' ? 'text-right' : 'text-left';
 
   const topDefaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS['top-header'];
+  const rawLayoutMode = imageLayout?.layoutMode || (bannerAppearance?.imagePosition === 'right' ? 'right' : bannerAppearance?.imagePosition === 'top' ? 'top' : topDefaults.layoutMode);
+  // In compact heights, force side-by-side (left) so image doesn't stack vertically and cause clipping
+  const effectiveLayoutMode = (isMicro || isCompact) && rawLayoutMode === 'top' ? 'left' : rawLayoutMode;
+
   const effectiveImageLayout: Required<PlacementImageLayoutConfig> = {
     enabled: imageLayout?.enabled !== undefined ? imageLayout.enabled !== false : (bannerAppearance?.showBannerImage !== false),
-    layoutMode: imageLayout?.layoutMode || (bannerAppearance?.imagePosition === 'right' ? 'right' : bannerAppearance?.imagePosition === 'top' ? 'top' : topDefaults.layoutMode),
+    layoutMode: effectiveLayoutMode,
     imagePercent: Math.min(70, Math.max(15, Math.round(Number(imageLayout?.imagePercent ?? topDefaults.imagePercent)))),
     imageFit: imageLayout?.imageFit || bannerAppearance?.imageFit || topDefaults.imageFit,
     imageAspectPreset: imageLayout?.imageAspectPreset || topDefaults.imageAspectPreset || 'compact',
@@ -308,40 +355,61 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   };
   const showCreativeImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
-  const imgRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-3');
+  const imgRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, isMicro ? 'gap-1.5' : isCompact ? 'gap-2' : 'gap-2.5');
+
+  const scaledImageHeight = isMicro
+    ? Math.max(18, numericHeight - 8)
+    : isCompact
+    ? Math.max(24, numericHeight - 12)
+    : isStandardSlim
+    ? Math.max(32, numericHeight - 16)
+    : isSpacious
+    ? Math.max(44, numericHeight - 20)
+    : undefined;
 
   const hasMorePages = activeCount > visibleSlotsCount;
-  const hasRealBanners = activeBannerList.some((banner) => banner.id !== 'demo-your-ad-here');
-  const hasDemoOnly = activeBannerList.length > 0 && !hasRealBanners;
 
   const renderTopOpportunityRow = (keySuffix: string) => {
-    const btn = (
+    const showBtn = shouldShowCategoryCta;
+    const showMini = Boolean(inlineMiniBar);
+
+    if (!showBtn && !showMini) return null;
+
+    const btn = showBtn ? (
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); handleAction(demoBannerAd); }}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer"
+        className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/65 bg-amber-400/15 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-black tracking-wide text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.16)] transition-all hover:border-amber-300 hover:bg-amber-400/25 whitespace-nowrap cursor-pointer ${showMini ? '' : 'ml-auto'}`}
         aria-label="Advertise in the top banner placement"
       >
         <Crown className="h-2.5 w-2.5 text-amber-300 shrink-0" />
         <span>Your Ad Here</span>
         <ArrowRight className="h-2.5 w-2.5 shrink-0" />
       </button>
-    );
+    ) : null;
+
     return (
-      <div key={`top-cta-${keySuffix}`} className={`max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center gap-2 py-1 ${inlineMiniBar ? 'justify-between' : 'justify-end'}`}>
-        {inlineMiniBar ? (
-          inlineMiniBarPosition === 'left' ? (
-            <>
-              {btn}
-              {inlineMiniBar}
-            </>
+      <div
+        key={`top-opportunity-${keySuffix}`}
+        className="w-full bg-slate-950/90 border-b border-slate-800/70"
+      >
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 flex items-center justify-between gap-2 py-1 text-white">
+          {showMini ? (
+            inlineMiniBarPosition === 'left' ? (
+              <>
+                {btn}
+                {inlineMiniBar}
+              </>
+            ) : (
+              <>
+                {inlineMiniBar}
+                {btn}
+              </>
+            )
           ) : (
-            <>
-              {inlineMiniBar}
-              {btn}
-            </>
-          )
-        ) : btn}
+            btn
+          )}
+        </div>
       </div>
     );
   };
@@ -350,23 +418,37 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      style={containerStyle}
+      style={rootContainerStyle}
       className="relative w-full z-30 mx-auto space-y-0"
     >
-      {topCtaPosition === 'top' && showTopCategoryCta && hasRealBanners && renderTopOpportunityRow('above')}
-      {visibleBanners.map((activeBanner, slotIdx) => {
-        const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
-        const isDemo = activeBanner.id === 'demo-your-ad-here';
+      {/* 1. Above Opportunity / Mini Bar Row (Own dedicated space) */}
+      {topCtaPosition === 'top' && hasOpportunityRow && hasRealVisibleBanners && renderTopOpportunityRow('above')}
 
-        if (isDemo) {
-          return renderTopOpportunityRow(`demo-${slotIdx}`);
-        }
+      {/* 2. Real Banner Cards (Height-controlled & proportionally scaled) */}
+      {realVisibleBanners.map((activeBanner, slotIdx) => {
+        const style = themeClasses[activeBanner.theme] || themeClasses.indigo;
+        const displayHeadline = truncateDisplayWords(activeBanner.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+        const displayBody = truncateDisplayWords(activeBanner.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+        const hasDismissBtn = bannerAppearance?.showDismissButton !== false && bannerBehavior?.allowDismiss !== false && activeBanner.dismissable;
+        const eachCardCtaBtn = showTopEachCardCta ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); handleAction(demoBannerAd); }}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/65 bg-slate-950/90 font-black text-amber-200 hover:border-amber-200 cursor-pointer ${
+              isMicro ? 'px-1.5 py-0 text-[8px] leading-tight' : 'px-2 py-0.5 text-[9px] leading-tight'
+            }`}
+          >
+            <Crown className="h-2.5 w-2.5 text-amber-300 shrink-0" />
+            <span>Your Ad Here</span>
+          </button>
+        ) : null;
 
         return (
           <div
             key={`${activeBanner.id}-${slotIdx}`}
             onClick={() => handleAction(activeBanner)}
-            className={`relative w-full ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden`}
+            style={isExplicitHeight ? { height: `${numericHeight}px`, maxHeight: `${numericHeight}px`, minHeight: `${numericHeight}px` } : undefined}
+            className={`relative w-full ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex items-center`}
           >
             {showCreativeImage && (
               <PlacementBackgroundLayer
@@ -375,11 +457,21 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                 layout={effectiveImageLayout}
               />
             )}
-            <div className="relative z-10 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
+            {showTopEachCardCta && withinCardCtaPosition === 'top' && (
+              <div className={`absolute top-1 ${hasDismissBtn ? 'right-9' : 'right-2.5'} z-20`}>
+                {eachCardCtaBtn}
+              </div>
+            )}
+            {showTopEachCardCta && withinCardCtaPosition === 'bottom' && (
+              <div className={`absolute bottom-1 ${hasDismissBtn ? 'right-9' : 'right-2.5'} z-20`}>
+                {eachCardCtaBtn}
+              </div>
+            )}
+            <div className={`relative z-10 max-w-7xl mx-auto flex ${isSingleRowLayout ? 'flex-row items-center justify-between gap-1.5 sm:gap-2.5' : 'flex-col sm:flex-row items-center justify-between gap-3'} text-white w-full h-full`}>
               {/* Left/Top/Right Media + Headline + Body */}
               <div
                 style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
-                className={`${imgRowClass} w-full sm:flex-1 min-w-0`}
+                className={`${imgRowClass} w-full sm:flex-1 min-w-0 flex items-center`}
               >
                 {showCreativeImage && activeBanner.imageUrl ? (
                   effectiveImageLayout.layoutMode !== 'background' && (
@@ -388,48 +480,78 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                       alt={activeBanner.title}
                       placement="top-header"
                       layout={effectiveImageLayout}
-                      roundedClass="rounded-xl"
+                      maxHeight={scaledImageHeight}
+                      roundedClass={isMicro ? 'rounded-md' : 'rounded-lg'}
                     />
                   )
                 ) : (
                   bannerAppearance?.showBannerImage !== false && effectiveImageLayout.layoutMode !== 'hidden' && (
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md bg-white/10 text-emerald-400">
-                      <Megaphone className="w-4 h-4 animate-bounce" />
+                    <div className={`rounded-lg flex items-center justify-center flex-shrink-0 shadow-md bg-white/10 text-emerald-400 ${
+                      isMicro ? 'w-5 h-5' : isCompact ? 'w-6 h-6' : isStandardSlim ? 'w-7 h-7' : 'w-9 h-9 rounded-xl'
+                    }`}>
+                      <Megaphone className={`animate-bounce ${
+                        isMicro ? 'w-2.5 h-2.5' : isCompact ? 'w-3 h-3' : isStandardSlim ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                      }`} />
                     </div>
                   )
                 )}
 
                 <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} ${textAlignClass}`}>
-                  <div className="flex items-center space-x-2 flex-wrap">
+                  <div className="flex items-center space-x-1.5 flex-nowrap">
                     {bannerAppearance?.showBadge !== false && activeBanner.badgeText && (
-                      <span className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${style.badge}`}>
+                      <span className={`uppercase tracking-wider font-extrabold border shrink-0 ${style.badge} ${
+                        isMicro
+                          ? 'text-[8px] sm:text-[9px] px-1 py-0 leading-tight rounded'
+                          : isCompact
+                          ? 'text-[9px] sm:text-[10px] px-1.5 py-0.5 leading-none rounded-full'
+                          : 'text-[10px] px-2 py-0.5 rounded-full'
+                      }`}>
                         {activeBanner.badgeText}
                       </span>
                     )}
-                    <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-300 transition-colors truncate">
-                      {activeBanner.headline}
+                    <h4 className={`font-bold text-white group-hover:text-amber-300 transition-colors truncate ${
+                      isMicro
+                        ? 'text-[10px] sm:text-[11px] leading-tight'
+                        : isCompact
+                        ? 'text-[11px] sm:text-xs leading-tight'
+                        : isStandardSlim
+                        ? 'text-xs sm:text-sm leading-snug'
+                        : 'text-xs sm:text-sm md:text-base'
+                    }`}>
+                      {displayHeadline}
                     </h4>
+                    {/* On compact screens with wide viewport, display body snippet inline on the same single line */}
+                    {isCompact && displayBody && (
+                      <span className="text-[10px] text-slate-300/80 hidden lg:inline-block truncate max-w-sm ml-2 before:content-['•'] before:mr-1.5 before:text-slate-500">
+                        {displayBody}
+                      </span>
+                    )}
+                    {showTopEachCardCta && withinCardCtaPosition === 'inline_heading' && (
+                      <span className="ml-auto shrink-0">{eachCardCtaBtn}</span>
+                    )}
                   </div>
-                  {activeBanner.bodyText && (
-                    <p className="text-[11px] text-slate-300 hidden md:block truncate mt-0.5 max-w-2xl">
-                      {activeBanner.bodyText}
+                  {!isMicro && !isCompact && displayBody && (
+                    <p className={`text-slate-300 truncate max-w-2xl mt-0.5 ${
+                      isStandardSlim ? 'text-[11px] hidden md:block' : 'text-xs hidden sm:block'
+                    }`}>
+                      {displayBody}
                     </p>
                   )}
                 </div>
               </div>
 
               {/* Right Side: Navigation Dots / Arrows (only on primary slot if multi) + CTA Button + Dismiss Button */}
-              <div className="flex items-center space-x-2.5 flex-shrink-0 self-end sm:self-auto">
+              <div className={`flex items-center space-x-1.5 sm:space-x-2.5 flex-shrink-0 ${isSingleRowLayout ? 'self-center' : 'self-end sm:self-auto'}`}>
                 {slotIdx === 0 && hasMorePages && (
                   <div className="flex items-center space-x-1.5 mr-1" onClick={(e) => e.stopPropagation()}>
                     {bannerBehavior?.showNavigationArrows !== false && (
                       <button
                         type="button"
                         onClick={handlePrev}
-                        className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-slate-300 hover:text-white transition-all cursor-pointer"
+                        className={`${isMicro ? 'p-0.5 rounded-md' : isCompact ? 'p-1 rounded-md' : 'p-1 rounded-lg'} bg-black/30 hover:bg-black/50 text-slate-300 hover:text-white transition-all cursor-pointer`}
                         title="Previous Announcement"
                       >
-                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <ChevronLeft className={isMicro ? 'w-2.5 h-2.5' : isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                       </button>
                     )}
 
@@ -441,8 +563,10 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                             key={idx}
                             type="button"
                             onClick={() => setCurrentIndex(idx)}
-                            className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                              idx === safeIndex ? 'w-4 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                            className={`${isMicro ? 'h-1' : 'h-1.5'} rounded-full transition-all cursor-pointer ${
+                              idx === safeIndex
+                                ? (isMicro ? 'w-2.5 bg-white' : 'w-4 bg-white')
+                                : (isMicro ? 'w-1 bg-white/40 hover:bg-white/70' : 'w-1.5 bg-white/40 hover:bg-white/70')
                             }`}
                           />
                         ))}
@@ -453,34 +577,40 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-slate-300 hover:text-white transition-all cursor-pointer"
+                        className={`${isMicro ? 'p-0.5 rounded-md' : isCompact ? 'p-1 rounded-md' : 'p-1 rounded-lg'} bg-black/30 hover:bg-black/50 text-slate-300 hover:text-white transition-all cursor-pointer`}
                         title="Next Announcement"
                       >
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className={isMicro ? 'w-2.5 h-2.5' : isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                       </button>
                     )}
                   </div>
                 )}
 
-                {!isDemo && showTopEachCardCta && (
-                  <button type="button" onClick={(e) => { e.stopPropagation(); handleAction(demoBannerAd); }} className="rounded-full border border-amber-300/60 bg-slate-950/90 px-2.5 py-1 text-[10px] font-black text-amber-200">Your Ad Here →</button>
-                )}
                 {bannerAppearance?.showCtaButton !== false && activeBanner.ctaText && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleAction(activeBanner);
                     }}
-                    className={`rounded-xl font-black text-xs shadow-md transition-all flex items-center space-x-1.5 active:scale-95 cursor-pointer ${style.button} ${
-                      bannerAppearance?.ctaSizePreset === 'small' ? 'px-2.5 py-1 text-[11px]' :
-                      bannerAppearance?.ctaSizePreset === 'large' ? 'px-4 py-2 text-xs' : 'px-3.5 py-1.5'
+                    className={`font-black transition-all flex items-center active:scale-95 cursor-pointer shrink-0 ${style.button} ${
+                      isMicro
+                        ? 'px-2 py-0.5 text-[9px] sm:text-[10px] rounded-md shadow-none leading-tight gap-1'
+                        : isCompact
+                        ? 'px-2.5 py-1 text-[10px] sm:text-[11px] rounded-lg shadow-sm leading-tight gap-1'
+                        : isStandardSlim
+                        ? 'px-3 py-1 text-xs rounded-xl shadow-md gap-1.5'
+                        : bannerAppearance?.ctaSizePreset === 'small'
+                        ? 'px-2.5 py-1 text-[11px] rounded-xl shadow-md gap-1.5'
+                        : bannerAppearance?.ctaSizePreset === 'large'
+                        ? 'px-4 py-2 text-xs rounded-xl shadow-md gap-1.5'
+                        : 'px-3.5 py-1.5 text-xs rounded-xl shadow-md gap-1.5'
                     }`}
                   >
                     <span>{activeBanner.ctaText}</span>
                     {activeBanner.ctaUrl?.startsWith('http') ? (
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className={isMicro ? 'w-2 h-2' : isCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
                     ) : (
-                      <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                      <ArrowRight className={`${isMicro ? 'w-2 h-2' : isCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} group-hover:translate-x-0.5 transition-transform`} />
                     )}
                   </button>
                 )}
@@ -488,10 +618,10 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                 {bannerAppearance?.showDismissButton !== false && bannerBehavior?.allowDismiss !== false && activeBanner.dismissable && (
                   <button
                     onClick={(e) => handleDismiss(e, activeBanner.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                    className={`${isMicro ? 'p-0.5' : isCompact ? 'p-1' : 'p-1.5'} rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer`}
                     title="Dismiss announcement banner"
                   >
-                    <X className="w-4 h-4" />
+                    <X className={isMicro ? 'w-3 h-3' : isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                   </button>
                 )}
               </div>
@@ -499,7 +629,12 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
           </div>
         );
       })}
-      {topCtaPosition === 'bottom' && showTopCategoryCta && hasRealBanners && !hasDemoOnly && renderTopOpportunityRow('below')}
+
+      {/* 3. Standalone Opportunity / Mini Bar Row when no real banner cards are visible */}
+      {!hasRealVisibleBanners && hasOpportunityRow && renderTopOpportunityRow('standalone')}
+
+      {/* 4. Below Opportunity / Mini Bar Row (Own dedicated space) */}
+      {topCtaPosition === 'bottom' && hasOpportunityRow && hasRealVisibleBanners && renderTopOpportunityRow('below')}
     </div>
   );
 };

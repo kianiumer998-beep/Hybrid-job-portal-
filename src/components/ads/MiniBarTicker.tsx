@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Crown } from 'lucide-react';
-import { Advertisement, AdTargetPage, PlacementRotationConfig, DEFAULT_PLACEMENT_ROTATION_CONFIG, isAdCurrentlyRunning } from '../../types/ad';
+import { Advertisement, AdTargetPage, PlacementRotationConfig, DEFAULT_PLACEMENT_ROTATION_CONFIG, CampaignCustomizationConfig, isAdCurrentlyRunning, truncateDisplayWords } from '../../types/ad';
 import { getRotatedItems } from '../../utils/adRotation';
 
 export type MiniBarTheme = 'emerald' | 'amber' | 'indigo' | 'slate';
@@ -24,6 +24,7 @@ interface MiniBarTickerProps {
   mobileFontSize?: 'compact' | 'standard';
   heightPx?: number;
   inlineSideBySide?: boolean;
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 const MINI_BAR_THEMES: Record<MiniBarTheme, { bg: string; border: string; text: string; badge: string; ctaBorder: string; ctaBg: string; ctaText: string; tabBg: string }> = {
@@ -88,7 +89,8 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
   desktopFontSize = 'compact',
   mobileFontSize = 'compact',
   heightPx = 28,
-  inlineSideBySide = false
+  inlineSideBySide = false,
+  textLimits
 }) => {
   const [campaignIndex, setCampaignIndex] = useState(0);
   const miniBarAds = useMemo(() => ads.filter((ad) =>
@@ -128,8 +130,16 @@ export const MiniBarTicker: React.FC<MiniBarTickerProps> = ({
   const isOpportunityFallback = !activeAd;
   const resolvedYourAdLabel = String(yourAdHereLabel || '').trim() || 'Your Ad Here';
 
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
+  const activeHeadline = activeAd
+    ? truncateDisplayWords(activeAd.headline || activeAd.title, textLimits?.displayHeadingMaxWords, wordLimitEnabled)
+    : '';
+  const activeBody = activeAd
+    ? truncateDisplayWords(activeAd.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled)
+    : '';
+
   const text = activeAd
-    ? ([activeAd.headline || activeAd.title, activeAd.bodyText]
+    ? ([activeHeadline, activeBody]
         .filter((part, index, parts) => Boolean(part?.trim()) && parts.indexOf(part) === index)
         .join(' · ') || 'Sponsored Mini Bar Campaign')
     : 'Promote your brand, job notice, or urgent campaign in this Mini Bar slot';

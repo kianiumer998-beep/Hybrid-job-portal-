@@ -10,7 +10,10 @@ import {
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   isAdCurrentlyRunning,
-  AdOpportunityDisplayConfig
+  AdOpportunityDisplayConfig,
+  AdOpportunityWithinCardPosition,
+  CampaignCustomizationConfig,
+  truncateDisplayWords
 } from '../../types/ad';
 import {
   PlacementBackgroundLayer,
@@ -32,6 +35,7 @@ interface PopupAdModalProps {
   rotationSettings?: PlacementRotationConfig;
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
+  textLimits?: CampaignCustomizationConfig['textLimits'];
 }
 
 const DEFAULT_POPUP_SETTINGS: PopupDisplaySettings = {
@@ -53,7 +57,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   rotationSettings,
   onAdClick,
   onNavigateTab,
-  adOpportunityDisplay
+  adOpportunityDisplay,
+  textLimits
 }) => {
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'popup-modal': imageLayout } : { 'popup-modal': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['popup-modal'] },
@@ -65,6 +70,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   const showPopupCategoryCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'whole_category' || popupRule?.displayMode === 'placement_level' || (popupRule?.displayMode === 'manual' && (popupRule.showOnCategory || popupRule.showOnPlacement)));
   const showPopupEachCardCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'each_card' || (popupRule?.displayMode === 'manual' && popupRule.showOnEachCard));
   const showPopupCta = showPopupCategoryCta || showPopupEachCardCta;
+  const popupWithinCardPos: AdOpportunityWithinCardPosition = popupRule?.withinCardCtaPosition || 'inline_heading';
+  const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const opportunityAd: Advertisement = { id: 'demo-your-ad-here-popup-cta', title: 'Your Ad Here — Popup Advertisement', type: 'popup', placement: 'popup-modal', targetPages: ['all'], status: 'active', approvalStatus: 'Approved', submittedByUserId: 'system-demo', submittedByUserName: 'Platform Promotion', headline: 'Your Ad Here', bodyText: 'Feature your brand or recruitment campaign in the popup placement.', badgeText: 'Premium Popup Advertisement', ctaText: 'Explore Popup Ad Plans', ctaUrl: '', theme: 'amber', dismissable: true, impressions: 0, clicks: 0, createdAt: new Date().toISOString(), durationUnit: 'days', durationValue: 1 };
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [popupQueue, setPopupQueue] = useState<Advertisement[]>([]);
@@ -316,6 +323,22 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-6">
             {visibleAds.map((ad, idx) => {
               const style = themeColors[ad.theme] || themeColors.amber;
+              const isSyntheticOpportunity = ad.id === 'demo-your-ad-here-popup';
+              const displayHeadline = isSyntheticOpportunity ? ad.headline : truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
+              const displayBody = isSyntheticOpportunity ? ad.bodyText : truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+              const showDualCta = !isSyntheticOpportunity && (showPopupEachCardCta || (idx === 0 && showPopupCategoryCta));
+              const dualCtaPos = showPopupEachCardCta ? popupWithinCardPos : 'bottom';
+              const renderDualCtaBtn = (extraClass = '') => (
+                showDualCta ? (
+                  <button
+                    type="button"
+                    onClick={handleOpportunityClick}
+                    className={`px-2.5 py-1 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200 cursor-pointer shrink-0 ${extraClass}`}
+                  >
+                    Your Ad Here →
+                  </button>
+                ) : null
+              );
 
               return (
                 <div
@@ -334,6 +357,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       layout={effectiveImageLayout}
                     />
                   )}
+                  {dualCtaPos === 'top' && renderDualCtaBtn('absolute top-3.5 right-14 z-20')}
                   {/* Ambient Glow */}
                   <div className={`absolute -right-16 -top-16 w-40 h-40 ${style.glow} rounded-full blur-2xl pointer-events-none`} />
 
@@ -369,16 +393,19 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   {/* Content */}
                   <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between">
                     <div className="space-y-2">
-                      {(!ad.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && ad.badgeText && (
-                        <span className={`inline-block text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
-                          {ad.badgeText}
-                        </span>
-                      )}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        {(!ad.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && ad.badgeText ? (
+                          <span className={`inline-block text-[9px] uppercase font-black tracking-wider px-2.5 py-0.5 rounded-full border ${style.badge}`}>
+                            {ad.badgeText}
+                          </span>
+                        ) : <span />}
+                        {dualCtaPos === 'inline_heading' && renderDualCtaBtn('mr-9')}
+                      </div>
                       <h4 className="text-base sm:text-lg font-black text-white leading-tight">
-                        {ad.headline}
+                        {displayHeadline}
                       </h4>
                       <p className="text-xs sm:text-sm text-slate-300 line-clamp-3 leading-relaxed">
-                        {ad.bodyText}
+                        {displayBody}
                       </p>
                     </div>
 
@@ -392,7 +419,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                         </button>
                       </div>
 
-                      {showPopupEachCardCta || (idx === 0 && showPopupCategoryCta) ? <button type="button" onClick={handleOpportunityClick} className="px-3 py-2 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button> : null}
+                      {dualCtaPos === 'bottom' && renderDualCtaBtn()}
                       <button
                         onClick={() => handleAction(ad)}
                         className={`px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer ${style.button}`}
@@ -461,6 +488,18 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
           </button>
         )}
 
+        {activePopup.id !== 'demo-your-ad-here-popup' &&
+          (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) &&
+          popupWithinCardPos === 'top' && (
+            <button
+              type="button"
+              onClick={handleOpportunityClick}
+              className="absolute top-4 right-16 z-20 px-2.5 py-1 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200 cursor-pointer"
+            >
+              Your Ad Here →
+            </button>
+        )}
+
         {/* Header / Side Image */}
         {showPopupImage && activePopup.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
           <PlacementImageBox
@@ -491,27 +530,44 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
 
         {/* Content Body */}
         <div className="relative z-10 flex-1 min-w-0 p-6 sm:p-7 space-y-4 text-left">
-          {(!activePopup.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && (
-            <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-              {activePopup.badgeText && (
-                <span className={`text-[10px] uppercase font-extrabold tracking-wider px-3 py-1 rounded-full border ${style.badge}`}>
-                  {activePopup.badgeText}
-                </span>
-              )}
-              {isMultiQueue && (
-                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                  Announcement {currentStep} of {totalSteps}
-                </span>
-              )}
-            </div>
-          )}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {(!activePopup.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') ? (
+              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                {activePopup.badgeText && (
+                  <span className={`text-[10px] uppercase font-extrabold tracking-wider px-3 py-1 rounded-full border ${style.badge}`}>
+                    {activePopup.badgeText}
+                  </span>
+                )}
+                {isMultiQueue && (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    Announcement {currentStep} of {totalSteps}
+                  </span>
+                )}
+              </div>
+            ) : <span />}
+            {activePopup.id !== 'demo-your-ad-here-popup' &&
+              (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) &&
+              popupWithinCardPos === 'inline_heading' && (
+                <button
+                  type="button"
+                  onClick={handleOpportunityClick}
+                  className="mr-10 px-2.5 py-1 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200 cursor-pointer shrink-0"
+                >
+                  Your Ad Here →
+                </button>
+            )}
+          </div>
 
           <h3 className="text-xl sm:text-2xl font-black text-white leading-tight">
-            {activePopup.headline}
+            {activePopup.id === 'demo-your-ad-here-popup'
+              ? activePopup.headline
+              : truncateDisplayWords(activePopup.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled)}
           </h3>
 
           <p className="text-sm text-slate-300 leading-relaxed">
-            {activePopup.bodyText}
+            {activePopup.id === 'demo-your-ad-here-popup'
+              ? activePopup.bodyText
+              : truncateDisplayWords(activePopup.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled)}
           </p>
 
           <div className="py-2 border-y border-slate-800/80 flex flex-wrap items-center gap-4 text-xs text-slate-400">
@@ -544,7 +600,17 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               </button>
             </div>
 
-              {activePopup.id !== 'demo-your-ad-here-popup' && (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) && <button type="button" onClick={handleOpportunityClick} className="mb-2 px-3 py-1.5 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200">Your Ad Here →</button>}
+              {activePopup.id !== 'demo-your-ad-here-popup' &&
+                (showPopupEachCardCta || (showPopupCategoryCta && currentQueueIndex === 0)) &&
+                popupWithinCardPos === 'bottom' && (
+                  <button
+                    type="button"
+                    onClick={handleOpportunityClick}
+                    className="px-3 py-1.5 rounded-full border border-amber-300/60 bg-slate-950/90 text-[10px] font-black text-amber-200 cursor-pointer shrink-0"
+                  >
+                    Your Ad Here →
+                  </button>
+              )}
             <button
               onClick={() => handleAction(activePopup)}
               className={`w-full sm:w-auto ${

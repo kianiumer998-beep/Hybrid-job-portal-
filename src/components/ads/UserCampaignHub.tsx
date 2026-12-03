@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Advertisement, 
   AdType, 
@@ -14,6 +14,7 @@ import {
   calculateCampaignCost,
   resolveCampaignDuration,
   getAllowedDurationPresetsForPlacement,
+  getAllowedPageIdsForPlacement,
   getPlacementDisplayName,
   getPageDisplayName,
   formatTimeRemaining,
@@ -60,7 +61,9 @@ import {
   Send,
   Lock,
   Monitor,
-  Tag
+  Tag,
+  Globe,
+  X
 } from 'lucide-react';
 
 interface UserCampaignHubProps {
@@ -98,7 +101,7 @@ interface UserCampaignHubProps {
   onDeleteCampaign: (adId: string) => void;
   onDuplicateCampaign: (ad: Advertisement) => void;
   onOpenGlobalDepositModal?: () => void;
-  onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
+  onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard', options?: { scrollToId?: string }) => void;
   onCampaignSubTabChange?: (tab: 'my-campaigns' | 'create' | 'wallet') => void;
   showInternalNavigation?: boolean;
 }
@@ -182,16 +185,26 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     else if (initialPlacement === 'sidebar') setFormType('text');
     else setFormType('banner');
 
-    const allowedPageIds = initialPlacement === 'feed-inline'
-      ? ['jobs']
-      : initialPlacement === 'top-header'
-        ? ['all']
-        : enabledPlacement.allowedPageIds;
+    const allowedPageIds = getAllowedPageIdsForPlacement(initialPlacement, enabledPlacement);
     if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
       setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
     }
   }, [initialPlacement, initialCampaignPurchaseTxId, navigationNonce, campaignConfig.placementOptions]);
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['all']);
+  const [isTargetPagesDropdownOpen, setIsTargetPagesDropdownOpen] = useState<boolean>(false);
+  const targetPagesDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (targetPagesDropdownRef.current && !targetPagesDropdownRef.current.contains(event.target as Node)) {
+        setIsTargetPagesDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
   
   // Duration State
   const [selectedDurationId, setSelectedDurationId] = useState<string>('fullday-24h');
@@ -607,9 +620,18 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
   const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
-  const selectedPlacementAllowedPageIds = formPlacement === 'feed-inline'
-    ? ['jobs']
-    : selectedPlacementOpt?.allowedPageIds;
+  const selectedPlacementAllowedPageIds = getAllowedPageIdsForPlacement(formPlacement, selectedPlacementOpt) || [];
+
+  useEffect(() => {
+    if (selectedCampaignPurchase) return;
+    if (selectedPlacementAllowedPageIds.length === 0) return;
+    setFormTargetPages((prev) => {
+      const valid = prev.filter((id) => selectedPlacementAllowedPageIds.includes(id));
+      if (valid.length > 0 && valid.length === prev.length) return prev;
+      if (valid.length > 0) return valid;
+      return [selectedPlacementAllowedPageIds[0] as AdTargetPage];
+    });
+  }, [formPlacement, selectedPlacementAllowedPageIds.join(','), selectedCampaignPurchase]);
   const availableDurationPresets = getAllowedDurationPresetsForPlacement(
     campaignConfig.durationPresets,
     selectedPlacementOpt
@@ -1200,33 +1222,35 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               )}
 
               {/* 2. Format & Placement Selector */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Campaign Format / Medium</label>
-                  <select
-                    disabled={Boolean(selectedCampaignPurchase)}
-                    value={formType}
-                    onChange={(e) => {
-                      const t = e.target.value as AdType;
-                      setFormType(t);
-                      if (t === 'popup') setFormPlacement('popup-modal');
-                      else if (t === 'notification') setFormPlacement('toast-float');
-                      else if (t === 'sms') setFormPlacement('sms-broadcast');
-                      else if (t === 'text') setFormPlacement('sidebar');
-                      else setFormPlacement('top-header');
-                    }}
-                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="banner">🖼️ Visual Image / Announcement Banner</option>
-                    <option value="popup">📢 Centered Lightbox Modal Pop-up</option>
-                    <option value="notification">🔔 Floating Toast Notification</option>
-                    <option value="text">📝 Formatted Text Announcement Box</option>
-                    <option value="sms">📱 Direct SMS Text Broadcast</option>
-                  </select>
-                </div>
+              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-4`}>
+                {campaignConfig.formRules.showCampaignFormat !== false && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300">Ad Format</label>
+                    <select
+                      disabled={Boolean(selectedCampaignPurchase)}
+                      value={formType}
+                      onChange={(e) => {
+                        const t = e.target.value as AdType;
+                        setFormType(t);
+                        if (t === 'popup') setFormPlacement('popup-modal');
+                        else if (t === 'notification') setFormPlacement('toast-float');
+                        else if (t === 'sms') setFormPlacement('sms-broadcast');
+                        else if (t === 'text') setFormPlacement('sidebar');
+                        else setFormPlacement('top-header');
+                      }}
+                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      <option value="banner">🖼️ Banner Ad</option>
+                      <option value="popup">📢 Pop-up Window Ad</option>
+                      <option value="notification">🔔 Corner Alert Notification</option>
+                      <option value="text">📝 Sidebar Text Card</option>
+                      <option value="sms">📱 Direct Mobile SMS</option>
+                    </select>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Portal Placement Slot</label>
+                  <label className="text-xs font-bold text-slate-300">Ad Placement (Where Your Ad Shows)</label>
                   <select
                     disabled={Boolean(selectedCampaignPurchase)}
                     value={formPlacement}
@@ -1234,6 +1258,20 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       const nextPlacement = e.target.value as AdPlacement;
                       const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
                       setFormPlacement(nextPlacement);
+
+                      // Auto-derive format medium when hidden or changing slots
+                      if (nextPlacement === 'popup-modal') {
+                        setFormType('popup');
+                      } else if (nextPlacement === 'toast-float') {
+                        setFormType('notification');
+                      } else if (nextPlacement === 'sms-broadcast') {
+                        setFormType('sms');
+                      } else if (nextPlacement === 'sidebar') {
+                        setFormType('text');
+                      } else {
+                        setFormType('banner');
+                      }
+
                       if (nextPlacement === 'promo-discount-banner' || nextPlacement === 'dynamic-announcement-card') {
                         setFormType('banner');
                       }
@@ -1241,11 +1279,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                         setFormImageUrl('');
                         setFormType('banner');
                       }
-                      const allowedPageIds = nextPlacement === 'feed-inline'
-                        ? ['jobs']
-                        : (nextPlacement === 'top-header' || nextPlacement === 'top-header-mini-bar')
-                          ? ['all']
-                          : nextPlacementOption?.allowedPageIds;
+                      const allowedPageIds = getAllowedPageIdsForPlacement(nextPlacement, nextPlacementOption);
                       if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
                         setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
                       }
@@ -1261,6 +1295,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       <option value={formPlacement} disabled>No placements available</option>
                     )}
                   </select>
+                  {selectedPlacementOpt?.description && (
+                    <p className="text-[11px] text-slate-400 leading-snug">{selectedPlacementOpt.description}</p>
+                  )}
                 </div>
               </div>
 
@@ -1329,103 +1366,199 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               </div>
               )}
 
-              {/* 3. Target Pages (Multi-Select with Admin Schedule Enforced) */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                  <span className="flex items-center space-x-1.5">
-                    <span>Target Portal Pages</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">Admin Managed Schedules</span>
+              {/* 3. Pages Where Your Ad Appears */}
+              <div className="space-y-2 relative" ref={targetPagesDropdownRef}>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-300 flex items-center space-x-1.5">
+                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Pages Where Your Ad Appears</span>
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {formTargetPages.includes('all') ? 'All Pages (Entire Site)' : `${formTargetPages.length} Selected`}
                   </span>
-                  <span className="text-[10px] text-slate-400">Where this ad will be visible</span>
-                </label>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {campaignConfig.portalPages.filter((page) =>
-                    !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id)
-                  ).map((page) => {
-                    const isSelected = formTargetPages.includes(page.id as AdTargetPage);
-                    const scheduleStatus = isPageScheduledActive(page);
-                    const isAvailable = scheduleStatus.isActive;
-
-                    return (
-                      <button
-                        key={page.id}
-                        type="button"
-                        disabled={Boolean(selectedCampaignPurchase)}
-                        onClick={() => {
-                          if (!isAvailable) {
-                            setBannerNotice({
-                              type: 'error',
-                              text: `"${page.name}" is currently unavailable: ${scheduleStatus.reason}`
-                            });
-                            return;
-                          }
-
-                          if (page.id === 'all') {
-                            setFormTargetPages(['all']);
-                          } else {
-                            const withoutAll = formTargetPages.filter((x) => x !== 'all');
-                            if (isSelected) {
-                              const remaining = withoutAll.filter((x) => x !== page.id);
-                              setFormTargetPages(remaining.length > 0 ? remaining : ['jobs']);
-                            } else {
-                              setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
-                            }
-                          }
-                        }}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between space-y-1.5 ${
-                          isSelected
-                            ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm shadow-emerald-500/10'
-                            : isAvailable
-                            ? 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-300'
-                            : 'bg-slate-950/40 border-slate-800/50 text-slate-600 cursor-not-allowed opacity-60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <div className="flex items-center space-x-2">
-                            <div className={`w-4 h-4 rounded-md flex items-center justify-center border transition-all ${
-                              isSelected 
-                                ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-black' 
-                                : 'border-slate-700 bg-slate-900'
-                            }`}>
-                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                            <span className={`text-xs font-bold ${isSelected ? 'text-emerald-300' : isAvailable ? 'text-white' : 'text-slate-500'}`}>
-                              {page.name}
-                            </span>
-                          </div>
-
-                          {/* Status pill */}
-                          {isAvailable ? (
-                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                              Active
-                            </span>
-                          ) : (
-                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center space-x-0.5">
-                              <Lock className="w-2.5 h-2.5 inline mr-0.5" />
-                              Blocked
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="text-[10px] text-slate-400 line-clamp-1">
-                          {page.description}
-                        </div>
-
-                        {page.scheduleMode === 'date_range' && page.activeDateStart && page.activeDateEnd && (
-                          <div className="text-[9px] font-mono text-amber-400/90 pt-0.5">
-                            Window: {page.activeDateStart} to {page.activeDateEnd}
-                          </div>
-                        )}
-                        {page.scheduleMode === 'time_window' && page.activeTimeStart && page.activeTimeEnd && (
-                          <div className="text-[9px] font-mono text-amber-400/90 pt-0.5">
-                            Daily: {page.activeTimeStart} - {page.activeTimeEnd}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
                 </div>
+
+                {/* Dropdown Trigger Button */}
+                <button
+                  type="button"
+                  disabled={Boolean(selectedCampaignPurchase)}
+                  onClick={() => setIsTargetPagesDropdownOpen(prev => !prev)}
+                  className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                    isTargetPagesDropdownOpen
+                      ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-lg'
+                      : 'border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+                      {formTargetPages.includes('all') ? (
+                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                          <span>All Pages (Entire Site)</span>
+                        </span>
+                      ) : (
+                        formTargetPages.map((pageId) => {
+                          const pageConfig = campaignConfig.portalPages.find(p => p.id === pageId);
+                          return (
+                            <span
+                              key={pageId}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
+                            >
+                              <span>{pageConfig?.name || pageId}</span>
+                            </span>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 text-slate-400">
+                    <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-300">
+                      {formTargetPages.includes('all') ? 'All Pages' : `${formTargetPages.length} selected`}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isTargetPagesDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                  </div>
+                </button>
+
+                {/* Dropdown Panel Menu */}
+                {isTargetPagesDropdownOpen && (
+                  <div className="absolute left-0 right-0 z-40 mt-1 bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
+                    {/* Header with Quick Actions */}
+                    <div className="p-3 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-300">
+                        Choose pages for this ad:
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {(!selectedPlacementAllowedPageIds.length || selectedPlacementAllowedPageIds.includes('all')) && (
+                          <button
+                            type="button"
+                            onClick={() => setFormTargetPages(['all'])}
+                            className="px-2 py-1 text-[10px] font-bold rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 cursor-pointer"
+                          >
+                            All Pages (Entire Site)
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const allowed = campaignConfig.portalPages.filter(p => (!selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(p.id)) && p.id !== 'all');
+                            if (allowed.length > 0) {
+                              setFormTargetPages([allowed[0].id as AdTargetPage]);
+                            } else if (selectedPlacementAllowedPageIds.length > 0) {
+                              setFormTargetPages([selectedPlacementAllowedPageIds[0] as AdTargetPage]);
+                            }
+                          }}
+                          className="px-2 py-1 text-[10px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Scrollable list of selectable pages */}
+                    <div className="max-h-64 overflow-y-auto p-2 space-y-1.5">
+                      {campaignConfig.portalPages.filter((page) =>
+                        !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id)
+                      ).map((page) => {
+                        const isSelected = formTargetPages.includes(page.id as AdTargetPage);
+                        const scheduleStatus = isPageScheduledActive(page);
+                        const isAvailable = scheduleStatus.isActive;
+
+                        return (
+                          <button
+                            key={page.id}
+                            type="button"
+                            disabled={Boolean(selectedCampaignPurchase)}
+                            onClick={() => {
+                              if (!isAvailable) {
+                                setBannerNotice({
+                                  type: 'error',
+                                  text: `"${page.name}" is currently unavailable: ${scheduleStatus.reason}`
+                                });
+                                return;
+                              }
+
+                              if (page.id === 'all') {
+                                setFormTargetPages(['all']);
+                              } else {
+                                const withoutAll = formTargetPages.filter((x) => x !== 'all');
+                                if (isSelected) {
+                                  const remaining = withoutAll.filter((x) => x !== page.id);
+                                  setFormTargetPages(remaining.length > 0 ? remaining : ['jobs']);
+                                } else {
+                                  setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
+                                }
+                              }
+                            }}
+                            className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                              isSelected
+                                ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm shadow-emerald-500/10'
+                                : isAvailable
+                                ? 'bg-slate-950/60 hover:bg-slate-800/80 border-slate-800 text-slate-300'
+                                : 'bg-slate-950/40 border-slate-800/50 text-slate-600 cursor-not-allowed opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                              <div className={`w-4 h-4 rounded-md flex items-center justify-center border transition-all shrink-0 ${
+                                isSelected 
+                                  ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-black' 
+                                  : 'border-slate-700 bg-slate-900'
+                              }`}>
+                                {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                              </div>
+                              <div className="min-w-0">
+                                <div className={`text-xs font-bold truncate ${isSelected ? 'text-emerald-300' : isAvailable ? 'text-white' : 'text-slate-500'}`}>
+                                  {page.name}
+                                </div>
+                                <div className="text-[10px] text-slate-400 line-clamp-1">
+                                  {page.description}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Status pill & schedule details */}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {page.scheduleMode === 'date_range' && page.activeDateStart && page.activeDateEnd && (
+                                <span className="text-[9px] font-mono text-amber-400/90 hidden sm:inline">
+                                  {page.activeDateStart} to {page.activeDateEnd}
+                                </span>
+                              )}
+                              {page.scheduleMode === 'time_window' && page.activeTimeStart && page.activeTimeEnd && (
+                                <span className="text-[9px] font-mono text-amber-400/90 hidden sm:inline">
+                                  {page.activeTimeStart} - {page.activeTimeEnd}
+                                </span>
+                              )}
+                              {isAvailable ? (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                  Active
+                                </span>
+                              ) : (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center space-x-0.5">
+                                  <Lock className="w-2.5 h-2.5 inline mr-0.5" />
+                                  Blocked
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Footer */}
+                    <div className="p-2.5 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">
+                        Selected: <strong className="text-white font-mono">{formTargetPages.includes('all') ? 'All Pages (Site-Wide)' : formTargetPages.join(', ')}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsTargetPagesDropdownOpen(false)}
+                        className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 4. Timeframe & Duration Selection */}
@@ -1812,6 +1945,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 dismissable: formDismissable
               }}
               portalPages={campaignConfig.portalPages}
+              textLimits={campaignConfig.textLimits}
             />
 
           </div>

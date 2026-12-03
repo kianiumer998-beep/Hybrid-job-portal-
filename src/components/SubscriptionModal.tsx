@@ -51,6 +51,7 @@ interface SubscriptionModalProps {
   initialOpenCheckout?: boolean;
   currentUser?: UserAccount | null;
   whatsappEnabledGlobal?: boolean;
+  channelAvailability?: { email: boolean; whatsapp: boolean; sms?: boolean };
   onDepositWallet?: (depositData: {
     amount: number;
     paymentMethod: string;
@@ -81,7 +82,8 @@ type CommercialCategoryId =
   | 'job_posting'
   | 'alerts_early_access'
   | 'cv_career'
-  | 'mega_packages';
+  | 'mega_packages'
+  | 'all_enabled';
 type AdSubOption = 'all' | 'campaign_ads' | 'banners' | 'advertisements';
 type AlertSubOption = 'all' | 'whatsapp' | 'sms' | 'email' | 'early_access';
 
@@ -151,6 +153,7 @@ function getPackageCategories(pkg: any): Set<CommercialCategoryId> {
     cats.add('mega_packages');
   }
 
+  cats.add('all_enabled');
   return cats;
 }
 
@@ -252,6 +255,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   initialOpenCheckout,
   currentUser,
   whatsappEnabledGlobal = false,
+  channelAvailability,
   onDepositWallet,
   onWalletPurchaseSuccess,
   onNavigateToCampaigns,
@@ -496,7 +500,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       job_posting: 0,
       alerts_early_access: 0,
       cv_career: 0,
-      mega_packages: 0
+      mega_packages: 0,
+      all_enabled: 0
     };
     for (const item of packagesWithCategories) {
       item.categories.forEach((cat) => {
@@ -637,6 +642,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   }, [pricingData, currentUser?.email]);
 
   const filteredCategoryPackages = useMemo(() => {
+    if (selectedCategory === 'all_enabled') {
+      return [...packages].sort((a, b) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
+    }
     const list = packagesWithCategories
       .filter((item) => item.categories.has(selectedCategory))
       .map((item) => item.pkg);
@@ -660,7 +668,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       });
     }
     return list;
-  }, [packagesWithCategories, selectedCategory, adSubOption, alertSubOption, initialPlacement, pricingData?.subscriptionFeatureCatalog]);
+  }, [packages, packagesWithCategories, selectedCategory, adSubOption, alertSubOption, initialPlacement, pricingData?.subscriptionFeatureCatalog]);
 
   const filteredPlacementsForAdSubOption = useMemo(() => {
     if (adSubOption === 'all') return enabledAdPlacements;
@@ -1224,6 +1232,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       subtitle: 'Combined Multi-Feature Subscription Bundles',
       icon: <Layers className="w-4 h-4 text-emerald-400" />,
       accent: 'border-emerald-500/40 hover:border-emerald-400'
+    },
+    all_enabled: {
+      title: 'All Admin-Enabled Plans',
+      subtitle: 'Every active membership package and add-on enabled by Admin',
+      icon: <ShieldCheck className="w-4 h-4 text-emerald-400" />,
+      accent: 'border-emerald-500/40 hover:border-emerald-400'
     }
   };
 
@@ -1547,6 +1561,25 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               </div>
             ) : (
               <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => handleOpenCategory('all_enabled')}
+                  className="w-full p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <h3 className="text-sm font-bold text-white">
+                        View All Admin-Enabled Plans ({packages.length})
+                      </h3>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      See every active plan and individual add-on in one place without any filter.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-emerald-400 shrink-0">View All →</span>
+                </button>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* 1. Ads, Banners & Campaigns (with exact 3 sub-options) */}
                   <div
@@ -1798,7 +1831,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               )}
 
               {/* Selectable Subscription Packages & Add-ons for Chosen Category */}
-              {filteredCategoryPackages.length > 0 && (
+              {filteredCategoryPackages.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Available Plans &amp; Packages ({filteredCategoryPackages.length})
@@ -1807,7 +1840,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     {filteredCategoryPackages.map(renderPlanCard)}
                   </div>
                 </div>
-              )}
+              ) : selectedCategory === 'all_enabled' ? (
+                <div className="p-6 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs text-slate-400">
+                  No plans are currently enabled by Admin.
+                </div>
+              ) : null}
 
               {/* Category-Specific Live Pay-Per-Use Placements (Ads, Banners, Advertisements) */}
               {selectedCategory === 'ads_campaigns' && (
@@ -2478,6 +2515,25 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               </button>
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {channelAvailability?.whatsapp === false && (
+                        <div className="mb-2.5 p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-200 text-[11px] flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                          <span>Notice: WhatsApp alerts channel is currently disabled by administrator maintenance or policy settings.</span>
+                        </div>
+                      )}
+                      {channelAvailability?.sms === false && (
+                        <div className="mb-2.5 p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-200 text-[11px] flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                          <span>Notice: SMS broadcast channel is currently disabled by administrator.</span>
+                        </div>
+                      )}
+                      {channelAvailability?.email === false && (
+                        <div className="mb-2.5 p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-200 text-[11px] flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                          <span>Notice: Email alert channel is currently disabled by administrator.</span>
                         </div>
                       )}
 

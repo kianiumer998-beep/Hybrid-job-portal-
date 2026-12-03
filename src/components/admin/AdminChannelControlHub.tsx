@@ -60,6 +60,10 @@ interface AdminChannelControlHubProps {
   onUpdatePricingConfig?: (config: AdPricingConfig) => void | Promise<unknown>;
   campaignConfig?: CampaignCustomizationConfig;
   onUpdateCampaignConfig?: (config: CampaignCustomizationConfig) => void | Promise<unknown>;
+  onUpdatePricingAndCampaignConfig?: (
+    pricing: AdPricingConfig,
+    campaign: CampaignCustomizationConfig
+  ) => void | Promise<unknown>;
   onSyncAuthoritativePricing?: (pricing: any) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   canManagePricing: boolean;
@@ -129,6 +133,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   onUpdatePricingConfig,
   campaignConfig,
   onUpdateCampaignConfig,
+  onUpdatePricingAndCampaignConfig,
   onSyncAuthoritativePricing,
   onUpdateCommConfig,
   canManagePricing,
@@ -491,16 +496,23 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
         }
       };
 
-      if (onUpdateCampaignConfig) {
-        const res = await onUpdateCampaignConfig(nextCampaignConfig);
+      if (onUpdatePricingAndCampaignConfig) {
+        const res = await onUpdatePricingAndCampaignConfig(nextPricingConfig, nextCampaignConfig);
         if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
-          throw new Error((res as any).message || 'Failed to save SMS placement configuration.');
+          throw new Error((res as any).message || 'Failed to save SMS placement and rate settings.');
         }
-      }
-      if (onUpdatePricingConfig) {
-        const res = await onUpdatePricingConfig(nextPricingConfig);
-        if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
-          throw new Error((res as any).message || 'Failed to save SMS contact rate.');
+      } else {
+        if (onUpdateCampaignConfig) {
+          const res = await onUpdateCampaignConfig(nextCampaignConfig);
+          if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
+            throw new Error((res as any).message || 'Failed to save SMS placement configuration.');
+          }
+        }
+        if (onUpdatePricingConfig) {
+          const res = await onUpdatePricingConfig(nextPricingConfig);
+          if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
+            throw new Error((res as any).message || 'Failed to save SMS contact rate.');
+          }
         }
       }
       setSmsAdSaveSuccess('Direct SMS Ad placement & per-contact rate saved.');

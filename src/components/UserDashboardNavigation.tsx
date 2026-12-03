@@ -23,8 +23,8 @@ import {
   Zap,
 } from 'lucide-react';
 
-type DashboardTab = 'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns';
-type OverviewSubView = 'metrics' | 'recommendations' | 'history';
+type DashboardTab = 'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns' | 'wallet';
+type OverviewSubView = 'metrics' | 'recommendations' | 'history' | 'packages';
 type AppSubTab = 'submitted' | 'saved' | 'alerts' | 'documents';
 type CampaignSubTab = 'my-campaigns' | 'create' | 'wallet';
 type GlobalTab = 'jobs' | 'cv' | 'alerts' | 'dashboard';
@@ -182,45 +182,46 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
 
   const menuStructure: NavItem[] = ([
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, subItems: [
-      { id: 'dash-overview', label: 'Dashboard Overview', description: 'Your activity and membership snapshot', tab: 'overview', subView: 'metrics', icon: LayoutDashboard },
-      { id: 'jobs-recommended', label: 'Recommended Jobs', description: 'Explore roles matched to your skills and activity', tab: 'overview', subView: 'recommendations', icon: Sparkles, countKey: 'recommendedJobs' },
+      { id: 'dash-overview', label: 'Dashboard Overview', description: 'Your plan, balance and quick summary', tab: 'overview', subView: 'metrics', icon: LayoutDashboard },
+      { id: 'jobs-recommended', label: 'Recommended Jobs', description: 'Jobs picked for your skills and activity', tab: 'overview', subView: 'recommendations', icon: Sparkles, countKey: 'recommendedJobs' },
 
     ]},
     { id: 'jobs', label: 'Find Jobs', icon: Search, subItems: [
-      { id: 'jobs-explore', label: 'Explore All Jobs', description: 'Browse openings and apply', isGlobal: true, globalTab: 'jobs', icon: Search },
-      { id: 'jobs-applications', label: 'My Applications', description: 'Track submitted applications and status', tab: 'applications', subTab: 'submitted', icon: FileText, countKey: 'applications' },
-      { id: 'jobs-saved', label: 'Saved Jobs', description: 'Your bookmarked opportunities', tab: 'applications', subTab: 'saved', icon: Bookmark, countKey: 'savedJobs' },
-      { id: 'jobs-alerts', label: 'Job Alerts', description: 'Create and manage matching alerts', tab: 'applications', subTab: 'alerts', icon: Bell, countKey: 'jobAlerts' },
+      { id: 'jobs-explore', label: 'Explore All Jobs', description: 'Search open jobs and apply', isGlobal: true, globalTab: 'jobs', icon: Search },
+      { id: 'jobs-applications', label: 'My Applications', description: 'See jobs you applied to and their status', tab: 'applications', subTab: 'submitted', icon: FileText, countKey: 'applications' },
+      { id: 'jobs-saved', label: 'Saved Jobs', description: 'Jobs you bookmarked for later', tab: 'applications', subTab: 'saved', icon: Bookmark, countKey: 'savedJobs' },
+      { id: 'jobs-alerts', label: 'Job Alerts', description: 'Manage your custom job alerts', tab: 'applications', subTab: 'alerts', icon: Bell, countKey: 'jobAlerts' },
     ]},
     { id: 'career-center', label: 'Career & CV', icon: FileText, subItems: [
-      { id: 'career-cv', label: 'CV Builder', description: 'Create or update your professional CV', isGlobal: true, globalTab: 'cv', icon: Zap },
-      { id: 'career-docs', label: 'My Documents', description: 'Resumes, cover letters and certificates', tab: 'applications', subTab: 'documents', icon: FileText, countKey: 'documents' },
+      { id: 'career-cv', label: 'CV Builder', description: 'Create or update your CV', isGlobal: true, globalTab: 'cv', icon: Zap },
+      { id: 'career-docs', label: 'My Documents', description: 'Your saved CVs, letters and files', tab: 'applications', subTab: 'documents', icon: FileText, countKey: 'documents' },
     ]},
     { id: 'employer-center', label: 'Employer Center', icon: Building2, subItems: [
-      { id: 'emp-post', label: 'Post a Job', description: 'Create and submit a new job opening', tab: 'post-job', icon: Plus },
-      { id: 'emp-listings', label: 'My Job Listings & Applicants', description: 'Track listing status, review applicants and manage submissions', tab: 'my-jobs', icon: Building2, countKey: 'jobListings' },
-      { id: 'emp-verification', label: 'Business Verification', description: 'Submit and track company verification', tab: 'profile', accountSubTab: 'profile', icon: ShieldCheck, employerOnly: true },
+      { id: 'emp-post', label: 'Post a Job', description: 'Create and post a new job opening', tab: 'post-job', icon: Plus },
+      { id: 'emp-listings', label: 'My Job Listings & Applicants', description: 'Manage your posted jobs and view applicants', tab: 'my-jobs', icon: Building2, countKey: 'jobListings' },
+      { id: 'emp-verification', label: 'Business Verification', description: 'Verify your company profile', tab: 'profile', accountSubTab: 'profile', icon: ShieldCheck, employerOnly: true },
     ]},
     { id: 'ads-campaigns', label: 'Ads & Campaigns', icon: Megaphone, subItems: [
-      { id: 'ads-list', label: 'My Campaigns', description: 'Review campaign status and performance', tab: 'campaigns', subTab: 'my-campaigns', icon: Megaphone, countKey: 'campaigns' },
-      { id: 'ads-create', label: 'Create Campaign', description: 'Build and submit a new campaign', tab: 'campaigns', subTab: 'create', icon: Plus },
+      { id: 'ads-list', label: 'My Campaigns', description: 'View your ad campaigns and results', tab: 'campaigns', subTab: 'my-campaigns', icon: Megaphone, countKey: 'campaigns' },
+      { id: 'ads-create', label: 'Create Campaign', description: 'Launch a new ad or announcement', tab: 'campaigns', subTab: 'create', icon: Plus },
     ]},
     { id: 'membership-payments', label: 'Wallet & Payments', icon: Wallet, subItems: [
-      { id: 'mem-wallet', label: 'Wallet & Balance', description: 'Available balance and held funds', tab: 'campaigns', subTab: 'wallet', icon: Wallet },
-      { id: 'membership-plan', label: 'Membership & Plans', description: 'Compare available plans, benefits and renewal options', action: 'subscription', icon: Crown },
-      { id: 'wallet-deposit', label: 'Add Funds / Deposit', description: 'Choose a payment method and submit your deposit proof', action: 'deposit', icon: Plus },
-      { id: 'mem-history', label: 'Payment History', description: 'Review billing records, amounts, methods, status and receipts', tab: 'overview', subView: 'history', icon: History, countKey: 'paymentTransactions' },
+      { id: 'mem-wallet', label: 'Wallet & Balance', description: 'View available money, held funds and top-ups', tab: 'wallet', icon: Wallet },
+      { id: 'membership-plan', label: 'Membership & Plans', description: 'See all plans, packages and features', action: 'subscription', icon: Crown },
+      { id: 'mem-packages', label: 'My Packages', description: 'Active packages, renewals and purchase history', tab: 'overview', subView: 'packages', icon: Crown },
+      { id: 'wallet-deposit', label: 'Add Funds / Deposit', description: 'Add money to your wallet', action: 'deposit', icon: Plus },
+      { id: 'mem-history', label: 'Payment History', description: 'See all payments, dates, methods and receipts', tab: 'overview', subView: 'history', icon: History, countKey: 'paymentTransactions' },
     ]},
     { id: 'communication', label: 'Alerts & Communication', icon: Bell, subItems: [
-      { id: 'mem-whatsapp', label: 'WhatsApp & Job Alerts', description: 'Manage available alert channels and job notification preferences', isGlobal: true, globalTab: 'alerts', icon: Zap },
-      { id: 'notifications-center', label: 'Notifications Center', description: 'View updates and unread notifications', action: 'notifications', icon: Bell, countKey: 'unreadNotifications' },
+      { id: 'mem-whatsapp', label: 'WhatsApp & Job Alerts', description: 'Manage WhatsApp, SMS and email job alerts', isGlobal: true, globalTab: 'alerts', icon: Zap },
+      { id: 'notifications-center', label: 'Notifications Center', description: 'Read your latest account alerts', action: 'notifications', icon: Bell, countKey: 'unreadNotifications' },
     ]},
     { id: 'help-support', label: 'Help & Support', icon: MessageSquare, subItems: [
-      { id: 'acc-chat', label: 'Support Inbox', description: 'Contact support and follow replies', tab: 'chat', icon: MessageSquare },
+      { id: 'acc-chat', label: 'Support Inbox', description: 'Message admin support and read replies', tab: 'chat', icon: MessageSquare },
     ]},
     { id: 'account-support', label: 'My Account', icon: User, subItems: [
-      { id: 'acc-profile', label: 'Profile & Preferences', description: 'Update your personal and contact details', tab: 'profile', accountSubTab: 'profile', icon: User },
-      { id: 'acc-security', label: 'Security & Password', description: 'Change your account password securely', tab: 'profile', accountSubTab: 'security', icon: Lock },
+      { id: 'acc-profile', label: 'Profile & Preferences', description: 'Update your name, contact and bio', tab: 'profile', accountSubTab: 'profile', icon: User },
+      { id: 'acc-security', label: 'Security & Password', description: 'Change your account password', tab: 'profile', accountSubTab: 'security', icon: Lock },
     ]},
   ] as NavItem[]).map((category) => ({
     ...category,
@@ -260,7 +261,8 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
       'post-job': 'employer-center',
       'my-jobs': 'employer-center',
       chat: 'help-support',
-      campaigns: campaignSubTab === 'wallet' ? 'membership-payments' : 'ads-campaigns'
+      campaigns: campaignSubTab === 'wallet' ? 'membership-payments' : 'ads-campaigns',
+      wallet: 'membership-payments'
     };
     setExpandedCategory(categoryByTab[activeTab]);
   }, [activeNavId, activeTab, overviewSubView, appSubTab, campaignSubTab]);

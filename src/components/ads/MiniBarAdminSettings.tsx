@@ -5,9 +5,11 @@ import {
   PlacementRotationConfig,
   PlacementSequenceMode,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
+  DEFAULT_PORTAL_PAGES_CONFIG,
   MiniBarDisplayLocation,
   MiniBarYourAdHereSyncLocation,
-  AdOpportunityPlacementRule
+  AdOpportunityPlacementRule,
+  getAllowedPageIdsForPlacement
 } from '../../types/ad';
 import MiniBarTicker from './MiniBarTicker';
 
@@ -72,6 +74,7 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
   const locations: { id: MiniBarDisplayLocation; label: string; description: string }[] = [
     { id: 'top-header', label: 'Top of Top Header Banner', description: 'Runs above the Top Header Banner at the very top of the page.' },
     { id: 'below-top-header', label: 'Bottom of Top Header Banner', description: 'Runs immediately below the Top Header Banner.' },
+    { id: 'below-navbar', label: 'Below Sticky Navigation Bar (Header)', description: 'Sticks flush directly underneath the desktop & mobile navigation bar with zero gap.' },
     { id: 'below-announcement', label: 'Below site announcement', description: 'Immediately after the site-wide announcement message.' },
     { id: 'above-promo-banner', label: 'Above promotional banner', description: 'Appears right above the Promotional Discount Banner section.' },
     { id: 'below-promo-banner', label: 'Below promotional banner', description: 'After the landing page promotional banner section.' },
@@ -82,13 +85,15 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
   ];
   const syncLocationsConfig: { id: MiniBarYourAdHereSyncLocation; label: string }[] = [
     { id: 'top-header', label: 'Top Header Banner' },
+    { id: 'below-navbar', label: 'Below Sticky Navigation Bar (Flush)' },
     { id: 'promo-discount-banner', label: 'Promotional Discount Banner' },
     { id: 'dynamic-announcement-card', label: 'Dynamic Announcement Cards' },
     { id: 'feed-inline', label: 'Inline Job Feed' }
   ];
-  const selectedSyncLocations: MiniBarYourAdHereSyncLocation[] = placement.miniBarYourAdHereSyncLocations?.length
+  const selectedSyncLocations: MiniBarYourAdHereSyncLocation[] = Array.isArray(placement.miniBarYourAdHereSyncLocations)
     ? placement.miniBarYourAdHereSyncLocations
     : ['top-header', 'promo-discount-banner', 'dynamic-announcement-card', 'feed-inline'];
+  const effectiveAllowedPages = getAllowedPageIdsForPlacement('top-header-mini-bar', placement) || ['all', 'jobs', 'alerts', 'cv', 'dashboard'];
 
   return (
     <section className="rounded-2xl border border-emerald-500/25 bg-slate-900 p-4 sm:p-6 space-y-5">
@@ -127,6 +132,64 @@ const MiniBarAdminSettings: React.FC<MiniBarAdminSettingsProps> = ({
             onChange={(e) => onUpdatePlacement({ maxConcurrentSlots: Math.min(20, Math.max(1, Math.floor(Number(e.target.value) || 1))) })}
             className={fieldClass} />
         </label>
+      </div>
+
+      {/* Advertiser-Facing Label, Description & Allowed Target Pages */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5 space-y-3">
+        <div className="text-[11px] font-black uppercase tracking-wide text-slate-300">
+          Advertiser Campaign Wizard Label &amp; Allowed Pages
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className={labelClass}>
+            <span>Placement Display Name (Shown to Users)</span>
+            <input
+              type="text"
+              maxLength={80}
+              value={placement.name || ''}
+              onChange={(e) => onUpdatePlacement({ name: e.target.value })}
+              placeholder="Mini Scrolling Bar (Top / Sticky Header)"
+              className={fieldClass}
+            />
+          </label>
+          <label className={labelClass}>
+            <span>Short Description (Shown to Users)</span>
+            <input
+              type="text"
+              maxLength={180}
+              value={placement.description || ''}
+              onChange={(e) => onUpdatePlacement({ description: e.target.value })}
+              placeholder="Slim scrolling text bar beside or below the header..."
+              className={fieldClass}
+            />
+          </label>
+        </div>
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-bold text-slate-400">Allowed Target Pages for Mini Bar Campaigns</div>
+          <div className="flex flex-wrap gap-1.5">
+            {DEFAULT_PORTAL_PAGES_CONFIG.map((pg) => {
+              const checked = effectiveAllowedPages.includes(pg.id);
+              return (
+                <button
+                  key={pg.id}
+                  type="button"
+                  onClick={() => {
+                    const next = checked
+                      ? effectiveAllowedPages.filter((id) => id !== pg.id)
+                      : [...effectiveAllowedPages, pg.id];
+                    onUpdatePlacement({ allowedPageIds: next.length > 0 ? next : ['jobs'] });
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                    checked
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                      : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
+                  }`}
+                >
+                  {pg.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Live Preview of Attached Single-Row Mini Bar + Your Ad Here Tab */}

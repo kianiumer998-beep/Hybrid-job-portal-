@@ -985,7 +985,7 @@ export class PricingRepository {
           }
         }
         if (option.allowedPageIds !== undefined) {
-          const validPageIds = new Set(['all', 'jobs', 'blogs', 'about', 'post-job', 'cv-builder', 'ad-campaign']);
+          const validPageIds = new Set(['all', 'jobs', 'blogs', 'about', 'post-job', 'cv-builder', 'ad-campaign', 'cv', 'alerts', 'dashboard', 'detail-modal']);
           if (!Array.isArray(option.allowedPageIds) || option.allowedPageIds.some((id: unknown) => typeof id !== 'string' || !validPageIds.has(id.trim()))) {
             throw new Error(`Placement ${option.id} allowedPageIds contains an invalid target page id.`);
           }

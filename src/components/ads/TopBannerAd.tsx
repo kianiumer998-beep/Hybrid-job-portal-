@@ -312,8 +312,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   // heights to grow naturally when two-line copy or wrapped controls need space.
   const isMicro = isExplicitHeight && numericHeight <= 42;
   const isCompact = isExplicitHeight && numericHeight > 42 && numericHeight <= 54;
-  const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 72;
-  const isSpacious = isExplicitHeight && numericHeight > 72;
+  const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 68;
+  const isSpacious = isExplicitHeight && numericHeight > 68;
   const titleFontSize = isExplicitHeight
     ? Math.max(10, Math.min(16, Math.round(numericHeight * 0.22)))
     : 14;

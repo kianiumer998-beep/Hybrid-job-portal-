@@ -2075,6 +2075,7 @@ export class PricingRepository {
     if (canonicalPresetId === 'custom') {
       const customAllowedPlacements = campaignConfig.formRules?.allowCustomDateRangePlacementIds;
       const customAllowed = campaignConfig.formRules?.allowCustomDateRange === true &&
+        placementOption?.isEnabled === true && placementOption?.isFreeOverride !== true &&
         Array.isArray(customAllowedPlacements) && customAllowedPlacements.includes(resolvedPlacement);
       if (!customAllowed) {
         const customDurationError: any = new Error('Custom campaign duration is not enabled for this placement by the administrator. Please select an enabled duration package.');

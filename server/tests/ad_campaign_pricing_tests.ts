@@ -95,6 +95,22 @@ async function run() {
       'custom duration remains unavailable on a different placement not selected by the administrator'
     );
 
+    const customFreePlacement = makeCampaignConfig({ minDurationHours: 1, isFreeOverride: true });
+    customFreePlacement.formRules.allowCustomDateRange = true;
+    customFreePlacement.formRules.allowCustomDateRangePlacementIds = ['top-header'];
+    setPricing(customFreePlacement);
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'top-header',
+        durationPresetId: 'custom',
+        durationUnit: 'days',
+        durationValue: 2,
+        targetPages: ['jobs']
+      }),
+      /Custom campaign duration is not enabled for this placement/,
+      'custom duration cannot be enabled for a placement configured as free'
+    );
+
     setPricing(makeCampaignConfig({ minDurationHours: 24, percentageUpliftPercent: 25 }));
     const calculated = await PricingRepository.calculateAdPrice({
       placement: 'top-header',

@@ -642,6 +642,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   );
   const customDurationAllowedForPlacement =
     campaignConfig.formRules.allowCustomDateRange === true &&
+    selectedPlacementOpt?.isEnabled === true &&
+    selectedPlacementOpt?.isFreeOverride !== true &&
     Array.isArray(campaignConfig.formRules.allowCustomDateRangePlacementIds) &&
     campaignConfig.formRules.allowCustomDateRangePlacementIds.includes(formPlacement);
   const hasAvailableDuration = availableDurationPresets.length > 0 || customDurationAllowedForPlacement;

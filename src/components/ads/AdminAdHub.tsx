@@ -5229,7 +5229,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     </div>
 
                     <div className="text-[10px] text-cyan-300/80 bg-cyan-950/40 border border-cyan-900/40 rounded-lg p-2 leading-relaxed">
-                      💡 <strong>Proportional Auto-Fit:</strong> When you reduce the height (e.g. <strong>36px Slim</strong> or <strong>44px Compact</strong>), all elements—creative images, headlines, badges, and CTA buttons—automatically scale down proportionally to fit the banner without any cropping or cut-off.
+                      💡 <strong>Responsive Auto-Fit:</strong> The selected height is the minimum target. Text and controls scale with the available space, descriptions can wrap to two lines, and the banner grows only when needed to prevent clipping. Existing presets and custom height values remain available.
                     </div>
                   </div>
 

@@ -56,6 +56,45 @@ async function run() {
       'server rejects a globally disabled duration even if the placement allowlist still contains it'
     );
 
+    const customDisabledByDefault = makeCampaignConfig({ minDurationHours: 1 });
+    setPricing(customDisabledByDefault);
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'top-header',
+        durationPresetId: 'custom',
+        durationUnit: 'days',
+        durationValue: 2,
+        targetPages: ['jobs']
+      }),
+      /Custom campaign duration is not enabled for this placement/,
+      'server rejects custom duration when the administrator has not enabled it'
+    );
+
+    const customAllowedForHeader = makeCampaignConfig({ minDurationHours: 1 });
+    customAllowedForHeader.formRules.allowCustomDateRange = true;
+    customAllowedForHeader.formRules.allowCustomDateRangePlacementIds = ['top-header'];
+    setPricing(customAllowedForHeader);
+    const customHeaderPrice = await PricingRepository.calculateAdPrice({
+      placement: 'top-header',
+      durationPresetId: 'custom',
+      durationUnit: 'days',
+      durationValue: 2,
+      targetPages: ['jobs']
+    });
+    assert.equal(customHeaderPrice.durationHours, 48, 'custom duration works for a placement explicitly selected by the administrator');
+
+    await assert.rejects(
+      () => PricingRepository.calculateAdPrice({
+        placement: 'feed-inline',
+        durationPresetId: 'custom',
+        durationUnit: 'days',
+        durationValue: 2,
+        targetPages: ['jobs']
+      }),
+      /Custom campaign duration is not enabled for this placement/,
+      'custom duration remains unavailable on a different placement not selected by the administrator'
+    );
+
     setPricing(makeCampaignConfig({ minDurationHours: 24, percentageUpliftPercent: 25 }));
     const calculated = await PricingRepository.calculateAdPrice({
       placement: 'top-header',

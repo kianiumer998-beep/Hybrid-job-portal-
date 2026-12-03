@@ -516,7 +516,10 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             if (!creditCompensated) console.error('[Ad Campaign] Subscription credit restoration requires reconciliation:', idempotencyKey);
           }
           const statusCode = typeof creditErr?.statusCode === 'number' && creditErr.statusCode >= 400 ? creditErr.statusCode : 500;
-          return res.status(statusCode).json({ success: false, compensated: creditCompensated, message: creditErr?.message || 'Unable to redeem subscription campaign credit.' });
+          const safeCreditMessage = statusCode >= 500
+            ? 'We could not confirm your campaign submission. Please check My Campaigns before retrying. Do not submit or pay again until the status is clear.'
+            : (creditErr?.message || 'Unable to redeem subscription campaign credit.');
+          return res.status(statusCode).json({ success: false, compensated: creditCompensated, message: safeCreditMessage });
         } finally {
           if (creditPlacementLockKey) activePlacementCreationLocks.delete(creditPlacementLockKey);
         }
@@ -839,6 +842,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             typeof creationErr?.statusCode === 'number' && creationErr.statusCode >= 400
               ? creationErr.statusCode
               : 500;
+          const safeCreationMessage = statusCode >= 500
+            ? 'We could not confirm your campaign submission. Your Purchase ID remains available for safe reconciliation; do not pay again.'
+            : (creationErr?.message || 'Unable to create advertisement campaign.');
 
           if (verifiedTx.paymentMethod !== 'Wallet Balance') {
             // External/manual payments cannot be auto-refunded on a transient campaign
@@ -847,7 +853,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               success: false,
               compensated: false,
               transaction: verifiedTx,
-              message: `${creationErr?.message || 'Error creating advertisement'}. Your verified payment remains linked to this Purchase ID; retry campaign creation without paying again.`
+              message: `${safeCreationMessage} Your verified payment remains linked to this Purchase ID; retry campaign creation without paying again.`
             });
           }
 
@@ -863,8 +869,8 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
 
           const compensationConfirmed = isCampaignWalletCompensationConfirmed(compensation.transaction);
           const compensationMessage = compensationConfirmed
-            ? `${creationErr?.message || 'Error creating advertisement'} Wallet payment of PKR ${verifiedTx.amount} has been confirmed as restored.`
-            : `${creationErr?.message || 'Error creating advertisement'}. Wallet restoration is NOT confirmed yet. Do not pay again; this Purchase ID requires reconciliation. ${compensation.reason || 'Please contact the administrator.'}`;
+            ? `${safeCreationMessage} Wallet payment of PKR ${verifiedTx.amount} has been confirmed as restored.`
+            : `${safeCreationMessage} Wallet restoration is NOT confirmed yet. Do not pay again; this Purchase ID requires reconciliation. ${compensation.reason || 'Please contact the administrator.'}`;
 
           return res.status(compensationConfirmed ? statusCode : 503).json({
             success: false,

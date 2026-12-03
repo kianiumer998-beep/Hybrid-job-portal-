@@ -1668,6 +1668,69 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     </label>
                   </div>
 
+                  {/* Custom duration master switch + per-paid-placement allowlist */}
+                  <div className="sm:col-span-2 rounded-2xl border border-amber-500/30 bg-slate-950 p-4 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-bold text-white">Custom Duration — Master ON/OFF</div>
+                        <div className="text-[11px] text-slate-400">Enable custom duration only for the paid placements selected below. Unselected placements will not show Custom Duration.</div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={editableCampaignConfig.formRules?.allowCustomDateRange === true}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setEditableCampaignConfig(prev => ({
+                              ...prev,
+                              formRules: {
+                                ...prev.formRules,
+                                allowCustomDateRange: checked,
+                                allowCustomDateRangePlacementIds: Array.isArray(prev.formRules?.allowCustomDateRangePlacementIds)
+                                  ? prev.formRules.allowCustomDateRangePlacementIds
+                                  : []
+                              }
+                            }));
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                      </label>
+                    </div>
+                    <div className="border-t border-slate-800 pt-3 space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-300">Select paid placements allowed to use Custom Duration</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {(editableCampaignConfig.placementOptions || []).filter(option => !option.isFreeOverride).map(option => {
+                          const selectedIds = editableCampaignConfig.formRules?.allowCustomDateRangePlacementIds || [];
+                          const isSelected = selectedIds.includes(option.id);
+                          return (
+                            <label key={option.id} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${editableCampaignConfig.formRules?.allowCustomDateRange === true && option.isEnabled ? 'border-slate-700 bg-slate-900 text-slate-200 cursor-pointer' : 'border-slate-800 bg-slate-900/50 text-slate-500 cursor-not-allowed'}`}>
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                disabled={editableCampaignConfig.formRules?.allowCustomDateRange !== true || !option.isEnabled}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setEditableCampaignConfig(prev => {
+                                    const current = prev.formRules?.allowCustomDateRangePlacementIds || [];
+                                    const next = checked
+                                      ? Array.from(new Set([...current, option.id]))
+                                      : current.filter(id => id !== option.id);
+                                    return { ...prev, formRules: { ...prev.formRules, allowCustomDateRangePlacementIds: next } };
+                                  });
+                                }}
+                                className="h-4 w-4 accent-amber-500"
+                              />
+                              <span className="flex-1">{option.name || option.id}</span>
+                              <span className="text-[10px]">{option.isEnabled ? 'Paid' : 'Placement OFF'}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[10px] text-slate-500">Placement list is taken from the existing Ad Placement settings. Free placements are excluded; disabled placements cannot be selected until enabled.</p>
+                    </div>
+                  </div>
+
                   {/* Toggle 3: Badge Label Tag */}
                   <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
                     <div>

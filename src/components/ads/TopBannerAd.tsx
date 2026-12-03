@@ -462,7 +462,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
             key={`${activeBanner.id}-${slotIdx}`}
             onClick={() => handleAction(activeBanner)}
             style={bannerContentStyle}
-            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex items-center`}
+            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex flex-col items-stretch justify-center`}
           >
             {showCreativeImage && (
               <PlacementBackgroundLayer
@@ -472,12 +472,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
               />
             )}
             {showTopEachCardCta && withinCardCtaPosition === 'top' && (
-              <div className={`absolute top-1 ${hasDismissBtn ? 'right-9' : 'right-2.5'} z-20`}>
-                {eachCardCtaBtn}
-              </div>
-            )}
-            {showTopEachCardCta && withinCardCtaPosition === 'bottom' && (
-              <div className={`absolute bottom-1 ${hasDismissBtn ? 'right-9' : 'right-2.5'} z-20`}>
+              <div className="relative z-20 w-full max-w-7xl mx-auto flex justify-end pb-1">
                 {eachCardCtaBtn}
               </div>
             )}
@@ -636,6 +631,11 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                 )}
               </div>
             </div>
+            {showTopEachCardCta && withinCardCtaPosition === 'bottom' && (
+              <div className="relative z-20 w-full max-w-7xl mx-auto flex justify-end pt-1">
+                {eachCardCtaBtn}
+              </div>
+            )}
           </div>
         );
       })}

@@ -123,6 +123,31 @@ function normalizeFeedInlineTargetPages(ad: any): any {
 
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
 adRouter.get('/', authMiddleware, async (req, res) => {
+  const readStartedAt = Date.now();
+  const readRequestId = randomUUID();
+  const readStages: Record<string, number> = {};
+  let readScope = 'public';
+  let returnedCampaignCount = 0;
+  const measureReadStage = async <T>(stage: string, operation: () => Promise<T>): Promise<T> => {
+    const stageStartedAt = Date.now();
+    try {
+      return await operation();
+    } finally {
+      readStages[stage] = (readStages[stage] || 0) + (Date.now() - stageStartedAt);
+    }
+  };
+  res.once('finish', () => {
+    console.info('[AdCampaignReadTiming]', JSON.stringify({
+      requestId: readRequestId,
+      method: 'GET',
+      route: '/api/ads',
+      statusCode: res.statusCode,
+      scope: readScope,
+      returnedCampaignCount,
+      totalMs: Date.now() - readStartedAt,
+      stages: readStages
+    }));
+  });
   try {
     const { status, placement } = req.query as Record<string, string>;
     const user = (req as any).user;
@@ -132,7 +157,9 @@ adRouter.get('/', authMiddleware, async (req, res) => {
     );
 
     if (canManageCampaigns) {
-      const rawAds = await AdRepository.getAllAsync({ status, placement });
+      readScope = 'admin';
+      const rawAds = await measureReadStage('admin_campaign_query', () => AdRepository.getAllAsync({ status, placement }));
+      returnedCampaignCount = rawAds.length;
       const isFullAdmin = user?.role === 'Admin' || user?.role === 'Super Admin';
 
       // Admins retain the complete campaign record. Finance-only access is deliberately
@@ -161,13 +188,16 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       return res.json({ success: true, advertisements: financeCampaigns });
     }
 
+    readScope = user ? 'authenticated_user' : 'anonymous';
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
     // Public placement inventory and the current user's private campaign history are
     // independent reads. Fetch them concurrently and apply status/owner filtering in
     // MongoDB rather than downloading every campaign and filtering it in Node.
     const [rawPublicAds, ownAds] = await Promise.all([
-      AdRepository.getPublicActiveApprovedAsync({ placement }),
-      authUserId ? AdRepository.getOwnedAsync(authUserId, { status, placement }) : Promise.resolve([])
+      measureReadStage('public_active_query', () => AdRepository.getPublicActiveApprovedAsync({ placement })),
+      authUserId
+        ? measureReadStage('owned_campaign_query', () => AdRepository.getOwnedAsync(authUserId, { status, placement }))
+        : Promise.resolve([])
     ]);
     const publicActiveAds = rawPublicAds.filter((ad: any) => isCampaignWithinSchedule(ad));
 
@@ -196,15 +226,35 @@ adRouter.get('/', authMiddleware, async (req, res) => {
         // Do not rewrite the MongoDB document here; normalize only the API response.
         return {
           ...ad,
-          submittedByUserId: authUserId
+          submittedByUserId: authUserId,
+          // This is a server-verified ownership marker for the current response only.
+          // It lets the UI distinguish private owner results from public inventory
+          // without assuming the frontend profile ID equals the JWT subject ID.
+          isOwnedByCurrentUser: true
         };
       }
-      const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};
+      const {
+        clientEmail,
+        submittedByUserEmail,
+        submittedByUserId,
+        submittedByUserPhone,
+        isOwnedByCurrentUser: _ignoredOwnerMarker,
+        ...publicAd
+      } = ad || {};
       return publicAd;
     });
 
+    returnedCampaignCount = ads.length;
     res.json({ success: true, advertisements: ads });
   } catch (err: any) {
+    console.error('[AdCampaignReadError]', JSON.stringify({
+      requestId: readRequestId,
+      scope: readScope,
+      errorName: err?.name || 'Error',
+      message: err?.message || 'Error fetching advertisements',
+      totalMs: Date.now() - readStartedAt,
+      stages: readStages
+    }));
     res.status(500).json({ success: false, message: err.message || 'Error fetching advertisements' });
   }
 });
@@ -243,6 +293,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
   });
   try {
     const adData = { ...(req.body || {}) };
+    // Ownership markers are response-only and must never be accepted from clients
+    // or persisted as part of a campaign document.
+    delete adData.isOwnedByCurrentUser;
     if (String(adData.placement || '') === 'top-header-mini-bar') {
       const submittedImage = [adData.imageUrl, adData.image, adData.imageData, adData.imageBase64, adData.creativeImage]
         .some((value) => typeof value === 'string' && value.trim().length > 0);

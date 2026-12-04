@@ -73,7 +73,8 @@ export type DynamicCampaignStatus =
   | 'Expired'
   | 'Pending Approval'
   | 'Paused'
-  | 'Rejected';
+  | 'Rejected'
+  | 'Completed';
 
 export function getCampaignDynamicStatus(ad: Advertisement): DynamicCampaignStatus {
   if (ad.approvalStatus === 'Pending' || ad.status === 'pending_approval') {
@@ -84,6 +85,11 @@ export function getCampaignDynamicStatus(ad: Advertisement): DynamicCampaignStat
   }
   if (ad.status === 'paused') {
     return 'Paused';
+  }
+  // Completed is a persisted terminal campaign state, not an active campaign
+  // and not merely an expired schedule. Preserve it in the admin view.
+  if (ad.status === 'completed') {
+    return 'Completed';
   }
 
   const now = Date.now();
@@ -521,7 +527,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       expired: 0,
       pending: 0,
       paused: 0,
-      rejected: 0
+      rejected: 0,
+      completed: 0
     };
     ads.forEach((ad) => {
       const dyn = getCampaignDynamicStatus(ad);
@@ -531,6 +538,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       else if (dyn === 'Pending Approval') counts.pending += 1;
       else if (dyn === 'Paused') counts.paused += 1;
       else if (dyn === 'Rejected') counts.rejected += 1;
+      else if (dyn === 'Completed') counts.completed += 1;
     });
     return counts;
   }, [ads]);
@@ -558,6 +566,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
         if (selectedStatusFilter === 'pending' && dynStatus !== 'Pending Approval') return false;
         if (selectedStatusFilter === 'paused' && dynStatus !== 'Paused') return false;
         if (selectedStatusFilter === 'rejected' && dynStatus !== 'Rejected') return false;
+        if (selectedStatusFilter === 'completed' && dynStatus !== 'Completed') return false;
       }
 
       if (searchQuery.trim()) {
@@ -669,7 +678,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             { id: 'expired', label: `🔴 Expired (${statusCounts.expired})` },
             { id: 'pending', label: `⏳ Pending (${statusCounts.pending})` },
             { id: 'paused', label: `⏸️ Paused (${statusCounts.paused})` },
-            { id: 'rejected', label: `❌ Rejected (${statusCounts.rejected})` }
+            { id: 'rejected', label: `❌ Rejected (${statusCounts.rejected})` },
+            { id: 'completed', label: `✓ Completed (${statusCounts.completed})` }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -813,6 +823,10 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             Rejected: {
               badge: 'bg-rose-950 text-rose-300 border-rose-800',
               border: 'border-rose-900/50'
+            },
+            Completed: {
+              badge: 'bg-slate-700/70 text-slate-200 border-slate-600',
+              border: 'border-slate-700'
             }
           };
 

@@ -4280,7 +4280,7 @@ export default function App() {
         };
         const creditRes = await api.ads.create(creditPayload);
         if (creditRes && creditRes.success && creditRes.advertisement) {
-          const createdAd = normalizeBackendAd(creditRes.advertisement);
+          const createdAd = { ...normalizeBackendAd(creditRes.advertisement), isOwnedByCurrentUser: true } as Advertisement;
           setAdvertisements((prev) => [createdAd, ...prev.filter((a) => a.id !== createdAd.id)]);
           await loadBackendUserProfile(currentUser.id);
           const confirmMsg = {
@@ -4376,7 +4376,7 @@ export default function App() {
 
       const res = await api.ads.create(payload);
       if (res && res.success && res.advertisement) {
-        const createdAd = normalizeBackendAd(res.advertisement);
+        const createdAd = { ...normalizeBackendAd(res.advertisement), isOwnedByCurrentUser: true } as Advertisement;
         setAdvertisements((prev) => [
           createdAd,
           ...prev.filter((a) => a.id !== createdAd.id)
@@ -5644,7 +5644,7 @@ export default function App() {
                 initialCampaignDurationPresetId={userDashboardInitialCampaignDurationPresetId}
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
-                userAds={advertisements.filter(a => String(a.submittedByUserId || '') === String(currentUser.id))}
+                userAds={advertisements.filter(a => (a as any).isOwnedByCurrentUser === true || String(a.submittedByUserId || '') === String(currentUser.id))}
                 isAdsLoading={isAdsLoading}
                 adsLoadError={adsLoadError}
                 onReloadAds={loadBackendAds}

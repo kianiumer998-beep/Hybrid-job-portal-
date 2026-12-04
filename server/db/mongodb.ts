@@ -202,6 +202,8 @@ async function initMongoIndexes(db: Db): Promise<void> {
     const scraperRunsColl = db.collection('scraper_runs');
     const scraperGroupsColl = db.collection('scraper_groups');
     const usersColl = db.collection('users');
+    const paymentSettingsColl = db.collection('payment_settings');
+    const adsColl = db.collection('ads');
 
     await jobsColl.createIndexes([
       { key: { id: 1 }, unique: true },
@@ -232,6 +234,37 @@ async function initMongoIndexes(db: Db): Promise<void> {
 
     await usersColl.createIndex({ id: 1 }, { unique: true })
       .catch(e => console.warn('[MongoDB] Users index note:', e.message));
+
+    // PricingRepository.get() repeatedly resolves the authoritative config by key.
+    // A non-unique index speeds this read without assuming existing key uniqueness.
+    await paymentSettingsColl.createIndex({ key: 1 })
+      .catch(e => console.warn('[MongoDB] Payment settings key index note:', e.message));
+
+    // Campaign reads use five legacy/current owner aliases in a MongoDB $or query.
+    // Provision simple, non-unique owner indexes at startup (never in a request).
+    // createIndex with the driver's canonical name is idempotent when the same
+    // key pattern already exists; any Atlas option/name conflict is logged and
+    // isolated so it cannot block the other indexes or campaign reads.
+    const campaignOwnerFields = [
+      'submittedByUserId',
+      'ownerUserId',
+      'advertiserUserId',
+      'createdByUserId',
+      'userId'
+    ];
+    for (const ownerField of campaignOwnerFields) {
+      await adsColl.createIndex({ [ownerField]: 1 })
+        .catch(e => console.warn(`[MongoDB] Ads owner index (${ownerField}) setup note:`, e.message));
+    }
+
+    // Campaign submission checks idempotencyKey before charging/creating a new record.
+    // Keep this non-unique because legacy data may contain repeated or empty values.
+    await adsColl.createIndex({ idempotencyKey: 1 })
+      .catch(e => console.warn('[MongoDB] Ads idempotency index setup note:', e.message));
+
+    // Supports the public approved-campaign inventory filter and newest-first sort.
+    await adsColl.createIndex({ status: 1, approvalStatus: 1, placement: 1, createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads public inventory index setup note:', e.message));
 
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {

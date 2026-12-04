@@ -513,9 +513,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           if (creditErr?.persistenceOutcomeUnknown) {
             // The insert may still finish after the local timeout. Keep the redeemed
             // credit reserved; retry/reconcile with the SAME idempotency key.
+            // Do not write idempotency keys or purchase identifiers to application logs.
             console.error('[Ad Campaign] Campaign persistence outcome is uncertain:', {
-              campaignId: creditErr.campaignId,
-              idempotencyKey
+              campaignId: creditErr.campaignId
             });
             return res.status(503).json({
               success: false,

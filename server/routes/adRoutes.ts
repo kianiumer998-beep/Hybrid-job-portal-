@@ -211,7 +211,16 @@ adRouter.get('/', authMiddleware, async (req, res) => {
 
 // 2. Create Advertisement
 adRouter.post('/', requireAuth, async (req: any, res) => {
+  let campaignCreativeCleanup: (() => Promise<void>) | null = null;
+  let campaignPersisted = false;
+  let campaignPersistenceUncertain = false;
   const timingStartedAt = Date.now();
+  res.once('finish', () => {
+    if (!campaignCreativeCleanup || campaignPersisted || campaignPersistenceUncertain) return;
+    void campaignCreativeCleanup().catch((cleanupError) => {
+      console.error('[Ad Campaign] Uploaded creative cleanup requires reconciliation:', cleanupError?.message || cleanupError);
+    });
+  });
   const timingRequestId = randomUUID();
   const timingStages: Record<string, number> = {};
   const measureCampaignStage = async (stage: string, operation: () => Promise<any>): Promise<any> => {
@@ -349,7 +358,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
       }
 
       // Upload inline images before any wallet/credit redemption. MongoDB stores only the Cloudinary URL.
-      await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
+      campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
 
       const adPricingInput =
         adData.adPricingOptions && typeof adData.adPricingOptions === 'object' && Object.keys(adData.adPricingOptions).length > 0
@@ -453,6 +462,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           adData.idempotencyKey = idempotencyKey;
           const created = await measureCampaignStage('campaign_insert', () => AdRepository.createAsync(adData));
           createdCreditCampaign = created || null;
+          if (created?.id) campaignPersisted = true;
           if (!created?.id) throw new Error('Campaign credit was reserved but the campaign record could not be saved.');
           const auditOutcome = await measureCampaignStage('audit_write', () => AuditRepository.addAfterPrimaryOperation({
             user: req.user?.name || 'Advertiser', role: req.user?.role || 'Advertiser',
@@ -515,6 +525,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
         } catch (creditErr: any) {
           if (creditErr?.persistenceOutcomeUnknown) {
+            campaignPersistenceUncertain = true;
             // The insert may still finish after the local timeout. Keep the redeemed
             // credit reserved; retry/reconcile with the SAME idempotency key.
             // Do not write idempotency keys or purchase identifiers to application logs.
@@ -531,6 +542,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             createdCreditCampaign = await measureCampaignStage('idempotency_ad_lookup', () => AdRepository.findByIdempotencyKeyAsync(idempotencyKey));
           }
           if (createdCreditCampaign?.id) {
+            campaignPersisted = true;
             return res.status(201).json({ success: true, advertisement: createdCreditCampaign, auditPersisted: false,
               auditWarning: 'Campaign was saved; its audit record may require administrator reconciliation.' });
           }
@@ -846,11 +858,13 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           }
 
           newAd = await measureCampaignStage('campaign_insert', () => AdRepository.createAsync(adData));
+          if (newAd?.id) campaignPersisted = true;
           if (!newAd || !newAd.id) {
             throw new Error('Failed to persist advertisement campaign record.');
           }
         } catch (creationErr: any) {
           if (creationErr?.persistenceOutcomeUnknown) {
+            campaignPersistenceUncertain = true;
             // A timed-out Mongo insert is not proof of failure: the write can still
             // commit. Never compensate/refund a wallet debit while that outcome is unknown.
             console.error('[Ad Campaign] Wallet campaign persistence outcome is uncertain:', {
@@ -1012,6 +1026,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           await measureCampaignStage('mini_bar_capacity', () => assertMiniBarPlacementCapacity());
         }
         newAd = await measureCampaignStage('campaign_insert', () => AdRepository.createAsync(adData));
+        if (newAd?.id) campaignPersisted = true;
       } finally {
         if (adminMiniBarLockHeld) activePlacementCreationLocks.delete('top-header-mini-bar');
       }

@@ -936,6 +936,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
   ads = [],
   adsLoadError = null,
+  isAdsLoading = false,
+  onReloadAds,
   onAddAd,
   onUpdateAd,
   onDeleteAd,

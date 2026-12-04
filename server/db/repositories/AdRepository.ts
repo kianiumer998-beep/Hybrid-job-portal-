@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Database } from '../database';
 import { getAdsCollection, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
@@ -292,50 +293,78 @@ export class AdRepository {
 
   static async createAsync(adData: Partial<AdvertisementRecord>): Promise<AdvertisementRecord> {
     if (!usesMongo()) return this.create(adData);
-    await ensureLegacyAdsMigrated();
-    const collection = await getAdsCollection();
-    // The unique id index is provisioned in MongoDB, not created during campaign submission.
-    // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
-    // prevents every new campaign submission from depending on index-management privileges.
-    const now = new Date().toISOString();
-    // Store authenticated ownership consistently for both current and legacy account readers.
-    const authenticatedOwnerId = String(adData.submittedByUserId || '').trim();
-    const newAd: AdvertisementRecord = {
-      id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      title: adData.title || 'Untitled Advertisement',
-      placement: adData.placement || 'sidebar',
-      status: adData.status || 'active',
-      createdAt: now,
-      updatedAt: now,
-      clicks: adData.clicks ?? 0,
-      impressions: adData.impressions ?? 0,
-      ...adData,
-      ...(authenticatedOwnerId ? {
-        submittedByUserId: authenticatedOwnerId,
-        ownerUserId: authenticatedOwnerId,
-        advertiserUserId: authenticatedOwnerId,
-        createdByUserId: authenticatedOwnerId,
-        userId: authenticatedOwnerId
-      } : {})
-    };
-    try {
-      await withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create');
-    } catch (insertError: any) {
-      // Promise.race timeouts do not cancel the MongoDB write. The insert may still
-      // commit after the HTTP request times out, so callers must NOT refund/release
-      // payment or subscription credit until the same purchase is reconciled.
-      if (insertError?.name === 'MongoNetworkTimeoutError' &&
-          String(insertError?.message || '').includes('ad create timed out')) {
-        const uncertainError: any = new Error('Campaign save is taking longer than expected; persistence must be reconciled.');
-        uncertainError.name = 'AdCampaignPersistenceUncertainError';
-        uncertainError.statusCode = 503;
-        uncertainError.persistenceOutcomeUnknown = true;
-        uncertainError.campaignId = newAd.id;
-        throw uncertainError;
+
+    const persistenceStartedAt = Date.now();
+    const persistenceRequestId = randomUUID();
+    const persistenceStages: Record<string, number> = {};
+    const measurePersistenceStage = async <T>(stage: string, operation: () => Promise<T>): Promise<T> => {
+      const stageStartedAt = Date.now();
+      try {
+        return await operation();
+      } finally {
+        persistenceStages[stage] = (persistenceStages[stage] || 0) + (Date.now() - stageStartedAt);
       }
-      throw insertError;
+    };
+
+    try {
+      // Split the old campaign_insert measurement into its actual components.
+      // This distinguishes migration/connection setup delay from the MongoDB insert.
+      await measurePersistenceStage('legacy_ads_migration', () => ensureLegacyAdsMigrated());
+      const collection = await measurePersistenceStage('ads_collection_acquisition', () => getAdsCollection());
+
+      // The unique id index is provisioned in MongoDB, not created during campaign submission.
+      // Keeping index DDL out of request handlers avoids Atlas index-option conflicts and
+      // prevents every new campaign submission from depending on index-management privileges.
+      const now = new Date().toISOString();
+      // Store authenticated ownership consistently for both current and legacy account readers.
+      const authenticatedOwnerId = String(adData.submittedByUserId || '').trim();
+      const newAd: AdvertisementRecord = {
+        id: adData.id || `ad-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        title: adData.title || 'Untitled Advertisement',
+        placement: adData.placement || 'sidebar',
+        status: adData.status || 'active',
+        createdAt: now,
+        updatedAt: now,
+        clicks: adData.clicks ?? 0,
+        impressions: adData.impressions ?? 0,
+        ...adData,
+        ...(authenticatedOwnerId ? {
+          submittedByUserId: authenticatedOwnerId,
+          ownerUserId: authenticatedOwnerId,
+          advertiserUserId: authenticatedOwnerId,
+          createdByUserId: authenticatedOwnerId,
+          userId: authenticatedOwnerId
+        } : {})
+      };
+      try {
+        await measurePersistenceStage('mongo_insert', () =>
+          withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create')
+        );
+      } catch (insertError: any) {
+        // Promise.race timeouts do not cancel the MongoDB write. The insert may still
+        // commit after the HTTP request times out, so callers must NOT refund/release
+        // payment or subscription credit until the same purchase is reconciled.
+        if (insertError?.name === 'MongoNetworkTimeoutError' &&
+            String(insertError?.message || '').includes('ad create timed out')) {
+          const uncertainError: any = new Error('Campaign save is taking longer than expected; persistence must be reconciled.');
+          uncertainError.name = 'AdCampaignPersistenceUncertainError';
+          uncertainError.statusCode = 503;
+          uncertainError.persistenceOutcomeUnknown = true;
+          uncertainError.campaignId = newAd.id;
+          throw uncertainError;
+        }
+        throw insertError;
+      }
+      return newAd;
+    } finally {
+      // No campaign, user, payment, or idempotency identifiers are logged here.
+      console.info('[AdPersistenceTiming]', JSON.stringify({
+        requestId: persistenceRequestId,
+        operation: 'create',
+        totalMs: Date.now() - persistenceStartedAt,
+        stages: persistenceStages
+      }));
     }
-    return newAd;
   }
 
   static async updateAsync(id: string, updates: Partial<AdvertisementRecord>): Promise<AdvertisementRecord | null> {

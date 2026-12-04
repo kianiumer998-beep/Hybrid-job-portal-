@@ -735,6 +735,7 @@ export default function App() {
           setAdvertisements(normalizedAds);
           try { localStorage.removeItem('hybrid_portal_ads'); } catch {}
           setAdsLoadError(null);
+          if (requestId === adsLoadRequestRef.current) setIsAdsLoading(false);
           return;
         }
 

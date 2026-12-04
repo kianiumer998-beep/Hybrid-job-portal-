@@ -449,6 +449,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       alert(`The minimum campaign duration for this placement is ${minimumDurationHours} hour(s). Please choose a longer duration.`);
       return;
     }
+    if (selectedDurationId === 'custom' && !customDurationAllowedForPlacement) {
+      alert('Custom Duration is not enabled by the administrator for this placement. Please select an available duration package.');
+      return;
+    }
     if (isAtCapacity) {
       alert('All slots for this placement are currently reserved. Please try again after a slot becomes available.');
       return;
@@ -636,13 +640,19 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     campaignConfig.durationPresets,
     selectedPlacementOpt
   );
-  const hasAvailableDuration = availableDurationPresets.length > 0 || campaignConfig.formRules.allowCustomDateRange === true;
+  const customDurationAllowedForPlacement =
+    campaignConfig.formRules.allowCustomDateRange === true &&
+    selectedPlacementOpt?.isEnabled === true &&
+    selectedPlacementOpt?.isFreeOverride !== true &&
+    Array.isArray(campaignConfig.formRules.allowCustomDateRangePlacementIds) &&
+    campaignConfig.formRules.allowCustomDateRangePlacementIds.includes(formPlacement);
+  const hasAvailableDuration = availableDurationPresets.length > 0 || customDurationAllowedForPlacement;
 
   useEffect(() => {
-    if (selectedDurationId === 'custom' && campaignConfig.formRules.allowCustomDateRange) return;
+    if (selectedDurationId === 'custom' && customDurationAllowedForPlacement) return;
     if (availableDurationPresets.some((preset) => preset.id === selectedDurationId)) return;
-    setSelectedDurationId(availableDurationPresets[0]?.id || (campaignConfig.formRules.allowCustomDateRange ? 'custom' : ''));
-  }, [formPlacement, selectedDurationId, campaignConfig.formRules.allowCustomDateRange, campaignConfig.durationPresets, selectedPlacementOpt?.minDurationHours, selectedPlacementOpt?.allowedDurationIds]);
+    setSelectedDurationId(availableDurationPresets[0]?.id || (customDurationAllowedForPlacement ? 'custom' : ''));
+  }, [formPlacement, selectedDurationId, customDurationAllowedForPlacement, campaignConfig.durationPresets, selectedPlacementOpt?.minDurationHours, selectedPlacementOpt?.allowedDurationIds]);
   const isPlacementFree = !!selectedPlacementOpt?.isFreeOverride;
   const placementSlotLimit = Number(selectedPlacementOpt?.maxConcurrentSlots || 0);
   const hasPlacementSlotLimit = Number.isInteger(placementSlotLimit) && placementSlotLimit > 0;
@@ -1575,7 +1585,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </label>
 
                 {/* Only administrator-enabled presets for this placement are selectable. */}
-                {availableDurationPresets.length > 0 || campaignConfig.formRules.allowCustomDateRange ? (
+                {availableDurationPresets.length > 0 || customDurationAllowedForPlacement ? (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                       {availableDurationPresets.map((dur) => {
@@ -1606,7 +1616,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           </button>
                         );
                       })}
-                      {campaignConfig.formRules.allowCustomDateRange && (
+                      {customDurationAllowedForPlacement && (
                         <button
                           type="button"
                           disabled={Boolean(selectedCampaignPurchase)}
@@ -1624,7 +1634,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                         </button>
                       )}
                     </div>
-                    {campaignConfig.formRules.allowCustomDateRange && selectedDurationId === 'custom' && (
+                    {customDurationAllowedForPlacement && selectedDurationId === 'custom' && (
                       <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
                         <div>
                           <label className="text-[11px] text-slate-400 font-bold">Duration Value</label>
@@ -1862,8 +1872,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       : 'bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 hover:from-amber-400 hover:to-orange-500'
                   }`}
                 >
-                  <Send className="w-4 h-4" />
-                  <span>
+                  {isSubmittingCampaign
+                    ? <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                    : <Send className="w-4 h-4" />}
+                  <span aria-live="polite">
                     {isSubmittingCampaign
                       ? (useSubscriptionCredit ? 'Redeeming Campaign Credit...' : 'Processing Wallet Payment & Submitting Campaign...')
                       : useSubscriptionCredit && hasMatchingCampaignCredit

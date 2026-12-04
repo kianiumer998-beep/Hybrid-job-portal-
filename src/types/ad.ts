@@ -477,6 +477,7 @@ export interface CampaignCustomizationConfig {
     requireImage: boolean;
     requireAdminApproval: boolean;
     allowCustomDateRange: boolean;
+    allowCustomDateRangePlacementIds?: AdPlacement[];
     maxCampaignDays: number;
     allowDirectSms: boolean;
     instantPublishForPro: boolean;
@@ -902,7 +903,8 @@ export const DEFAULT_CAMPAIGN_CUSTOMIZATION_CONFIG: CampaignCustomizationConfig 
   formRules: {
     requireImage: false,
     requireAdminApproval: true,
-    allowCustomDateRange: true,
+    allowCustomDateRange: false,
+    allowCustomDateRangePlacementIds: [],
     maxCampaignDays: 90,
     allowDirectSms: true,
     instantPublishForPro: false,

@@ -2072,6 +2072,17 @@ export class PricingRepository {
         throw durationDisabledError;
       }
     }
+    if (canonicalPresetId === 'custom') {
+      const customAllowedPlacements = campaignConfig.formRules?.allowCustomDateRangePlacementIds;
+      const customAllowed = campaignConfig.formRules?.allowCustomDateRange === true &&
+        placementOption?.isEnabled === true && placementOption?.isFreeOverride !== true &&
+        Array.isArray(customAllowedPlacements) && customAllowedPlacements.includes(resolvedPlacement);
+      if (!customAllowed) {
+        const customDurationError: any = new Error('Custom campaign duration is not enabled for this placement by the administrator. Please select an enabled duration package.');
+        customDurationError.statusCode = 400;
+        throw customDurationError;
+      }
+    }
     const resolvedDuration = resolveCampaignDuration(presetId, rawUnit, rawValue, campaignConfig);
     if (canonicalPresetId && Array.isArray(placementOption.allowedDurationIds) && !placementOption.allowedDurationIds.includes(canonicalPresetId)) {
       const allowlistError: any = new Error('The selected duration package is not enabled for this ad placement.');

@@ -202,6 +202,7 @@ async function initMongoIndexes(db: Db): Promise<void> {
     const scraperRunsColl = db.collection('scraper_runs');
     const scraperGroupsColl = db.collection('scraper_groups');
     const usersColl = db.collection('users');
+    const adsColl = db.collection('ads');
 
     await jobsColl.createIndexes([
       { key: { id: 1 }, unique: true },
@@ -232,6 +233,27 @@ async function initMongoIndexes(db: Db): Promise<void> {
 
     await usersColl.createIndex({ id: 1 }, { unique: true })
       .catch(e => console.warn('[MongoDB] Users index note:', e.message));
+
+    // Campaign reads use five legacy/current owner aliases in a MongoDB $or query.
+    // Provision simple, non-unique owner indexes at startup (never in a request).
+    // createIndex with the driver's canonical name is idempotent when the same
+    // key pattern already exists; any Atlas option/name conflict is logged and
+    // isolated so it cannot block the other indexes or campaign reads.
+    const campaignOwnerFields = [
+      'submittedByUserId',
+      'ownerUserId',
+      'advertiserUserId',
+      'createdByUserId',
+      'userId'
+    ];
+    for (const ownerField of campaignOwnerFields) {
+      await adsColl.createIndex({ [ownerField]: 1 })
+        .catch(e => console.warn(`[MongoDB] Ads owner index (${ownerField}) setup note:`, e.message));
+    }
+
+    // Supports the public approved-campaign inventory filter and newest-first sort.
+    await adsColl.createIndex({ status: 1, approvalStatus: 1, placement: 1, createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads public inventory index setup note:', e.message));
 
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {

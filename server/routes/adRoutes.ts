@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
 import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
+import { persistCampaignCreative } from '../services/adCreativeStorage';
 import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
 
 export const adRouter = Router();
@@ -346,6 +347,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           });
         }
       }
+
+      // Upload inline images before any wallet/credit redemption. MongoDB stores only the Cloudinary URL.
+      await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
 
       const adPricingInput =
         adData.adPricingOptions && typeof adData.adPricingOptions === 'object' && Object.keys(adData.adPricingOptions).length > 0

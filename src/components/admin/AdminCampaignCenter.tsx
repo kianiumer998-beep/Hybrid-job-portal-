@@ -823,6 +823,10 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             Rejected: {
               badge: 'bg-rose-950 text-rose-300 border-rose-800',
               border: 'border-rose-900/50'
+            },
+            Completed: {
+              badge: 'bg-slate-700/70 text-slate-200 border-slate-600',
+              border: 'border-slate-700'
             }
           };
 

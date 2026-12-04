@@ -233,7 +233,14 @@ adRouter.get('/', authMiddleware, async (req, res) => {
           isOwnedByCurrentUser: true
         };
       }
-      const { clientEmail, submittedByUserEmail, submittedByUserId, submittedByUserPhone, ...publicAd } = ad || {};
+      const {
+        clientEmail,
+        submittedByUserEmail,
+        submittedByUserId,
+        submittedByUserPhone,
+        isOwnedByCurrentUser: _ignoredOwnerMarker,
+        ...publicAd
+      } = ad || {};
       return publicAd;
     });
 
@@ -286,6 +293,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
   });
   try {
     const adData = { ...(req.body || {}) };
+    // Ownership markers are response-only and must never be accepted from clients
+    // or persisted as part of a campaign document.
+    delete adData.isOwnedByCurrentUser;
     if (String(adData.placement || '') === 'top-header-mini-bar') {
       const submittedImage = [adData.imageUrl, adData.image, adData.imageData, adData.imageBase64, adData.creativeImage]
         .some((value) => typeof value === 'string' && value.trim().length > 0);

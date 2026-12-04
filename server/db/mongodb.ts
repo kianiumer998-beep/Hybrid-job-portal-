@@ -38,14 +38,75 @@ export function resetMongoClient(err?: any): void {
   }
 }
 
+export interface WithMongoTimeoutOptions {
+  cursor?: { close?: () => Promise<any> | void };
+  onTimeout?: () => Promise<any> | void;
+  collection?: string;
+  slowThresholdMs?: number;
+}
+
+const DEFAULT_SLOW_MONGO_THRESHOLD_MS = 500;
+
+function logMongoTiming(payload: {
+  event: 'slow_query' | 'timeout' | 'index_check';
+  label: string;
+  collection?: string;
+  durationMs: number;
+  timeoutMs?: number;
+  details?: Record<string, number | boolean>;
+}): void {
+  try {
+    console.info('[MongoTiming]', JSON.stringify(payload));
+  } catch {
+    // Ignore logging serialization failures
+  }
+}
+
 /**
- * Safely executes a MongoDB promise with an enforced timeout to prevent network stalls.
- * Does not destroy or close the shared connection pool if an individual query exceeds timeout.
+ * Safely executes a MongoDB promise with an enforced timeout, slow-query timing logs,
+ * and optional cursor/resource cleanup on timeout so aborted operations stop tying up sockets.
  */
-export async function withMongoTimeout<T>(promise: Promise<T>, timeoutMs = 10000, label = 'Operation'): Promise<T> {
+export async function withMongoTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = 10000,
+  label = 'Operation',
+  options?: WithMongoTimeoutOptions
+): Promise<T> {
+  const startedAt = Date.now();
+  const slowThresholdMs = options?.slowThresholdMs ?? DEFAULT_SLOW_MONGO_THRESHOLD_MS;
   let timer: NodeJS.Timeout | null = null;
+  let timedOut = false;
+
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      timedOut = true;
+      const durationMs = Date.now() - startedAt;
+      logMongoTiming({
+        event: 'timeout',
+        label,
+        ...(options?.collection ? { collection: options.collection } : {}),
+        durationMs,
+        timeoutMs
+      });
+
+      // Prevent late driver/cursor close rejections from causing unhandled rejections
+      promise.catch(() => {});
+
+      try {
+        if (options?.cursor && typeof options.cursor.close === 'function') {
+          Promise.resolve(options.cursor.close()).catch(() => {});
+        }
+      } catch {
+        // Ignore cursor cleanup errors
+      }
+      try {
+        if (typeof options?.onTimeout === 'function') {
+          Promise.resolve(options.onTimeout()).catch(() => {});
+        }
+      } catch {
+        // Ignore custom timeout cleanup errors
+      }
+
       const timeoutErr = new Error(`MongoDB ${label} timed out after ${timeoutMs}ms`);
       timeoutErr.name = 'MongoNetworkTimeoutError';
       reject(timeoutErr);
@@ -54,6 +115,16 @@ export async function withMongoTimeout<T>(promise: Promise<T>, timeoutMs = 10000
 
   try {
     const result = await Promise.race([promise, timeoutPromise]);
+    const durationMs = Date.now() - startedAt;
+    if (!timedOut && durationMs >= slowThresholdMs) {
+      logMongoTiming({
+        event: 'slow_query',
+        label,
+        ...(options?.collection ? { collection: options.collection } : {}),
+        durationMs,
+        timeoutMs
+      });
+    }
     return result;
   } finally {
     if (timer) clearTimeout(timer);
@@ -82,11 +153,13 @@ export async function getMongoClient(): Promise<MongoClient> {
     const uri = getMongoUri();
     const client = new MongoClient(uri, {
       maxPoolSize: 25,
-      minPoolSize: 1,
+      minPoolSize: 2,
       maxIdleTimeMS: 60000,
-      serverSelectionTimeoutMS: 15000,
-      connectTimeoutMS: 15000,
-      socketTimeoutMS: 45000,
+      waitQueueTimeoutMS: 10000,
+      maxConnecting: 4,
+      serverSelectionTimeoutMS: 12000,
+      connectTimeoutMS: 12000,
+      socketTimeoutMS: 30000,
       retryWrites: true,
       retryReads: true
     });
@@ -107,7 +180,7 @@ export async function getMongoClient(): Promise<MongoClient> {
         clientPromise = null;
       });
 
-      // Initialize indexes in background without delaying queries
+      // Verify missing indexes in background without flooding Atlas with redundant DDL
       initMongoIndexes(cachedDb).catch((err) => {
         console.warn('[MongoDB] Background index setup note:', err?.message || err);
       });
@@ -191,60 +264,73 @@ export async function executeWithMongoRetry<T>(fn: () => Promise<T>, retries = 2
   throw lastError;
 }
 
+export interface DesiredMongoIndexSpec {
+  key: Record<string, 1 | -1>;
+  options?: Record<string, any>;
+}
+
+function normalizeIndexKeySignature(key: Record<string, any> | undefined): string {
+  if (!key || typeof key !== 'object') return '';
+  return JSON.stringify(Object.entries(key));
+}
+
+/**
+ * Checks existing indexes via listIndexes() before issuing any createIndex DDL.
+ * Existing key patterns are skipped cleanly so server restarts do not flood Atlas.
+ */
+export async function ensureCollectionIndexesIfMissing(
+  coll: Pick<Collection<any>, 'collectionName' | 'listIndexes' | 'createIndex'>,
+  specs: DesiredMongoIndexSpec[]
+): Promise<{ checked: number; created: number }> {
+  const collectionName = coll.collectionName || 'unknown';
+  let existingIndexes: any[] = [];
+  try {
+    existingIndexes = await withMongoTimeout(
+      coll.listIndexes().toArray(),
+      8000,
+      `listIndexes:${collectionName}`,
+      { collection: collectionName }
+    );
+  } catch (err: any) {
+    // NamespaceNotFound (code 26) means the collection does not exist yet and will be created on createIndex
+    if (err?.code === 26 || err?.codeName === 'NamespaceNotFound') {
+      existingIndexes = [];
+    } else {
+      throw err;
+    }
+  }
+
+  const existingSignatures = new Set(
+    (Array.isArray(existingIndexes) ? existingIndexes : [])
+      .map((idx: any) => normalizeIndexKeySignature(idx?.key))
+      .filter(Boolean)
+  );
+
+  let created = 0;
+  for (const spec of specs) {
+    const signature = normalizeIndexKeySignature(spec.key);
+    if (!signature || existingSignatures.has(signature)) {
+      continue;
+    }
+    try {
+      await coll.createIndex(spec.key, spec.options || {});
+      existingSignatures.add(signature);
+      created += 1;
+    } catch (e: any) {
+      console.warn(`[MongoDB] Index setup note (${collectionName} ${signature}):`, e?.message || e);
+    }
+  }
+  return { checked: specs.length, created };
+}
+
 let indexesInitialized = false;
 async function initMongoIndexes(db: Db): Promise<void> {
   if (indexesInitialized) return;
   indexesInitialized = true;
+  const startedAt = Date.now();
+  let totalChecked = 0;
+  let totalCreated = 0;
   try {
-    const jobsColl = db.collection('jobs');
-    const pendingColl = db.collection('pending_jobs');
-    const scraperSourcesColl = db.collection('scraper_sources');
-    const scraperRunsColl = db.collection('scraper_runs');
-    const scraperGroupsColl = db.collection('scraper_groups');
-    const usersColl = db.collection('users');
-    const paymentSettingsColl = db.collection('payment_settings');
-    const adsColl = db.collection('ads');
-
-    await jobsColl.createIndexes([
-      { key: { id: 1 }, unique: true },
-      { key: { slug: 1 } },
-      { key: { status: 1, createdAt: -1 } },
-      { key: { company: 1 } },
-      { key: { region: 1 } },
-      { key: { city: 1 } },
-      { key: { jobType: 1 } }
-    ]).catch(e => console.warn('[MongoDB] Jobs indexes setup note:', e.message));
-
-    await pendingColl.createIndexes([
-      { key: { id: 1 }, unique: true },
-      { key: { status: 1, createdAt: -1 } },
-      { key: { createdAt: -1 } }
-    ]).catch(e => console.warn('[MongoDB] Pending jobs indexes setup note:', e.message));
-
-    await scraperSourcesColl.createIndex({ id: 1 }, { unique: true })
-      .catch(e => console.warn('[MongoDB] Scraper sources index note:', e.message));
-
-    await scraperRunsColl.createIndexes([
-      { key: { id: 1 }, unique: true },
-      { key: { startedAt: -1 } }
-    ]).catch(e => console.warn('[MongoDB] Scraper runs indexes note:', e.message));
-
-    await scraperGroupsColl.createIndex({ id: 1 }, { unique: true })
-      .catch(e => console.warn('[MongoDB] Scraper groups index note:', e.message));
-
-    await usersColl.createIndex({ id: 1 }, { unique: true })
-      .catch(e => console.warn('[MongoDB] Users index note:', e.message));
-
-    // PricingRepository.get() repeatedly resolves the authoritative config by key.
-    // A non-unique index speeds this read without assuming existing key uniqueness.
-    await paymentSettingsColl.createIndex({ key: 1 })
-      .catch(e => console.warn('[MongoDB] Payment settings key index note:', e.message));
-
-    // Campaign reads use five legacy/current owner aliases in a MongoDB $or query.
-    // Provision simple, non-unique owner indexes at startup (never in a request).
-    // createIndex with the driver's canonical name is idempotent when the same
-    // key pattern already exists; any Atlas option/name conflict is logged and
-    // isolated so it cannot block the other indexes or campaign reads.
     const campaignOwnerFields = [
       'submittedByUserId',
       'ownerUserId',
@@ -252,43 +338,109 @@ async function initMongoIndexes(db: Db): Promise<void> {
       'createdByUserId',
       'userId'
     ];
-    for (const ownerField of campaignOwnerFields) {
-      // Owner campaign reads sort newest-first. A field-only index can locate
-      // matching documents but may still require a blocking in-memory sort.
-      // Keep the owner key first and createdAt second so each $or branch can
-      // satisfy both filtering and ordering directly from its own index.
-      await adsColl.createIndex({ [ownerField]: 1, createdAt: -1 })
-        .catch(e => console.warn(`[MongoDB] Ads owner/sort index (${ownerField}) setup note:`, e.message));
+
+    const collectionSpecs: Array<{ name: string; specs: DesiredMongoIndexSpec[] }> = [
+      {
+        name: 'jobs',
+        specs: [
+          { key: { id: 1 }, options: { unique: true } },
+          { key: { slug: 1 } },
+          { key: { status: 1, createdAt: -1 } },
+          { key: { isSuspended: 1, status: 1, isPinnedTop: -1, createdAt: -1 } },
+          { key: { company: 1 } },
+          { key: { region: 1 } },
+          { key: { city: 1 } },
+          { key: { jobType: 1 } }
+        ]
+      },
+      {
+        name: 'pending_jobs',
+        specs: [
+          { key: { id: 1 }, options: { unique: true } },
+          { key: { status: 1, createdAt: -1 } },
+          { key: { createdAt: -1 } }
+        ]
+      },
+      {
+        name: 'scraper_sources',
+        specs: [{ key: { id: 1 }, options: { unique: true } }]
+      },
+      {
+        name: 'scraper_runs',
+        specs: [
+          { key: { id: 1 }, options: { unique: true } },
+          { key: { startedAt: -1 } }
+        ]
+      },
+      {
+        name: 'scraper_groups',
+        specs: [{ key: { id: 1 }, options: { unique: true } }]
+      },
+      {
+        name: 'scraper_settings',
+        specs: [{ key: { id: 1 } }]
+      },
+      {
+        name: 'users',
+        specs: [{ key: { id: 1 }, options: { unique: true } }]
+      },
+      {
+        name: 'payment_settings',
+        specs: [{ key: { key: 1 } }]
+      },
+      {
+        name: 'system_settings',
+        specs: [{ key: { key: 1 } }]
+      },
+      {
+        name: 'subscribers',
+        specs: [
+          { key: { id: 1 }, options: { unique: true } },
+          { key: { normalizedEmail: 1 }, options: { sparse: true } },
+          { key: { normalizedPhone: 1 }, options: { sparse: true } },
+          { key: { paymentTransactionId: 1 }, options: { sparse: true } },
+          { key: { transactionRef: 1 }, options: { sparse: true } }
+        ]
+      },
+      {
+        name: 'ads',
+        specs: [
+          ...campaignOwnerFields.map((ownerField): DesiredMongoIndexSpec => ({
+            key: { [ownerField]: 1, createdAt: -1 }
+          })),
+          { key: { idempotencyKey: 1 } },
+          { key: { status: 1, approvalStatus: 1, createdAt: -1 } },
+          { key: { status: 1, approvalStatus: 1, placement: 1, createdAt: -1 } },
+          { key: { createdAt: -1 } },
+          { key: { status: 1, createdAt: -1 } },
+          { key: { placement: 1, createdAt: -1 } }
+        ]
+      }
+    ];
+
+    for (const entry of collectionSpecs) {
+      try {
+        const res = await ensureCollectionIndexesIfMissing(db.collection(entry.name), entry.specs);
+        totalChecked += res.checked;
+        totalCreated += res.created;
+      } catch (e: any) {
+        console.warn(`[MongoDB] Index check note (${entry.name}):`, e?.message || e);
+      }
     }
 
-    // Campaign submission checks idempotencyKey before charging/creating a new record.
-    // Keep this non-unique because legacy data may contain repeated or empty values.
-    await adsColl.createIndex({ idempotencyKey: 1 })
-      .catch(e => console.warn('[MongoDB] Ads idempotency index setup note:', e.message));
-
-    // Public campaign requests may omit placement. This index supports the
-    // status + approval filter and newest-first sort without an unconstrained
-    // placement field interrupting the sort prefix.
-    await adsColl.createIndex({ status: 1, approvalStatus: 1, createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads public inventory sort index setup note:', e.message));
-
-    // Retain the placement-specific index for requests that filter by placement.
-    await adsColl.createIndex({ status: 1, approvalStatus: 1, placement: 1, createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads public placement index setup note:', e.message));
-
-    // Support admin directory sort, status reminders, and placement capacity queries without COLLSCAN or memory sort aborts.
-    await adsColl.createIndex({ createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads createdAt sort index setup note:', e.message));
-
-    await adsColl.createIndex({ status: 1, createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads status sort index setup note:', e.message));
-
-    await adsColl.createIndex({ placement: 1, createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads placement sort index setup note:', e.message));
-
-    console.log('[MongoDB] Collections indexes ensured.');
+    logMongoTiming({
+      event: 'index_check',
+      label: 'initMongoIndexes',
+      durationMs: Date.now() - startedAt,
+      details: {
+        collections: collectionSpecs.length,
+        checked: totalChecked,
+        created: totalCreated
+      }
+    });
+    console.log(`[MongoDB] Collections indexes verified (${totalCreated} created, ${totalChecked - totalCreated} existing).`);
   } catch (err: any) {
-    console.warn('[MongoDB] Index creation notice:', err.message);
+    console.warn('[MongoDB] Index creation notice:', err?.message || err);
   }
 }
 

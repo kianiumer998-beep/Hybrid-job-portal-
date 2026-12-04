@@ -277,3 +277,31 @@ export function requireAdminPermission(permission: string) {
     }
   };
 }
+
+export function createScopedMediaToken(resourceId: string, ttlSeconds = 3600): string {
+  const cleanId = String(resourceId || '').trim();
+  const exp = Math.floor(Date.now() / 1000) + Math.max(60, Math.min(86400, Math.floor(ttlSeconds)));
+  const sig = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`creative-media:${cleanId}:${exp}`)
+    .digest('hex');
+  return `${exp}.${sig}`;
+}
+
+export function verifyScopedMediaToken(resourceId: string, token: unknown): boolean {
+  if (typeof token !== 'string' || !token.includes('.')) return false;
+  const cleanId = String(resourceId || '').trim();
+  if (!cleanId) return false;
+  const [expStr, sigHex] = token.split('.', 2);
+  if (!/^\d+$/.test(expStr) || !/^[0-9a-f]{64}$/i.test(sigHex)) return false;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  const expectedHex = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`creative-media:${cleanId}:${exp}`)
+    .digest('hex');
+  const providedBuf = Buffer.from(sigHex, 'hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  return providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+

@@ -822,6 +822,7 @@ function withComputedSubscriptionPrices(pricing: any): any {
 
 export class PricingRepository {
   private static mockCollection: any = null;
+  private static inFlightGetPromise: Promise<any> | null = null;
 
   /**
    * Test-only helper to exercise MongoDB query/update/failure behavior without mutating a live database.
@@ -832,6 +833,7 @@ export class PricingRepository {
       throw new Error('Security violation: Mock collection injection is strictly prohibited outside test mode (IS_TEST !== true).');
     }
     PricingRepository.mockCollection = coll;
+    PricingRepository.inFlightGetPromise = null;
   }
 
   private static useMongoBackend(): boolean {
@@ -853,28 +855,40 @@ export class PricingRepository {
    */
   static async get(): Promise<any> {
     if (PricingRepository.useMongoBackend()) {
-      try {
-        const coll = await PricingRepository.getCollection();
-        const doc = await withMongoTimeout<any>(
-          coll.findOne({ key: 'authoritative_pricing_config' }),
-          10000,
-          'fetch authoritative pricing config'
-        );
-        if (doc && doc.settings) {
-          return {
-            ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), doc.settings)),
-            isPersistedToMongo: true
-          };
-        }
-        return {
-          ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), PricingRepository.mockCollection ? {} : Database.getPricing())),
-          isPersistedToMongo: false,
-          isFirstRun: true
-        };
-      } catch (err: any) {
-        console.warn('[PricingRepository] MongoDB fetch failed:', err.message);
-        throw new Error(`Authoritative configuration database is unavailable: ${err.message}`);
+      if (PricingRepository.inFlightGetPromise) {
+        return PricingRepository.inFlightGetPromise;
       }
+      const fetchPromise = (async () => {
+        try {
+          const coll = await PricingRepository.getCollection();
+          const doc = await withMongoTimeout<any>(
+            coll.findOne({ key: 'authoritative_pricing_config' }, { maxTimeMS: 8000 }),
+            10000,
+            'fetch authoritative pricing config',
+            { collection: 'payment_settings', slowThresholdMs: 300 }
+          );
+          if (doc && doc.settings) {
+            return {
+              ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), doc.settings)),
+              isPersistedToMongo: true
+            };
+          }
+          return {
+            ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), PricingRepository.mockCollection ? {} : Database.getPricing())),
+            isPersistedToMongo: false,
+            isFirstRun: true
+          };
+        } catch (err: any) {
+          console.warn('[PricingRepository] MongoDB fetch failed:', err.message);
+          throw new Error(`Authoritative configuration database is unavailable: ${err.message}`);
+        } finally {
+          if (PricingRepository.inFlightGetPromise === fetchPromise) {
+            PricingRepository.inFlightGetPromise = null;
+          }
+        }
+      })();
+      PricingRepository.inFlightGetPromise = fetchPromise;
+      return fetchPromise;
     }
     return withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), Database.getPricing()));
   }
@@ -1602,6 +1616,7 @@ export class PricingRepository {
     delete updated.isFirstRun;
 
     if (PricingRepository.useMongoBackend()) {
+      PricingRepository.inFlightGetPromise = null;
       try {
         const coll = await PricingRepository.getCollection();
         const result = await withMongoTimeout<any>(
@@ -1614,14 +1629,16 @@ export class PricingRepository {
                 updatedAt: updated.updatedAt
               }
             },
-            { upsert: true }
+            { upsert: true, maxTimeMS: 10000 }
           ),
           12000,
-          'save authoritative pricing config'
+          'save authoritative pricing config',
+          { collection: 'payment_settings', slowThresholdMs: 500 }
         );
         if (result && result.acknowledged === false) {
           throw new Error('Write not acknowledged by MongoDB');
         }
+        PricingRepository.inFlightGetPromise = null;
         updated.isPersistedToMongo = true;
       } catch (err: any) {
         console.error('[PricingRepository] Failed to persist pricing to MongoDB:', err.message);
@@ -2040,7 +2057,12 @@ export class PricingRepository {
         if (typeof (cursor as any).allowDiskUse === 'function') {
           cursor = (cursor as any).allowDiskUse(true);
         }
-        candidateAds = await withMongoTimeout(cursor.toArray(), 15000, 'campaign slot capacity check');
+        candidateAds = await withMongoTimeout(
+          cursor.toArray(),
+          15000,
+          'campaign slot capacity check',
+          { cursor, collection: 'ads', slowThresholdMs: 300 }
+        );
       } else {
         candidateAds = Database.getAds() || [];
       }

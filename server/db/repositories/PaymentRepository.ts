@@ -4,7 +4,7 @@ import { JobRepository } from './JobRepository';
 import { AuditRepository } from './AuditRepository';
 import { AdRepository } from './AdRepository';
 import { PricingRepository } from './PricingRepository';
-import { getMongoDb, isMongoConfigured } from '../mongodb';
+import { getMongoDb, isMongoConfigured, withMongoTimeout } from '../mongodb';
 
 const activeCompensationLocks = new Set<string>();
 const activeEscrowSettlementLocks = new Set<string>();
@@ -343,17 +343,25 @@ export class PaymentRepository {
         const coll = await getTransactionsCollection();
         const query = userId ? { userId: String(userId) } : {};
         if (!includeProof && !isMockMongoActive()) {
-          let cursor = coll.find(query, { projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
+          let cursor = coll.find(query, { maxTimeMS: 12000, projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
           if (typeof (cursor as any).allowDiskUse === 'function') {
             cursor = (cursor as any).allowDiskUse(true);
           }
           const proofCursor = coll.find(
             { ...query, proofScreenshotUrl: { $type: 'string', $ne: '' } },
-            { projection: { _id: 0, id: 1 } }
+            { maxTimeMS: 12000, projection: { _id: 0, id: 1 } }
           );
           const [docs, proofDocs] = await Promise.all([
-            cursor.toArray(),
-            proofCursor.toArray()
+            withMongoTimeout<any[]>(cursor.toArray(), 15000, 'transactions list', {
+              cursor,
+              collection: 'transactions',
+              slowThresholdMs: 500
+            }),
+            withMongoTimeout<any[]>(proofCursor.toArray(), 15000, 'transactions proof-id list', {
+              cursor: proofCursor,
+              collection: 'transactions',
+              slowThresholdMs: 500
+            })
           ]);
           const proofIdSet = new Set((proofDocs || []).map((d: any) => String(d?.id || '')));
           return (docs || []).map((d: any) => {
@@ -365,11 +373,15 @@ export class PaymentRepository {
           });
         }
 
-        let cursor = coll.find(query).sort({ createdAt: -1 });
+        let cursor = coll.find(query, { maxTimeMS: 12000 }).sort({ createdAt: -1 });
         if (typeof (cursor as any).allowDiskUse === 'function') {
           cursor = (cursor as any).allowDiskUse(true);
         }
-        const docs = await cursor.toArray();
+        const docs = await withMongoTimeout<any[]>(cursor.toArray(), 15000, 'transactions list', {
+          cursor,
+          collection: 'transactions',
+          slowThresholdMs: 500
+        });
         return (docs || []).map((d: any) => {
           const { _id, ...safe } = d;
           if (!includeProof) {
@@ -403,7 +415,12 @@ export class PaymentRepository {
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
-        const doc = await coll.findOne({ id: String(id) });
+        const doc = await withMongoTimeout<any>(
+          coll.findOne({ id: String(id) }, { maxTimeMS: 8000 }),
+          10000,
+          'transaction lookup by id',
+          { collection: 'transactions', slowThresholdMs: 500 }
+        );
         if (doc) {
           const { _id, ...safe } = doc;
           return safe;
@@ -414,6 +431,71 @@ export class PaymentRepository {
       }
     }
     return this.getById(id);
+  }
+
+  static async getByIdsMapAsync(ids: string[]): Promise<Map<string, any>> {
+    const result = new Map<string, any>();
+    const uniqueIds = Array.from(
+      new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || '').trim()).filter(Boolean))
+    );
+    if (uniqueIds.length === 0) return result;
+
+    if (isPureInMemoryTest()) {
+      for (const id of uniqueIds) {
+        const tx = inMemoryTransactions.get(id);
+        if (tx) result.set(id, tx);
+      }
+      return result;
+    }
+
+    if (isMongoActive()) {
+      try {
+        const coll = await getTransactionsCollection();
+        const cursor = coll.find(
+          { id: { $in: uniqueIds } },
+          {
+            maxTimeMS: 8000,
+            projection: {
+              _id: 0,
+              id: 1,
+              type: 1,
+              status: 1,
+              amount: 1,
+              currency: 1,
+              plan: 1,
+              refunded: 1,
+              compensated: 1,
+              compensationStatus: 1,
+              compensatedAt: 1,
+              refundReferenceId: 1
+            }
+          }
+        );
+        const docs = await withMongoTimeout<any[]>(
+          cursor.toArray(),
+          10000,
+          'batch transactions by id',
+          { cursor, collection: 'transactions', slowThresholdMs: 500 }
+        );
+        for (const doc of docs || []) {
+          if (doc && doc.id) {
+            const { _id, ...safe } = doc;
+            result.set(String(safe.id), safe);
+          }
+        }
+        return result;
+      } catch (err: any) {
+        wrapMongoTransactionError(err);
+      }
+    }
+
+    const idSet = new Set(uniqueIds);
+    for (const tx of Database.getTransactions()) {
+      if (tx && tx.id && idSet.has(String(tx.id))) {
+        result.set(String(tx.id), tx);
+      }
+    }
+    return result;
   }
 
   static findByIdempotencyKey(key: string): any | null {
@@ -433,7 +515,12 @@ export class PaymentRepository {
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
-        const doc = await coll.findOne({ idempotencyKey: cleanKey });
+        const doc = await withMongoTimeout<any>(
+          coll.findOne({ idempotencyKey: cleanKey }, { maxTimeMS: 8000 }),
+          10000,
+          'transaction lookup by idempotencyKey',
+          { collection: 'transactions', slowThresholdMs: 500 }
+        );
         if (doc) {
           const { _id, ...safe } = doc;
           return safe;
@@ -461,7 +548,12 @@ export class PaymentRepository {
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
-        const doc = await coll.findOne({ transactionId: String(tid) });
+        const doc = await withMongoTimeout<any>(
+          coll.findOne({ transactionId: String(tid) }, { maxTimeMS: 8000 }),
+          10000,
+          'transaction lookup by transactionId',
+          { collection: 'transactions', slowThresholdMs: 500 }
+        );
         if (doc) {
           const { _id, ...safe } = doc;
           return safe;

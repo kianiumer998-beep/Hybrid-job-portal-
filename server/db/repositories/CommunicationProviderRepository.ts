@@ -172,9 +172,10 @@ export class CommunicationProviderRepository {
     }
     const dbColl = coll || (await getMongoDb()).collection(COLLECTION_NAME);
     const doc = await withMongoTimeout(
-      dbColl.findOne({ key: DOC_KEY }),
+      dbColl.findOne({ key: DOC_KEY }, { maxTimeMS: 6000 }),
       8000,
-      'fetch provider settings'
+      'fetch provider settings',
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
     return (doc as unknown as StoredCommunicationProviderDocument) || null;
   }
@@ -330,10 +331,11 @@ export class CommunicationProviderRepository {
       dbColl.updateOne(
         { key: DOC_KEY },
         { $set: newDoc },
-        { upsert: true }
+        { upsert: true, maxTimeMS: 6000 }
       ),
       8000,
-      'save provider settings'
+      'save provider settings',
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
 
     return this.getConfig(coll);

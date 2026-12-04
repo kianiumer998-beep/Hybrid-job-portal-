@@ -140,9 +140,10 @@ export class CurrencyRepository {
       const db = await getMongoDb();
       const coll = db.collection(COLLECTION_NAME);
       doc = await withMongoTimeout(
-        coll.findOne({ key: docKey }),
+        coll.findOne({ key: docKey }, { maxTimeMS: 6000 }),
         8000,
-        'fetch currency config'
+        'fetch currency config',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
     }
 
@@ -204,10 +205,11 @@ export class CurrencyRepository {
               updatedAt: new Date().toISOString()
             }
           },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 6000 }
         ),
         8000,
-        'save currency config'
+        'save currency config',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
       if (result && result.acknowledged === false) {
         throw new Error('Database Write Error: MongoDB write operation was not acknowledged.');

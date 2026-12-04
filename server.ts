@@ -229,9 +229,11 @@ async function startServer() {
   // Campaign responses vary by authenticated account (owner history vs public live ads).
   // Explicitly prevent browser/CDN caches from replaying another session's campaign list.
   app.use('/api/ads', (req, res, next) => {
-    res.setHeader('Cache-Control', 'private, no-store, no-cache, max-age=0, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Vary', 'Authorization, Origin');
+    if (!req.path.endsWith('/creative')) {
+      res.setHeader('Cache-Control', 'private, no-store, no-cache, max-age=0, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Vary', 'Authorization, Origin');
+    }
     next();
   });
   app.use('/api/ads', adRouter);

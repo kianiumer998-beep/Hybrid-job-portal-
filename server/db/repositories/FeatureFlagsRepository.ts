@@ -21,6 +21,8 @@ export const DEFAULT_FEATURE_FLAGS: AdminFeatureFlags = {
 };
 
 export class FeatureFlagsRepository {
+  private static inFlightFlagsPromise: Promise<AdminFeatureFlags> | null = null;
+
   static sanitizeFlags(raw: any, current: AdminFeatureFlags = DEFAULT_FEATURE_FLAGS): AdminFeatureFlags {
     const result: AdminFeatureFlags = { ...current };
     if (!raw || typeof raw !== 'object') {
@@ -40,17 +42,31 @@ export class FeatureFlagsRepository {
     if (!isMongoConfigured()) {
       return { ...DEFAULT_FEATURE_FLAGS };
     }
-    const db = await getMongoDb();
-    const coll = db.collection(COLLECTION_NAME);
-    const doc = await withMongoTimeout(
-      coll.findOne({ key: DOC_KEY }),
-      8000,
-      'fetch feature flags'
-    );
-    if (!doc || !doc.flags) {
-      return { ...DEFAULT_FEATURE_FLAGS };
+    if (FeatureFlagsRepository.inFlightFlagsPromise) {
+      return FeatureFlagsRepository.inFlightFlagsPromise;
     }
-    return this.sanitizeFlags(doc.flags, DEFAULT_FEATURE_FLAGS);
+    const fetchPromise = (async () => {
+      try {
+        const db = await getMongoDb();
+        const coll = db.collection(COLLECTION_NAME);
+        const doc = await withMongoTimeout(
+          coll.findOne({ key: DOC_KEY }, { maxTimeMS: 6000 }),
+          8000,
+          'fetch feature flags',
+          { collection: COLLECTION_NAME, slowThresholdMs: 300 }
+        );
+        if (!doc || !doc.flags) {
+          return { ...DEFAULT_FEATURE_FLAGS };
+        }
+        return this.sanitizeFlags(doc.flags, DEFAULT_FEATURE_FLAGS);
+      } finally {
+        if (FeatureFlagsRepository.inFlightFlagsPromise === fetchPromise) {
+          FeatureFlagsRepository.inFlightFlagsPromise = null;
+        }
+      }
+    })();
+    FeatureFlagsRepository.inFlightFlagsPromise = fetchPromise;
+    return fetchPromise;
   }
 
   static async saveFlags(updates: Partial<AdminFeatureFlags>, currentFlags?: AdminFeatureFlags): Promise<AdminFeatureFlags> {
@@ -58,6 +74,7 @@ export class FeatureFlagsRepository {
       throw new Error('Database unavailable: Cannot persist feature flags when MongoDB is not configured.');
     }
 
+    FeatureFlagsRepository.inFlightFlagsPromise = null;
     const db = await getMongoDb();
     const coll = db.collection(COLLECTION_NAME);
 
@@ -74,10 +91,11 @@ export class FeatureFlagsRepository {
       coll.updateOne(
         { key: DOC_KEY },
         { $setOnInsert: setOnInsertFields },
-        { upsert: true }
+        { upsert: true, maxTimeMS: 6000 }
       ),
       8000,
-      'ensure feature flags document'
+      'ensure feature flags document',
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
 
     // 2. Perform separate atomic $set update
@@ -100,10 +118,11 @@ export class FeatureFlagsRepository {
         coll.updateOne(
           { key: DOC_KEY },
           { $set: setFields },
-          { upsert: false }
+          { upsert: false, maxTimeMS: 6000 }
         ),
         8000,
-        'update feature flags'
+        'update feature flags',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
 
       if (updateResult.matchedCount === 0) {
@@ -111,20 +130,22 @@ export class FeatureFlagsRepository {
           coll.updateOne(
             { key: DOC_KEY },
             { $setOnInsert: setOnInsertFields },
-            { upsert: true }
+            { upsert: true, maxTimeMS: 6000 }
           ),
           8000,
-          're-ensure feature flags document'
+          're-ensure feature flags document',
+          { collection: COLLECTION_NAME, slowThresholdMs: 300 }
         );
 
         const retryResult = await withMongoTimeout(
           coll.updateOne(
             { key: DOC_KEY },
             { $set: setFields },
-            { upsert: false }
+            { upsert: false, maxTimeMS: 6000 }
           ),
           8000,
-          'retry update feature flags'
+          'retry update feature flags',
+          { collection: COLLECTION_NAME, slowThresholdMs: 300 }
         );
 
         if (retryResult.matchedCount === 0) {
@@ -133,6 +154,7 @@ export class FeatureFlagsRepository {
       }
     }
 
+    FeatureFlagsRepository.inFlightFlagsPromise = null;
     return await this.getFlags();
   }
 }

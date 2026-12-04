@@ -159,6 +159,126 @@ async function ensureLegacyAdsMigrated(): Promise<void> {
   await migrationPromise;
 }
 
+function buildAdListPipeline(query: Record<string, any>, includeCreativeImage: boolean): any[] {
+  const unsetFields = includeCreativeImage
+    ? ['_id', 'image', 'imageData', 'imageBase64', 'creativeImage']
+    : ['_id', 'imageUrl', 'image', 'imageData', 'imageBase64', 'creativeImage'];
+
+  const stages: any[] = [
+    { $match: query },
+    { $sort: { createdAt: -1 } }
+  ];
+
+  if (includeCreativeImage) {
+    // Strip inline data: / oversized Base64 imageUrl payloads inside MongoDB before wire transfer,
+    // while keeping normal short hosted URLs (https://...) inline and marking hasInlineCreative.
+    const safeImageUrlExpr = {
+      $cond: [{ $eq: [{ $type: '$imageUrl' }, 'string'] }, '$imageUrl', '']
+    };
+    stages.push({
+      $set: {
+        hasInlineCreative: {
+          $let: {
+            vars: { iu: safeImageUrlExpr },
+            in: {
+              $or: [
+                { $gt: [{ $strLenCP: '$$iu' }, 2048] },
+                { $regexMatch: { input: '$$iu', regex: '^\\s*data:', options: 'i' } },
+                { $and: [{ $eq: [{ $type: '$image' }, 'string'] }, { $ne: ['$image', ''] }] },
+                { $and: [{ $eq: [{ $type: '$imageData' }, 'string'] }, { $ne: ['$imageData', ''] }] },
+                { $and: [{ $eq: [{ $type: '$imageBase64' }, 'string'] }, { $ne: ['$imageBase64', ''] }] },
+                { $and: [{ $eq: [{ $type: '$creativeImage' }, 'string'] }, { $ne: ['$creativeImage', ''] }] }
+              ]
+            }
+          }
+        },
+        imageUrl: {
+          $let: {
+            vars: { iu: safeImageUrlExpr },
+            in: {
+              $cond: {
+                if: {
+                  $and: [
+                    { $gt: [{ $strLenCP: '$$iu' }, 0] },
+                    { $lte: [{ $strLenCP: '$$iu' }, 2048] },
+                    { $not: [{ $regexMatch: { input: '$$iu', regex: '^\\s*data:', options: 'i' } }] }
+                  ]
+                },
+                then: '$$iu',
+                else: '$$REMOVE'
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  stages.push({ $unset: unsetFields });
+  return stages;
+}
+
+function sanitizeInlineDataUrlField<T extends Record<string, any>>(doc: T | null): T | null {
+  if (!doc || typeof doc !== 'object') return doc;
+  const copy: Record<string, any> = { ...doc };
+  const rawImageUrl = typeof copy.imageUrl === 'string' ? copy.imageUrl : '';
+  const hasHugeOrDataUrl = rawImageUrl.length > 2048 || /^\s*data:/i.test(rawImageUrl);
+  const hasOtherInline = ['image', 'imageData', 'imageBase64', 'creativeImage'].some(
+    (k) => typeof copy[k] === 'string' && copy[k].length > 0
+  );
+  delete copy.image;
+  delete copy.imageData;
+  delete copy.imageBase64;
+  delete copy.creativeImage;
+  if (hasHugeOrDataUrl) {
+    delete copy.imageUrl;
+  }
+  if (hasHugeOrDataUrl || hasOtherInline) {
+    copy.hasInlineCreative = true;
+  }
+  return copy as T;
+}
+
+async function executeAdListQuery(
+  collection: Collection<any>,
+  query: Record<string, any>,
+  includeCreativeImage: boolean,
+  maxTimeMS: number,
+  timeoutMs: number,
+  label: string
+): Promise<AdvertisementRecord[]> {
+  if (typeof (collection as any).aggregate === 'function') {
+    const pipeline = buildAdListPipeline(query, includeCreativeImage);
+    const cursor = (collection as any).aggregate(pipeline, {
+      allowDiskUse: true,
+      maxTimeMS
+    });
+    const docs = await withMongoTimeout<any[]>(
+      cursor.toArray(),
+      timeoutMs,
+      label,
+      { cursor, collection: 'ads', slowThresholdMs: 500 }
+    );
+    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
+  }
+
+  const projection = getCursorProjection(includeCreativeImage);
+  const cursor = applySafeSortAndDiskUse(
+    collection.find(query, { maxTimeMS, projection }),
+    { createdAt: -1 }
+  );
+  const docs = await withMongoTimeout<any[]>(
+    cursor.toArray(),
+    timeoutMs,
+    label,
+    { cursor, collection: 'ads', slowThresholdMs: 500 }
+  );
+  return (docs || []).map((doc: any) => {
+    const clean = withoutMongoId(doc) as AdvertisementRecord;
+    return includeCreativeImage ? (sanitizeInlineDataUrlField(clean) as AdvertisementRecord) : stripCreativeImageFields(clean);
+  });
+}
+
 export class AdRepository {
   static setMockCollectionForTests(collection: any | null): void {
     if (!isTest()) return;
@@ -247,34 +367,30 @@ export class AdRepository {
     return true;
   }
 
+
   static async getAllAsync(
-    filters?: { status?: string; placement?: string },
+    filters?: { status?: string; statuses?: string[]; placement?: string },
     options?: { includeCreativeImage?: boolean }
   ): Promise<AdvertisementRecord[]> {
     const includeCreativeImage = options?.includeCreativeImage !== false;
     if (!usesMongo()) {
-      const ads = this.getAll(filters);
+      let ads = this.getAll({ status: filters?.status, placement: filters?.placement });
+      if (Array.isArray(filters?.statuses) && filters.statuses.length > 0) {
+        const allowed = new Set(filters.statuses);
+        ads = ads.filter((a) => allowed.has(String(a.status)));
+      }
       return includeCreativeImage ? ads : ads.map((ad) => stripCreativeImageFields(ad));
     }
     await ensureLegacyAdsMigrated();
     const query: Record<string, any> = {};
-    if (filters?.status) query.status = filters.status;
+    if (Array.isArray(filters?.statuses) && filters.statuses.length > 0) {
+      query.status = { $in: filters.statuses };
+    } else if (filters?.status) {
+      query.status = filters.status;
+    }
     if (filters?.placement) query.placement = filters.placement;
     const collection = await resolveAdsCollection();
-    const projection = getCursorProjection(includeCreativeImage);
-    const cursor = applySafeSortAndDiskUse(
-      collection.find(query, { maxTimeMS: 20000, projection }),
-      { createdAt: -1 }
-    );
-    const docs = await withMongoTimeout<any[]>(
-      cursor.toArray(),
-      30000,
-      'ads list'
-    );
-    return (docs || []).map((doc: any) => {
-      const clean = withoutMongoId(doc) as AdvertisementRecord;
-      return includeCreativeImage ? clean : stripCreativeImageFields(clean);
-    });
+    return executeAdListQuery(collection, query, includeCreativeImage, 18000, 22000, 'ads list');
   }
 
   /**
@@ -291,16 +407,7 @@ export class AdRepository {
     const query: Record<string, any> = { status: 'active', approvalStatus: 'Approved' };
     if (filters?.placement) query.placement = filters.placement;
     const collection = await resolveAdsCollection();
-    const cursor = applySafeSortAndDiskUse(
-      collection.find(query, { maxTimeMS: 15000, projection: STANDARD_AD_READ_PROJECTION }),
-      { createdAt: -1 }
-    );
-    const docs = await withMongoTimeout<any[]>(
-      cursor.toArray(),
-      20000,
-      'public ads list'
-    );
-    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
+    return executeAdListQuery(collection, query, true, 12000, 15000, 'public ads list');
   }
 
   /**
@@ -327,16 +434,47 @@ export class AdRepository {
     if (filters?.status) query.status = filters.status;
     if (filters?.placement) query.placement = filters.placement;
     const collection = await resolveAdsCollection();
-    const cursor = applySafeSortAndDiskUse(
-      collection.find(query, { maxTimeMS: 15000, projection: STANDARD_AD_READ_PROJECTION }),
-      { createdAt: -1 }
+    return executeAdListQuery(collection, query, true, 12000, 15000, 'owner ads list');
+  }
+
+  static async getCreativeByIdAsync(id: string): Promise<AdvertisementRecord | null> {
+    if (!id) return null;
+    if (!usesMongo()) return this.getById(id);
+    await ensureLegacyAdsMigrated();
+    const collection = await resolveAdsCollection();
+    return withoutMongoId(
+      await withMongoTimeout(
+        collection.findOne(
+          { id: String(id) },
+          {
+            maxTimeMS: 8000,
+            projection: {
+              _id: 0,
+              id: 1,
+              status: 1,
+              approvalStatus: 1,
+              scheduledStartAt: 1,
+              scheduledEndAt: 1,
+              startDate: 1,
+              endDate: 1,
+              submittedByUserId: 1,
+              ownerUserId: 1,
+              advertiserUserId: 1,
+              createdByUserId: 1,
+              userId: 1,
+              imageUrl: 1,
+              image: 1,
+              imageData: 1,
+              imageBase64: 1,
+              creativeImage: 1
+            }
+          }
+        ),
+        10000,
+        'ad creative lookup',
+        { collection: 'ads', slowThresholdMs: 500 }
+      )
     );
-    const docs = await withMongoTimeout<any[]>(
-      cursor.toArray(),
-      20000,
-      'owner ads list'
-    );
-    return (docs || []).map((doc: any) => withoutMongoId(doc) as AdvertisementRecord);
   }
 
   static async getByIdAsync(id: string): Promise<AdvertisementRecord | null> {
@@ -344,13 +482,21 @@ export class AdRepository {
     if (!usesMongo()) return this.getById(id);
     await ensureLegacyAdsMigrated();
     const collection = await resolveAdsCollection();
-    return withoutMongoId(
+    if (typeof (collection as any).aggregate === 'function') {
+      const docs = await executeAdListQuery(collection, { id: String(id) }, true, 8000, 10000, 'ad lookup');
+      return docs[0] || null;
+    }
+    return sanitizeInlineDataUrlField(withoutMongoId(
       await withMongoTimeout(
-        collection.findOne({ id: String(id) }, { projection: STANDARD_AD_READ_PROJECTION }),
+        collection.findOne(
+          { id: String(id) },
+          { maxTimeMS: 8000, projection: STANDARD_AD_READ_PROJECTION }
+        ),
         10000,
-        'ad lookup'
+        'ad lookup',
+        { collection: 'ads', slowThresholdMs: 500 }
       )
-    );
+    ));
   }
 
   static async findByWalletTxIdAsync(walletTxId: string): Promise<AdvertisementRecord | null> {
@@ -358,9 +504,21 @@ export class AdRepository {
     if (!usesMongo()) return this.findByWalletTxId(walletTxId);
     await ensureLegacyAdsMigrated();
     const collection = await resolveAdsCollection();
-    const doc = await withMongoTimeout(collection.findOne({ $or: [
-      { walletTxId: String(walletTxId) }, { paymentTransactionId: String(walletTxId) }, { transactionRef: String(walletTxId) }
-    ] }, { projection: STANDARD_AD_READ_PROJECTION }), 10000, 'ad transaction lookup');
+    const doc = await withMongoTimeout(
+      collection.findOne(
+        {
+          $or: [
+            { walletTxId: String(walletTxId) },
+            { paymentTransactionId: String(walletTxId) },
+            { transactionRef: String(walletTxId) }
+          ]
+        },
+        { maxTimeMS: 8000, projection: LIGHTWEIGHT_AD_READ_PROJECTION }
+      ),
+      10000,
+      'ad transaction lookup',
+      { collection: 'ads', slowThresholdMs: 500 }
+    );
     return withoutMongoId(doc);
   }
 
@@ -371,9 +529,13 @@ export class AdRepository {
     const collection = await resolveAdsCollection();
     return withoutMongoId(
       await withMongoTimeout(
-        collection.findOne({ idempotencyKey: String(key) }, { projection: STANDARD_AD_READ_PROJECTION }),
+        collection.findOne(
+          { idempotencyKey: String(key) },
+          { maxTimeMS: 8000, projection: LIGHTWEIGHT_AD_READ_PROJECTION }
+        ),
         10000,
-        'ad idempotency lookup'
+        'ad idempotency lookup',
+        { collection: 'ads', slowThresholdMs: 500 }
       )
     );
   }
@@ -425,7 +587,7 @@ export class AdRepository {
       };
       try {
         await measurePersistenceStage('mongo_insert', () =>
-          withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create')
+          withMongoTimeout(collection.insertOne({ ...newAd }), 12000, 'ad create', { collection: 'ads', slowThresholdMs: 500 })
         );
       } catch (insertError: any) {
         // Promise.race timeouts do not cancel the MongoDB write. The insert may still
@@ -462,16 +624,23 @@ export class AdRepository {
     delete safeUpdates._id;
     delete safeUpdates.id;
     const updated = await withMongoTimeout(collection.findOneAndUpdate(
-      { id: String(id) }, { $set: { ...safeUpdates, updatedAt: new Date().toISOString() } }, { returnDocument: 'after' }
-    ), 12000, 'ad update');
-    return withoutMongoId(updated as any);
+      { id: String(id) },
+      { $set: { ...safeUpdates, updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after', projection: STANDARD_AD_READ_PROJECTION, maxTimeMS: 10000 }
+    ), 12000, 'ad update', { collection: 'ads', slowThresholdMs: 500 });
+    return sanitizeInlineDataUrlField(withoutMongoId(updated as any));
   }
 
   static async deleteAsync(id: string): Promise<boolean> {
     if (!usesMongo()) return this.delete(id);
     await ensureLegacyAdsMigrated();
     const collection = await resolveAdsCollection();
-    const result = await withMongoTimeout(collection.deleteOne({ id: String(id) }), 12000, 'ad delete');
+    const result = await withMongoTimeout(
+      collection.deleteOne({ id: String(id) }, { maxTimeMS: 10000 }),
+      12000,
+      'ad delete',
+      { collection: 'ads', slowThresholdMs: 500 }
+    );
     return result.deletedCount === 1;
   }
 
@@ -487,11 +656,12 @@ export class AdRepository {
     await ensureLegacyAdsMigrated();
     const collection = await resolveAdsCollection();
     const result = await withMongoTimeout(collection.findOneAndUpdate(
-      { id: String(id) }, { $inc: { clicks: 1 }, $set: { updatedAt: new Date().toISOString() } },
-      { returnDocument: 'after' }
-    ), 10000, 'ad click');
+      { id: String(id) },
+      { $inc: { clicks: 1 }, $set: { updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after', projection: STANDARD_AD_READ_PROJECTION, maxTimeMS: 8000 }
+    ), 10000, 'ad click', { collection: 'ads', slowThresholdMs: 500 });
     if (result && composite) recordBoundedIdempotencyKey(processedClickKeys, composite);
-    return withoutMongoId(result as any);
+    return sanitizeInlineDataUrlField(withoutMongoId(result as any));
   }
 
   static async trackImpressionAsync(id: string, options?: any): Promise<AdvertisementRecord | null> {
@@ -506,10 +676,11 @@ export class AdRepository {
     await ensureLegacyAdsMigrated();
     const collection = await resolveAdsCollection();
     const result = await withMongoTimeout(collection.findOneAndUpdate(
-      { id: String(id) }, { $inc: { impressions: 1 }, $set: { updatedAt: new Date().toISOString() } },
-      { returnDocument: 'after' }
-    ), 10000, 'ad impression');
+      { id: String(id) },
+      { $inc: { impressions: 1 }, $set: { updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after', projection: STANDARD_AD_READ_PROJECTION, maxTimeMS: 8000 }
+    ), 10000, 'ad impression', { collection: 'ads', slowThresholdMs: 500 });
     if (result && composite) recordBoundedIdempotencyKey(processedImpressionKeys, composite);
-    return withoutMongoId(result as any);
+    return sanitizeInlineDataUrlField(withoutMongoId(result as any));
   }
 }

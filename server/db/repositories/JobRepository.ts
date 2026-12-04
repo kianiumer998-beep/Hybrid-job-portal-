@@ -550,43 +550,68 @@ export class JobRepository {
 
     let total = 0;
     const paginatedJobs: any[] = [];
-    const BATCH_SIZE = 200;
-    let processed = 0;
-    let batch: any[];
+    let cursor: any = jobsColl.find(query, { maxTimeMS: 15000, batchSize: 200 });
+    if (cursor && typeof cursor.sort === 'function') {
+      cursor = cursor.sort(sort);
+    }
+    if (cursor && typeof cursor.allowDiskUse === 'function') {
+      cursor = cursor.allowDiskUse(true);
+    }
 
-    while (true) {
-      const batchCursor = jobsColl.find(query).sort(sort).skip(processed).limit(BATCH_SIZE);
-      batch = await batchCursor.toArray();
-      if (batch.length === 0) break;
-      processed += batch.length;
+    const processDoc = (doc: any) => {
+      const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
+      const isExpired = checkJobExpired(normalized);
+      const evaluated = {
+        ...normalized,
+        isExpired,
+        status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+      };
 
-      for (const doc of batch) {
-        const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
-        const isExpired = checkJobExpired(normalized);
-        const evaluated = {
-          ...normalized,
-          isExpired,
-          status: isExpired ? 'Expired' : (normalized.status || 'Approved')
-        };
+      let matchesStatus = true;
+      if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true;
+      else if (filter.status === 'Approved') matchesStatus = evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
+      else if (!filter.includeExpired) matchesStatus = evaluated.isExpired !== true;
 
-        let matchesStatus = true;
-        if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true;
-        else if (filter.status === 'Approved') matchesStatus = evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
-        else if (!filter.includeExpired) matchesStatus = evaluated.isExpired !== true;
+      if (matchesStatus && filter.earlyAccessPolicy && filter.earlyAccessPolicy.isPremium !== true) {
+        matchesStatus = !isEarlyAccessJobLocked(evaluated, filter.earlyAccessPolicy.config, filter.earlyAccessPolicy.now);
+      }
 
-        if (matchesStatus && filter.earlyAccessPolicy && filter.earlyAccessPolicy.isPremium !== true) {
-          matchesStatus = !isEarlyAccessJobLocked(evaluated, filter.earlyAccessPolicy.config, filter.earlyAccessPolicy.now);
-        }
-
-        if (matchesStatus) {
-          const currentIndex = total;
-          total++;
-          if (currentIndex >= skip && paginatedJobs.length < limit) {
-            paginatedJobs.push(evaluated);
-          }
+      if (matchesStatus) {
+        const currentIndex = total;
+        total++;
+        if (currentIndex >= skip && paginatedJobs.length < limit) {
+          paginatedJobs.push(evaluated);
         }
       }
-      if (batch.length < BATCH_SIZE) break;
+    };
+
+    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
+      await withMongoTimeout(
+        (async () => {
+          try {
+            for await (const doc of cursor) {
+              processDoc(doc);
+            }
+          } finally {
+            if (cursor && typeof cursor.close === 'function') {
+              await cursor.close().catch(() => {});
+            }
+          }
+        })(),
+        20000,
+        'jobs list cursor',
+        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+      );
+    } else {
+      const docs = await withMongoTimeout<any[]>(
+        cursor.toArray(),
+        20000,
+        'jobs list',
+        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+      );
+      for (const doc of docs || []) {
+        processDoc(doc);
+      }
     }
     return { jobs: paginatedJobs, total, page, limit };
   }
@@ -750,9 +775,17 @@ export class JobRepository {
       }
 
       const query = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
-      const cursor = jobsColl.find(query).sort({ createdAt: -1, _id: 1 });
-      const docs = await cursor.toArray();
-      candidateJobs = docs.map(normalizeMongoJob);
+      let cursor = jobsColl.find(query, { maxTimeMS: 10000 }).sort({ createdAt: -1, _id: 1 });
+      if (typeof (cursor as any).allowDiskUse === 'function') {
+        cursor = (cursor as any).allowDiskUse(true);
+      }
+      const docs = await withMongoTimeout<any[]>(
+        cursor.toArray(),
+        12000,
+        'priority placement jobs',
+        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+      );
+      candidateJobs = (docs || []).map(normalizeMongoJob);
     } else {
       // In-memory test and local dev fallback (evaluates all records without 1,000-record cap)
       const allCandidateJobs = Database.getJobs().map(normalizeMongoJob);
@@ -1385,16 +1418,25 @@ export class JobRepository {
 
     const query = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
 
-    const total = await withMongoTimeout(pendingColl.countDocuments(query), 30000, 'getPendingCount');
+    const total = await withMongoTimeout(
+      pendingColl.countDocuments(query, { maxTimeMS: 12000 }),
+      15000,
+      'getPendingCount',
+      { collection: 'pending_jobs', slowThresholdMs: 500 }
+    );
+    let pendingCursor = pendingColl
+      .find(query, { maxTimeMS: 12000 })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+    if (typeof (pendingCursor as any).allowDiskUse === 'function') {
+      pendingCursor = (pendingCursor as any).allowDiskUse(true);
+    }
     const docs = await withMongoTimeout(
-      pendingColl
-        .find(query)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .toArray(),
-      30000,
-      'getPendingDocs'
+      pendingCursor.toArray(),
+      15000,
+      'getPendingDocs',
+      { cursor: pendingCursor, collection: 'pending_jobs', slowThresholdMs: 500 }
     );
 
     const normalized = docs.map(normalizeMongoJob);
@@ -1421,9 +1463,10 @@ export class JobRepository {
     assertMongoAvailable();
     const pendingColl = await getPendingJobsCollection();
     const doc = await withMongoTimeout(
-      pendingColl.findOne({ id, status: 'Pending' }),
-      30000,
-      'getPendingById'
+      pendingColl.findOne({ id, status: 'Pending' }, { maxTimeMS: 8000 }),
+      10000,
+      'getPendingById',
+      { collection: 'pending_jobs', slowThresholdMs: 500 }
     );
     return doc ? normalizeMongoJob(doc) : null;
   }
@@ -1439,10 +1482,12 @@ export class JobRepository {
     }
     assertMongoAvailable();
     const pendingColl = await getPendingJobsCollection();
+    const pendingIdsCursor = pendingColl.find({ id: { $in: ids }, status: 'Pending' }, { maxTimeMS: 10000 });
     const docs = await withMongoTimeout(
-      pendingColl.find({ id: { $in: ids }, status: 'Pending' }).toArray(),
-      30000,
-      'getPendingByIds'
+      pendingIdsCursor.toArray(),
+      12000,
+      'getPendingByIds',
+      { cursor: pendingIdsCursor, collection: 'pending_jobs', slowThresholdMs: 500 }
     );
     return docs.map(normalizeMongoJob);
   }

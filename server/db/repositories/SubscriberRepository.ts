@@ -112,31 +112,23 @@ export function validateSubscriberRecord(
   return { valid: errors.length === 0, errors };
 }
 
+let mockSubscribersCollection: any = null;
+const usesMockMongo = () => isTest() && mockSubscribersCollection !== null;
+const usesMongo = () => usesMockMongo() || (!isTest() && isMongoConfigured());
+
 async function getSubscribersCollection() {
+  if (usesMockMongo()) {
+    return mockSubscribersCollection;
+  }
   const db = await getMongoDb();
   return db.collection('subscribers');
 }
 
-let indexesEnsured = false;
-async function ensureSubscriberIndexes() {
-  if (indexesEnsured || isTest() || !isMongoConfigured()) return;
-  try {
-    const coll = await getSubscribersCollection();
-    await coll.createIndex({ id: 1 }, { unique: true });
-    await coll.createIndex({ normalizedEmail: 1 }, { sparse: true });
-    await coll.createIndex({ normalizedPhone: 1 }, { sparse: true });
-    await coll.createIndex({ paymentTransactionId: 1 }, { sparse: true });
-    await coll.createIndex({ transactionRef: 1 }, { sparse: true });
-    indexesEnsured = true;
-    console.log('[SubscriberRepository] Unique and non-unique indexes verified on subscribers collection.');
-  } catch (err: any) {
-    console.warn('[SubscriberRepository] Notice: Index verification note on subscribers collection:', err?.message || err);
-  }
-}
-
-ensureSubscriberIndexes().catch(() => {});
-
 export class SubscriberRepository {
+  static setMockCollectionForTests(collection: any | null): void {
+    if (!isTest()) return;
+    mockSubscribersCollection = collection;
+  }
   /**
    * Reset in-memory test store (for automated test isolation only)
    */
@@ -164,7 +156,10 @@ export class SubscriberRepository {
    * - Strict transaction type validation: only explicitly present 'Subscription' type may activate.
    * - Missing transaction and lookup exceptions persist safe Pending status.
    */
-  private static async reconcileSubscriberStatus(sub: StoredSubscriberRecord): Promise<StoredSubscriberRecord> {
+  private static async reconcileSubscriberStatus(
+    sub: StoredSubscriberRecord,
+    preloadedTx?: { found: boolean; tx?: any; error?: Error }
+  ): Promise<StoredSubscriberRecord> {
     if (!sub || !sub.paymentTransactionId) {
       // Manually created admin subscriber without paymentTransactionId preserves current status (Rule 14 & 26)
       return sub;
@@ -172,7 +167,12 @@ export class SubscriberRepository {
 
     let tx: any = null;
     try {
-      tx = await PaymentRepository.getByIdAsync(sub.paymentTransactionId);
+      if (preloadedTx) {
+        if (preloadedTx.error) throw preloadedTx.error;
+        tx = preloadedTx.tx ?? null;
+      } else {
+        tx = await PaymentRepository.getByIdAsync(sub.paymentTransactionId);
+      }
     } catch (err: any) {
       // Transaction lookup exception: fail safely, persist safe Pending status if previously Active
       const failedReconciled: StoredSubscriberRecord = {
@@ -310,7 +310,16 @@ export class SubscriberRepository {
    */
   private static async persistReconciledStatus(reconciled: StoredSubscriberRecord, original: StoredSubscriberRecord): Promise<void> {
     if (!reconciled || !reconciled.id) return;
-    if (isTest()) {
+    if (
+      reconciled.status === original.status &&
+      reconciled.amountPaid === original.amountPaid &&
+      reconciled.currency === original.currency &&
+      reconciled.plan === original.plan
+    ) {
+      return;
+    }
+
+    if (isTest() && !usesMockMongo()) {
       const existing = testSubscribers.get(reconciled.id);
       if (existing) {
         // Concurrency guard: check paymentTransactionId AND status match original
@@ -333,11 +342,11 @@ export class SubscriberRepository {
       return;
     }
 
-    if (!isMongoConfigured()) return;
+    if (!usesMongo()) return;
 
     try {
       const coll = await getSubscribersCollection();
-      const res = await withMongoTimeout(
+      const res = await withMongoTimeout<any>(
         coll.updateOne(
           {
             id: reconciled.id,
@@ -352,10 +361,12 @@ export class SubscriberRepository {
               plan: reconciled.plan,
               updatedAt: new Date().toISOString()
             }
-          }
+          },
+          { maxTimeMS: 5000 }
         ),
         5000,
-        'persist reconciled subscriber status'
+        'persist reconciled subscriber status',
+        { collection: 'subscribers', slowThresholdMs: 500 }
       );
 
       if (res.matchedCount === 0) {
@@ -377,16 +388,20 @@ export class SubscriberRepository {
   }
 
   private static async getRawById(cleanId: string): Promise<StoredSubscriberRecord | null> {
-    if (isTest()) {
+    if (isTest() && !usesMockMongo()) {
       return testSubscribers.get(cleanId) || null;
     }
-    if (!isMongoConfigured()) return null;
+    if (!usesMongo()) return null;
     try {
       const coll = await getSubscribersCollection();
-      const doc = await withMongoTimeout(
-        coll.findOne({ id: cleanId, isDemo: { $ne: true } }),
-        10000,
-        'fetch raw subscriber by id'
+      const doc = await withMongoTimeout<any>(
+        coll.findOne(
+          { id: cleanId, isDemo: { $ne: true } },
+          { maxTimeMS: 6000, projection: { _id: 0, proofScreenshotUrl: 0 } }
+        ),
+        8000,
+        'fetch raw subscriber by id',
+        { collection: 'subscribers', slowThresholdMs: 500 }
       );
       if (doc) {
         const { _id, ...safe } = doc;
@@ -402,7 +417,7 @@ export class SubscriberRepository {
    * Retrieves all subscribers.
    */
   static async getAllSubscribers(): Promise<Subscriber[]> {
-    if (!isTest()) {
+    if (!isTest() && !usesMockMongo()) {
       if (!isMongoConfigured()) {
         throw new Error('MongoDB is not configured. Persistent Subscribers require MongoDB.');
       }
@@ -410,17 +425,22 @@ export class SubscriberRepository {
 
     let rawRecords: StoredSubscriberRecord[] = [];
 
-    if (isTest()) {
+    if (isTest() && !usesMockMongo()) {
       rawRecords = Array.from(testSubscribers.values());
     } else {
       try {
         const coll = await getSubscribersCollection();
-        const docs = await withMongoTimeout(
-          coll.find({ isDemo: { $ne: true } }).toArray(),
-          10000,
-          'fetch subscribers'
+        const cursor = coll.find(
+          { isDemo: { $ne: true } },
+          { maxTimeMS: 8000, projection: { _id: 0, proofScreenshotUrl: 0 } }
         );
-        rawRecords = docs.map((doc) => {
+        const docs = await withMongoTimeout<any[]>(
+          cursor.toArray(),
+          10000,
+          'fetch subscribers',
+          { cursor, collection: 'subscribers', slowThresholdMs: 500 }
+        );
+        rawRecords = (docs || []).map((doc: any) => {
           const { _id, ...safe } = doc;
           return safe as StoredSubscriberRecord;
         });
@@ -432,11 +452,30 @@ export class SubscriberRepository {
     // Exclude synthetic demo records
     rawRecords = rawRecords.filter((r) => !isSyntheticDemoSubscriber(r));
 
+    const txIds = rawRecords
+      .map((sub) => String(sub?.paymentTransactionId || '').trim())
+      .filter(Boolean);
+    const shouldBatchLookup = usesMongo() && txIds.length > 0;
+    let txMap: Map<string, any> | null = null;
+    let batchTxError: Error | null = null;
+    if (shouldBatchLookup) {
+      try {
+        txMap = await PaymentRepository.getByIdsMapAsync(txIds);
+      } catch (err: any) {
+        batchTxError = err instanceof Error ? err : new Error(String(err || 'Batch transaction lookup failed'));
+      }
+    }
+
     // Reconcile each linked record with authoritative payment transactions
     const reconciledList: Subscriber[] = [];
     for (const sub of rawRecords) {
       try {
-        const reconciled = await this.reconcileSubscriberStatus(sub);
+        const preloaded = shouldBatchLookup && sub.paymentTransactionId
+          ? (batchTxError
+              ? { found: false, error: batchTxError }
+              : { found: true, tx: txMap?.get(String(sub.paymentTransactionId).trim()) || null })
+          : undefined;
+        const reconciled = await this.reconcileSubscriberStatus(sub, preloaded);
         reconciledList.push(this.sanitizeForClient(reconciled));
       } catch (err: any) {
         if (err?.message && (err.message.includes('Concurrency conflict') || err.message.includes('matchedCount === 0'))) {
@@ -468,7 +507,7 @@ export class SubscriberRepository {
     if (!id || typeof id !== 'string') return null;
     const cleanId = id.trim();
 
-    if (!isTest()) {
+    if (!isTest() && !usesMockMongo()) {
       if (!isMongoConfigured()) {
         throw new Error('MongoDB is not configured. Persistent Subscribers require MongoDB.');
       }
@@ -501,7 +540,7 @@ export class SubscriberRepository {
     if (!txId) return null;
     const cleanTxId = String(txId).trim();
 
-    if (!isTest()) {
+    if (!isTest() && !usesMockMongo()) {
       if (!isMongoConfigured()) {
         throw new Error('MongoDB is not configured. Persistent Subscribers require MongoDB.');
       }
@@ -509,7 +548,7 @@ export class SubscriberRepository {
 
     let record: StoredSubscriberRecord | null = null;
 
-    if (isTest()) {
+    if (isTest() && !usesMockMongo()) {
       for (const item of testSubscribers.values()) {
         if (item.paymentTransactionId === cleanTxId || item.id === cleanTxId) {
           record = item;
@@ -519,13 +558,17 @@ export class SubscriberRepository {
     } else {
       try {
         const coll = await getSubscribersCollection();
-        const doc = await withMongoTimeout(
-          coll.findOne({
-            $or: [{ paymentTransactionId: cleanTxId }, { id: cleanTxId }],
-            isDemo: { $ne: true }
-          }),
-          10000,
-          'fetch subscriber by paymentTransactionId'
+        const doc = await withMongoTimeout<any>(
+          coll.findOne(
+            {
+              $or: [{ paymentTransactionId: cleanTxId }, { id: cleanTxId }],
+              isDemo: { $ne: true }
+            },
+            { maxTimeMS: 6000, projection: { _id: 0, proofScreenshotUrl: 0 } }
+          ),
+          8000,
+          'fetch subscriber by paymentTransactionId',
+          { collection: 'subscribers', slowThresholdMs: 500 }
         );
         if (doc) {
           const { _id, ...safe } = doc;
@@ -807,7 +850,7 @@ export class SubscriberRepository {
     } else {
       try {
         const coll = await getSubscribersCollection();
-        const doc = await withMongoTimeout(
+        const doc = await withMongoTimeout<any>(
           coll.findOne({ id: cleanId }),
           10000,
           'fetch subscriber for update'
@@ -912,7 +955,7 @@ export class SubscriberRepository {
 
     try {
       const coll = await getSubscribersCollection();
-      const res = await withMongoTimeout(
+      const res = await withMongoTimeout<any>(
         coll.deleteOne({ id: cleanId }),
         10000,
         'delete subscriber'
@@ -952,7 +995,7 @@ export class SubscriberRepository {
 
     try {
       const coll = await getSubscribersCollection();
-      const res = await withMongoTimeout(
+      const res = await withMongoTimeout<any>(
         coll.deleteMany({ id: { $in: cleanIds } }),
         10000,
         'bulk delete subscribers'

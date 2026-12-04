@@ -207,9 +207,10 @@ export class SystemSettingsRepository {
     const db = await getMongoDb();
     const coll = db.collection(COLLECTION_NAME);
     const doc = await withMongoTimeout(
-      coll.findOne({ key }),
+      coll.findOne({ key }, { maxTimeMS: 6000 }),
       8000,
-      `fetch system setting: ${key}`
+      `fetch system setting: ${key}`,
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
     if (!doc || doc.value === undefined) {
       return defaultValue;
@@ -237,10 +238,11 @@ export class SystemSettingsRepository {
             updatedAt: new Date().toISOString()
           } 
         },
-        { upsert: true }
+        { upsert: true, maxTimeMS: 6000 }
       ),
       8000,
-      `save system setting: ${key}`
+      `save system setting: ${key}`,
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
 
     return value;
@@ -277,9 +279,10 @@ export class SystemSettingsRepository {
     const db = await getMongoDb();
     const coll = db.collection(COLLECTION_NAME);
     const doc = await withMongoTimeout(
-      coll.findOne({ key: CUSTOM_FORM_FIELDS_KEY }),
+      coll.findOne({ key: CUSTOM_FORM_FIELDS_KEY }, { maxTimeMS: 6000 }),
       8000,
-      `fetch system setting: ${CUSTOM_FORM_FIELDS_KEY}`
+      `fetch system setting: ${CUSTOM_FORM_FIELDS_KEY}`,
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
     if (!doc || doc.value === undefined) {
       return DEFAULT_CUSTOM_FORM_FIELDS;
@@ -311,10 +314,11 @@ export class SystemSettingsRepository {
             updatedAt: new Date().toISOString()
           }
         },
-        { upsert: true }
+        { upsert: true, maxTimeMS: 6000 }
       ),
       8000,
-      `save system setting: ${CUSTOM_FORM_FIELDS_KEY}`
+      `save system setting: ${CUSTOM_FORM_FIELDS_KEY}`,
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
 
     // Database Readback Verification
@@ -369,10 +373,11 @@ export class SystemSettingsRepository {
             updatedAt: new Date().toISOString()
           }
         },
-        { upsert: true }
+        { upsert: true, maxTimeMS: 6000 }
       ),
       8000,
-      `import custom form fields if unconfigured`
+      `import custom form fields if unconfigured`,
+      { collection: COLLECTION_NAME, slowThresholdMs: 300 }
     );
 
     const isInserted = Boolean(res && res.upsertedCount && res.upsertedCount > 0);

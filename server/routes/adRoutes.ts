@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
-import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission } from '../auth/authManager';
+import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission, createScopedMediaToken, verifyScopedMediaToken } from '../auth/authManager';
 import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
 import { persistCampaignCreative } from '../services/adCreativeStorage';
 import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
@@ -82,7 +82,10 @@ async function assertMiniBarPlacementCapacity(): Promise<void> {
     throw error;
   }
   const maxSlots = Number(option.maxConcurrentSlots || 0);
-  const ads = await AdRepository.getAllAsync({ placement: placementId }, { includeCreativeImage: false });
+  const ads = await AdRepository.getAllAsync(
+    { placement: placementId, statuses: ['active', 'pending', 'pending_approval'] },
+    { includeCreativeImage: false }
+  );
   const now = Date.now();
   const occupied = ads.filter((ad: any) => {
     if (ad?.placement !== placementId || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
@@ -120,6 +123,84 @@ function normalizeFeedInlineTargetPages(ad: any): any {
   // to the only page that actually renders this placement.
   return { ...ad, targetPages: ['jobs'] };
 }
+
+function attachLazyCreativeUrl<T extends Record<string, any>>(ad: T, allowPrivateToken = false): T {
+  if (!ad || typeof ad !== 'object') return ad;
+  const { hasInlineCreative, ...clean } = ad as any;
+  if (hasInlineCreative && !clean.imageUrl && clean.id && clean.placement !== 'top-header-mini-bar') {
+    const encodedId = encodeURIComponent(String(clean.id));
+    clean.imageUrl = allowPrivateToken
+      ? `/api/ads/${encodedId}/creative?ct=${encodeURIComponent(createScopedMediaToken(String(clean.id)))}`
+      : `/api/ads/${encodedId}/creative`;
+  }
+  return clean as T;
+}
+
+// 0. Lazy Creative Image Endpoint (streams decoded raster image bytes for legacy inline ads)
+adRouter.get('/:id/creative', authMiddleware, async (req: any, res) => {
+  try {
+    const adId = String(req.params.id || '').trim();
+    if (!adId) {
+      return res.status(404).json({ success: false, message: 'Ad creative not found.' });
+    }
+    const ad = await AdRepository.getCreativeByIdAsync(adId);
+    if (!ad) {
+      return res.status(404).json({ success: false, message: 'Ad creative not found.' });
+    }
+
+    const user = req.user;
+    const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
+    const isPublicVisible = ad.status === 'active' && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad);
+    const isAdminOrFinance = Boolean(
+      user &&
+      (user.role === 'Admin' ||
+        user.role === 'Super Admin' ||
+        hasAdminPermission(user.role, 'advertisements.manage') ||
+        hasAdminPermission(user.role, 'finance.manage'))
+    );
+    const isOwner = Boolean(authUserId && isCampaignOwnedBy(ad, authUserId));
+    const ct = typeof req.query?.ct === 'string' ? req.query.ct : '';
+    const hasValidToken = Boolean(ct && verifyScopedMediaToken(adId, ct));
+
+    if (!isPublicVisible && !isAdminOrFinance && !isOwner && !hasValidToken) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+
+    const rawCreative = [ad.imageUrl, ad.image, ad.imageData, ad.imageBase64, ad.creativeImage]
+      .find((value) => typeof value === 'string' && value.trim().length > 0);
+    if (!rawCreative) {
+      return res.status(404).json({ success: false, message: 'Ad creative not found.' });
+    }
+
+    const trimmed = rawCreative.trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        res.setHeader('Cache-Control', `${isPublicVisible ? 'public' : 'private'}, max-age=300`);
+        return res.redirect(302, parsed.toString());
+      }
+      return res.status(415).json({ success: false, message: 'Unsupported creative URL protocol.' });
+    }
+
+    const match = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([a-z0-9+/=\r\n]+)$/i);
+    if (!match) {
+      return res.status(415).json({ success: false, message: 'Unsupported creative media format.' });
+    }
+
+    const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+    if (!buffer.length) {
+      return res.status(404).json({ success: false, message: 'Ad creative not found.' });
+    }
+
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', `${isPublicVisible ? 'public' : 'private'}, max-age=300`);
+    return res.status(200).send(buffer);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || 'Error loading ad creative' });
+  }
+});
 
 // 1. Get Ads (Public active ads, plus authenticated user's own campaigns, or all for admin)
 adRouter.get('/', authMiddleware, async (req, res) => {
@@ -168,7 +249,10 @@ adRouter.get('/', authMiddleware, async (req, res) => {
       // Admins retain the complete campaign record. Finance-only access is deliberately
       // limited to campaign/payment identifiers and financial fields, never contact details.
       if (canManageAdvertisements) {
-        return res.json({ success: true, advertisements: rawAds });
+        return res.json({
+          success: true,
+          advertisements: rawAds.map((ad: any) => attachLazyCreativeUrl(ad, true))
+        });
       }
 
       const financeCampaigns = rawAds.map((ad: any) => {
@@ -227,14 +311,14 @@ adRouter.get('/', authMiddleware, async (req, res) => {
         // stored alias can make the frontend's currentUser.id filter hide a campaign
         // that the server has already verified belongs to this authenticated user.
         // Do not rewrite the MongoDB document here; normalize only the API response.
-        return {
+        return attachLazyCreativeUrl({
           ...ad,
           submittedByUserId: authUserId,
           // This is a server-verified ownership marker for the current response only.
           // It lets the UI distinguish private owner results from public inventory
           // without assuming the frontend profile ID equals the JWT subject ID.
           isOwnedByCurrentUser: true
-        };
+        }, true);
       }
       const {
         clientEmail,
@@ -244,7 +328,7 @@ adRouter.get('/', authMiddleware, async (req, res) => {
         isOwnedByCurrentUser: _ignoredOwnerMarker,
         ...publicAd
       } = ad || {};
-      return publicAd;
+      return attachLazyCreativeUrl(publicAd, false);
     });
 
     returnedCampaignCount = ads.length;
@@ -1373,7 +1457,11 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
 
-    const updates = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const rawBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? { ...req.body } : {};
+    if (typeof rawBody.imageUrl === 'string' && /^\/api\/ads\/[^/]+\/creative(?:\?|$)/i.test(rawBody.imageUrl.trim())) {
+      delete rawBody.imageUrl;
+    }
+    const updates = rawBody;
     // Compare only actual changes. Admin campaign records can legitimately carry a
     // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
     // (for example, correcting the title) must not be blocked by finance validation.

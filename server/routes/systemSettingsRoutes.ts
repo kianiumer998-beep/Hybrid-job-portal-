@@ -14,8 +14,10 @@ export const systemSettingsRouter = Router();
 // GET Public WhatsApp Support Configuration (Publicly accessible for sticky button)
 systemSettingsRouter.get('/communication', async (req, res) => {
   try {
-    const whatsAppSupportConfig = await SystemSettingsRepository.getWhatsAppSupportConfig();
-    const flags = await FeatureFlagsRepository.getFlags();
+    const [whatsAppSupportConfig, flags] = await Promise.all([
+      SystemSettingsRepository.getWhatsAppSupportConfig(),
+      FeatureFlagsRepository.getFlags()
+    ]);
 
     const channelAvailability = {
       email: flags.enableEmailAlerts === true,

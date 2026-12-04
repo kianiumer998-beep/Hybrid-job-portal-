@@ -6,8 +6,10 @@ import {
   getMongoDb,
   isMongoConfigured,
   isMongoAvailable,
-  resetMongoClient
+  resetMongoClient,
+  withMongoTimeout
 } from '../mongodb';
+export { withMongoTimeout };
 import { ALL_VERIFIED_SCRAPER_PORTALS } from '../../../src/data/allScraperPortals';
 
 export interface ScraperSchedulerSettings {
@@ -46,27 +48,6 @@ export function getDefaultSchedulerSettings(): ScraperSchedulerSettings {
     updatedAt: new Date().toISOString(),
     isPersistedToMongo: false
   };
-}
-
-/**
- * Safely executes a promise with an enforced timeout to prevent network stalls.
- */
-export async function withMongoTimeout<T>(promise: Promise<T>, timeoutMs = 15000, label = 'Operation'): Promise<T> {
-  let timer: NodeJS.Timeout | null = null;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const timeoutErr = new Error(`MongoDB ${label} timed out after ${timeoutMs}ms`);
-      timeoutErr.name = 'MongoNetworkTimeoutError';
-      reject(timeoutErr);
-    }, timeoutMs);
-  });
-
-  try {
-    const result = await Promise.race([promise, timeoutPromise]);
-    return result;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 export interface ScraperSourceGroup {
@@ -181,10 +162,12 @@ export class ScraperRepository {
 
     if (isMongoCfgFn()) {
       const coll = await getCollFn();
+      const cursor = coll.find({}, { maxTimeMS: 12000, projection: { _id: 0 } });
       const docs: any = await withMongoTimeout<any>(
-        coll.find({}, { projection: { _id: 0 } }).toArray(),
+        cursor.toArray(),
         15000,
-        'getConfigs'
+        'getConfigs',
+        { cursor, collection: 'scraper_sources', slowThresholdMs: 500 }
       );
 
       if (!Array.isArray(docs)) {
@@ -341,13 +324,14 @@ export class ScraperRepository {
 
     if (isMongoCfgFn()) {
       const coll = await getCollFn();
+      const runsCursor = coll.find({}, { maxTimeMS: 12000, projection: { _id: 0 } })
+        .sort({ startedAt: -1, timestamp: -1 })
+        .limit(100);
       const runs: any = await withMongoTimeout<any>(
-        coll.find({}, { projection: { _id: 0 } })
-          .sort({ startedAt: -1, timestamp: -1 })
-          .limit(100)
-          .toArray(),
+        runsCursor.toArray(),
         15000,
-        'getRuns'
+        'getRuns',
+        { cursor: runsCursor, collection: 'scraper_runs', slowThresholdMs: 500 }
       );
 
       if (!Array.isArray(runs)) {
@@ -386,17 +370,23 @@ export class ScraperRepository {
       }
       const coll = await getCollFn();
       const filter = cursor ? { _id: { $lt: new ObjectId(cursor) } } : {};
+      const pageCursor = coll.find(filter, { maxTimeMS: 12000 })
+        .sort({ _id: -1 })
+        .skip(cursor ? 0 : safeOffset)
+        .limit(safeLimit + 1);
       const [documents, total] = await Promise.all([
         withMongoTimeout<any[]>(
-          coll.find(filter)
-            .sort({ _id: -1 })
-            .skip(cursor ? 0 : safeOffset)
-            .limit(safeLimit + 1)
-            .toArray(),
+          pageCursor.toArray(),
           15000,
-          'getRunsPage'
+          'getRunsPage',
+          { cursor: pageCursor, collection: 'scraper_runs', slowThresholdMs: 500 }
         ),
-        withMongoTimeout<number>(coll.countDocuments({}), 15000, 'countScraperRuns')
+        withMongoTimeout<number>(
+          coll.countDocuments({}, { maxTimeMS: 12000 }),
+          15000,
+          'countScraperRuns',
+          { collection: 'scraper_runs', slowThresholdMs: 500 }
+        )
       ]);
 
       if (!Array.isArray(documents) || !Number.isFinite(total)) {
@@ -698,10 +688,12 @@ export class ScraperRepository {
 
     if (isMongoCfgFn()) {
       const coll = await getCollFn();
+      const groupsCursor = coll.find({}, { maxTimeMS: 12000, projection: { _id: 0 } }).sort({ name: 1 });
       const docs: any = await withMongoTimeout<any>(
-        coll.find({}, { projection: { _id: 0 } }).sort({ name: 1 }).toArray(),
+        groupsCursor.toArray(),
         15000,
-        'getGroups'
+        'getGroups',
+        { cursor: groupsCursor, collection: 'scraper_groups', slowThresholdMs: 500 }
       );
 
       if (!Array.isArray(docs)) {
@@ -1075,9 +1067,10 @@ export class ScraperRepository {
       const db = await getDatabaseFn();
       const coll = db.collection('scraper_settings');
       const doc: any = await withMongoTimeout<any>(
-        coll.findOne({ id: 'global_scheduler_settings' }, { projection: { _id: 0 } }),
+        coll.findOne({ id: 'global_scheduler_settings' }, { maxTimeMS: 8000, projection: { _id: 0 } }),
         10000,
-        'getSchedulerSettings'
+        'getSchedulerSettings',
+        { collection: 'scraper_settings', slowThresholdMs: 300 }
       );
       if (doc) {
         const merged: ScraperSchedulerSettings = {
@@ -1096,10 +1089,11 @@ export class ScraperRepository {
         coll.replaceOne(
           { id: 'global_scheduler_settings' },
           { id: 'global_scheduler_settings', ...cleanDefaults },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 8000 }
         ),
         10000,
-        'seedSchedulerSettings'
+        'seedSchedulerSettings',
+        { collection: 'scraper_settings', slowThresholdMs: 300 }
       );
       const hasMatchOrUpsert =
         (typeof seedResult?.matchedCount === 'number' && seedResult.matchedCount > 0) ||
@@ -1202,10 +1196,11 @@ export class ScraperRepository {
         coll.replaceOne(
           { id: 'global_scheduler_settings' },
           { id: 'global_scheduler_settings', ...docToPersist },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 8000 }
         ),
         10000,
-        'saveSchedulerSettings'
+        'saveSchedulerSettings',
+        { collection: 'scraper_settings', slowThresholdMs: 300 }
       );
       const hasMatchOrUpsert =
         (typeof result?.matchedCount === 'number' && result.matchedCount > 0) ||
@@ -1217,9 +1212,10 @@ export class ScraperRepository {
       // Verify the authoritative document after the write; never report a durable save
       // based only on an acknowledged write response.
       const persistedDoc: any = await withMongoTimeout<any>(
-        coll.findOne({ id: 'global_scheduler_settings' }, { projection: { _id: 0 } }),
+        coll.findOne({ id: 'global_scheduler_settings' }, { maxTimeMS: 8000, projection: { _id: 0 } }),
         10000,
-        'verifySchedulerSettings'
+        'verifySchedulerSettings',
+        { collection: 'scraper_settings', slowThresholdMs: 300 }
       );
       if (!persistedDoc) {
         throw new Error('MongoDB scheduler settings read-back returned no document after save.');

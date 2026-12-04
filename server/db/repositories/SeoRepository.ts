@@ -167,9 +167,10 @@ export class SeoRepository {
       const db = await getMongoDb();
       const coll = db.collection(COLLECTION_NAME);
       doc = await withMongoTimeout(
-        coll.findOne({ key: docKey }),
+        coll.findOne({ key: docKey }, { maxTimeMS: 6000 }),
         8000,
-        'fetch SEO config'
+        'fetch SEO config',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
     }
 
@@ -279,10 +280,11 @@ export class SeoRepository {
               updatedAt
             }
           },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 6000 }
         ),
         8000,
-        'save SEO config'
+        'save SEO config',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
       if (result && result.acknowledged === false) {
         throw new Error('Database Write Error: MongoDB write operation was not acknowledged.');
@@ -353,10 +355,11 @@ export class SeoRepository {
               updatedAt: candidateConfig.updatedAt || now
             }
           },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 6000 }
         ),
         8000,
-        'migrate legacy SEO config if unconfigured'
+        'migrate legacy SEO config if unconfigured',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
       );
     }
 
@@ -372,7 +375,12 @@ export class SeoRepository {
     } else {
       const db = await getMongoDb();
       const coll = db.collection(COLLECTION_NAME);
-      currentDoc = await withMongoTimeout(coll.findOne({ key: docKey }), 8000, 'readback SEO config');
+      currentDoc = await withMongoTimeout(
+        coll.findOne({ key: docKey }, { maxTimeMS: 6000 }),
+        8000,
+        'readback SEO config',
+        { collection: COLLECTION_NAME, slowThresholdMs: 300 }
+      );
     }
 
     const storedPayload = currentDoc ? (currentDoc.config !== undefined ? currentDoc.config : currentDoc.value) : null;

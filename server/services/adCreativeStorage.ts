@@ -70,17 +70,15 @@ export async function persistCampaignCreative(
   form.append('public_id', publicId);
   form.append('timestamp', String(timestamp));
 
-  const canSign = Boolean(config.apiKey && config.apiSecret);
-  if (canSign) {
-    form.append('api_key', config.apiKey!);
-    form.append('signature', signedCloudinaryParams(publicId, timestamp, config.apiSecret!));
-  } else if (config.uploadPreset) {
-    form.append('upload_preset', config.uploadPreset);
-  } else {
-    const error: any = new Error('Campaign image storage is not fully configured.');
+  // Campaign creatives require signed uploads so failed, confirmed campaign saves
+  // can remove their exact Cloudinary asset. Unsigned presets cannot authorize destroy.
+  if (!config.apiKey || !config.apiSecret) {
+    const error: any = new Error('Campaign image storage requires signed Cloudinary credentials.');
     error.statusCode = 503;
     throw error;
   }
+  form.append('api_key', config.apiKey);
+  form.append('signature', signedCloudinaryParams(publicId, timestamp, config.apiSecret));
 
   let secureUrl = '';
   try {
@@ -110,9 +108,7 @@ export async function persistCampaignCreative(
 
   // Unsigned upload presets cannot securely destroy assets. In that configuration,
   // leave cleanup unavailable rather than exposing credentials or using an unsafe call.
-  if (!canSign) return null;
-
-  return async () => {
+    return async () => {
     const deleteTimestamp = Math.floor(Date.now() / 1000);
     const deleteForm = new FormData();
     deleteForm.append('public_id', publicId);

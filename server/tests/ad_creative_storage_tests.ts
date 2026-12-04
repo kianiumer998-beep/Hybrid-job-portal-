@@ -3,31 +3,37 @@ import { persistCampaignCreative } from '../services/adCreativeStorage';
 
 async function run() {
   const originalFetch = globalThis.fetch;
-  const originalCloudinaryUrl = process.env.CLOUDINARY_URL;
-  const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const originalApiKey = process.env.CLOUDINARY_API_KEY;
-  const originalApiSecret = process.env.CLOUDINARY_API_SECRET;
-  const originalPreset = process.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+  const envNames = [
+    'CLOUDINARY_URL',
+    'CLOUDINARY_CLOUD_NAME',
+    'CLOUDINARY_API_KEY',
+    'CLOUDINARY_API_SECRET',
+    'VITE_CLOUDINARY_UPLOAD_PRESET'
+  ];
+  const originalEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
+  const calls: Array<{ url: string; body: BodyInit | null | undefined }> = [];
 
-  let uploadCalls = 0;
   try {
-    // Existing hosted URLs remain backward-compatible and do not require Cloudinary.
-    delete process.env.CLOUDINARY_URL;
-    delete process.env.CLOUDINARY_CLOUD_NAME;
-    delete process.env.CLOUDINARY_API_KEY;
-    delete process.env.CLOUDINARY_API_SECRET;
-    delete process.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+    for (const name of envNames) delete process.env[name];
+
+    // Legacy hosted URLs remain unchanged and do not require Cloudinary.
     const legacy = { imageUrl: 'https://cdn.example.com/legacy-banner.jpg' };
-    await persistCampaignCreative(legacy);
+    assert.equal(await persistCampaignCreative(legacy), null);
     assert.equal(legacy.imageUrl, 'https://cdn.example.com/legacy-banner.jpg');
 
-    // Inline campaign images are uploaded and only the resulting HTTPS URL remains.
+    // Signed uploads must use multipart/form-data (Cloudinary's upload API contract).
     process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
-    globalThis.fetch = (async () => {
-      uploadCalls += 1;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, body: init?.body });
       return {
         ok: true,
-        json: async () => ({ secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg' })
+        json: async () => url.endsWith('/image/upload')
+          ? {
+              secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg',
+              public_id: new FormData() && (init?.body as FormData).get('public_id')
+            }
+          : { result: 'ok' }
       } as Response;
     }) as typeof fetch;
 
@@ -36,16 +42,27 @@ async function run() {
       imageBase64: 'data:image/png;base64,iVBORw0KGgo=',
       headline: 'Campaign'
     };
-    await persistCampaignCreative(inline);
+    const cleanup = await persistCampaignCreative(inline);
     assert.equal(inline.imageUrl, 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg');
     assert.equal('imageBase64' in inline, false);
-    assert.equal(uploadCalls, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.endsWith('/image/upload'), true);
+    assert.equal(calls[0].body instanceof FormData, true);
+    assert.equal(typeof cleanup, 'function');
 
-    // Invalid inline content is rejected before any upload attempt.
+    // Cleanup deletes only the newly uploaded asset using the signed destroy API.
+    await cleanup?.();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].url.endsWith('/image/destroy'), true);
+    assert.equal(calls[1].body instanceof FormData, true);
+
+    // Invalid inline content is rejected before any network call.
+    const beforeInvalid = calls.length;
     const invalid = { imageUrl: 'data:text/html;base64,PGh0bWw+' };
     await assert.rejects(() => persistCampaignCreative(invalid), (error: any) => error.statusCode === 400);
+    assert.equal(calls.length, beforeInvalid);
 
-    // Missing Cloudinary configuration fails safely instead of persisting base64 in MongoDB.
+    // Missing Cloudinary configuration fails safely; base64 is not silently persisted.
     delete process.env.CLOUDINARY_URL;
     const noConfig = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
     await assert.rejects(() => persistCampaignCreative(noConfig), (error: any) => error.statusCode === 503);
@@ -53,11 +70,11 @@ async function run() {
     console.log('PASS: campaign creative storage tests');
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalCloudinaryUrl === undefined) delete process.env.CLOUDINARY_URL; else process.env.CLOUDINARY_URL = originalCloudinaryUrl;
-    if (originalCloudName === undefined) delete process.env.CLOUDINARY_CLOUD_NAME; else process.env.CLOUDINARY_CLOUD_NAME = originalCloudName;
-    if (originalApiKey === undefined) delete process.env.CLOUDINARY_API_KEY; else process.env.CLOUDINARY_API_KEY = originalApiKey;
-    if (originalApiSecret === undefined) delete process.env.CLOUDINARY_API_SECRET; else process.env.CLOUDINARY_API_SECRET = originalApiSecret;
-    if (originalPreset === undefined) delete process.env.VITE_CLOUDINARY_UPLOAD_PRESET; else process.env.VITE_CLOUDINARY_UPLOAD_PRESET = originalPreset;
+    for (const name of envNames) {
+      const value = originalEnv[name];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 }
 

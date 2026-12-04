@@ -225,6 +225,8 @@ interface AdminDashboardProps {
   onExitAdmin: () => void;
   ads?: Advertisement[];
   adsLoadError?: string | null;
+  isAdsLoading?: boolean;
+  onReloadAds?: () => Promise<void> | void;
   onAddAd?: (ad: Advertisement) => void;
   onUpdateAd?: (ad: Advertisement) => void;
   onDeleteAd?: (adId: string) => void;
@@ -934,6 +936,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
   ads = [],
   adsLoadError = null,
+  isAdsLoading = false,
+  onReloadAds,
   onAddAd,
   onUpdateAd,
   onDeleteAd,
@@ -4412,6 +4416,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {effectiveAdminTab === 'campaign-center' && canAccessAdminTab('campaign-center') && (
         <AdminCampaignCenter
           ads={ads || []}
+          isLoading={isAdsLoading}
+          loadError={adsLoadError}
+          onReload={onReloadAds}
           onAddAd={onAddAd}
           onUpdateAd={onUpdateAd || (() => {})}
           onDeleteAd={onDeleteAd}

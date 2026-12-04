@@ -51,6 +51,9 @@ import {
 
 interface AdminCampaignCenterProps {
   ads: Advertisement[];
+  isLoading?: boolean;
+  loadError?: string | null;
+  onReload?: () => Promise<void> | void;
   onAddAd?: (ad: Advertisement) => void;
   onUpdateAd: (updatedAd: Advertisement) => void;
   onDeleteAd?: (adId: string) => void;
@@ -101,6 +104,9 @@ export function getCampaignDynamicStatus(ad: Advertisement): DynamicCampaignStat
 
 export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   ads,
+  isLoading = false,
+  loadError = null,
+  onReload,
   onAddAd,
   onUpdateAd,
   onDeleteAd,
@@ -759,7 +765,22 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
         </div>
       </div>
 
-      {/* VISUAL CARDS GRID */}
+      {/* Campaign data states and visual cards */}
+      {isLoading ? (
+        <div role="status" aria-live="polite" className="min-h-[220px] flex flex-col items-center justify-center gap-3 rounded-3xl border border-slate-800 bg-slate-900/70 text-center p-8">
+          <RefreshCw className="h-8 w-8 animate-spin text-purple-400" />
+          <p className="text-sm font-bold text-white">Loading campaigns...</p>
+          <p className="text-xs text-slate-400">Please wait while the latest campaign records are retrieved.</p>
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="min-h-[180px] flex flex-col items-center justify-center gap-3 rounded-3xl border border-rose-500/30 bg-rose-950/10 text-center p-8">
+          <AlertTriangle className="h-7 w-7 text-rose-400" />
+          <p className="text-sm font-bold text-white">Campaigns could not be loaded</p>
+          <p className="max-w-xl text-xs text-rose-200">{loadError}</p>
+          {onReload && <button type="button" onClick={() => void onReload()} className="rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500">Retry loading</button>}
+        </div>
+      ) : (
+        <>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
         {filteredAds.map((ad) => {
           const dynStatus = getCampaignDynamicStatus(ad);
@@ -1121,6 +1142,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             Try adjusting your status, placement, format, or target page filter in the command bar above.
           </p>
         </div>
+      )}
+        </>
       )}
 
       {/* ========================================================================= */}

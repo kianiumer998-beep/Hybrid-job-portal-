@@ -703,11 +703,13 @@ export default function App() {
   // Advertisements State (Single Backend Source of Truth via /api/ads)
   const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
   const [adsLoadError, setAdsLoadError] = useState<string | null>(null);
+  const [isAdsLoading, setIsAdsLoading] = useState<boolean>(true);
   const adsLoadRequestRef = useRef(0);
 
   const loadBackendAds = useCallback(async () => {
     const requestId = ++adsLoadRequestRef.current;
     const requestToken = localStorage.getItem('hybrid_auth_token') || '';
+    setIsAdsLoading(true);
     setAdsLoadError(null);
 
     // Retry only transient list failures. Auth/permission failures must surface
@@ -716,10 +718,11 @@ export default function App() {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await api.ads.getAll();
-        if (
-          requestId !== adsLoadRequestRef.current ||
-          requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
-        ) return;
+        if (requestId !== adsLoadRequestRef.current) return;
+        if (requestToken !== (localStorage.getItem('hybrid_auth_token') || '')) {
+          setIsAdsLoading(false);
+          return;
+        }
 
         if (res && res.success && Array.isArray(res.advertisements)) {
           const seen = new Set<string>();
@@ -733,6 +736,7 @@ export default function App() {
           setAdvertisements(normalizedAds);
           try { localStorage.removeItem('hybrid_portal_ads'); } catch {}
           setAdsLoadError(null);
+          if (requestId === adsLoadRequestRef.current) setIsAdsLoading(false);
           return;
         }
 
@@ -755,6 +759,7 @@ export default function App() {
       setAdsLoadError(visibleError);
       console.error('[App] Campaign list load failed after retries:', lastMessage);
     }
+    if (requestId === adsLoadRequestRef.current) setIsAdsLoading(false);
   }, [normalizeBackendAd]);
   // Pricing Matrix Configuration State (Authoritative Backend /api/pricing)
   const [pricingConfig, setPricingConfig] = useState<AdPricingConfig>(DEFAULT_AD_PRICING_CONFIG);
@@ -5219,6 +5224,8 @@ export default function App() {
             }}
             ads={advertisements}
             adsLoadError={adsLoadError}
+            isAdsLoading={isAdsLoading}
+            onReloadAds={loadBackendAds}
             onAddAd={handleAddAd}
             onUpdateAd={handleUpdateAd}
             onDeleteAd={handleDeleteAd}
@@ -5638,6 +5645,9 @@ export default function App() {
                 initialJobPriorityTier={userDashboardInitialJobTier}
                 navigationNonce={dashboardNavigationNonce}
                 userAds={advertisements.filter(a => String(a.submittedByUserId || '') === String(currentUser.id))}
+                isAdsLoading={isAdsLoading}
+                adsLoadError={adsLoadError}
+                onReloadAds={loadBackendAds}
                 allAds={advertisements}
                 pricingConfig={pricingConfig}
                 campaignConfig={campaignConfig}

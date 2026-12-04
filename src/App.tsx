@@ -718,10 +718,11 @@ export default function App() {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await api.ads.getAll();
-        if (
-          requestId !== adsLoadRequestRef.current ||
-          requestToken !== (localStorage.getItem('hybrid_auth_token') || '')
-        ) return;
+        if (requestId !== adsLoadRequestRef.current) return;
+        if (requestToken !== (localStorage.getItem('hybrid_auth_token') || '')) {
+          setIsAdsLoading(false);
+          return;
+        }
 
         if (res && res.success && Array.isArray(res.advertisements)) {
           const seen = new Set<string>();

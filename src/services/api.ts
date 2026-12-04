@@ -61,10 +61,14 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
       console.warn(`[API] Expected JSON but received ${contentType} (${res.status}) from ${url}:`, text.slice(0, 120));
       return {
         success: false,
+        statusCode: res.status,
         message: `API endpoint returned non-JSON response (${res.status} ${res.statusText || ''})`.trim()
       } as unknown as T;
     }
     const data = await res.json();
+    if (!res.ok && data && typeof data === 'object' && !Array.isArray(data) && (data as any).statusCode === undefined) {
+      (data as any).statusCode = res.status;
+    }
     return data;
   } catch (err: any) {
     console.error(`[API] Network error for ${url}:`, err);

@@ -276,6 +276,16 @@ async function initMongoIndexes(db: Db): Promise<void> {
     await adsColl.createIndex({ status: 1, approvalStatus: 1, placement: 1, createdAt: -1 })
       .catch(e => console.warn('[MongoDB] Ads public placement index setup note:', e.message));
 
+    // Support admin directory sort, status reminders, and placement capacity queries without COLLSCAN or memory sort aborts.
+    await adsColl.createIndex({ createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads createdAt sort index setup note:', e.message));
+
+    await adsColl.createIndex({ status: 1, createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads status sort index setup note:', e.message));
+
+    await adsColl.createIndex({ placement: 1, createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads placement sort index setup note:', e.message));
+
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {
     console.warn('[MongoDB] Index creation notice:', err.message);

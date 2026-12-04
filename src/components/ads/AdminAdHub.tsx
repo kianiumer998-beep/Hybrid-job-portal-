@@ -940,15 +940,24 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
   // Image Upload helper
   const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setFormImageUrl(event.target.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      alert('Campaign image must be a PNG, JPEG, or WebP file.');
+      e.target.value = '';
+      return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Campaign image must be smaller than 5 MB.');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (event.target?.result) {
+        setFormImageUrl(event.target.result as string);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   // Total Performance Metrics

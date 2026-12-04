@@ -371,7 +371,7 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
   }
   if (reminderByPlacement.size === 0) return 0;
 
-  const ads = await AdRepository.getAllAsync({ status: 'active' });
+  const ads = await AdRepository.getAllAsync({ status: 'active' }, { includeCreativeImage: false });
   const usersById = new Map<string, any>();
   const usersByEmail = new Map<string, any>();
   for (const u of users || []) {
@@ -553,7 +553,7 @@ export async function runAdPlacementReminderTick(now = new Date()): Promise<{ sc
       FeatureFlagsRepository.getFlags()
     ]);
     const notified = await processAdPlacementReminders(pricing, users || [], channelFlags, now, 'top-header-mini-bar');
-    return { scanned: (await AdRepository.getAllAsync({ status: 'active' })).length, notified, skipped: false };
+    return { scanned: (await AdRepository.getAllAsync({ status: 'active' }, { includeCreativeImage: false })).length, notified, skipped: false };
   } finally {
     campaignReminderTickRunning = false;
   }

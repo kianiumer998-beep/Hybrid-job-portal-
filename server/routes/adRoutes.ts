@@ -82,7 +82,7 @@ async function assertMiniBarPlacementCapacity(): Promise<void> {
     throw error;
   }
   const maxSlots = Number(option.maxConcurrentSlots || 0);
-  const ads = await AdRepository.getAllAsync({ placement: placementId });
+  const ads = await AdRepository.getAllAsync({ placement: placementId }, { includeCreativeImage: false });
   const now = Date.now();
   const occupied = ads.filter((ad: any) => {
     if (ad?.placement !== placementId || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
@@ -158,13 +158,16 @@ adRouter.get('/', authMiddleware, async (req, res) => {
 
     if (canManageCampaigns) {
       readScope = 'admin';
-      const rawAds = await measureReadStage('admin_campaign_query', () => AdRepository.getAllAsync({ status, placement }));
-      returnedCampaignCount = rawAds.length;
       const isFullAdmin = user?.role === 'Admin' || user?.role === 'Super Admin';
+      const canManageAdvertisements = isFullAdmin || hasAdminPermission(user?.role, 'advertisements.manage');
+      const rawAds = await measureReadStage('admin_campaign_query', () =>
+        AdRepository.getAllAsync({ status, placement }, { includeCreativeImage: canManageAdvertisements })
+      );
+      returnedCampaignCount = rawAds.length;
 
       // Admins retain the complete campaign record. Finance-only access is deliberately
       // limited to campaign/payment identifiers and financial fields, never contact details.
-      if (isFullAdmin || hasAdminPermission(user?.role, 'advertisements.manage')) {
+      if (canManageAdvertisements) {
         return res.json({ success: true, advertisements: rawAds });
       }
 
@@ -1215,7 +1218,7 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         ? placementOptions.find((option: any) => String(option?.id || '') === String(existingAd.placement || ''))
         : undefined;
       const maxConcurrentSlots = Number(placementOption?.maxConcurrentSlots ?? 1);
-      const allAds = await AdRepository.getAllAsync();
+      const allAds = await AdRepository.getAllAsync(undefined, { includeCreativeImage: false });
       approvedSchedule = resolveCampaignSchedule({ ads: allAds, campaign: existingAd, maxConcurrentSlots, now: new Date() });
     }
 
@@ -1348,6 +1351,15 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
 
 // 4. Update Advertisement
 adRouter.put('/:id', requireAuth, async (req: any, res) => {
+  let campaignCreativeCleanup: (() => Promise<void>) | null = null;
+  let campaignUpdated = false;
+  let campaignUpdateUncertain = false;
+  res.once('finish', () => {
+    if (!campaignCreativeCleanup || campaignUpdated || campaignUpdateUncertain) return;
+    void campaignCreativeCleanup().catch((cleanupError) => {
+      console.error('[Ad Campaign] Updated creative cleanup requires reconciliation:', cleanupError?.message || cleanupError);
+    });
+  });
   try {
     const role = String(req.user?.role || '');
     const canManageAds = hasAdminPermission(role, 'advertisements.manage');
@@ -1366,7 +1378,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
     // (for example, correcting the title) must not be blocked by finance validation.
     const changedFields = Object.keys(updates).filter(
-      (key) => key !== 'updatedAt' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
+      (key) => key !== 'updatedAt' && key !== 'isOwnedByCurrentUser' && JSON.stringify((existingAd as any)[key]) !== JSON.stringify(updates[key])
     );
     const financeOrLifecycleFieldsWithoutVerifiedPurchase = new Set([
       'walletTxId', 'paymentTransactionId', 'transactionRef', 'paymentStatus',
@@ -1480,6 +1492,8 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     let safeUpdates: Record<string, any> = Object.fromEntries(
       changedFields.map((key) => [key, updates[key]])
     );
+    delete safeUpdates.isOwnedByCurrentUser;
+    delete safeUpdates.updatedAt;
     if (!isFullAdmin) {
       const unsupportedFields = changedFields.filter((key) =>
         canManageAds
@@ -1520,6 +1534,8 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       // Never pass unchanged client-supplied fields to the repository. This prevents
       // full-object UI payloads from writing protected ownership/payment metadata.
       safeUpdates = Object.fromEntries(changedFields.map((key) => [key, updates[key]]));
+      delete safeUpdates.isOwnedByCurrentUser;
+      delete safeUpdates.updatedAt;
     }
 
     const effectivePlacement = String(safeUpdates.placement ?? existingAd.placement ?? '');
@@ -1532,6 +1548,10 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
         return res.status(400).json({ success: false, message: 'Mini Bar destination must be a valid http(s) URL or an internal # route.' });
       }
       safeUpdates.imageUrl = '';
+      delete safeUpdates.image;
+      delete safeUpdates.imageData;
+      delete safeUpdates.imageBase64;
+      delete safeUpdates.creativeImage;
       if (Object.prototype.hasOwnProperty.call(safeUpdates, 'headline')) {
         safeUpdates.headline = String(safeUpdates.headline ?? '').trim();
       }
@@ -1548,10 +1568,29 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
 
     await enforceConfiguredCampaignTextLimits(safeUpdates, Object.keys(safeUpdates));
 
-    const updated = await AdRepository.updateAsync(req.params.id, safeUpdates);
+    if (effectivePlacement !== 'top-header-mini-bar') {
+      // Offload inline base64 creative images to Cloudinary before Mongo persistence so
+      // admin campaign edits cannot write multi-megabyte data URIs into MongoDB.
+      campaignCreativeCleanup = await persistCampaignCreative(safeUpdates);
+      delete safeUpdates.image;
+      delete safeUpdates.imageData;
+      delete safeUpdates.imageBase64;
+      delete safeUpdates.creativeImage;
+    }
+
+    let updated: any = null;
+    try {
+      updated = await AdRepository.updateAsync(req.params.id, safeUpdates);
+    } catch (updateErr: any) {
+      if (updateErr?.name === 'MongoNetworkTimeoutError') {
+        campaignUpdateUncertain = true;
+      }
+      throw updateErr;
+    }
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
+    campaignUpdated = true;
 
     res.json({ success: true, advertisement: updated });
   } catch (err: any) {

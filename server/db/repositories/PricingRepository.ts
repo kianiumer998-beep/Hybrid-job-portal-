@@ -2019,7 +2019,32 @@ export class PricingRepository {
         throw slotConfigError;
       }
       const now = Date.now();
-      const occupiedCount = (Database.getAds() || []).filter((ad: any) => {
+      let candidateAds: any[] = [];
+      if (isMongoConfigured() && process.env.IS_TEST !== 'true') {
+        const db = await getMongoDb();
+        let cursor = db.collection('ads').find(
+          { placement: resolvedPlacement, status: { $in: ['active', 'pending', 'pending_approval'] } },
+          {
+            maxTimeMS: 10000,
+            projection: {
+              _id: 0,
+              placement: 1,
+              status: 1,
+              approvalStatus: 1,
+              paymentStatus: 1,
+              scheduledEndAt: 1,
+              endDate: 1
+            }
+          }
+        );
+        if (typeof (cursor as any).allowDiskUse === 'function') {
+          cursor = (cursor as any).allowDiskUse(true);
+        }
+        candidateAds = await withMongoTimeout(cursor.toArray(), 15000, 'campaign slot capacity check');
+      } else {
+        candidateAds = Database.getAds() || [];
+      }
+      const occupiedCount = (candidateAds || []).filter((ad: any) => {
         if (ad?.placement !== resolvedPlacement || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
         if (ad.approvalStatus === 'Rejected' || ad.paymentStatus === 'Refunded') return false;
         const endValue = ad.scheduledEndAt || ad.endDate;

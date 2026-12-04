@@ -741,18 +741,30 @@ export default function App() {
         }
 
         lastMessage = String(res?.message || 'Invalid /api/ads response');
-        if (/401|403|unauthorized|forbidden|permission/i.test(lastMessage)) break;
+        const lastStatus = Number((res as any)?.statusCode || 0);
+        if (
+          lastStatus === 401 ||
+          lastStatus === 403 ||
+          /401|403|unauthorized|forbidden|permission|session is invalid or expired|session is no longer valid/i.test(lastMessage)
+        ) {
+          if (lastStatus === 401 && !/401|unauthorized|session/i.test(lastMessage)) {
+            lastMessage = `401 ${lastMessage}`;
+          } else if (lastStatus === 403 && !/403|forbidden|permission/i.test(lastMessage)) {
+            lastMessage = `403 ${lastMessage}`;
+          }
+          break;
+        }
         if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 900));
       } catch (err: any) {
         if (requestId !== adsLoadRequestRef.current) return;
         lastMessage = err?.message || 'Network error while loading campaigns.';
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+        if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
       }
     }
 
     if (requestId === adsLoadRequestRef.current) {
-      const visibleError = /401|unauthorized/i.test(lastMessage)
-        ? 'Admin session expired. Please sign in again to view all campaigns.'
+      const visibleError = /401|unauthorized|session is invalid or expired|session is no longer valid/i.test(lastMessage)
+        ? 'Your session has expired. Please sign in again to view your campaigns.'
         : /403|forbidden|permission/i.test(lastMessage)
         ? 'Your account does not have permission to view all campaigns.'
         : 'Campaign list is temporarily unavailable. The visible Active campaigns are not the complete campaign directory. Retry loading.';

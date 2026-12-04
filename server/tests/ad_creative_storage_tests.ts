@@ -31,7 +31,7 @@ async function run() {
         json: async () => url.endsWith('/image/upload')
           ? {
               secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg',
-              public_id: new FormData() && (init?.body as FormData).get('public_id')
+              public_id: (init?.body as FormData).get('public_id')
             }
           : { result: 'ok' }
       } as Response;
@@ -66,6 +66,14 @@ async function run() {
     delete process.env.CLOUDINARY_URL;
     const noConfig = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
     await assert.rejects(() => persistCampaignCreative(noConfig), (error: any) => error.statusCode === 503);
+
+    // An unsigned preset alone cannot authorize cleanup, so campaign image upload is rejected.
+    process.env.CLOUDINARY_CLOUD_NAME = 'demo-cloud';
+    process.env.VITE_CLOUDINARY_UPLOAD_PRESET = 'unsigned-preset';
+    const unsignedOnly = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const beforeUnsigned = calls.length;
+    await assert.rejects(() => persistCampaignCreative(unsignedOnly), (error: any) => error.statusCode === 503);
+    assert.equal(calls.length, beforeUnsigned);
 
     console.log('PASS: campaign creative storage tests');
   } finally {

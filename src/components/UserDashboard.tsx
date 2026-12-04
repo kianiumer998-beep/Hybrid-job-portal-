@@ -40,6 +40,9 @@ interface UserDashboardProps {
   initialCampaignPlacement?: import('../types/ad').AdPlacement;
   initialCampaignDurationPresetId?: string;
   userAds?: Advertisement[];
+  isAdsLoading?: boolean;
+  adsLoadError?: string | null;
+  onReloadAds?: () => Promise<void> | void;
   allAds?: Advertisement[];
   pricingConfig?: AdPricingConfig;
   campaignConfig?: CampaignCustomizationConfig;
@@ -151,6 +154,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   initialCampaignPlacement,
   initialCampaignDurationPresetId,
   userAds = [],
+  isAdsLoading = false,
+  adsLoadError = null,
+  onReloadAds,
   allAds = [],
   pricingConfig = DEFAULT_AD_PRICING_CONFIG,
   campaignConfig,
@@ -6169,6 +6175,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         <UserCampaignHub
           currentUser={currentUser}
           userAds={userAds}
+          isLoading={isAdsLoading}
+          loadError={adsLoadError}
+          onReload={onReloadAds}
           allAds={allAds}
           paymentTransactions={userTransactions}
           pricingConfig={pricingConfig}

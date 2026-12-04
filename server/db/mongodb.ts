@@ -253,8 +253,12 @@ async function initMongoIndexes(db: Db): Promise<void> {
       'userId'
     ];
     for (const ownerField of campaignOwnerFields) {
-      await adsColl.createIndex({ [ownerField]: 1 })
-        .catch(e => console.warn(`[MongoDB] Ads owner index (${ownerField}) setup note:`, e.message));
+      // Owner campaign reads sort newest-first. A field-only index can locate
+      // matching documents but may still require a blocking in-memory sort.
+      // Keep the owner key first and createdAt second so each $or branch can
+      // satisfy both filtering and ordering directly from its own index.
+      await adsColl.createIndex({ [ownerField]: 1, createdAt: -1 })
+        .catch(e => console.warn(`[MongoDB] Ads owner/sort index (${ownerField}) setup note:`, e.message));
     }
 
     // Campaign submission checks idempotencyKey before charging/creating a new record.
@@ -262,9 +266,15 @@ async function initMongoIndexes(db: Db): Promise<void> {
     await adsColl.createIndex({ idempotencyKey: 1 })
       .catch(e => console.warn('[MongoDB] Ads idempotency index setup note:', e.message));
 
-    // Supports the public approved-campaign inventory filter and newest-first sort.
+    // Public campaign requests may omit placement. This index supports the
+    // status + approval filter and newest-first sort without an unconstrained
+    // placement field interrupting the sort prefix.
+    await adsColl.createIndex({ status: 1, approvalStatus: 1, createdAt: -1 })
+      .catch(e => console.warn('[MongoDB] Ads public inventory sort index setup note:', e.message));
+
+    // Retain the placement-specific index for requests that filter by placement.
     await adsColl.createIndex({ status: 1, approvalStatus: 1, placement: 1, createdAt: -1 })
-      .catch(e => console.warn('[MongoDB] Ads public inventory index setup note:', e.message));
+      .catch(e => console.warn('[MongoDB] Ads public placement index setup note:', e.message));
 
     console.log('[MongoDB] Collections indexes ensured.');
   } catch (err: any) {

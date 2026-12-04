@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { validateAttachmentMagicBytes } from './attachmentStorage';
 import { getCloudinaryConfig } from './cvStorage';
 
 const MAX_CAMPAIGN_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -38,6 +39,13 @@ export async function persistCampaignCreative(adData: Record<string, any>): Prom
     throw error;
   }
 
+  const extension = mimeType === 'image/jpeg' ? '.jpg' : mimeType === 'image/png' ? '.png' : '.webp';
+  if (!validateAttachmentMagicBytes(imageBuffer, extension)) {
+    const error: any = new Error('Campaign image content does not match its declared file type.');
+    error.statusCode = 400;
+    throw error;
+  }
+
   const config = getCloudinaryConfig();
   if (!config?.cloudName) {
     const error: any = new Error('Campaign image storage is temporarily unavailable. Please try again later.');
@@ -56,7 +64,6 @@ export async function persistCampaignCreative(adData: Record<string, any>): Prom
   if (config.apiKey && config.apiSecret) {
     payload.api_key = config.apiKey;
     const signature = `public_id=${publicId}&timestamp=${timestamp}${config.apiSecret}`;
-    const { createHash } = await import('node:crypto');
     payload.signature = createHash('sha1').update(signature).digest('hex');
   } else if (config.uploadPreset) {
     payload.upload_preset = config.uploadPreset;

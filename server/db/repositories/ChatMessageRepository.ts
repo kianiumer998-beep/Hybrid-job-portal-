@@ -20,6 +20,13 @@ export class ChatMessageRepository {
           const db: Db = await getMongoDb();
           const collection = db.collection<ChatMessage>(this.collectionName);
           await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
+          // The user inbox query filters by userId and sorts by timestamp. The
+          // unique (userId, id) index does not support that sort efficiently.
+          // This compound index keeps the per-user chat read bounded and avoids
+          // collection scans as chat history grows.
+          await collection.createIndex({ userId: 1, timestamp: 1 });
+          // Admin conversation history is ordered by timestamp without a user filter.
+          await collection.createIndex({ timestamp: -1 });
           this.indexesInitialized = true;
         } catch (err: any) {
           console.error('[ChatMessageRepository] Index initialization error:', err?.message || err);

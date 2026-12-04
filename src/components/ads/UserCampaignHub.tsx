@@ -63,12 +63,16 @@ import {
   Monitor,
   Tag,
   Globe,
+  Loader2,
   X
 } from 'lucide-react';
 
 interface UserCampaignHubProps {
   currentUser: UserAccount;
   userAds: Advertisement[];
+  isLoading?: boolean;
+  loadError?: string | null;
+  onReload?: () => Promise<void> | void;
   allAds?: Advertisement[];
   paymentTransactions?: any[];
   pricingConfig?: AdPricingConfig;
@@ -109,6 +113,9 @@ interface UserCampaignHubProps {
 export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   currentUser,
   userAds,
+  isLoading = false,
+  loadError = null,
+  onReload,
   allAds = [],
   paymentTransactions = [],
   pricingConfig = DEFAULT_AD_PRICING_CONFIG,
@@ -947,7 +954,20 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
           </div>
 
           {/* Campaigns List */}
-          {filteredUserAds.length === 0 ? (
+          {isLoading ? (
+            <div role="status" aria-live="polite" className="min-h-[220px] flex flex-col items-center justify-center gap-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-8 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+              <p className="text-sm font-bold text-white">Loading your campaigns...</p>
+              <p className="text-xs text-slate-400">Please wait while we retrieve your latest campaign records.</p>
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="min-h-[180px] flex flex-col items-center justify-center gap-3 rounded-3xl border border-rose-500/30 bg-rose-950/10 p-8 text-center">
+              <AlertCircle className="h-7 w-7 text-rose-400" />
+              <p className="text-sm font-bold text-white">Your campaigns could not be loaded</p>
+              <p className="max-w-xl text-xs text-rose-200">{loadError}</p>
+              {onReload && <button type="button" onClick={() => void onReload()} className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400">Retry loading</button>}
+            </div>
+          ) : filteredUserAds.length === 0 ? (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-12 text-center space-y-4">
               <div className="w-16 h-16 rounded-3xl bg-slate-800 flex items-center justify-center mx-auto text-slate-500">
                 <Megaphone className="w-8 h-8" />

@@ -22,7 +22,7 @@ async function run() {
     assert.equal(legacy.imageUrl, 'https://cdn.example.com/legacy-banner.jpg');
 
     // Signed uploads must use multipart/form-data (Cloudinary's upload API contract).
-    process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
+    process.env.CLOUDINARY_URL = 'cloudinary://test-key:test%2Fsecret@demo-cloud';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, body: init?.body });

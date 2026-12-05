@@ -549,8 +549,49 @@ export class JobRepository {
     const jobsColl = await getJobsCollection();
 
     let total = 0;
-    const paginatedJobs: any[] = [];
-    let cursor: any = jobsColl.find(query, { maxTimeMS: 15000, batchSize: 200 });
+    const pageDocumentIds: any[] = [];
+
+    // The portal applies deadline expiry and Early Access rules in application
+    // code, so the exact total still requires scanning matching candidates.
+    // Keep that scan lightweight: only fetch fields needed for those rules,
+    // then hydrate full job documents for the requested page in one query.
+    const scanProjection: Record<string, 1> = {
+      _id: 1,
+      id: 1,
+      status: 1,
+      isExpired: 1,
+      restoredAt: 1,
+      deadlineDate: 1,
+      deadline: 1,
+      closingDeadline: 1,
+      subscriptionSlotFeatureId: 1,
+      subscriptionSlotExpiresAt: 1,
+      priorityTier: 1,
+      urgent: 1,
+      featured: 1,
+      isPinnedTop: 1,
+      vipBundle: 1,
+      isFutureJob: 1,
+      sourceType: 1,
+      isAdminCreated: 1,
+      createdByRole: 1,
+      isScraped: 1,
+      isPdfScraped: 1,
+      scraperSourceId: 1,
+      approvedAt: 1,
+      verifiedDate: 1,
+      publishedAt: 1,
+      createdAt: 1,
+      postedAt: 1,
+      datePosted: 1
+    };
+    for (const field of Object.keys(sort)) scanProjection[field] = 1;
+
+    let cursor: any = jobsColl.find(query, {
+      projection: scanProjection,
+      maxTimeMS: 15000,
+      batchSize: 500
+    });
     if (cursor && typeof cursor.sort === 'function') {
       cursor = cursor.sort(sort);
     }
@@ -579,40 +620,106 @@ export class JobRepository {
       if (matchesStatus) {
         const currentIndex = total;
         total++;
-        if (currentIndex >= skip && paginatedJobs.length < limit) {
-          paginatedJobs.push(evaluated);
+        if (currentIndex >= skip && pageDocumentIds.length < limit && doc._id !== undefined && doc._id !== null) {
+          pageDocumentIds.push(doc._id);
         }
       }
     };
 
-    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
-      await withMongoTimeout(
-        (async () => {
-          try {
-            for await (const doc of cursor) {
-              processDoc(doc);
-            }
-          } finally {
-            if (cursor && typeof cursor.close === 'function') {
-              await cursor.close().catch(() => {});
-            }
-          }
-        })(),
-        20000,
-        'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
+    if (cursor && typeof cursor.next === 'function') {
+      // Do not put the entire collection scan behind one 20-second timer.
+      // A cursor can legitimately need multiple getMore calls; time each read
+      // independently so a healthy long scan is not mistaken for a stalled query.
+      try {
+        while (true) {
+          const doc = await withMongoTimeout<any | null>(
+            cursor.next(),
+            20000,
+            'jobs list cursor read',
+            { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+          );
+          if (!doc) break;
+          processDoc(doc);
+        }
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await Promise.resolve(cursor.close()).catch(() => {});
+        }
+      }
+    } else if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
+      // Compatibility path for cursor-like adapters without next().
+      const docsPromise = (async () => {
+        for await (const doc of cursor) processDoc(doc);
+      })();
+      try {
+        await withMongoTimeout(
+          docsPromise,
+          20000,
+          'jobs list cursor',
+          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await Promise.resolve(cursor.close()).catch(() => {});
+        }
+      }
     } else {
-      const docs = await withMongoTimeout<any[]>(
-        cursor.toArray(),
-        20000,
-        'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-      for (const doc of docs || []) {
-        processDoc(doc);
+      try {
+        const docs = await withMongoTimeout<any[]>(
+          cursor.toArray(),
+          20000,
+          'jobs list',
+          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+        for (const doc of docs || []) processDoc(doc);
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await Promise.resolve(cursor.close()).catch(() => {});
+        }
       }
     }
+    let paginatedJobs: any[] = [];
+    if (pageDocumentIds.length > 0) {
+      const hydrationCursor: any = jobsColl.find(
+        { _id: { $in: pageDocumentIds } },
+        { maxTimeMS: 15000 }
+      );
+      let hydratedDocs: any[] = [];
+      try {
+        hydratedDocs = await withMongoTimeout<any[]>(
+          hydrationCursor.toArray(),
+          20000,
+          'jobs page hydration',
+          { cursor: hydrationCursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+      } finally {
+        if (hydrationCursor && typeof hydrationCursor.close === 'function') {
+          try {
+            await Promise.resolve(hydrationCursor.close()).catch(() => {});
+          } catch {
+            // Cleanup must not hide the original read result or error.
+          }
+        }
+      }
+      const docsById = new Map(
+        (hydratedDocs || []).map((doc: any) => [String(doc._id), doc])
+      );
+      // $in does not preserve the original cursor order; restore the exact
+      // database sort order before returning the page to the frontend.
+      paginatedJobs = pageDocumentIds
+        .map((id) => docsById.get(String(id)))
+        .filter(Boolean)
+        .map((doc: any) => {
+          const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
+          const isExpired = checkJobExpired(normalized);
+          return {
+            ...normalized,
+            isExpired,
+            status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+          };
+        });
+    }
+
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }
 

@@ -1514,7 +1514,39 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
 
     if (totalCalculatedFee > 0) {
-      // Require fee payment step
+      // Match the ad-campaign checkout: use the wallet directly when the
+      // available balance covers the full server-priced fee. Only show the
+      // manual deposit/proof form when the wallet is short.
+      const availableWalletBalance = Math.max(0, Number(currentUser.walletBalance) || 0);
+      if (availableWalletBalance >= totalCalculatedFee) {
+        if (isSubmittingFeePayment) return;
+        setIsSubmittingFeePayment(true);
+        setFeePaymentError(null);
+        try {
+          const walletPaymentData: FeePaymentData = {
+            amount: totalCalculatedFee,
+            paymentMethod: 'Wallet Balance',
+            senderName: currentUser.name
+          };
+          const walletResult = await onSubmitJobForApproval(newJob, walletPaymentData);
+          if (walletResult && typeof walletResult === 'object' && walletResult.success === false) {
+            alert(walletResult.message || 'Wallet payment could not be completed. No job submission was confirmed.');
+            return;
+          }
+          alert(
+            `Job "${newJob.title}" submitted using your wallet. PKR ${totalCalculatedFee.toLocaleString()} has been reserved for admin review. Your job remains Pending until approval.`
+          );
+          resetJobForm();
+          resetJobFeeProofForm();
+        } catch (walletError: any) {
+          alert(walletError?.message || 'Wallet payment could not be completed. Please retry after checking your wallet transactions.');
+        } finally {
+          setIsSubmittingFeePayment(false);
+        }
+        return;
+      }
+
+      // Insufficient wallet balance: keep the existing deposit/proof workflow.
       setPendingJobData(newJob);
       setShowFeeInvoiceModal(true);
     } else {

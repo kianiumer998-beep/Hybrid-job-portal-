@@ -42,6 +42,27 @@ export interface JobFilterOptions {
   status?: string;
   visibility?: string;
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
+  /** Return every matching job while reading MongoDB in bounded batches. */
+  allMatching?: boolean;
+}
+
+function getCountryAliasesForRegion(region: string): string[] {
+  const aliases: Record<string, string[]> = {
+    Pakistan: ['Pakistan', 'PK'],
+    UAE: ['UAE', 'United Arab Emirates', 'AE'],
+    US: ['US', 'USA', 'United States', 'United States of America'],
+    UK: ['UK', 'GB', 'United Kingdom', 'Great Britain'],
+    'Saudi Arabia': ['Saudi Arabia', 'KSA', 'SA'],
+    Canada: ['Canada', 'CA'],
+    Australia: ['Australia', 'AU'],
+    Europe: ['Europe', 'Germany', 'France'],
+    Qatar: ['Qatar', 'QA'],
+    Oman: ['Oman', 'OM'],
+    Kuwait: ['Kuwait', 'KW'],
+    Bahrain: ['Bahrain', 'BH'],
+    Global: ['Global', 'Global / Worldwide', 'Worldwide']
+  };
+  return aliases[region] || [region];
 }
 
 function validJobTimestamp(value: any): string | null {
@@ -368,7 +389,7 @@ export class JobRepository {
       });
 
       const total = processedJobs.length;
-      const paginatedJobs = processedJobs.slice(skip, skip + limit);
+      const paginatedJobs = filter.allMatching ? processedJobs : processedJobs.slice(skip, skip + limit);
       return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
     }
 
@@ -448,7 +469,13 @@ export class JobRepository {
     }
 
     if (filter.region && filter.region !== 'All') {
-      query.region = filter.region;
+      const countryAliases = getCountryAliasesForRegion(filter.region);
+      query.$and = [...(query.$and || []), {
+        $or: [
+          { region: { $in: countryAliases } },
+          { country: { $in: countryAliases } }
+        ]
+      }];
     }
 
     if (filter.province && filter.province !== 'All') {
@@ -550,13 +577,8 @@ export class JobRepository {
 
     let total = 0;
     const paginatedJobs: any[] = [];
-    let cursor: any = jobsColl.find(query, { maxTimeMS: 15000, batchSize: 200 });
-    if (cursor && typeof cursor.sort === 'function') {
-      cursor = cursor.sort(sort);
-    }
-    if (cursor && typeof cursor.allowDiskUse === 'function') {
-      cursor = cursor.allowDiskUse(true);
-    }
+    const JOB_READ_BATCH_SIZE = 50;
+    let batchOffset = 0;
 
     const processDoc = (doc: any) => {
       const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
@@ -579,38 +601,42 @@ export class JobRepository {
       if (matchesStatus) {
         const currentIndex = total;
         total++;
-        if (currentIndex >= skip && paginatedJobs.length < limit) {
+        if (filter.allMatching || (currentIndex >= skip && paginatedJobs.length < limit)) {
           paginatedJobs.push(evaluated);
         }
       }
     };
 
-    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
-      await withMongoTimeout(
-        (async () => {
-          try {
-            for await (const doc of cursor) {
-              processDoc(doc);
-            }
-          } finally {
-            if (cursor && typeof cursor.close === 'function') {
-              await cursor.close().catch(() => {});
-            }
-          }
-        })(),
-        20000,
-        'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-    } else {
-      const docs = await withMongoTimeout<any[]>(
-        cursor.toArray(),
-        20000,
-        'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-      for (const doc of docs || []) {
+    // Use one sorted MongoDB cursor and consume its driver-managed batches.
+    // This avoids repeating the same sorted query with an ever-growing skip()
+    // for every 50 documents, which can repeatedly scan and sort the collection.
+    // Apply a timeout to each cursor read (including getMore), not one timeout
+    // to the complete collection scan.
+    let cursor: any = jobsColl.find(query, {
+      maxTimeMS: 15000,
+      batchSize: 200
+    });
+    if (cursor && typeof cursor.sort === 'function') {
+      cursor = cursor.sort(sort);
+    }
+    if (cursor && typeof cursor.allowDiskUse === 'function') {
+      cursor = cursor.allowDiskUse(true);
+    }
+
+    try {
+      while (true) {
+        const doc = await withMongoTimeout<any | null>(
+          cursor.next(),
+          20000,
+          'jobs list cursor read',
+          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+        if (!doc) break;
         processDoc(doc);
+      }
+    } finally {
+      if (cursor && typeof cursor.close === 'function') {
+        await cursor.close().catch(() => {});
       }
     }
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
@@ -722,7 +748,13 @@ export class JobRepository {
       }
 
       if (filter.region && filter.region !== 'All') {
-        andClauses.push({ region: filter.region });
+        const countryAliases = getCountryAliasesForRegion(filter.region);
+        andClauses.push({
+          $or: [
+            { region: { $in: countryAliases } },
+            { country: { $in: countryAliases } }
+          ]
+        });
       }
 
       if (filter.province && filter.province !== 'All') {

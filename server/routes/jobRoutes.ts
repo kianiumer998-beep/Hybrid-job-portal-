@@ -170,9 +170,9 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     let candidateJobs: any[] = [];
     if (isMongoConfigured() || process.env.IS_TEST === 'true') {
       try {
-        // Query candidate jobs with reasonable batch limit (up to 500) to avoid slow queries on full collection
-        const candidateLimit = Math.max(100, Math.min(1000, Number(landingConfig.maxJobs || 10) * 10));
-        const result = await JobRepository.getAll({ page: 1, limit: candidateLimit });
+        // Read every eligible candidate through sequential 50-job database batches.
+        // Each batch has an independent timeout; avoid a fixed candidate cap.
+        const result = await JobRepository.getAll({ page: 1, limit: 50, allMatching: true });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
         console.warn('[EarlyAccess] Candidate job query encountered error; using safe fallback:', (err as any)?.message || err);
@@ -433,7 +433,7 @@ jobRouter.post('/:id/resubmit', requireAuth, async (req: any, res: any) => {
 
     const enumFields: Record<string, string[]> = {
       jobType: ['Remote', 'Hybrid', 'On-site'],
-      region: ['Global', 'US', 'UK', 'Pakistan', 'UAE', 'Saudi Arabia', 'Canada', 'Europe', 'Australia'],
+      region: ['Global', 'US', 'UK', 'Pakistan', 'UAE', 'Saudi Arabia', 'Canada', 'Europe', 'Australia', 'Qatar', 'Oman', 'Kuwait', 'Bahrain'],
       experienceLevel: ['Entry', 'Mid', 'Senior', 'Lead', 'Executive'],
       currency: ['USD', 'PKR', 'GBP', 'EUR', 'CAD', 'AUD', 'AED', 'SAR'],
       applicationType: ['internal', 'external', 'both']

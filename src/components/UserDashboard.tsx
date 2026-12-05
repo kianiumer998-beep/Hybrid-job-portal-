@@ -1580,6 +1580,39 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
     const feeToPay = calculatedPostingFee;
 
+    // Prefer the authenticated user's existing wallet balance for paid job checkout.
+    // The server re-prices the job and performs the authoritative balance/escrow checks.
+    const availableWalletBalance = Math.max(0, Number(currentUser.walletBalance) || 0);
+    if (feeToPay > 0 && availableWalletBalance >= feeToPay) {
+      setIsSubmittingFeePayment(true);
+      setFeePaymentError(null);
+      try {
+        const walletPaymentData: FeePaymentData = {
+          amount: feeToPay,
+          paymentMethod: 'Wallet Balance',
+          senderName: currentUser.name
+        };
+        const walletResult = await onSubmitJobForApproval(pendingJobData, walletPaymentData);
+        if (walletResult && typeof walletResult === 'object' && walletResult.success === false) {
+          setFeePaymentError(walletResult.message || 'Wallet payment could not be completed. No job submission was confirmed.');
+          if (walletResult.job) setPendingJobData(walletResult.job);
+          return;
+        }
+        alert(
+          `Job "${pendingJobData.title}" submitted using your wallet. PKR ${feeToPay.toLocaleString()} has been reserved for admin review. Your job remains Pending until approval.`
+        );
+        setShowFeeInvoiceModal(false);
+        setPendingJobData(null);
+        resetJobForm();
+        resetJobFeeProofForm();
+      } catch (walletError: any) {
+        setFeePaymentError(walletError?.message || 'Wallet payment could not be completed. Please retry after checking your wallet transactions.');
+      } finally {
+        setIsSubmittingFeePayment(false);
+      }
+      return;
+    }
+
     if (feeToPay > 0) {
       if (!publicPaymentSettings || !publicPaymentSettings.isConfigured || enabledPaymentMethods.length === 0) {
         setFeePaymentError('Payment receiving details are currently unconfigured by administration. Manual payment submission is disabled.');
@@ -6548,6 +6581,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </span>
               </div>
             </div>
+
+            {calculatedPostingFee !== null && calculatedPostingFee > 0 && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] sm:text-xs text-emerald-100 space-y-1">
+                <div className="font-bold">Wallet checkout is checked first</div>
+                <div>Available wallet: PKR {Math.max(0, Number(currentUser.walletBalance) || 0).toLocaleString()}</div>
+                {Number(currentUser.walletBalance || 0) >= calculatedPostingFee ? (
+                  <p>Your wallet covers this fee. Press the submit button to reserve the amount from your wallet; no deposit receipt is needed.</p>
+                ) : (
+                  <p>Wallet shortfall: PKR {(calculatedPostingFee - Math.max(0, Number(currentUser.walletBalance) || 0)).toLocaleString()}. You can submit external payment proof below.</p>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] sm:text-xs font-bold text-slate-300 mb-1.5 sm:mb-2">

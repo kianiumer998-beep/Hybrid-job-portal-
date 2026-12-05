@@ -58,6 +58,8 @@ interface UserDashboardProps {
     depositBankOrWalletName?: string;
     proofNote?: string;
     requestedPlanId?: string;
+    jobPricingOptions?: Record<string, any>;
+    jobDraftSnapshot?: Record<string, any>;
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onDeleteAd?: (adId: string) => void;
   onDuplicateAd?: (ad: Advertisement) => void;
@@ -606,8 +608,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
       if (matchedTx) {
         setLockedJobPurchase(matchedTx);
-        const tier = (matchedTx as any)?.jobPurchaseSnapshot?.priorityTier;
+        const purchaseSnapshot = (matchedTx as any)?.jobPurchaseSnapshot;
+        const tier = purchaseSnapshot?.priorityTier;
         if (tier) setPriorityTier(tier);
+        restorePaidJobDraft(purchaseSnapshot?.jobDraftSnapshot);
       }
       setActiveTab('post-job');
       setActiveNavId('emp-post');
@@ -862,6 +866,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   // Per-Job Fee Payment Modal State
   const [showFeeInvoiceModal, setShowFeeInvoiceModal] = useState(false);
+  const [showJobWalletDepositModal, setShowJobWalletDepositModal] = useState(false);
   const [pendingJobData, setPendingJobData] = useState<Job | null>(null);
   const [calculatedPostingFee, setCalculatedPostingFee] = useState<number | null>(null);
   const [isCalculatingFee, setIsCalculatingFee] = useState<boolean>(false);
@@ -1391,6 +1396,50 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return c && Array.isArray(c.districts) ? c.districts : [];
   }, [city, formCities]);
 
+  const restorePaidJobDraft = (rawDraft: any) => {
+    if (!rawDraft || typeof rawDraft !== 'object') return;
+    const draft = rawDraft;
+    setTitle(String(draft.title || ''));
+    setCompany(String(draft.company || ''));
+    setJobType(draft.jobType || 'Full-time');
+    setRegion(draft.region || 'Pakistan');
+    setProvince(String(draft.province || ''));
+    setCity(String(draft.city || ''));
+    setDistrict(String(draft.district || ''));
+    setSalary(String(draft.salary || ''));
+    setCurrency(draft.currency || 'PKR');
+    setExperienceLevel(draft.experienceLevel || 'Mid');
+    setDepartment(String(draft.department || ''));
+    setTagsInput(Array.isArray(draft.tags) ? draft.tags.join(', ') : String(draft.tags || ''));
+    setDescription(String(draft.description || ''));
+    setRequirementsInput(Array.isArray(draft.requirements) ? draft.requirements.join('\n') : String(draft.requirements || ''));
+    setSelectedBenefits(Array.isArray(draft.benefits) ? draft.benefits : []);
+    setExternalApplyUrl(String(draft.applicationUrl || ''));
+    setContactEmailOrPhone(String(draft.contactEmailOrPhone || ''));
+    setApplicationDeadline(String(draft.deadlineDate || ''));
+    setJobCategory(draft.isGovtJob ? 'Government Sector' : draft.isNewspaperAd ? 'Newspaper Classified' : 'Private Corporate');
+    setPriorityTier(draft.priorityTier || 'standard');
+    setFutureIntakeDate(String(draft.futureIntakeDate || '2026-11-01'));
+    if (draft.isGovtJob) {
+      const dept = String(draft.govtDepartment || '');
+      setGovtDeptPreset(GOVT_DEPT_OPTIONS.includes(dept as any) ? dept : 'Other (Manual Entry)');
+      setCustomGovtDept(GOVT_DEPT_OPTIONS.includes(dept as any) ? '' : dept);
+      const scale = String(draft.govtScale || '');
+      setGovtScalePreset(GOVT_SCALE_OPTIONS.includes(scale as any) ? scale : 'Other (Manual Entry)');
+      setCustomGovtScale(GOVT_SCALE_OPTIONS.includes(scale as any) ? '' : scale);
+      const cadre = String(draft.govtCategory || '');
+      setGovtCadrePreset(GOVT_CADRE_OPTIONS.includes(cadre as any) ? cadre : 'Other (Manual Entry)');
+      setCustomGovtCadre(GOVT_CADRE_OPTIONS.includes(cadre as any) ? '' : cadre);
+    }
+    if (draft.isNewspaperAd) {
+      const paper = String(draft.newspaperName || '');
+      setNewspaperPreset(NEWSPAPER_OPTIONS.includes(paper as any) ? paper : 'Other (Manual Entry)');
+      setCustomNewspaper(NEWSPAPER_OPTIONS.includes(paper as any) ? '' : paper);
+      setClippingImageUrl(String(draft.clippingImageUrl || ''));
+      setNewspaperDate(String(draft.newspaperDate || ''));
+    }
+  };
+
   const handleJobSubmitInitiate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !description) {
@@ -1514,9 +1563,43 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
 
     if (totalCalculatedFee > 0) {
-      // Require fee payment step
+      // Match the ad-campaign checkout: use the wallet directly when the
+      // available balance covers the full server-priced fee. Only show the
+      // manual deposit/proof form when the wallet is short.
+      const availableWalletBalance = Math.max(0, Number(currentUser.walletBalance) || 0);
+      if (availableWalletBalance >= totalCalculatedFee) {
+        if (isSubmittingFeePayment) return;
+        setIsSubmittingFeePayment(true);
+        setFeePaymentError(null);
+        try {
+          const walletPaymentData: FeePaymentData = {
+            amount: totalCalculatedFee,
+            paymentMethod: 'Wallet Balance',
+            senderName: currentUser.name
+          };
+          const walletResult = await onSubmitJobForApproval(newJob, walletPaymentData);
+          if (walletResult && typeof walletResult === 'object' && walletResult.success === false) {
+            alert(walletResult.message || 'Wallet payment could not be completed. No job submission was confirmed.');
+            return;
+          }
+          alert(
+            `Job "${newJob.title}" submitted using your wallet. PKR ${totalCalculatedFee.toLocaleString()} has been reserved for admin review. Your job remains Pending until approval.`
+          );
+          resetJobForm();
+          resetJobFeeProofForm();
+        } catch (walletError: any) {
+          alert(walletError?.message || 'Wallet payment could not be completed. Please retry after checking your wallet transactions.');
+        } finally {
+          setIsSubmittingFeePayment(false);
+        }
+        return;
+      }
+
+      // Insufficient wallet balance: top up the wallet using only the
+      // administrator's enabled fixed deposit amounts. The job fee itself is
+      // not used as a custom deposit amount; the user resubmits after approval.
       setPendingJobData(newJob);
-      setShowFeeInvoiceModal(true);
+      setShowJobWalletDepositModal(true);
     } else {
       // Free posting
       await onSubmitJobForApproval(newJob);
@@ -6423,6 +6506,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         onClick={() => {
                           setLockedJobPurchase(tx);
                           if (snapshot.priorityTier) setPriorityTier(snapshot.priorityTier);
+                          restorePaidJobDraft(snapshot.jobDraftSnapshot);
                           setActiveTab('post-job');
                           setActiveNavId('emp-post');
                         }}
@@ -7206,6 +7290,19 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             pricePkr: Number((jobTopUpTargetTx as any).requestedJobPurchase?.totalCostPkr || 0),
             durationDays: Number((jobTopUpTargetTx as any).requestedJobPurchase?.durationDays || 30)
           } as AttachedDepositPlan}
+          forceFixedAmounts
+          jobPurchase={{
+            requestedPlanId: String((jobTopUpTargetTx as any).requestedPlanId || `job_tier_${(jobTopUpTargetTx as any).requestedJobPurchase?.priorityTier || 'standard'}`),
+            jobPricingOptions: {
+              priorityTier: String((jobTopUpTargetTx as any).requestedJobPurchase?.priorityTier || 'standard'),
+              featured: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.featured),
+              urgent: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.urgent),
+              pinnedTop: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.isPinnedTop),
+              futureJob: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.isFutureJob),
+              vipBundle: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.vipBundle)
+            },
+            jobDraftSnapshot: ((jobTopUpTargetTx as any).jobPurchaseSnapshot?.jobDraftSnapshot || (jobTopUpTargetTx as any).requestedJobPurchase?.jobDraftSnapshot || {})
+          }}
           currentWalletBalance={Number(currentUser.walletBalance || 0)}
           onClose={() => setJobTopUpTargetTx(null)}
           onDepositWallet={async (depositData) => {
@@ -7216,6 +7313,48 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           }}
         />
       )}
+
+      {/* PAID JOB WALLET TOP-UP: ADMIN-CONFIGURED FIXED AMOUNTS ONLY */}
+      <WalletDepositModal
+        isOpen={showJobWalletDepositModal}
+        initialAmount={Math.max(
+          1,
+          Number(calculatedPostingFee || 0) - Math.max(0, Number(currentUser.walletBalance) || 0)
+        )}
+        minDefaultDepositPkr={500}
+        attachedPlan={pendingJobData ? {
+          id: `job_tier_${String(pendingJobData.priorityTier || priorityTier || 'standard')}`,
+          name: `${String(pendingJobData.priorityTier || priorityTier || 'standard')} Job Package`,
+          pricePkr: Number(calculatedPostingFee ?? 0),
+          durationDays: 30
+        } : null}
+        jobPurchase={pendingJobData ? {
+          requestedPlanId: `job_tier_${String(pendingJobData.priorityTier || priorityTier || 'standard')}`,
+          jobPricingOptions: {
+            priorityTier: String(pendingJobData.priorityTier || priorityTier || 'standard'),
+            featured: Boolean(pendingJobData.featured),
+            urgent: Boolean(pendingJobData.urgent),
+            pinnedTop: Boolean(pendingJobData.isPinnedTop),
+            futureJob: Boolean(pendingJobData.isFutureJob),
+            vipBundle: Boolean(pendingJobData.vipBundle),
+            government: Boolean(pendingJobData.isGovtJob),
+            newspaper: Boolean(pendingJobData.isNewspaperAd)
+          },
+          jobDraftSnapshot: pendingJobData as unknown as Record<string, any>
+        } : undefined}
+        currentWalletBalance={Number(currentUser.walletBalance || 0)}
+        forceFixedAmounts
+        onClose={() => {
+          setShowJobWalletDepositModal(false);
+          setPendingJobData(null);
+        }}
+        onDepositWallet={async (depositData) => {
+          if (onDepositFunds) {
+            return await onDepositFunds(depositData);
+          }
+          return { success: false, message: 'Wallet deposit service is unavailable.' };
+        }}
+      />
 
       {/* PAYMENT TRANSACTION DETAILS & RESUBMIT MODAL */}
       {selectedPaymentTransaction && (

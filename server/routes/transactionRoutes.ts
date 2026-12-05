@@ -489,6 +489,7 @@ transactionRouter.post('/', async (req, res) => {
       adIdRef,
       adTitleRef,
       jobPricingOptions,
+      jobDraftSnapshot,
       adPricingOptions,
       plan,
       requestedPlanId,
@@ -1086,6 +1087,25 @@ transactionRouter.post('/', async (req, res) => {
           future_job: Number(jp.futureJobDurationDays || 60),
           vip_bundle: Number(jp.vipBundleDurationDays || 45)
         };
+        let safeJobDraftSnapshot: Record<string, any> | undefined;
+        if (jobDraftSnapshot && typeof jobDraftSnapshot === 'object' && !Array.isArray(jobDraftSnapshot)) {
+          try {
+            const serializedDraft = JSON.stringify(jobDraftSnapshot);
+            if (serializedDraft.length > 40000) {
+              return res.status(413).json({ success: false, message: 'Job draft is too large to attach to this deposit. Please shorten the description or requirements and try again.' });
+            }
+            safeJobDraftSnapshot = JSON.parse(serializedDraft);
+          } catch {
+            return res.status(400).json({ success: false, message: 'Invalid saved Job draft. Please review the form and try again.' });
+          }
+        }
+        if (safeJobDraftSnapshot && String(safeJobDraftSnapshot.priorityTier || tierId) !== tierId) {
+          return res.status(400).json({ success: false, message: 'The saved Job draft tier does not match the selected paid package. Please review the Job form and try again.' });
+        }
+        if (safeJobDraftSnapshot) {
+          safeJobDraftSnapshot.priorityTier = tierId;
+          safeJobDraftSnapshot.submittedByUserId = String(effectiveUserId || '');
+        }
         (req as any).requestedJobPurchase = {
           requestedPlanId: requestedJobPlanId,
           priorityTier: tierId,
@@ -1101,6 +1121,7 @@ transactionRouter.post('/', async (req, res) => {
           discountAmount: jobCalc.discountAmount,
           currency: jobCalc.currency || 'PKR',
           pricingBreakdown: jobCalc.breakdown,
+          jobDraftSnapshot: safeJobDraftSnapshot,
           purchasedAt: new Date().toISOString()
         };
       }
@@ -1275,10 +1296,13 @@ transactionRouter.post('/', async (req, res) => {
 
         // Wallet Deposit amount policy is enforced on the server; subscription, job and campaign payments are untouched.
         if (effectiveType === 'Wallet Deposit') {
+          const isJobTierDeposit = typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('job_tier_');
           const fixedAmounts = Array.isArray(methodConfig.walletDepositFixedAmounts)
             ? methodConfig.walletDepositFixedAmounts.filter((item) => item && item.enabled && Number.isSafeInteger(item.amount) && item.amount > 0)
             : [];
-          const customAmountAllowed = methodConfig.walletDepositAllowCustomAmount !== false;
+          // Paid-job top-ups always require one of this payment method's enabled fixed amounts,
+          // even when standard wallet deposits permit custom amounts. Campaign deposits are unchanged.
+          const customAmountAllowed = !isJobTierDeposit && methodConfig.walletDepositAllowCustomAmount !== false;
           const isConfiguredFixedAmount = fixedAmounts.some((item) => item.amount === enforcedAmount);
           if (!customAmountAllowed && !isConfiguredFixedAmount) {
             return res.status(400).json({

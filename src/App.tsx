@@ -4544,6 +4544,8 @@ export default function App() {
     depositBankOrWalletName?: string;
     proofNote?: string;
     requestedPlanId?: string;
+    jobPricingOptions?: Record<string, any>;
+    jobDraftSnapshot?: Record<string, any>;
   }): Promise<{ success: boolean; transaction?: any; message?: string }> => {
     if (!currentUser) {
       return { success: false, message: 'Authentication required. Please log in.' };
@@ -4558,7 +4560,9 @@ export default function App() {
       senderPhoneOrAccount,
       depositBankOrWalletName,
       proofNote,
-      requestedPlanId
+      requestedPlanId,
+      jobPricingOptions,
+      jobDraftSnapshot
     } = depositData;
 
     try {
@@ -4574,6 +4578,7 @@ export default function App() {
         proofScreenshotUrl: proofScreenshotUrl || undefined,
         proofNote: proofNote || undefined,
         ...(requestedPlanId ? { requestedPlanId } : {}),
+        ...(jobPricingOptions && jobDraftSnapshot ? { jobPricingOptions, jobDraftSnapshot } : {}),
         userId: currentUser.id,
         userName: currentUser.name,
         userEmail: currentUser.email,

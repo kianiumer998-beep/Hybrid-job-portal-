@@ -1713,7 +1713,7 @@ transactionRouter.post('/', async (req, res) => {
             newTx.walletMutationState = 'DEDUCTED';
             if (walletPackageSnapshot.cvBenefitsEnabled === true) newTx.cvPackageEntitlementGranted = true;
           } else {
-            if (effectiveType === 'Advertisement' && enforcedAmount > 0) {
+            if ((effectiveType === 'Advertisement' || effectiveType === 'Job Posting') && enforcedAmount > 0) {
               await persistTransactionState(
                 newTx.id,
                 { walletMutationState: 'DEDUCTING', escrowStatus: 'HOLDING', escrowAmount: enforcedAmount, updatedAt: new Date().toISOString() },
@@ -1737,7 +1737,9 @@ transactionRouter.post('/', async (req, res) => {
               }
               if (!heldUser) {
                 walletMutationState = 'NONE';
-                throw new Error('Insufficient available wallet balance for campaign escrow.');
+                throw new Error(effectiveType === 'Job Posting'
+                  ? 'Insufficient available wallet balance for this job posting.'
+                  : 'Insufficient available wallet balance for campaign escrow.');
               }
 
               walletMutationState = 'DEDUCTED';
@@ -1832,7 +1834,7 @@ transactionRouter.post('/', async (req, res) => {
 
           // If the wallet hold succeeded but transaction finalization failed, release that hold
           // immediately instead of leaving money stranded without a campaign record.
-          if (effectiveType === 'Advertisement' && walletMutationState === 'DEDUCTED' && newTx.escrowStatus === 'HELD') {
+          if ((effectiveType === 'Advertisement' || effectiveType === 'Job Posting') && walletMutationState === 'DEDUCTED' && newTx.escrowStatus === 'HELD') {
             try {
               const restoredUser = await UserRepository.settleWalletEscrowAsync(
                 effectiveUserId,
@@ -1841,7 +1843,9 @@ transactionRouter.post('/', async (req, res) => {
                 true
               );
               if (restoredUser) {
-                const refundReferenceId = `AD-REF-${newTx.transactionId || newTx.id}`;
+                const refundReferenceId = effectiveType === 'Job Posting'
+                  ? `JOB-REF-${newTx.transactionId || newTx.id}`
+                  : `AD-REF-${newTx.transactionId || newTx.id}`;
                 const refundedTx = await PaymentRepository.updateAsync(newTx.id, {
                   status: 'Refunded',
                   walletMutationState: 'ROLLED_BACK',

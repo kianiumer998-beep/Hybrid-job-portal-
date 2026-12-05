@@ -1010,7 +1010,8 @@ export interface Advertisement {
   
   // Financial & Wallet
   campaignCostPkr?: number;
-  paymentStatus?: 'Paid' | 'Pending Wallet Deduction' | 'Escrow' | 'Refunded' | 'Exempt' | 'Subscription Credit';
+  paymentStatus?: 'Paid' | 'Pending Wallet Deduction' | 'Escrow' | 'Refunded' | 'Exempt' | 'Subscription Credit' | 'Admin Approved - Payment Unverified';
+  adminPaymentOverride?: { approvedBy: string; approvedAt: string; reason: string };
   escrowStatus?: 'HELD' | 'CAPTURED' | 'RELEASED' | string;
   escrowAmountPkr?: number;
   walletTxId?: string;

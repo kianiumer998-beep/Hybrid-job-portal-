@@ -11,13 +11,26 @@ const COLLECTION = 'ad_campaign_reconciliation';
 const MAX_REASON = 1000;
 const isSuperAdmin = (req: any) => String(req.user?.role || '') === 'Super Admin';
 
+let collectionPromise: Promise<any> | null = null;
 async function getCollection() {
   if (!isMongoConfigured()) throw new Error('MongoDB is required for durable campaign reconciliation.');
-  const db = await getMongoDb();
-  const collection = db.collection(COLLECTION);
-  await withMongoTimeout(collection.createIndex({ campaignId: 1 }, { unique: true }), 10000, 'campaign reconciliation unique index');
-  await withMongoTimeout(collection.createIndex({ status: 1, updatedAt: -1 }), 10000, 'campaign reconciliation queue index');
-  return collection;
+  if (!collectionPromise) {
+    const init = (async () => {
+      const db = await getMongoDb();
+      const collection = db.collection(COLLECTION);
+      await withMongoTimeout(collection.createIndex({ campaignId: 1 }, { unique: true }), 10000, 'campaign reconciliation unique index');
+      await withMongoTimeout(collection.createIndex({ status: 1, updatedAt: -1 }), 10000, 'campaign reconciliation queue index');
+      return collection;
+    })();
+    collectionPromise = init;
+    try {
+      return await init;
+    } catch (error) {
+      if (collectionPromise === init) collectionPromise = null;
+      throw error;
+    }
+  }
+  return collectionPromise;
 }
 
 function cleanReason(value: unknown): string {

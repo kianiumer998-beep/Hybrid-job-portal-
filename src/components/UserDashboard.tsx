@@ -58,6 +58,8 @@ interface UserDashboardProps {
     depositBankOrWalletName?: string;
     proofNote?: string;
     requestedPlanId?: string;
+    jobPricingOptions?: Record<string, any>;
+    jobDraftSnapshot?: Record<string, any>;
   }) => Promise<{ success: boolean; transaction?: any; message?: string } | boolean | void> | void;
   onDeleteAd?: (adId: string) => void;
   onDuplicateAd?: (ad: Advertisement) => void;
@@ -606,8 +608,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       const matchedTx = paymentTransactions.find((t) => String(t.id) === String(meta.transactionId));
       if (matchedTx) {
         setLockedJobPurchase(matchedTx);
-        const tier = (matchedTx as any)?.jobPurchaseSnapshot?.priorityTier;
+        const purchaseSnapshot = (matchedTx as any)?.jobPurchaseSnapshot;
+        const tier = purchaseSnapshot?.priorityTier;
         if (tier) setPriorityTier(tier);
+        restorePaidJobDraft(purchaseSnapshot?.jobDraftSnapshot);
       }
       setActiveTab('post-job');
       setActiveNavId('emp-post');

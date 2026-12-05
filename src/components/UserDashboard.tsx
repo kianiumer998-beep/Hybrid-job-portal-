@@ -7260,6 +7260,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           Number(calculatedPostingFee ?? totalCalculatedFee) - Math.max(0, Number(currentUser.walletBalance) || 0)
         )}
         minDefaultDepositPkr={500}
+        attachedPlan={pendingJobData ? {
+          id: `job_tier_${String(pendingJobData.priorityTier || priorityTier || 'standard')}`,
+          name: `${String(pendingJobData.priorityTier || priorityTier || 'standard')} Job Package`,
+          pricePkr: Number(calculatedPostingFee ?? 0),
+          durationDays: 30
+        } : null}
+        jobPurchase={pendingJobData ? {
+          requestedPlanId: `job_tier_${String(pendingJobData.priorityTier || priorityTier || 'standard')}`,
+          jobPricingOptions: {
+            priorityTier: String(pendingJobData.priorityTier || priorityTier || 'standard'),
+            featured: Boolean(pendingJobData.featured),
+            urgent: Boolean(pendingJobData.urgent),
+            pinnedTop: Boolean(pendingJobData.isPinnedTop),
+            futureJob: Boolean(pendingJobData.isFutureJob),
+            vipBundle: Boolean(pendingJobData.vipBundle),
+            government: Boolean(pendingJobData.isGovtJob),
+            newspaper: Boolean(pendingJobData.isNewspaperAd)
+          },
+          jobDraftSnapshot: pendingJobData as unknown as Record<string, any>
+        } : undefined}
         currentWalletBalance={Number(currentUser.walletBalance || 0)}
         forceFixedAmounts
         onClose={() => {

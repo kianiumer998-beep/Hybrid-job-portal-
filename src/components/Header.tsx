@@ -8,6 +8,8 @@ interface HeaderProps {
   isSubscribed: boolean;
   onOpenSubscriptionModal: () => void;
   savedJobsCount: number;
+  totalJobsCount?: number;
+  isBackgroundSyncingJobs?: boolean;
   currentUser: UserAccount | null;
   onOpenAuthModal: () => void;
   isAdminLoggedIn: boolean;
@@ -30,6 +32,8 @@ export const Header: React.FC<HeaderProps> = ({
   isSubscribed,
   onOpenSubscriptionModal,
   savedJobsCount,
+  totalJobsCount,
+  isBackgroundSyncingJobs = false,
   currentUser,
   onOpenAuthModal,
   isAdminLoggedIn,
@@ -89,9 +93,20 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Briefcase className="w-4 h-4" />
               <span>Explore Jobs</span>
+              {totalJobsCount !== undefined && totalJobsCount > 0 && (
+                <span
+                  className="ml-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 tabular-nums flex items-center gap-1"
+                  title={`${totalJobsCount} verified jobs available${isBackgroundSyncingJobs ? ' (syncing all jobs in background...)' : ''}`}
+                >
+                  <span>{totalJobsCount}+</span>
+                  {isBackgroundSyncingJobs && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                  )}
+                </span>
+              )}
               {savedJobsCount > 0 && (
-                <span className="ml-1 bg-emerald-500/20 text-emerald-300 text-xs px-2 py-0.5 rounded-full font-bold">
-                  {savedJobsCount}
+                <span className="ml-1 bg-indigo-500/20 text-indigo-300 text-xs px-2 py-0.5 rounded-full font-bold" title={`${savedJobsCount} saved jobs`}>
+                  {savedJobsCount} saved
                 </span>
               )}
             </button>
@@ -363,9 +378,15 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center space-x-3">
               <Briefcase className="w-5 h-5 text-emerald-400" />
               <span>Explore Jobs</span>
+              {totalJobsCount !== undefined && totalJobsCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 tabular-nums flex items-center gap-1">
+                  <span>{totalJobsCount}+</span>
+                  {isBackgroundSyncingJobs && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />}
+                </span>
+              )}
             </div>
             {savedJobsCount > 0 && (
-              <span className="bg-emerald-500/20 text-emerald-300 text-xs px-2 py-0.5 rounded-full font-bold">
+              <span className="bg-indigo-500/20 text-indigo-300 text-xs px-2 py-0.5 rounded-full font-bold">
                 {savedJobsCount} saved
               </span>
             )}

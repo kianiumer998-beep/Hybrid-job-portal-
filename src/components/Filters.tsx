@@ -16,6 +16,8 @@ interface FiltersProps {
   onOpenCountryModal?: () => void;
   mobileColumns?: 1 | 2 | 3 | 4;
   showPostsPerPageSelector?: boolean;
+  isBackgroundSyncingJobs?: boolean;
+  liveJobsTotal?: number | null;
 }
 
 export const Filters: React.FC<FiltersProps> = ({
@@ -29,7 +31,9 @@ export const Filters: React.FC<FiltersProps> = ({
   userSelectedCountry,
   onOpenCountryModal,
   mobileColumns = 2,
-  showPostsPerPageSelector = true
+  showPostsPerPageSelector = true,
+  isBackgroundSyncingJobs = false,
+  liveJobsTotal
 }) => {
   // Compute available Cities based on selected Province
   const availableCities = useMemo(() => {
@@ -335,7 +339,15 @@ export const Filters: React.FC<FiltersProps> = ({
       {/* Active Filter Badges */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs border-t border-slate-800/80 pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-slate-400">Showing <strong className="text-emerald-400 font-bold">{totalResults}</strong> job opportunities</span>
+          <span className="text-slate-400">
+            Showing <strong className="text-emerald-400 font-bold">{totalResults}</strong> job opportunities
+            {isBackgroundSyncingJobs && (
+              <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-amber-300">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                <span>syncing {liveJobsTotal ? `${liveJobsTotal}+ ` : ''}all jobs...</span>
+              </span>
+            )}
+          </span>
           
           {filters.jobType !== 'All' && (
             <span className="inline-flex items-center space-x-1 bg-slate-800 text-slate-200 px-2.5 py-1 rounded-full border border-slate-700">

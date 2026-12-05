@@ -26,6 +26,7 @@ interface Props {
   targetPosition?: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements';
   configuredPosition?: string;
   className?: string;
+  adminConfig?: any;
 }
 
 function formatRemaining(endsAt?: string | null, now = Date.now()): string {
@@ -49,7 +50,8 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
   refreshKey,
   targetPosition,
   configuredPosition,
-  className
+  className,
+  adminConfig
 }) => {
   const [payload, setPayload] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
@@ -57,7 +59,6 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
-    setPayload(null);
     const load = async () => {
       try {
         const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 3, baseDelayMs: 600 });
@@ -109,9 +110,19 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
     return () => window.clearInterval(timer);
   }, [hasTimers]);
 
-  if (!payload?.success || !payload.enabled || payload.config?.showOnLanding === false) return null;
+  // Admin settings are the authoritative source of truth.
+  // If backend early-access payload is still loading or failed temporarily,
+  // respect adminConfig so the card never vanishes when enabled by Admin.
+  const config = payload?.config || adminConfig || {};
+  const isEnabled = payload
+    ? (payload.success === true && (payload.enabled === true || adminConfig?.enabled === true))
+    : (adminConfig?.enabled === true);
+  const showOnLanding = payload
+    ? (payload.config?.showOnLanding !== false && adminConfig?.showOnLanding !== false)
+    : (adminConfig?.showOnLanding !== false);
 
-  const config = payload.config || {};
+  if (!isEnabled || !showOnLanding) return null;
+
   const activePosition = config.displayPosition || config.displayLocation || configuredPosition || 'above_filters';
   if (targetPosition && targetPosition !== activePosition) return null;
 
@@ -133,7 +144,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                 <span className="text-xs sm:text-sm font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
                   <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25">
-                    {count} early-access {count === 1 ? 'job' : 'jobs'}
+                    {count > 0 ? `${count} early-access ${count === 1 ? 'job' : 'jobs'}` : 'Early access active'}
                   </span>
                 )}
               </div>

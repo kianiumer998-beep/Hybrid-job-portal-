@@ -85,7 +85,7 @@ import {
 } from './types/landing';
 import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
-import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff } from './utils/portalResilience';
+import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff, readPricingLkgSnapshot, writePricingLkgSnapshot } from './utils/portalResilience';
 
 const ADMIN_ROLES = [
   'Super Admin',
@@ -789,7 +789,15 @@ export default function App() {
   const [jobPostingFeePkr, setJobPostingFeePkr] = useState<number>(DEFAULT_JOB_POSTING_PRICING_CONFIG.standardFeePkr);
   const [jobPostingPricing, setJobPostingPricing] = useState<JobPostingPricingConfig>(DEFAULT_JOB_POSTING_PRICING_CONFIG);
   const [cvBuilderSettings, setCvBuilderSettings] = useState<any>({});
-  const [earlyAccessConfig, setEarlyAccessConfig] = useState<any>(null);
+  const [earlyAccessConfig, setEarlyAccessConfig] = useState<any>(() => {
+    try {
+      const cached = readPricingLkgSnapshot();
+      if (cached?.earlyAccess && typeof cached.earlyAccess === 'object') {
+        return cached.earlyAccess;
+      }
+    } catch {}
+    return null;
+  });
 
   const [isPricingLoading, setIsPricingLoading] = useState<boolean>(true);
   const [pricingLoadError, setPricingLoadError] = useState<string | null>(null);
@@ -932,6 +940,9 @@ export default function App() {
       setEarlyAccessConfig(pricingData.earlyAccess);
     }
     try {
+      writePricingLkgSnapshot(pricingData);
+    } catch {}
+    try {
       window.dispatchEvent(new CustomEvent('hybrid:early-access-refresh'));
     } catch {}
   }, []);
@@ -953,15 +964,21 @@ export default function App() {
           localStorage.removeItem('hybrid_job_posting_pricing');
         } catch {}
       } else {
-        setCampaignConfig((current) => ({ ...current, placementOptions: [], durationPresets: [] }));
+        const lkgPricing = readPricingLkgSnapshot();
+        if (lkgPricing) {
+          applyAuthoritativePricing(lkgPricing);
+          setIsPricingReady(true);
+        }
         setPricingLoadError(res?.message || 'Failed to load authoritative pricing configuration from server.');
-        setIsPricingReady(false);
       }
     } catch (err: any) {
       console.error('[App] Failed to load pricing configuration from backend /api/pricing:', err);
-      setCampaignConfig((current) => ({ ...current, placementOptions: [], durationPresets: [] }));
+      const lkgPricing = readPricingLkgSnapshot();
+      if (lkgPricing) {
+        applyAuthoritativePricing(lkgPricing);
+        setIsPricingReady(true);
+      }
       setPricingLoadError(err?.message || 'Failed to load authoritative pricing configuration from server.');
-      setIsPricingReady(false);
     } finally {
       setIsPricingLoading(false);
     }
@@ -1605,7 +1622,13 @@ export default function App() {
     } catch {}
     return [];
   });
-  const [liveJobsTotal, setLiveJobsTotal] = useState<number | null>(null);
+  const [liveJobsTotal, setLiveJobsTotal] = useState<number | null>(() => {
+    try {
+      const cachedTotal = Number(sessionStorage.getItem('hybrid_fast_jobs_total'));
+      if (Number.isFinite(cachedTotal) && cachedTotal > 0) return cachedTotal;
+    } catch {}
+    return null;
+  });
   const [isBackgroundSyncingJobs, setIsBackgroundSyncingJobs] = useState<boolean>(false);
   const jobBatchFetchSeqRef = useRef<number>(0);
   const [priorityJobs, setPriorityJobs] = useState<Job[]>([]); // STEP 66-B.1
@@ -1727,6 +1750,9 @@ export default function App() {
         }
         try {
           sessionStorage.setItem('hybrid_fast_jobs_cache', JSON.stringify(accumulatedJobs.slice(0, 50)));
+          if (Number.isFinite(reportedTotal) && reportedTotal >= 0) {
+            sessionStorage.setItem('hybrid_fast_jobs_total', String(reportedTotal));
+          }
         } catch {}
 
         // The first public jobs batch is now usable. Release the page-level loading
@@ -5073,8 +5099,13 @@ export default function App() {
     </div>
   ) : null;
 
-  const hasHeroSectionEnabled = (landingConfig.sections || []).some((sec) => sec.isEnabled && sec.id === 'hero');
-  const earlyAccessPosition = earlyAccessConfig?.displayPosition || earlyAccessConfig?.displayLocation || 'above_filters';
+  const earlyAccessPosition = (earlyAccessConfig?.displayPosition || earlyAccessConfig?.displayLocation || 'above_filters') as 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements';
+  const earlyAccessHostSectionId =
+    earlyAccessPosition === 'below_hero' ? 'hero'
+      : earlyAccessPosition === 'above_promo' ? 'promo-banners'
+        : earlyAccessPosition === 'above_announcements' ? 'custom-announcements'
+          : 'jobs-feed';
+  const hasEarlyAccessHostSectionEnabled = (landingConfig.sections || []).some((sec) => sec.isEnabled && sec.id === earlyAccessHostSectionId);
   const renderEarlyAccessAt = (
     targetPosition: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements',
     isRootContainer = false
@@ -5352,7 +5383,7 @@ export default function App() {
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
               <div className="space-y-6">
-                {!hasHeroSectionEnabled && renderEarlyAccessAt('below_hero', true)}
+                {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
                 {(landingConfig.sections || [])
                   .filter((sec) => sec.isEnabled)
                   .sort((a, b) => a.order - b.order)
@@ -5587,6 +5618,8 @@ export default function App() {
                             onOpenCountryModal={() => setShowCountryModal(true)}
                             mobileColumns={landingConfig.mobileFilterColumns || 2}
                             showPostsPerPageSelector={landingConfig.showPostsPerPageSelector !== false}
+                            isBackgroundSyncingJobs={isBackgroundSyncingJobs}
+                            liveJobsTotal={liveJobsTotal}
                           />
                           {renderEarlyAccessAt('below_filters')}
 

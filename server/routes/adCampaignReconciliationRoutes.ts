@@ -118,6 +118,7 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
 // Decisions are explicit and separately audited. No action silently fabricates a refund.
 adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, res) => {
   let claimedCampaignId: string | null = null;
+  let claimToken: string | null = null;
   try {
     const campaignId = String(req.params.campaignId || '').trim();
     const action = String(req.body?.action || '');
@@ -130,7 +131,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     // two Super Admin requests from processing different decisions for the same case.
     // A five-minute lease allows recovery if a server process dies mid-decision.
     const claimAt = new Date().toISOString();
-    const claimToken = `${claimAt}-${Math.random().toString(36).slice(2)}`;
+    claimToken = `${claimAt}-${Math.random().toString(36).slice(2)}`;
     const staleLeaseBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
     const claimResult = await withMongoTimeout<any>(collection.updateOne(
       {
@@ -330,7 +331,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
   } finally {
     // Release only a case still owned by this in-flight decision. A resolved case
     // remains resolved; failed/aborted decisions return to the open queue.
-    if (claimedCampaignId) {
+    if (claimedCampaignId && claimToken) {
       try {
         const collection = await getCollection();
         await withMongoTimeout(collection.updateOne(

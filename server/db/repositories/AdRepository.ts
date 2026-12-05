@@ -68,7 +68,8 @@ export interface AdvertisementRecord {
   destinationUrl?: string;
   placement: string;
   status: 'active' | 'pending' | 'expired' | 'paused' | string;
-  approvalStatus?: 'Approved' | 'Pending' | 'Rejected';
+  approvalStatus?: 'Approved' | 'Pending' | 'Rejected' | 'Archived';
+  adminPaymentOverride?: { approvedBy: string; approvedAt: string; reason: string };
   submittedByUserId?: string;
   submittedByUserName?: string;
   submittedByUserEmail?: string;
@@ -78,7 +79,7 @@ export interface AdvertisementRecord {
   durationDisplay?: string;
   targetPages?: string[];
   campaignCostPkr?: number;
-  paymentStatus?: 'Paid' | 'Pending Wallet Deduction' | 'Escrow' | 'Refunded' | 'Exempt' | 'Subscription Credit';
+  paymentStatus?: 'Paid' | 'Pending Wallet Deduction' | 'Escrow' | 'Refunded' | 'Exempt' | 'Subscription Credit' | 'Admin Approved - Payment Unverified';
   escrowStatus?: 'HELD' | 'CAPTURED' | 'RELEASED' | string;
   escrowAmountPkr?: number;
   walletTxId?: string;

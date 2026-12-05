@@ -344,7 +344,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
           { campaignId: claimedCampaignId, status: 'processing', processingToken: claimToken },
           {
             $set: { status: 'open', updatedAt: new Date().toISOString() },
-            $unset: { processingAt: '', processingBy: '', processingToken: '' }
+            $unset: { processingAt: '', processingBy: '', processingToken: '', decisionIntent: '' }
           }
         ), 10000, 'release campaign reconciliation claim');
       } catch (releaseError: any) {

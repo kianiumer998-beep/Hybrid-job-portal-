@@ -602,7 +602,7 @@ export class JobRepository {
         }
       } finally {
         if (cursor && typeof cursor.close === 'function') {
-          await cursor.close().catch(() => {});
+          await Promise.resolve(cursor.close()).catch(() => {});
         }
       }
     } else if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
@@ -610,20 +610,32 @@ export class JobRepository {
       const docsPromise = (async () => {
         for await (const doc of cursor) processDoc(doc);
       })();
-      await withMongoTimeout(
-        docsPromise,
-        20000,
-        'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 1500 }
-      );
+      try {
+        await withMongoTimeout(
+          docsPromise,
+          20000,
+          'jobs list cursor',
+          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await Promise.resolve(cursor.close()).catch(() => {});
+        }
+      }
     } else {
-      const docs = await withMongoTimeout<any[]>(
-        cursor.toArray(),
-        20000,
-        'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 1500 }
-      );
-      for (const doc of docs || []) processDoc(doc);
+      try {
+        const docs = await withMongoTimeout<any[]>(
+          cursor.toArray(),
+          20000,
+          'jobs list',
+          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+        for (const doc of docs || []) processDoc(doc);
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await Promise.resolve(cursor.close()).catch(() => {});
+        }
+      }
     }
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }

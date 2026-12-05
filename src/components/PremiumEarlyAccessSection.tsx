@@ -23,13 +23,25 @@ interface EarlyAccessPreview {
 // in-flight request so the active fallback and configured slot do not duplicate
 // the same database-heavy Early Access endpoint call.
 let earlyAccessFetchInFlight: Promise<any> | null = null;
+let earlyAccessCachedResult: any = null;
+let earlyAccessCachedAt = 0;
+const EARLY_ACCESS_CACHE_TTL_MS = 45000;
 
 function fetchEarlyAccessOnce(): Promise<any> {
+  if (earlyAccessCachedResult && Date.now() - earlyAccessCachedAt < EARLY_ACCESS_CACHE_TTL_MS) {
+    return Promise.resolve(earlyAccessCachedResult);
+  }
   if (!earlyAccessFetchInFlight) {
     earlyAccessFetchInFlight = retryWithBackoff(
       () => api.jobs.getEarlyAccess(),
       { maxAttempts: 2, baseDelayMs: 600 }
-    ).finally(() => {
+    ).then((result) => {
+      if (result && result.success) {
+        earlyAccessCachedResult = result;
+        earlyAccessCachedAt = Date.now();
+      }
+      return result;
+    }).finally(() => {
       earlyAccessFetchInFlight = null;
     });
   }

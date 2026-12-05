@@ -550,13 +550,8 @@ export class JobRepository {
 
     let total = 0;
     const paginatedJobs: any[] = [];
-    let cursor: any = jobsColl.find(query, { maxTimeMS: 15000, batchSize: 200 });
-    if (cursor && typeof cursor.sort === 'function') {
-      cursor = cursor.sort(sort);
-    }
-    if (cursor && typeof cursor.allowDiskUse === 'function') {
-      cursor = cursor.allowDiskUse(true);
-    }
+    const BATCH_SIZE = 200;
+    let processed = 0;
 
     const processDoc = (doc: any) => {
       const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
@@ -585,34 +580,31 @@ export class JobRepository {
       }
     };
 
-    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
-      await withMongoTimeout(
-        (async () => {
-          try {
-            for await (const doc of cursor) {
-              processDoc(doc);
-            }
-          } finally {
-            if (cursor && typeof cursor.close === 'function') {
-              await cursor.close().catch(() => {});
-            }
-          }
-        })(),
-        20000,
-        'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+    // Use bounded MongoDB pages instead of one long-lived cursor. This is the
+    // previously stable scan pattern: each batch has its own timeout, so a
+    // complete count is not discarded merely because the full collection scan
+    // exceeds the former single 20-second cursor deadline.
+    while (true) {
+      const batchCursor = jobsColl
+        .find(query, { maxTimeMS: 15000 })
+        .sort(sort)
+        .skip(processed)
+        .limit(BATCH_SIZE);
+      const batch = await withMongoTimeout<any[]>(
+        batchCursor.toArray(),
+        18000,
+        'jobs list batch',
+        { cursor: batchCursor, collection: 'jobs', slowThresholdMs: 500 }
       );
-    } else {
-      const docs = await withMongoTimeout<any[]>(
-        cursor.toArray(),
-        20000,
-        'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-      for (const doc of docs || []) {
+      if (!Array.isArray(batch) || batch.length === 0) break;
+
+      processed += batch.length;
+      for (const doc of batch) {
         processDoc(doc);
       }
+      if (batch.length < BATCH_SIZE) break;
     }
+
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }
 

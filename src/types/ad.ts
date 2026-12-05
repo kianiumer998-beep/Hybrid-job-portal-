@@ -1694,7 +1694,8 @@ export function isAdCurrentlyRunning(ad: Advertisement, nowIso?: string): boolea
   // Preserve legacy admin-created ads with omitted fields, but never display
   // campaigns explicitly awaiting approval or payment.
   if (ad.approvalStatus && ad.approvalStatus !== 'Approved') return false;
-  if (ad.paymentStatus && !['Paid', 'Exempt', 'Subscription Credit'].includes(ad.paymentStatus)) return false;
+  const hasExplicitAdminPaymentOverride = Boolean(ad.adminPaymentOverride?.approvedAt);
+  if (ad.paymentStatus && !['Paid', 'Exempt', 'Subscription Credit'].includes(ad.paymentStatus) && !hasExplicitAdminPaymentOverride) return false;
 
   // Preserve legacy admin ads with no schedule, but enforce whichever
   // boundary is supplied. A malformed explicit date must fail closed.

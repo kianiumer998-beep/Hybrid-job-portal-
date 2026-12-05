@@ -1392,6 +1392,50 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return c && Array.isArray(c.districts) ? c.districts : [];
   }, [city, formCities]);
 
+  const restorePaidJobDraft = (rawDraft: any) => {
+    if (!rawDraft || typeof rawDraft !== 'object') return;
+    const draft = rawDraft;
+    setTitle(String(draft.title || ''));
+    setCompany(String(draft.company || ''));
+    setJobType(draft.jobType || 'Full-time');
+    setRegion(draft.region || 'Pakistan');
+    setProvince(String(draft.province || ''));
+    setCity(String(draft.city || ''));
+    setDistrict(String(draft.district || ''));
+    setSalary(String(draft.salary || ''));
+    setCurrency(draft.currency || 'PKR');
+    setExperienceLevel(draft.experienceLevel || 'Mid');
+    setDepartment(String(draft.department || ''));
+    setTagsInput(Array.isArray(draft.tags) ? draft.tags.join(', ') : String(draft.tags || ''));
+    setDescription(String(draft.description || ''));
+    setRequirementsInput(Array.isArray(draft.requirements) ? draft.requirements.join('\n') : String(draft.requirements || ''));
+    setSelectedBenefits(Array.isArray(draft.benefits) ? draft.benefits : []);
+    setExternalApplyUrl(String(draft.applicationUrl || ''));
+    setContactEmailOrPhone(String(draft.contactEmailOrPhone || ''));
+    setApplicationDeadline(String(draft.deadlineDate || ''));
+    setJobCategory(draft.isGovtJob ? 'Government Sector' : draft.isNewspaperAd ? 'Newspaper Classified' : 'Private Corporate');
+    setPriorityTier(draft.priorityTier || 'standard');
+    setFutureIntakeDate(String(draft.futureIntakeDate || '2026-11-01'));
+    if (draft.isGovtJob) {
+      const dept = String(draft.govtDepartment || '');
+      setGovtDeptPreset(GOVT_DEPT_OPTIONS.includes(dept as any) ? dept : 'Other (Manual Entry)');
+      setCustomGovtDept(GOVT_DEPT_OPTIONS.includes(dept as any) ? '' : dept);
+      const scale = String(draft.govtScale || '');
+      setGovtScalePreset(GOVT_SCALE_OPTIONS.includes(scale as any) ? scale : 'Other (Manual Entry)');
+      setCustomGovtScale(GOVT_SCALE_OPTIONS.includes(scale as any) ? '' : scale);
+      const cadre = String(draft.govtCategory || '');
+      setGovtCadrePreset(GOVT_CADRE_OPTIONS.includes(cadre as any) ? cadre : 'Other (Manual Entry)');
+      setCustomGovtCadre(GOVT_CADRE_OPTIONS.includes(cadre as any) ? '' : cadre);
+    }
+    if (draft.isNewspaperAd) {
+      const paper = String(draft.newspaperName || '');
+      setNewspaperPreset(NEWSPAPER_OPTIONS.includes(paper as any) ? paper : 'Other (Manual Entry)');
+      setCustomNewspaper(NEWSPAPER_OPTIONS.includes(paper as any) ? '' : paper);
+      setClippingImageUrl(String(draft.clippingImageUrl || ''));
+      setNewspaperDate(String(draft.newspaperDate || ''));
+    }
+  };
+
   const handleJobSubmitInitiate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !description) {
@@ -6458,6 +6502,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         onClick={() => {
                           setLockedJobPurchase(tx);
                           if (snapshot.priorityTier) setPriorityTier(snapshot.priorityTier);
+                          restorePaidJobDraft(snapshot.jobDraftSnapshot);
                           setActiveTab('post-job');
                           setActiveNavId('emp-post');
                         }}

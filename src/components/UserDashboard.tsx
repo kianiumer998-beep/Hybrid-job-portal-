@@ -7290,6 +7290,19 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             pricePkr: Number((jobTopUpTargetTx as any).requestedJobPurchase?.totalCostPkr || 0),
             durationDays: Number((jobTopUpTargetTx as any).requestedJobPurchase?.durationDays || 30)
           } as AttachedDepositPlan}
+          forceFixedAmounts
+          jobPurchase={{
+            requestedPlanId: String((jobTopUpTargetTx as any).requestedPlanId || `job_tier_${(jobTopUpTargetTx as any).requestedJobPurchase?.priorityTier || 'standard'}`),
+            jobPricingOptions: {
+              priorityTier: String((jobTopUpTargetTx as any).requestedJobPurchase?.priorityTier || 'standard'),
+              featured: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.featured),
+              urgent: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.urgent),
+              pinnedTop: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.isPinnedTop),
+              futureJob: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.isFutureJob),
+              vipBundle: Boolean((jobTopUpTargetTx as any).requestedJobPurchase?.vipBundle)
+            },
+            jobDraftSnapshot: ((jobTopUpTargetTx as any).jobPurchaseSnapshot?.jobDraftSnapshot || (jobTopUpTargetTx as any).requestedJobPurchase?.jobDraftSnapshot || {})
+          }}
           currentWalletBalance={Number(currentUser.walletBalance || 0)}
           onClose={() => setJobTopUpTargetTx(null)}
           onDepositWallet={async (depositData) => {

@@ -400,15 +400,26 @@ export class AdRepository {
    * into the public inventory before the schedule check.
    */
   static async getPublicActiveApprovedAsync(filters?: { placement?: string }): Promise<AdvertisementRecord[]> {
+    const hasValidUnverifiedOverride = (ad: any) =>
+      ad?.paymentStatus !== 'Admin Approved - Payment Unverified' ||
+      Boolean(ad?.adminPaymentOverride?.approvedBy && ad?.adminPaymentOverride?.approvedAt && ad?.adminPaymentOverride?.reason);
     if (!usesMongo()) {
       return this.getAll({ status: 'active', placement: filters?.placement })
-        .filter((ad: any) => ad && ad.approvalStatus === 'Approved');
+        .filter((ad: any) => ad && ad.approvalStatus === 'Approved' && hasValidUnverifiedOverride(ad));
     }
     await ensureLegacyAdsMigrated();
-    const query: Record<string, any> = { status: 'active', approvalStatus: 'Approved' };
+    const query: Record<string, any> = {
+      status: 'active',
+      approvalStatus: 'Approved',
+      $or: [
+        { paymentStatus: { $ne: 'Admin Approved - Payment Unverified' } },
+        { adminPaymentOverride: { $exists: true, $ne: null } }
+      ]
+    };
     if (filters?.placement) query.placement = filters.placement;
     const collection = await resolveAdsCollection();
-    return executeAdListQuery(collection, query, true, 12000, 15000, 'public ads list');
+    const ads = await executeAdListQuery(collection, query, true, 12000, 15000, 'public ads list');
+    return ads.filter(hasValidUnverifiedOverride);
   }
 
   /**
@@ -454,6 +465,8 @@ export class AdRepository {
               id: 1,
               status: 1,
               approvalStatus: 1,
+              paymentStatus: 1,
+              adminPaymentOverride: 1,
               scheduledStartAt: 1,
               scheduledEndAt: 1,
               startDate: 1,

@@ -862,6 +862,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   // Per-Job Fee Payment Modal State
   const [showFeeInvoiceModal, setShowFeeInvoiceModal] = useState(false);
+  const [showJobWalletDepositModal, setShowJobWalletDepositModal] = useState(false);
   const [pendingJobData, setPendingJobData] = useState<Job | null>(null);
   const [calculatedPostingFee, setCalculatedPostingFee] = useState<number | null>(null);
   const [isCalculatingFee, setIsCalculatingFee] = useState<boolean>(false);
@@ -1546,9 +1547,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         return;
       }
 
-      // Insufficient wallet balance: keep the existing deposit/proof workflow.
+      // Insufficient wallet balance: top up the wallet using only the
+      // administrator's enabled fixed deposit amounts. The job fee itself is
+      // not used as a custom deposit amount; the user resubmits after approval.
       setPendingJobData(newJob);
-      setShowFeeInvoiceModal(true);
+      setShowJobWalletDepositModal(true);
     } else {
       // Free posting
       await onSubmitJobForApproval(newJob);
@@ -7248,6 +7251,28 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           }}
         />
       )}
+
+      {/* PAID JOB WALLET TOP-UP: ADMIN-CONFIGURED FIXED AMOUNTS ONLY */}
+      <WalletDepositModal
+        isOpen={showJobWalletDepositModal}
+        initialAmount={Math.max(
+          1,
+          Number(calculatedPostingFee ?? totalCalculatedFee) - Math.max(0, Number(currentUser.walletBalance) || 0)
+        )}
+        minDefaultDepositPkr={500}
+        currentWalletBalance={Number(currentUser.walletBalance || 0)}
+        forceFixedAmounts
+        onClose={() => {
+          setShowJobWalletDepositModal(false);
+          setPendingJobData(null);
+        }}
+        onDepositWallet={async (depositData) => {
+          if (onDepositFunds) {
+            return await onDepositFunds(depositData);
+          }
+          return { success: false, message: 'Wallet deposit service is unavailable.' };
+        }}
+      />
 
       {/* PAYMENT TRANSACTION DETAILS & RESUBMIT MODAL */}
       {selectedPaymentTransaction && (

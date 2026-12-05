@@ -587,11 +587,16 @@ export class JobRepository {
     // not have to finish inside one long-lived cursor timeout.
     while (true) {
       let batchCursor: any = jobsColl.find(query, {
-        maxTimeMS: 10000,
+        maxTimeMS: 15000,
         batchSize: JOB_READ_BATCH_SIZE
       });
       if (batchCursor && typeof batchCursor.sort === 'function') {
         batchCursor = batchCursor.sort(sort);
+      }
+      // Match the priority-jobs route: the normal feed can sort a much larger
+      // candidate set, so permit MongoDB to spill the sort to disk when needed.
+      if (batchCursor && typeof batchCursor.allowDiskUse === 'function') {
+        batchCursor = batchCursor.allowDiskUse(true);
       }
       if (batchCursor && typeof batchCursor.skip === 'function') {
         batchCursor = batchCursor.skip(batchOffset);
@@ -602,7 +607,7 @@ export class JobRepository {
 
       const docs = await withMongoTimeout<any[]>(
         batchCursor.toArray(),
-        15000,
+        20000,
         `jobs list batch offset=${batchOffset}`,
         { cursor: batchCursor, collection: 'jobs', slowThresholdMs: 500 }
       );

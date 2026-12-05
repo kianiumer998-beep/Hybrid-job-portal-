@@ -87,6 +87,26 @@ import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './util
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
 import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff } from './utils/portalResilience';
 
+const getJobRegionForLandingFilter = (job: Job): string => {
+  const rawRegion = typeof job?.region === 'string' ? job.region.trim() : '';
+  const aliases: Record<string, string> = {
+    'pakistan': 'Pakistan', 'pk': 'Pakistan',
+    'united arab emirates': 'UAE', 'uae': 'UAE', 'ae': 'UAE',
+    'united states': 'US', 'united states of america': 'US', 'usa': 'US', 'us': 'US',
+    'united kingdom': 'UK', 'great britain': 'UK', 'uk': 'UK', 'gb': 'UK',
+    'saudi arabia': 'Saudi Arabia', 'ksa': 'Saudi Arabia', 'sa': 'Saudi Arabia',
+    'canada': 'Canada', 'ca': 'Canada',
+    'australia': 'Australia', 'au': 'Australia',
+    'germany': 'Europe', 'france': 'Europe', 'europe': 'Europe',
+    'qatar': 'Qatar', 'qa': 'Qatar', 'oman': 'Oman', 'om': 'Oman',
+    'kuwait': 'Kuwait', 'kw': 'Kuwait', 'bahrain': 'Bahrain', 'bh': 'Bahrain',
+    'global': 'Global', 'global / worldwide': 'Global', 'worldwide': 'Global'
+  };
+  if (rawRegion) return aliases[rawRegion.toLowerCase()] || rawRegion;
+  const country = typeof job?.country === 'string' ? job.country.trim() : '';
+  return country ? (aliases[country.toLowerCase()] || country) : '';
+};
+
 const ADMIN_ROLES = [
   'Super Admin',
   'Admin',
@@ -3096,7 +3116,7 @@ export default function App() {
       }
 
       if (filters.jobType !== 'All' && job.jobType !== filters.jobType) return false;
-      if (filters.region !== 'All' && job.region !== filters.region) return false;
+      if (filters.region !== 'All' && getJobRegionForLandingFilter(job) !== filters.region) return false;
 
       if (filters.region === 'Pakistan') {
         if (filters.province && job.province !== filters.province) return false;

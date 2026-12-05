@@ -176,7 +176,10 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     let candidateJobs: any[] = [];
     if (isMongoConfigured() || process.env.IS_TEST === 'true') {
       try {
-        const result = await JobRepository.getAll({ page: 1, limit: 5000 });
+        // Fetch all eligible candidates in sequential 50-job MongoDB batches.
+        // Each database batch has its own timeout; there is no 1,000/2,000-job
+        // single cursor deadline or hard candidate-count cap.
+        const result = await JobRepository.getAll({ page: 1, limit: 50, allMatching: true });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
         if (isMongoConfigured()) {

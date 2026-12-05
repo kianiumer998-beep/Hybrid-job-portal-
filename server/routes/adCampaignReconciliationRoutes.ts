@@ -185,8 +185,13 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       const paidAmount = Number(payment.escrowAmount ?? payment.amount);
       const supportedType = ['Advertisement', 'Ad Campaign Fee'].includes(String(payment.type)) ||
         (payment.type === 'Wallet Deposit' && Boolean(payment.campaignPurchaseSnapshot));
+      const paymentCampaignRef = String(payment.adIdRef || payment.campaignId || '').trim();
+      const hasConflictingCampaignReference =
+        (payment.adIdRef && String(payment.adIdRef) !== campaignId) ||
+        (payment.campaignId && String(payment.campaignId) !== campaignId) ||
+        paymentCampaignRef !== campaignId;
       if (!supportedType || !expectedOwner || expectedOwner !== paymentOwner ||
-          (payment.adIdRef && String(payment.adIdRef) !== campaignId) ||
+          hasConflictingCampaignReference ||
           !Number.isFinite(amount) || amount <= 0 || paidAmount !== amount) {
         return res.status(409).json({ success: false, message: 'Payment still fails owner, campaign, type or amount verification. No refund was attempted; retain this case for finance review.' });
       }
@@ -231,7 +236,8 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     const decision = { action, reason, actorId: String(req.user?.userId || req.user?.id || ''), actorName: String(req.user?.name || 'Super Admin'), at: now, refundReferenceId: refundReferenceId || null };
     const history = [...(Array.isArray(caseDoc.history) ? caseDoc.history : []), decision];
     if (campaign.submittedByUserId) {
-      const notificationId = `notif-campaign-reconciliation-${campaignId}-${action}-${now}`;
+      // Stable event key makes retries after a partial failure notification-idempotent.
+      const notificationId = `notif-campaign-reconciliation-${campaignId}-${action}`;
       try {
         await NotificationRepository.createAsync({
           userId: String(campaign.submittedByUserId),

@@ -120,7 +120,9 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
         campaignId,
         $or: [
           { status: 'open' },
-          { status: 'processing', processingAt: { $lt: staleLeaseBefore } }
+          // A crashed request may be reclaimed only if it never wrote a decision intent.
+          // Once intent exists, automatic retry could repeat a wallet/refund side effect.
+          { status: 'processing', processingAt: { $lt: staleLeaseBefore }, decisionIntent: { $exists: false } }
         ]
       },
       { $set: { status: 'processing', processingAt: claimAt, processingBy: String(req.user?.userId || req.user?.id || 'Super Admin'), processingToken: claimToken } }
@@ -131,6 +133,22 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     claimedCampaignId = campaignId;
     const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId, status: 'processing', processingToken: claimToken }), 10000, 'read claimed reconciliation case')) as any;
     if (!caseDoc) return res.status(409).json({ success: false, message: 'The reconciliation case could not be claimed. Refresh and review its status.' });
+    const decisionIntent = {
+      action,
+      reason,
+      actorId: String(req.user?.userId || req.user?.id || ''),
+      actorName: String(req.user?.name || 'Super Admin'),
+      startedAt: claimAt,
+      claimToken,
+      stage: 'started'
+    };
+    const intentResult = await withMongoTimeout<any>(collection.updateOne(
+      { campaignId, status: 'processing', processingToken: claimToken, decisionIntent: { $exists: false } },
+      { $set: { decisionIntent, updatedAt: claimAt } }
+    ), 10000, 'persist reconciliation decision intent');
+    if (!intentResult?.modifiedCount) {
+      return res.status(409).json({ success: false, message: 'A previous decision attempt needs review. No new financial action was started.' });
+    }
     const campaign = await AdRepository.getByIdAsync(campaignId);
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
@@ -233,7 +251,17 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     }
 
     if (!updatedCampaign) return res.status(503).json({ success: false, message: 'Campaign decision could not be saved.' });
-    const now = new Date().toISOString();
+    // Record the primary campaign mutation before notification/history finalization.
+    // If finalization later fails, the case is quarantined for manual review, not retried.
+    const mutationRecordedAt = new Date().toISOString();
+    const stageResult = await withMongoTimeout<any>(collection.updateOne(
+      { campaignId, status: 'processing', processingToken: claimToken },
+      { $set: { 'decisionIntent.stage': 'campaign_updated', 'decisionIntent.campaignUpdatedAt': mutationRecordedAt, updatedAt: mutationRecordedAt } }
+    ), 10000, 'record reconciliation campaign mutation');
+    if (!stageResult?.modifiedCount) {
+      throw new Error('Campaign update may have completed but its reconciliation journal could not be updated. Case requires manual finance review; do not retry.');
+    }
+    const now = mutationRecordedAt;
     const decision = { action, reason, actorId: String(req.user?.userId || req.user?.id || ''), actorName: String(req.user?.name || 'Super Admin'), at: now, refundReferenceId: refundReferenceId || null };
     const history = [...(Array.isArray(caseDoc.history) ? caseDoc.history : []), decision];
     if (campaign.submittedByUserId) {
@@ -263,7 +291,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     const closeResult = await withMongoTimeout<any>(collection.updateOne(
       { campaignId, status: 'processing', processingToken: claimToken },
       {
-        $set: { status: 'resolved', decision, history, updatedAt: now },
+        $set: { status: 'resolved', decision, history, decisionIntent: { ...decisionIntent, stage: 'resolved', campaignUpdatedAt: mutationRecordedAt, resolvedAt: now, refundReferenceId: refundReferenceId || null }, updatedAt: now },
         $unset: { processingAt: '', processingBy: '', processingToken: '' }
       }
     ), 10000, 'close reconciliation case');
@@ -273,7 +301,39 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } }, 'Campaign Reconciliation Decision');
     return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null, ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {
-    return res.status(503).json({ success: false, message: error?.message || 'Reconciliation decision failed. Review the case before retrying.' });
+    // Never return an uncertain financial decision to the open queue. A refund or
+    // campaign mutation may already have succeeded even if a later DB write failed.
+    if (claimedCampaignId) {
+      try {
+        const collection = await getCollection();
+        const reviewAt = new Date().toISOString();
+        await withMongoTimeout(collection.updateOne(
+          { campaignId: claimedCampaignId, status: 'processing', processingToken: claimToken },
+          {
+            $set: {
+              status: 'needs_review',
+              reviewRequiredAt: reviewAt,
+              reviewError: String(error?.message || 'Unknown reconciliation failure').slice(0, 1000),
+              updatedAt: reviewAt,
+              'decisionIntent.stage': 'needs_review'
+            },
+            $push: {
+              history: {
+                action: 'decision_needs_review',
+                reason: String(error?.message || 'Decision finalization failed').slice(0, 1000),
+                actorId: String(req.user?.userId || req.user?.id || ''),
+                actorName: String(req.user?.name || 'Super Admin'),
+                at: reviewAt
+              }
+            },
+            $unset: { processingAt: '', processingBy: '', processingToken: '' }
+          }
+        ), 10000, 'quarantine uncertain reconciliation decision');
+      } catch (journalError: any) {
+        console.error('[Campaign Reconciliation] CRITICAL: decision journal could not be quarantined:', journalError?.message || journalError);
+      }
+    }
+    return res.status(503).json({ success: false, needsReview: Boolean(claimedCampaignId), message: error?.message || 'Reconciliation decision failed. The case may require manual finance review; do not retry.' });
   } finally {
     // Release only a case still owned by this in-flight decision. A resolved case
     // remains resolved; failed/aborted decisions return to the open queue.
@@ -284,7 +344,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
           { campaignId: claimedCampaignId, status: 'processing', processingToken: claimToken },
           {
             $set: { status: 'open', updatedAt: new Date().toISOString() },
-            $unset: { processingAt: '', processingBy: '' }
+            $unset: { processingAt: '', processingBy: '', processingToken: '' }
           }
         ), 10000, 'release campaign reconciliation claim');
       } catch (releaseError: any) {

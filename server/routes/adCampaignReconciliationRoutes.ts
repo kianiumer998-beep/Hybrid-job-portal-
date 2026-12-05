@@ -5,6 +5,8 @@ import { PaymentRepository } from '../db/repositories/PaymentRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { requireAuth } from '../auth/authManager';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
 
 export const adCampaignReconciliationRouter = Router();
 const COLLECTION = 'ad_campaign_reconciliation';
@@ -119,6 +121,26 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       const endMs = campaign.scheduledEndAt ? Date.parse(String(campaign.scheduledEndAt).replace(' ', 'T')) : NaN;
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
         return res.status(409).json({ success: false, message: 'Campaign has no valid approved schedule. Fix its schedule before approving with an unverified payment.' });
+      }
+      // Keep the existing paid window unchanged and reject an override that would exceed
+      // the admin-configured placement capacity. Never silently move or extend this campaign.
+      const [pricing, allAds] = await Promise.all([
+        PricingRepository.get(),
+        AdRepository.getAllAsync(undefined, { includeCreativeImage: false })
+      ]);
+      const placementOptions = pricing?.campaignCustomizationConfig?.placementOptions;
+      const placementOption = Array.isArray(placementOptions)
+        ? placementOptions.find((option: any) => String(option?.id || '') === String(campaign.placement || ''))
+        : undefined;
+      const maxConcurrentSlots = Number(placementOption?.maxConcurrentSlots ?? 1);
+      const scheduleCheck = resolveCampaignSchedule({
+        ads: allAds,
+        campaign,
+        maxConcurrentSlots,
+        now: new Date(Math.min(Date.now(), startMs))
+      });
+      if (Date.parse(scheduleCheck.startAt) !== startMs || Date.parse(scheduleCheck.endAt) !== endMs) {
+        return res.status(409).json({ success: false, message: 'The existing campaign window conflicts with placement capacity or duration settings. Resolve the schedule before approving.' });
       }
       // Explicit Super Admin override: campaign is activated, but the payment is never marked Paid.
       updatedCampaign = await AdRepository.updateAsync(campaignId, {

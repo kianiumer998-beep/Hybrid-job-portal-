@@ -2052,17 +2052,21 @@ export class PaymentRepository {
     if (!cleanId) throw new Error('Job posting payment transaction reference is required.');
     const tx = await this.getByIdAsync(cleanId);
     const isEscrowJobPurchase = Boolean(tx && tx.type === 'Wallet Deposit' && tx.jobPurchaseSnapshot);
+    const isEscrowBackedWalletJobPosting = Boolean(
+      tx && tx.type === 'Job Posting' &&
+      (['HELD', 'CAPTURED', 'RELEASED'].includes(String(tx.escrowStatus || '')) || tx.jobContentRefunded === true)
+    );
     if (!tx || (!['Job Posting', 'Job Posting Fee'].includes(String(tx.type)) && !isEscrowJobPurchase)) {
       throw new Error('The linked job posting payment transaction could not be verified.');
     }
     if (!tx.userId) throw new Error('Job posting payment is missing its user account reference.');
-    const amount = isEscrowJobPurchase
-      ? Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr)
+    const amount = (isEscrowJobPurchase || isEscrowBackedWalletJobPosting)
+      ? Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr || tx.amount)
       : Number(tx.amount);
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('Job posting payment amount is invalid.');
     const now = new Date().toISOString();
 
-    if (isEscrowJobPurchase) {
+    if (isEscrowJobPurchase || isEscrowBackedWalletJobPosting) {
       if (action === 'approve') {
         if (tx.escrowStatus === 'CAPTURED') {
           return { transaction: tx, alreadySettled: true };

@@ -1099,14 +1099,13 @@ transactionRouter.post('/', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid saved Job draft. Please review the form and try again.' });
           }
         }
-        if (!safeJobDraftSnapshot) {
-          return res.status(400).json({ success: false, message: 'The paid Job deposit must include its saved Job draft. Please return to the Job form and submit again.' });
-        }
-        if (String(safeJobDraftSnapshot.priorityTier || tierId) !== tierId) {
+        if (safeJobDraftSnapshot && String(safeJobDraftSnapshot.priorityTier || tierId) !== tierId) {
           return res.status(400).json({ success: false, message: 'The saved Job draft tier does not match the selected paid package. Please review the Job form and try again.' });
         }
-        safeJobDraftSnapshot.priorityTier = tierId;
-        safeJobDraftSnapshot.submittedByUserId = String(effectiveUserId || '');
+        if (safeJobDraftSnapshot) {
+          safeJobDraftSnapshot.priorityTier = tierId;
+          safeJobDraftSnapshot.submittedByUserId = String(effectiveUserId || '');
+        }
         (req as any).requestedJobPurchase = {
           requestedPlanId: requestedJobPlanId,
           priorityTier: tierId,

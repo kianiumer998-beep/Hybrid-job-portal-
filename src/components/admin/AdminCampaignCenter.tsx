@@ -155,6 +155,10 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   const [isReconciliationQueueOpen, setIsReconciliationQueueOpen] = useState(false);
   const [reconciliationCases, setReconciliationCases] = useState<any[]>([]);
   const [isReconciliationQueueLoading, setIsReconciliationQueueLoading] = useState(false);
+  const [pendingReconciliationCase, setPendingReconciliationCase] = useState<any | null>(null);
+  const [reconciliationAction, setReconciliationAction] = useState<'approve_unverified' | 'reject_keep_payment' | 'refund_verified' | 'archive'>('reject_keep_payment');
+  const [reconciliationReason, setReconciliationReason] = useState('');
+  const [isDecisionSubmitting, setIsDecisionSubmitting] = useState(false);
 
   // Create / Edit Campaign Modal State
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
@@ -384,23 +388,45 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     setIsReconciliationQueueLoading(false);
   };
 
-  const handleReconciliationQueueDecision = async (caseItem: any) => {
-    const action = window.prompt('Decision: approve_unverified, reject_keep_payment, refund_verified, or archive');
-    if (!action?.trim()) return;
-    if (!['approve_unverified', 'reject_keep_payment', 'refund_verified', 'archive'].includes(action.trim())) {
-      alert('Invalid decision. Case remains open.');
-      return;
+  const handleReconciliationQueueDecision = (caseItem: any) => {
+    if (!caseItem || caseItem.status !== 'open') return;
+    setPendingReconciliationCase(caseItem);
+    setReconciliationAction('reject_keep_payment');
+    setReconciliationReason('');
+  };
+
+  const handleSubmitReconciliationDecision = async () => {
+    if (!pendingReconciliationCase || !reconciliationReason.trim() || isDecisionSubmitting) return;
+    const campaignLabel = String(pendingReconciliationCase.campaignTitle || pendingReconciliationCase.campaignId);
+    const actionLabels: Record<string, string> = {
+      approve_unverified: 'Approve while payment remains unverified',
+      reject_keep_payment: 'Reject campaign without refund',
+      refund_verified: 'Refund verified payment',
+      archive: 'Archive campaign (only if all funds are settled)'
+    };
+    const confirmation = window.confirm(
+      `Confirm Super Admin decision?\n\nCampaign: ${campaignLabel}\nCampaign ID: ${pendingReconciliationCase.campaignId}\nPayment ID: ${pendingReconciliationCase.paymentId || 'Not linked'}\nAmount: PKR ${Number(pendingReconciliationCase.campaignAmountPkr || 0).toLocaleString()}\nAction: ${actionLabels[reconciliationAction]}\n\nThis action may change campaign or wallet/payment state and will be audited.`
+    );
+    if (!confirmation) return;
+    setIsDecisionSubmitting(true);
+    try {
+      const result: any = await api.ads.decideReconciliationCase(
+        String(pendingReconciliationCase.campaignId), reconciliationAction, reconciliationReason.trim()
+      );
+      if (!result?.success) {
+        alert(result?.message || 'Decision was not completed. Review the case status before retrying.');
+        if (result?.needsReview) setPendingReconciliationCase(null);
+        await handleLoadReconciliationQueue();
+        return;
+      }
+      setPendingReconciliationCase(null);
+      setReconciliationReason('');
+      await handleLoadReconciliationQueue();
+      await onReload?.();
+      alert('Decision saved and recorded.');
+    } finally {
+      setIsDecisionSubmitting(false);
     }
-    const reason = window.prompt('Decision reason (required):');
-    if (!reason?.trim()) return;
-    const result: any = await api.ads.decideReconciliationCase(String(caseItem.campaignId), action.trim() as any, reason.trim());
-    if (!result?.success) {
-      alert(result?.message || 'Decision was not completed. Case remains available for review.');
-      return;
-    }
-    alert('Decision saved.');
-    await handleLoadReconciliationQueue();
-    await onReload?.();
   };
 
   const handleOpenFinanceReconciliation = async (ad: Advertisement) => {
@@ -411,29 +437,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       alert(opened?.message || 'Could not open reconciliation case. Only Super Admin can do this.');
       return;
     }
-    const action = window.prompt(
-      'Case opened. Enter one decision: approve_unverified, reject_keep_payment, refund_verified, or archive. Leave blank to keep it in the queue.'
-    );
-    if (!action?.trim()) {
-      alert('Campaign is safely queued for reconciliation. No financial action was taken.');
-      return;
-    }
-    if (!['approve_unverified', 'reject_keep_payment', 'refund_verified', 'archive'].includes(action.trim())) {
-      alert('Invalid decision. The case remains open and unchanged.');
-      return;
-    }
-    const decisionReason = window.prompt('Enter the reason for this Super Admin decision:');
-    if (!decisionReason?.trim()) {
-      alert('Decision cancelled. The case remains open.');
-      return;
-    }
-    const result: any = await api.ads.decideReconciliationCase(ad.id, action.trim() as any, decisionReason.trim());
-    if (!result?.success) {
-      alert(result?.message || 'Decision could not be completed. The case remains available for review.');
-      return;
-    }
-    alert('Reconciliation decision saved successfully.');
-    await onReload?.();
+    await handleLoadReconciliationQueue();
+    alert('Campaign added to the finance queue. No payment or campaign status was changed.');
   };
 
   const handleOpenCreate = () => {
@@ -761,17 +766,21 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             </div>
           </div>
           {isReconciliationQueueLoading ? <p className="text-xs text-slate-400">Loading cases...</p> :
-            reconciliationCases.filter((item) => item.status === 'open').length === 0
-              ? <p className="text-xs text-slate-400">No open reconciliation cases.</p>
-              : reconciliationCases.filter((item) => item.status === 'open').map((item) => (
+            reconciliationCases.filter((item) => item.status !== 'resolved').length === 0
+              ? <p className="text-xs text-slate-400">No unresolved reconciliation cases.</p>
+              : reconciliationCases.filter((item) => item.status !== 'resolved').map((item) => (
                 <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-white">{item.campaignTitle || item.campaignId}</div>
                     <div className="text-[11px] text-slate-400 break-all">Campaign: {item.campaignId} · Payment: {item.paymentId || 'Not linked'}</div>
                     <div className="text-[11px] text-amber-200">PKR {Number(item.campaignAmountPkr || 0).toLocaleString()} · {item.reason}</div>
                     <div className="text-[10px] text-slate-500">Payment owner: {item.paymentOwnerId || 'Unknown'} · Type: {item.paymentType || 'Unknown'} · Escrow: {item.paymentEscrowStatus || 'Unknown'}</div>
+                    {item.status === 'needs_review' && <div className="mt-1 text-[11px] font-bold text-rose-300">MANUAL REVIEW REQUIRED — do not retry this financial decision. {item.reviewError || ''}</div>}
+                    {item.status === 'processing' && <div className="mt-1 text-[11px] font-bold text-amber-300">PROCESSING / RECOVERY CHECK REQUIRED — no second decision is allowed.</div>}
                   </div>
-                  <button type="button" onClick={() => void handleReconciliationQueueDecision(item)} className="shrink-0 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-bold">Record Decision</button>
+                  {item.status === 'open'
+                    ? <button type="button" onClick={() => handleReconciliationQueueDecision(item)} className="shrink-0 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-bold">Review Decision</button>
+                    : <span className="shrink-0 text-[10px] uppercase font-bold text-rose-300">{item.status.replace('_', ' ')}</span>}
                 </div>
               ))}
         </div>
@@ -1952,6 +1961,45 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       {/* ========================================================================= */}
       {/* 5. GRANULAR DATE RANGE EDIT MODAL                                         */}
       {/* ========================================================================= */}
+      {pendingReconciliationCase && (
+        <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-slate-900 p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-white">Confirm Finance Decision</h3>
+                <p className="mt-1 text-xs text-slate-400">This action is restricted to Super Admin and is permanently audited.</p>
+              </div>
+              <button type="button" disabled={isDecisionSubmitting} onClick={() => setPendingReconciliationCase(null)} className="rounded-lg bg-slate-800 p-2 text-slate-300 disabled:opacity-50"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs">
+              <div><span className="text-slate-500">Campaign</span><div className="font-bold text-white break-all">{pendingReconciliationCase.campaignTitle || pendingReconciliationCase.campaignId}</div></div>
+              <div><span className="text-slate-500">Amount</span><div className="font-bold text-amber-200">PKR {Number(pendingReconciliationCase.campaignAmountPkr || 0).toLocaleString()}</div></div>
+              <div><span className="text-slate-500">Campaign ID</span><div className="text-slate-300 break-all">{pendingReconciliationCase.campaignId}</div></div>
+              <div><span className="text-slate-500">Payment ID</span><div className="text-slate-300 break-all">{pendingReconciliationCase.paymentId || 'Not linked'}</div></div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">Decision</label>
+              <select value={reconciliationAction} onChange={(e) => setReconciliationAction(e.target.value as any)} disabled={isDecisionSubmitting} className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                <option value="approve_unverified">Approve — payment remains unverified</option>
+                <option value="reject_keep_payment">Reject — do not refund payment</option>
+                <option value="refund_verified">Refund — only after strict payment verification</option>
+                <option value="archive">Archive — only if funds are settled</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">Reason (required)</label>
+              <textarea rows={3} maxLength={1000} value={reconciliationReason} onChange={(e) => setReconciliationReason(e.target.value)} disabled={isDecisionSubmitting} placeholder="Enter the finance decision reason..." className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+            </div>
+            {reconciliationAction === 'refund_verified' && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-200">Refund will affect the advertiser wallet/payment escrow. Confirm the linked owner, campaign and amount carefully.</p>}
+            {reconciliationAction === 'approve_unverified' && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">Campaign may become active, but its payment will remain explicitly unverified.</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={isDecisionSubmitting} onClick={() => setPendingReconciliationCase(null)} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-slate-300 disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={isDecisionSubmitting || !reconciliationReason.trim()} onClick={() => void handleSubmitReconciliationDecision()} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{isDecisionSubmitting ? 'Saving...' : 'Confirm Decision'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {editingDateAd && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
           <div className="bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">

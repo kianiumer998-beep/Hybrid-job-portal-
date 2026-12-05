@@ -7,6 +7,7 @@ import { NotificationRepository } from '../db/repositories/NotificationRepositor
 import { requireAuth } from '../auth/authManager';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
+import { hasUnsettledCampaignFunds, isExactCampaignPaymentMatch } from '../services/adCampaignReconciliationSafety';
 
 export const adCampaignReconciliationRouter = Router();
 const COLLECTION = 'ad_campaign_reconciliation';
@@ -199,19 +200,8 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       const payment: any = await PaymentRepository.getByIdAsync(paymentId);
       if (!payment) return res.status(409).json({ success: false, message: 'Linked payment was not found. No refund was attempted.' });
       const expectedOwner = String(campaign.submittedByUserId || '');
-      const paymentOwner = String(payment.userId || '');
       const amount = Number(campaign.campaignCostPkr || 0);
-      const paidAmount = Number(payment.escrowAmount ?? payment.amount);
-      const supportedType = ['Advertisement', 'Ad Campaign Fee'].includes(String(payment.type)) ||
-        (payment.type === 'Wallet Deposit' && Boolean(payment.campaignPurchaseSnapshot));
-      const paymentCampaignRef = String(payment.adIdRef || payment.campaignId || '').trim();
-      const hasConflictingCampaignReference =
-        (payment.adIdRef && String(payment.adIdRef) !== campaignId) ||
-        (payment.campaignId && String(payment.campaignId) !== campaignId) ||
-        paymentCampaignRef !== campaignId;
-      if (!supportedType || !expectedOwner || expectedOwner !== paymentOwner ||
-          hasConflictingCampaignReference ||
-          !Number.isFinite(amount) || amount <= 0 || paidAmount !== amount) {
+      if (!isExactCampaignPaymentMatch({ campaignId, expectedOwner, payment, amount })) {
         return res.status(409).json({ success: false, message: 'Payment still fails owner, campaign, type or amount verification. No refund was attempted; retain this case for finance review.' });
       }
       const settlement: any = await PaymentRepository.resolveAdvertisementEscrow(paymentId, 'refund', String(req.user?.name || 'Super Admin'), 'Super Admin', reason);
@@ -226,27 +216,9 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     } else if (action === 'archive') {
       const paymentId = String(campaign.walletTxId || campaign.paymentTransactionId || '').trim();
       const payment: any = paymentId ? await PaymentRepository.getByIdAsync(paymentId) : null;
-      const campaignPaymentStatus = String(campaign.paymentStatus || '').trim().toLowerCase();
-      const campaignEscrowStatus = String(campaign.escrowStatus || '').trim().toUpperCase();
-      const paymentEscrowStatus = String(payment?.escrowStatus || '').trim().toUpperCase();
-      const paymentTransactionStatus = String(payment?.status || '').trim().toLowerCase();
-      const knownSettledCampaignStatuses = new Set(['paid', 'refunded', 'exempt', 'subscription credit']);
-      const activeEscrowStates = new Set(['HELD', 'PENDING', 'SETTLING', 'SETTLING_RELEASE', 'SETTLING_CAPTURE', 'SETTLING_REFUND', 'VERIFICATION_UNCERTAIN', 'UNKNOWN']);
-      const campaignSignalsUnsettledFunds =
-        activeEscrowStates.has(campaignEscrowStatus) ||
-        ['pending', 'pending wallet deduction', 'escrow', 'verification uncertain', 'payment under review'].includes(campaignPaymentStatus) ||
-        (!knownSettledCampaignStatuses.has(campaignPaymentStatus));
-      const paymentSignalsUnsettledFunds = Boolean(payment && (
-        activeEscrowStates.has(paymentEscrowStatus) ||
-        paymentTransactionStatus === 'pending' ||
-        paymentTransactionStatus === 'processing' ||
-        paymentTransactionStatus === 'verification_uncertain' ||
-        (!['success', 'refunded'].includes(paymentTransactionStatus))
-      ));
-      const paymentReferenceUnresolved = Boolean(paymentId && !payment);
-      const missingPaymentWithUnsettledCampaignState = !paymentId && !knownSettledCampaignStatuses.has(campaignPaymentStatus);
-      const hasUnsettledFunds = campaignSignalsUnsettledFunds || paymentSignalsUnsettledFunds || paymentReferenceUnresolved || missingPaymentWithUnsettledCampaignState;
-      if (hasUnsettledFunds) return res.status(409).json({ success: false, message: 'Campaign has pending, uncertain, missing or unsettled payment information. Resolve and verify the linked payment before archiving.' });
+      if (hasUnsettledCampaignFunds(campaign, payment, paymentId)) {
+        return res.status(409).json({ success: false, message: 'Campaign has pending, uncertain, missing or unsettled payment information. Resolve and verify the linked payment before archiving.' });
+      }
       updatedCampaign = await AdRepository.updateAsync(campaignId, { status: 'completed', approvalStatus: 'Archived', archivedAt: new Date().toISOString(), archiveReason: reason });
     }
 

@@ -176,7 +176,9 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     let candidateJobs: any[] = [];
     if (isMongoConfigured() || process.env.IS_TEST === 'true') {
       try {
-        const result = await JobRepository.getAll({ page: 1, limit: 5000 });
+        // JobRepository caps a single page at 1,000 records; request that
+        // explicit maximum rather than passing a misleading larger limit.
+        const result = await JobRepository.getAll({ page: 1, limit: 1000 });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
         if (isMongoConfigured()) {

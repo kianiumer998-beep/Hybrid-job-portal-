@@ -1458,7 +1458,7 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     }
 
     const rawBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? { ...req.body } : {};
-    if (typeof rawBody.imageUrl === 'string' && /^\/api\/ads\/[^/]+\/creative(?:\?|$)/i.test(rawBody.imageUrl.trim())) {
+    if (typeof rawBody.imageUrl === 'string' && /^(?:https?:\/\/[^/]+)?\/api\/ads\/[^/]+\/creative(?:\?|$)/i.test(rawBody.imageUrl.trim())) {
       delete rawBody.imageUrl;
     }
     const updates = rawBody;

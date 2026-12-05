@@ -65,13 +65,29 @@ jobRouter.get('/', async (req, res) => {
     } = req.query as Record<string, string>;
 
     const user = (req as any).user;
-    const pricing = await PricingRepository.get();
+    const { pricing, degraded: pricingDegraded } = await PricingRepository.getResilientReadOnlyConfig();
     const isPrivilegedUser = Boolean(user && ['Super Admin', 'Admin', 'Job Moderator', 'Scraper Manager'].includes(user.role));
-    const isPremium = isPrivilegedUser || await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
-    const hasEarlyAccess = isPrivilegedUser || await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
+    let isPremium = isPrivilegedUser;
+    let hasEarlyAccess = isPrivilegedUser;
+    if (!isPrivilegedUser && user) {
+      try {
+        isPremium = await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
+      } catch (err) {
+        console.warn('[Jobs] Authoritative premium check failed; degrading safely to non-premium:', (err as any)?.message || err);
+        isPremium = false;
+      }
+      try {
+        hasEarlyAccess = await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
+      } catch (err) {
+        console.warn('[Jobs] Feature entitlement check failed; degrading safely to locked:', (err as any)?.message || err);
+        hasEarlyAccess = false;
+      }
+    }
 
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const parsedLimit = Math.max(1, parseInt(limit, 10) || 100);
     const result = await JobRepository.getAll({
-      earlyAccessPolicy: { config: pricing.earlyAccess, isPremium: hasEarlyAccess },
+      earlyAccessPolicy: { config: pricing?.earlyAccess, isPremium: hasEarlyAccess },
       search,
       jobType,
       region,
@@ -84,8 +100,8 @@ jobRouter.get('/', async (req, res) => {
       isUrgent: isUrgent === 'true',
       isFeatured: isFeatured === 'true',
       includeExpired: includeExpired === 'true',
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10)
+      page: parsedPage,
+      limit: parsedLimit
     });
 
     let sanitizedJobs = result.jobs;
@@ -111,6 +127,8 @@ jobRouter.get('/', async (req, res) => {
     res.json({
       success: true,
       ...result,
+      totalPages: result.totalPages ?? Math.max(1, Math.ceil((result.total || 0) / parsedLimit)),
+      ...(pricingDegraded ? { pricingDegraded: true } : {}),
       jobs: sanitizedJobs
     });
   } catch (err: any) {
@@ -122,7 +140,13 @@ jobRouter.get('/', async (req, res) => {
 // 1a. Premium Early Access landing data. Job titles/details are returned only to active Premium members.
 jobRouter.get('/early-access', async (req: any, res: any) => {
   try {
-    const pricing = await PricingRepository.get();
+    const { pricing, degraded: pricingDegraded, source: pricingSource } = await PricingRepository.getResilientReadOnlyConfig();
+    if (pricingDegraded && pricingSource === 'failsafe_default') {
+      return res.status(503).json({
+        success: false,
+        message: 'Early access information is temporarily unavailable.'
+      });
+    }
     const config = pricing?.earlyAccess || {};
     const landingConfig = getEarlyAccessLandingConfig(config);
     if (config.enabled !== true || config.showOnLanding === false) {
@@ -152,7 +176,7 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     let candidateJobs: any[] = [];
     if (isMongoConfigured() || process.env.IS_TEST === 'true') {
       try {
-        const result = await JobRepository.getAll({ page: 1, limit: 1000 });
+        const result = await JobRepository.getAll({ page: 1, limit: 5000 });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
         if (isMongoConfigured()) {
@@ -250,13 +274,25 @@ jobRouter.get('/priority', async (req, res) => {
     } = req.query as Record<string, string>;
 
     const user = (req as any).user;
-    const pricing = await PricingRepository.get();
-    const isPremium = await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
     const isPrivilegedUser = Boolean(user && ['Super Admin', 'Admin', 'Job Moderator', 'Scraper Manager'].includes(user.role));
-    const hasEarlyAccess = isPrivilegedUser || await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
+    let isPremium = isPrivilegedUser;
+    let hasEarlyAccess = isPrivilegedUser;
+    if (!isPrivilegedUser && user) {
+      try {
+        isPremium = await JobVisibilityRepository.isUserPremiumAuthoritative(user?.userId || user?.id);
+      } catch {
+        isPremium = false;
+      }
+      try {
+        hasEarlyAccess = await hasActiveSubscriptionFeature(user?.userId || user?.id, 'early_access');
+      } catch {
+        hasEarlyAccess = false;
+      }
+    }
 
     const result = await JobRepository.getPriorityPlacementJobs({
-      earlyAccessPolicy: { config: pricing.earlyAccess, isPremium: hasEarlyAccess },
+      earlyAccessPolicy: { config: pricing?.earlyAccess, isPremium: hasEarlyAccess },
       search,
       jobType,
       region,

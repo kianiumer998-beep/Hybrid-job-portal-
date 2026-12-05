@@ -823,6 +823,9 @@ function withComputedSubscriptionPrices(pricing: any): any {
 export class PricingRepository {
   private static mockCollection: any = null;
   private static inFlightGetPromise: Promise<any> | null = null;
+  private static lastKnownGoodSettings: any = null;
+  private static readRouteCache: { data: any; fetchedAt: number } | null = null;
+  private static readonly READ_ROUTE_CACHE_TTL_MS = 15_000;
 
   /**
    * Test-only helper to exercise MongoDB query/update/failure behavior without mutating a live database.
@@ -833,6 +836,15 @@ export class PricingRepository {
       throw new Error('Security violation: Mock collection injection is strictly prohibited outside test mode (IS_TEST !== true).');
     }
     PricingRepository.mockCollection = coll;
+    PricingRepository.inFlightGetPromise = null;
+    PricingRepository.lastKnownGoodSettings = null;
+    PricingRepository.readRouteCache = null;
+  }
+
+  static clearReadCacheForTests(): void {
+    if (process.env.IS_TEST !== 'true') return;
+    PricingRepository.lastKnownGoodSettings = null;
+    PricingRepository.readRouteCache = null;
     PricingRepository.inFlightGetPromise = null;
   }
 
@@ -868,16 +880,22 @@ export class PricingRepository {
             { collection: 'payment_settings', slowThresholdMs: 300 }
           );
           if (doc && doc.settings) {
-            return {
+            const hydrated = {
               ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), doc.settings)),
               isPersistedToMongo: true
             };
+            PricingRepository.lastKnownGoodSettings = hydrated;
+            PricingRepository.readRouteCache = { data: hydrated, fetchedAt: Date.now() };
+            return hydrated;
           }
-          return {
+          const initialFallback = {
             ...withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), PricingRepository.mockCollection ? {} : Database.getPricing())),
             isPersistedToMongo: false,
             isFirstRun: true
           };
+          PricingRepository.lastKnownGoodSettings = initialFallback;
+          PricingRepository.readRouteCache = { data: initialFallback, fetchedAt: Date.now() };
+          return initialFallback;
         } catch (err: any) {
           console.warn('[PricingRepository] MongoDB fetch failed:', err.message);
           throw new Error(`Authoritative configuration database is unavailable: ${err.message}`);
@@ -890,7 +908,69 @@ export class PricingRepository {
       PricingRepository.inFlightGetPromise = fetchPromise;
       return fetchPromise;
     }
-    return withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), Database.getPricing()));
+    const localPricing = withComputedSubscriptionPrices(deepMergePricing(buildAuthoritativeDefaults(), Database.getPricing()));
+    PricingRepository.lastKnownGoodSettings = localPricing;
+    PricingRepository.readRouteCache = { data: localPricing, fetchedAt: Date.now() };
+    return localPricing;
+  }
+
+  /**
+   * Non-financial resilient pricing read for public job listing / Early Access routes.
+   * Uses bounded short-lived cache in non-test traffic and immediately reflects update() calls.
+   * On transient MongoDB failures, preserves last-known-good admin configuration or falls back
+   * to a conservative fail-safe Early Access policy (locking <24h scraped/user jobs while keeping
+   * ordinary public jobs available).
+   */
+  static async getResilientReadOnlyConfig(): Promise<{
+    pricing: any;
+    degraded: boolean;
+    source: 'authoritative' | 'read_cache' | 'last_known_good' | 'failsafe_default';
+  }> {
+    if (
+      process.env.IS_TEST !== 'true' &&
+      PricingRepository.readRouteCache &&
+      Date.now() - PricingRepository.readRouteCache.fetchedAt < PricingRepository.READ_ROUTE_CACHE_TTL_MS
+    ) {
+      return {
+        pricing: PricingRepository.readRouteCache.data,
+        degraded: false,
+        source: 'read_cache'
+      };
+    }
+
+    try {
+      const authoritative = await PricingRepository.get();
+      return {
+        pricing: authoritative,
+        degraded: false,
+        source: 'authoritative'
+      };
+    } catch (err: any) {
+      if (PricingRepository.lastKnownGoodSettings) {
+        console.warn('[PricingRepository] Serving last-known-good config for public job read during pricing outage:', err?.message || err);
+        return {
+          pricing: PricingRepository.lastKnownGoodSettings,
+          degraded: true,
+          source: 'last_known_good'
+        };
+      }
+      console.warn('[PricingRepository] Serving conservative fail-safe Early Access policy during cold pricing outage:', err?.message || err);
+      const defaults = withComputedSubscriptionPrices(buildAuthoritativeDefaults());
+      return {
+        pricing: {
+          ...defaults,
+          earlyAccess: {
+            ...(defaults.earlyAccess || {}),
+            enabled: true,
+            sourceTypes: ['scraped', 'user_posted'],
+            durationHours: Number(defaults.earlyAccess?.durationHours || 24),
+            showOnLanding: true
+          }
+        },
+        degraded: true,
+        source: 'failsafe_default'
+      };
+    }
   }
 
   /**
@@ -1650,6 +1730,8 @@ export class PricingRepository {
     if (!(process.env.IS_TEST === 'true' && PricingRepository.mockCollection !== null)) {
       Database.savePricing(updated);
     }
+    PricingRepository.lastKnownGoodSettings = updated;
+    PricingRepository.readRouteCache = { data: updated, fetchedAt: Date.now() };
     return updated;
   }
 

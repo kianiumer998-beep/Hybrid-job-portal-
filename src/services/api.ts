@@ -1,6 +1,11 @@
 // Centralized Production API Service for Hybrid Job Portal
 import type { BroadcastCampaign, SafeCommunicationProviderConfig, UpdateCommunicationProviderPayload } from '../types/adminSuite';
 import type { CustomFormField, JobPostingFeeLog, Subscriber } from '../types/job';
+import { resolveCampaignMediaUrl as resolveMediaUrlImpl } from '../utils/portalResilience';
+
+export function resolveCampaignMediaUrl(rawUrl?: string | null, apiBaseOverride?: string): string | undefined {
+  return resolveMediaUrlImpl(rawUrl, apiBaseOverride ?? getResolvedApiBase());
+}
 
 /**
  * Deterministic API base resolution for HybridJobs.
@@ -204,7 +209,10 @@ export const api = {
       return safeFetchJson(`${API_BASE}/jobs/priority${qs ? `?${qs}` : ''}`, { headers: getAuthHeader() });
     },
     async getEarlyAccess() {
-      return safeFetchJson(`${API_BASE}/jobs/early-access`, { headers: getAuthHeader() });
+      return safeFetchJson(`${API_BASE}/jobs/early-access`, {
+        cache: 'no-store',
+        headers: getAuthHeader()
+      });
     },
     async getAdminAll(params?: { page?: number; limit?: number; livePage?: number; pendingPage?: number; status?: string; source?: string; owner?: string; scraper?: string; search?: string; visibility?: string }) {
       const queryObj: Record<string, string> = {};
@@ -469,7 +477,7 @@ export const api = {
   // --- PRICING ---
   pricing: {
     async get() {
-      return safeFetchJson(`${API_BASE}/pricing`);
+      return safeFetchJson(`${API_BASE}/pricing`, { cache: 'no-store' });
     },
     async calculateJob(options: any) {
       return safeFetchJson(`${API_BASE}/pricing/calculate-job`, {

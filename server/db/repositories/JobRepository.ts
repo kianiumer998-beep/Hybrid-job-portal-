@@ -296,7 +296,7 @@ export class JobRepository {
   /**
    * Reads all approved / active jobs directly from MongoDB with filtering, sorting, and pagination.
    */
-  static async getAll(filter: JobFilterOptions = {}): Promise<{ jobs: any[]; total: number; page: number; limit: number }> {
+  static async getAll(filter: JobFilterOptions = {}): Promise<{ jobs: any[]; total: number; page: number; limit: number; totalPages?: number }> {
     const page = Math.max(1, filter.page || 1);
     const limit = Math.min(1000, Math.max(1, filter.limit || 100));
     const skip = (page - 1) * limit;
@@ -369,7 +369,7 @@ export class JobRepository {
 
       const total = processedJobs.length;
       const paginatedJobs = processedJobs.slice(skip, skip + limit);
-      return { jobs: paginatedJobs, total, page, limit };
+      return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
     }
 
     // Production MongoDB Path
@@ -613,7 +613,7 @@ export class JobRepository {
         processDoc(doc);
       }
     }
-    return { jobs: paginatedJobs, total, page, limit };
+    return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }
 
   /**

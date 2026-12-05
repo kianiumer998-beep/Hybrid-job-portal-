@@ -27,6 +27,8 @@ interface WalletDepositPayload {
   depositBankOrWalletName?: string;
   proofNote?: string;
   requestedPlanId?: string;
+  jobPricingOptions?: Record<string, any>;
+  jobDraftSnapshot?: Record<string, any>;
 }
 
 export interface AttachedDepositPlan {
@@ -44,6 +46,8 @@ interface WalletDepositModalProps {
   currentWalletBalance?: number;
   /** Require admin-configured fixed deposit amounts, hiding custom amount entry. */
   forceFixedAmounts?: boolean;
+  /** Job-only purchase metadata; omitted for standard wallet and campaign deposits. */
+  jobPurchase?: { requestedPlanId: string; jobPricingOptions: Record<string, any>; jobDraftSnapshot: Record<string, any> };
   onBackToPlans?: () => void;
   onClose: () => void;
   onDepositWallet: (
@@ -110,6 +114,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
   attachedPlan = null,
   currentWalletBalance = 0,
   forceFixedAmounts = false,
+  jobPurchase,
   onBackToPlans,
   onClose,
   onDepositWallet
@@ -408,7 +413,12 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
         senderPhoneOrAccount: senderPhone.trim() || undefined,
         depositBankOrWalletName: depositAccountDesc,
         proofNote: effectiveProofNote.trim() || undefined,
-        ...(attachedPlan?.id ? { requestedPlanId: attachedPlan.id } : {})
+        ...(attachedPlan?.id ? { requestedPlanId: attachedPlan.id } : {}),
+        ...(jobPurchase ? {
+          requestedPlanId: jobPurchase.requestedPlanId,
+          jobPricingOptions: jobPurchase.jobPricingOptions,
+          jobDraftSnapshot: jobPurchase.jobDraftSnapshot
+        } : {})
       });
 
       if (res && typeof res === 'object' && (res as any).success) {
@@ -466,9 +476,11 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
                 <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
                   {attachedPlan?.id?.startsWith('ad_')
                     ? `Your campaign payment proof is submitted for admin verification. Once approved, PKR ${attachedPlan.pricePkr.toLocaleString()} will be reserved in campaign escrow. Then open Dashboard → Campaigns and tap "Complete Campaign" to submit your ad creative. Your purchased placement and duration will be locked.`
-                    : attachedPlan
-                      ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
-                      : 'Wallet will be credited after admin verification.'}
+                    : attachedPlan?.id?.startsWith('job_tier_')
+                      ? `Your deposit will be credited after admin verification. PKR ${attachedPlan.pricePkr.toLocaleString()} will then be reserved for your selected Job package, and you can complete the saved Job draft.`
+                      : attachedPlan
+                        ? `Once admin verifies this deposit, your wallet is credited and "${attachedPlan.name}" activates automatically if total balance covers PKR ${attachedPlan.pricePkr.toLocaleString()}.`
+                        : 'Wallet will be credited after admin verification.'}
                 </p>
               </div>
             </div>

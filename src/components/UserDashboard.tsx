@@ -7319,7 +7319,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         isOpen={showJobWalletDepositModal}
         initialAmount={Math.max(
           1,
-          Number(calculatedPostingFee ?? totalCalculatedFee) - Math.max(0, Number(currentUser.walletBalance) || 0)
+          Number(calculatedPostingFee || 0) - Math.max(0, Number(currentUser.walletBalance) || 0)
         )}
         minDefaultDepositPkr={500}
         attachedPlan={pendingJobData ? {

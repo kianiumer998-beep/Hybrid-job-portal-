@@ -113,6 +113,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     // two Super Admin requests from processing different decisions for the same case.
     // A five-minute lease allows recovery if a server process dies mid-decision.
     const claimAt = new Date().toISOString();
+    const claimToken = `${claimAt}-${Math.random().toString(36).slice(2)}`;
     const staleLeaseBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
     const claimResult = await withMongoTimeout<any>(collection.updateOne(
       {
@@ -122,13 +123,13 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
           { status: 'processing', processingAt: { $lt: staleLeaseBefore } }
         ]
       },
-      { $set: { status: 'processing', processingAt: claimAt, processingBy: String(req.user?.userId || req.user?.id || 'Super Admin') } }
+      { $set: { status: 'processing', processingAt: claimAt, processingBy: String(req.user?.userId || req.user?.id || 'Super Admin'), processingToken: claimToken } }
     ), 10000, 'claim campaign reconciliation case');
     if (!claimResult?.modifiedCount) {
       return res.status(409).json({ success: false, message: 'This case is already being processed or is no longer open. Refresh the queue before trying again.' });
     }
     claimedCampaignId = campaignId;
-    const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId, status: 'processing' }), 10000, 'read claimed reconciliation case')) as any;
+    const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId, status: 'processing', processingToken: claimToken }), 10000, 'read claimed reconciliation case')) as any;
     if (!caseDoc) return res.status(409).json({ success: false, message: 'The reconciliation case could not be claimed. Refresh and review its status.' });
     const campaign = await AdRepository.getByIdAsync(campaignId);
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
@@ -260,10 +261,10 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       }
     }
     const closeResult = await withMongoTimeout<any>(collection.updateOne(
-      { campaignId, status: 'processing' },
+      { campaignId, status: 'processing', processingToken: claimToken },
       {
         $set: { status: 'resolved', decision, history, updatedAt: now },
-        $unset: { processingAt: '', processingBy: '' }
+        $unset: { processingAt: '', processingBy: '', processingToken: '' }
       }
     ), 10000, 'close reconciliation case');
     if (!closeResult?.modifiedCount) {
@@ -280,7 +281,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       try {
         const collection = await getCollection();
         await withMongoTimeout(collection.updateOne(
-          { campaignId: claimedCampaignId, status: 'processing' },
+          { campaignId: claimedCampaignId, status: 'processing', processingToken: claimToken },
           {
             $set: { status: 'open', updatedAt: new Date().toISOString() },
             $unset: { processingAt: '', processingBy: '' }

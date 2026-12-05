@@ -397,7 +397,8 @@ export class JobRepository {
     assertMongoAvailable();
 
     const query: any = {
-      isSuspended: { $ne: true }    };
+      isSuspended: { $ne: true }
+    };
 
     if (filter.status === 'Expired') {
       const expiredClause = {
@@ -606,37 +607,41 @@ export class JobRepository {
       }
     };
 
-    // Use one sorted MongoDB cursor and consume its driver-managed batches.
-    // This avoids re-running the same sorted query with an ever-growing skip()
-    // for every 50 documents, which repeatedly sorts/scans the same collection.
-    // Apply a timeout to each cursor read (including getMore) rather than one
-    // 20-second timeout for the entire collection scan.
-    let cursor: any = jobsColl.find(query, {
-      maxTimeMS: 15000,
-      batchSize: 200
-    });
-    if (cursor && typeof cursor.sort === 'function') {
-      cursor = cursor.sort(sort);
-    }
-    if (cursor && typeof cursor.allowDiskUse === 'function') {
-      cursor = cursor.allowDiskUse(true);
-    }
+    // Read 50 documents per independent MongoDB request. Each batch receives
+    // its own server-side and client-side timeout so a large collection does
+    // not have to finish inside one long-lived cursor timeout.
+    while (true) {
+      let batchCursor: any = jobsColl.find(query, {
+        maxTimeMS: 15000,
+        batchSize: JOB_READ_BATCH_SIZE
+      });
+      if (batchCursor && typeof batchCursor.sort === 'function') {
+        batchCursor = batchCursor.sort(sort);
+      }
+      // Match the priority-jobs route: the normal feed can sort a much larger
+      // candidate set, so permit MongoDB to spill the sort to disk when needed.
+      if (batchCursor && typeof batchCursor.allowDiskUse === 'function') {
+        batchCursor = batchCursor.allowDiskUse(true);
+      }
+      if (batchCursor && typeof batchCursor.skip === 'function') {
+        batchCursor = batchCursor.skip(batchOffset);
+      }
+      if (batchCursor && typeof batchCursor.limit === 'function') {
+        batchCursor = batchCursor.limit(JOB_READ_BATCH_SIZE);
+      }
 
-    try {
-      while (true) {
-        const doc = await withMongoTimeout<any | null>(
-          cursor.next(),
-          20000,
-          'jobs list cursor read',
-          { cursor, collection: 'jobs', slowThresholdMs: 1500 }
-        );
-        if (!doc) break;
-        processDoc(doc);
-      }
-    } finally {
-      if (cursor && typeof cursor.close === 'function') {
-        await cursor.close().catch(() => {});
-      }
+      const docs = await withMongoTimeout<any[]>(
+        batchCursor.toArray(),
+        20000,
+        `jobs list batch offset=${batchOffset}`,
+        { cursor: batchCursor, collection: 'jobs', slowThresholdMs: 500 }
+      );
+
+      const batch = Array.isArray(docs) ? docs : [];
+      for (const doc of batch) processDoc(doc);
+
+      if (batch.length < JOB_READ_BATCH_SIZE) break;
+      batchOffset += batch.length;
     }
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }
@@ -792,7 +797,8 @@ export class JobRepository {
             $or: [
               { isScraped: true },
               { sourceType: 'scraped' },
-              { scraperSourceId: { $exists: true, $ne: '' } }            ]
+              { scraperSourceId: { $exists: true, $ne: '' } }
+            ]
           });
         } else if (filter.sourceType === 'admin_created') {
           andClauses.push({
@@ -1191,7 +1197,8 @@ export class JobRepository {
     return null;
   }
 
-  /**   * Deletes a job from MongoDB (both live jobs and pending queue).
+  /**
+   * Deletes a job from MongoDB (both live jobs and pending queue).
    */
   static async delete(id: string): Promise<boolean> {
     if (process.env.IS_TEST === 'true' || !isMongoConfigured()) {
@@ -1590,7 +1597,8 @@ export class JobRepository {
       if (cursor && typeof cursor.sort === 'function') {
         try {
           const sorted = cursor.sort({ createdAt: -1, _id: 1 });
-          if (            sorted &&
+          if (
+            sorted &&
             (typeof sorted.hasNext === 'function' ||
               typeof sorted.toArray === 'function' ||
               typeof sorted.limit === 'function')
@@ -1989,7 +1997,8 @@ export class JobRepository {
       const normalized = normalizeMongoJob(candidateDoc);
 
       // 1. Atomically claim ID in registry collection using unique _id index
-      try {        await registryColl.insertOne({ _id: currentId, createdAt: new Date() });
+      try {
+        await registryColl.insertOne({ _id: currentId, createdAt: new Date() });
       } catch (err: any) {
         if (isMongoDuplicateKeyError(err)) {
           lastCollisionErr = err;
@@ -2388,7 +2397,8 @@ export class JobRepository {
     };
 
     if (!isMongoConfigured()) {
-      const pending = Database.getPendingJobs();      const index = pending.findIndex((job: any) => String(job.id) === String(id) && job.status === 'Pending');
+      const pending = Database.getPendingJobs();
+      const index = pending.findIndex((job: any) => String(job.id) === String(id) && job.status === 'Pending');
       if (index < 0) return false;
       const existing = pending[index];
       const history = Array.isArray(existing.moderationHistory) ? existing.moderationHistory : [];
@@ -2788,3 +2798,694 @@ export class JobRepository {
           successCount++;
         } else {
           remainingPending.push(dupJob);
+        }
+      }
+
+      for (const id of duplicateIds) {
+        if (!pending.some((j: any) => j.id === id)) {
+          errors.push({ id, error: `Duplicate job "${id}" was not found in pending queue.` });
+        }
+      }
+
+      Database.savePendingJobs(remainingPending);
+      return { successCount, failureCount: errors.length, errors };
+    }
+
+    assertMongoAvailable();
+    const pendingColl = await getPendingJobsCollection();
+    const jobsColl = await getJobsCollection();
+    let successCount = 0;
+    const errors: { id: string; error: string }[] = [];
+
+    for (const dupId of duplicateIds) {
+      try {
+        const dupDoc = await pendingColl.findOne({ id: dupId });
+        if (!dupDoc) {
+          errors.push({ id: dupId, error: `Duplicate job "${dupId}" was not found in pending queue.` });
+          continue;
+        }
+
+        const isDuplicate = Boolean(
+          dupDoc.isDuplicate === true ||
+          dupDoc.duplicateOfJobId ||
+          dupDoc.duplicateMatchedJob ||
+          dupDoc.duplicateWarning ||
+          dupDoc.duplicateScore ||
+          dupDoc.duplicateMatchReason ||
+          dupDoc.duplicateCategory ||
+          (typeof dupDoc.description === 'string' && dupDoc.description.toLowerCase().includes('duplicate'))
+        );
+
+        if (!isDuplicate) {
+          errors.push({ id: dupId, error: `Job "${dupId}" is not a duplicate. Cannot overwrite original.` });
+          continue;
+        }
+
+        const originalId = dupDoc.duplicateOfJobId || dupDoc.duplicateMatchedJob?.id;
+        if (!originalId) {
+          errors.push({ id: dupId, error: `No original job linked to duplicate "${dupId}". Cannot overwrite.` });
+          continue;
+        }
+
+        if (originalId === dupId) {
+          errors.push({ id: dupId, error: `Duplicate ID and original ID are identical (${dupId}). Operation aborted.` });
+          continue;
+        }
+
+        const originalDoc = await jobsColl.findOne({ id: originalId });
+        if (!originalDoc) {
+          errors.push({ id: dupId, error: `Linked original job "${originalId}" was not found in live listings.` });
+          continue;
+        }
+
+        const now = new Date().toISOString();
+        const {
+          _id,
+          id: _ignoredId,
+          createdAt: _ignoredCreatedAt,
+          applicationsCount: _ignoredAppsCount,
+          isDuplicate: _ignoredDup,
+          duplicateOfJobId: _ignoredDupOf,
+          duplicateMatchedJob: _ignoredMatchedJob,
+          ...replacementData
+        } = dupDoc;
+
+        const updatedOriginal = {
+          ...originalDoc,
+          ...replacementData,
+          id: originalId, // Always keep original ID
+          createdAt: originalDoc.createdAt || now,
+          updatedAt: now,
+          status: 'Approved',
+          verifiedDate: now,
+          isDuplicate: false
+        };
+        delete updatedOriginal._id;
+
+        // Atomically replace the original doc with updated data
+        await jobsColl.replaceOne({ id: originalId }, updatedOriginal);
+
+        // Delete duplicate from pending queue
+        await pendingColl.deleteOne({ id: dupId });
+        successCount++;
+      } catch (err: any) {
+        errors.push({ id: dupId, error: err.message || `Error overwriting original with duplicate "${dupId}".` });
+      }
+    }
+
+    return {
+      successCount,
+      failureCount: errors.length,
+      errors
+    };
+  }
+
+  /**
+   * Scans approved live jobs and moves any that have reached portal expiry to 'Expired' status.
+   * STRICT POLICY:
+   * - Preserves the REAL source application deadline in `deadlineDate`.
+   * - Never modifies the source deadline.
+   * - Uses admin-configurable portal expiry offset (0 / +1 / +2 days).
+   * - Expired jobs remain stored in the database for admin review.
+   */
+  static async scanAndExpireDueJobs(offsetDays: number = 1): Promise<{ expiredCount: number; expiredJobIds: string[] }> {
+    assertMongoAvailable();
+    const jobsColl = await getJobsCollection();
+    const safeOffsetDays = Math.max(0, Math.min(2, offsetDays));
+
+    const activeJobs = await jobsColl.find({
+      isSuspended: { $ne: true },
+      $or: [
+        { status: 'Approved' },
+        { status: { $exists: false } }
+      ],
+      $and: [
+        { isExpired: { $ne: true } },
+        {
+          $or: [
+            { deadlineDate: { $exists: true, $ne: '' } },
+            { deadline: { $exists: true, $ne: '' } },
+            { closingDeadline: { $exists: true, $ne: '' } }
+          ]
+        }
+      ]
+    }).toArray();
+
+    const expiredJobIds: string[] = [];
+    const now = new Date().toISOString();
+
+    for (const job of activeJobs) {
+      if (checkJobExpired(job, safeOffsetDays)) {
+        expiredJobIds.push(job.id);
+      }
+    }
+
+    if (expiredJobIds.length > 0) {
+      await jobsColl.updateMany(
+        { id: { $in: expiredJobIds } },
+        {
+          $set: {
+            status: 'Expired',
+            isExpired: true,
+            expiredAt: now,
+            updatedAt: now
+          }
+        }
+      );
+      console.log(`[JobRepository] Moved ${expiredJobIds.length} jobs to Expired status (offset: +${safeOffsetDays} days). Deadlines preserved.`);
+    }
+
+    return {
+      expiredCount: expiredJobIds.length,
+      expiredJobIds
+    };
+  }
+
+  /**
+   * Restores an Expired job back to Live ('Approved') status.
+   * Preserves the original `deadlineDate` untouched.
+   */
+  static async restoreJobToLive(id: string): Promise<any | null> {
+    assertMongoAvailable();
+    const jobsColl = await getJobsCollection();
+    const now = new Date().toISOString();
+
+    const existing = await jobsColl.findOne({ id });
+    if (!existing) return null;
+
+    const res = await jobsColl.findOneAndUpdate(
+      { id },
+      {
+        $set: {
+          status: 'Approved',
+          isExpired: false,
+          restoredAt: now,
+          updatedAt: now
+        },
+        $unset: {
+          expiredAt: ''
+        }
+      },
+      { returnDocument: 'after', projection: { _id: 0 } }
+    );
+
+    return res ? normalizeMongoJob(res) : null;
+  }
+
+  /**
+   * Bulk restores expired jobs to Live ('Approved') status.
+   * Preserves original `deadlineDate` untouched.
+   */
+  static async bulkRestoreJobs(ids: string[]): Promise<number> {
+    assertMongoAvailable();
+    if (!Array.isArray(ids) || ids.length === 0) return 0;
+    const jobsColl = await getJobsCollection();
+    const now = new Date().toISOString();
+
+    const res = await jobsColl.updateMany(
+      { id: { $in: ids } },
+      {
+        $set: {
+          status: 'Approved',
+          isExpired: false,
+          restoredAt: now,
+          updatedAt: now
+        },
+        $unset: {
+          expiredAt: ''
+        }
+      }
+    );
+
+    return res.modifiedCount || 0;
+  }
+
+  /**
+   * Permanently deletes a job from both live and pending collections.
+   */
+  static async deleteJobPermanently(id: string): Promise<boolean> {
+    assertMongoAvailable();
+    const jobsColl = await getJobsCollection();
+    const pendingColl = await getPendingJobsCollection();
+
+    const res1 = await jobsColl.deleteOne({ id });
+    const res2 = await pendingColl.deleteOne({ id });
+
+    return (res1.deletedCount || 0) > 0 || (res2.deletedCount || 0) > 0;
+  }
+
+  /**
+   * Bulk updates location data (region, province, city, district) for jobs.
+   */
+  static async bulkUpdateLocation(
+    jobIds: string[],
+    locationData: { region?: string; province?: string; city?: string; district?: string }
+  ): Promise<{ successCount: number; errors: any[] }> {
+    assertMongoAvailable();
+    if (!Array.isArray(jobIds) || jobIds.length === 0) {
+      return { successCount: 0, errors: [] };
+    }
+
+    const jobsColl = await getJobsCollection();
+    const pendingColl = await getPendingJobsCollection();
+
+    const updateFields: any = { updatedAt: new Date().toISOString() };
+    if (locationData.region) updateFields.region = locationData.region;
+    if (locationData.province) updateFields.province = locationData.province;
+    if (locationData.city) updateFields.city = locationData.city;
+    if (locationData.district) updateFields.district = locationData.district;
+
+    const res1 = await jobsColl.updateMany({ id: { $in: jobIds } }, { $set: updateFields });
+    const res2 = await pendingColl.updateMany({ id: { $in: jobIds } }, { $set: updateFields });
+
+    const totalModified = (res1.modifiedCount || 0) + (res2.modifiedCount || 0);
+
+    return {
+      successCount: totalModified,
+      errors: []
+    };
+  }
+
+  /**
+   * Retrieves jobs matching an array of IDs from either jobs or pending_jobs collection.
+   */
+  static async getJobsByIds(ids: string[]): Promise<any[]> {
+    if (!Array.isArray(ids) || ids.length === 0) return [];
+    if (!isMongoConfigured()) {
+      const all = [...Database.getJobs(), ...Database.getPendingJobs()];
+      return all.filter(j => ids.includes(j.id));
+    }
+    assertMongoAvailable();
+    const jobsColl = await getJobsCollection();
+    const pendingColl = await getPendingJobsCollection();
+
+    const [liveDocs, pendingDocs] = await Promise.all([
+      jobsColl.find({ id: { $in: ids } }).toArray(),
+      pendingColl.find({ id: { $in: ids } }).toArray()
+    ]);
+
+    const map = new Map<string, any>();
+    for (const doc of pendingDocs) {
+      map.set(doc.id, normalizeMongoJob(doc));
+    }
+    for (const doc of liveDocs) {
+      map.set(doc.id, normalizeMongoJob(doc));
+    }
+
+    return Array.from(map.values());
+  }
+
+  /**
+   * Bulk deletes jobs with classification of source types for audit logging.
+   */
+  static async bulkDeleteWithClassification(ids: string[]): Promise<{
+    deletedCount: number;
+    scrapedCount: number;
+    userPostedCount: number;
+    adminCreatedCount: number;
+    unknownCount: number;
+    userPostedJobs: any[];
+  }> {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return { deletedCount: 0, scrapedCount: 0, userPostedCount: 0, adminCreatedCount: 0, unknownCount: 0, userPostedJobs: [] };
+    }
+
+    const matchedJobs = await this.getJobsByIds(ids);
+    const userPostedJobs: any[] = [];
+    let scrapedCount = 0;
+    let userPostedCount = 0;
+    let adminCreatedCount = 0;
+    let unknownCount = 0;
+
+    for (const job of matchedJobs) {
+      const persistedSource = String(job.sourceType || '').trim().toLowerCase();
+      const isScraped = persistedSource
+        ? persistedSource === 'scraped'
+        : Boolean(job.sourceUrl || job.sourceWebsite || job.isScraped || job.isPdfScraped || job.ingestionMethod === 'scraper' || job.ingestionMethod === 'pdf' || job.scrapedFrom);
+      const isAdminCreated = persistedSource
+        ? persistedSource === 'admin_created'
+        : Boolean(job.isAdminCreated || job.createdByAdmin || job.postedByRole === 'admin');
+
+      if (isScraped) {
+        scrapedCount++;
+      } else if (!isAdminCreated && job.submittedByUserId) {
+        userPostedCount++;
+        userPostedJobs.push(job);
+      } else if (isAdminCreated) {
+        adminCreatedCount++;
+      } else {
+        unknownCount++;
+      }
+    }
+
+    const deletedCount = await this.bulkDelete(ids);
+
+    return {
+      deletedCount,
+      scrapedCount,
+      userPostedCount,
+      adminCreatedCount,
+      unknownCount,
+      userPostedJobs
+    };
+  }
+
+  /**
+   * Bulk rejects pending jobs with classification.
+   */
+  static async bulkRejectPendingWithClassification(ids: string[], reason?: string, actor: { name?: string; role?: string } = {}): Promise<{
+    successCount: number;
+    failureCount: number;
+    errors: { id: string; error: string }[];
+    rejectedCount: number;
+    scrapedCount: number;
+    userPostedCount: number;
+    adminCreatedCount: number;
+    unknownCount: number;
+    userPostedJobs: any[];
+  }> {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return {
+        successCount: 0,
+        failureCount: 0,
+        errors: [],
+        rejectedCount: 0,
+        scrapedCount: 0,
+        userPostedCount: 0,
+        adminCreatedCount: 0,
+        unknownCount: 0,
+        userPostedJobs: []
+      };
+    }
+
+    const matchedJobs = await this.getJobsByIds(ids);
+    const userPostedJobs: any[] = [];
+    let scrapedCount = 0;
+    let userPostedCount = 0;
+    let adminCreatedCount = 0;
+    let unknownCount = 0;
+
+    for (const job of matchedJobs) {
+      const isScraped = Boolean(
+        job.sourceUrl ||
+        job.sourceWebsite ||
+        job.isScraped ||
+        job.ingestionMethod === 'scraper' ||
+        job.ingestionMethod === 'pdf' ||
+        job.scrapedFrom
+      );
+
+      if (isScraped) {
+        scrapedCount++;
+      } else if (job.submittedByUserId) {
+        userPostedCount++;
+        userPostedJobs.push(job);
+      } else if (job.createdByAdmin || job.postedByRole === 'admin') {
+        adminCreatedCount++;
+      } else {
+        unknownCount++;
+      }
+    }
+
+    const res = await this.bulkRejectPending(ids, reason, actor);
+
+    return {
+      successCount: res.successCount,
+      failureCount: res.failureCount,
+      errors: res.errors,
+      rejectedCount: res.successCount,
+      scrapedCount,
+      userPostedCount,
+      adminCreatedCount,
+      unknownCount,
+      userPostedJobs
+    };
+  }
+
+  /**
+   * Marks a job or set of jobs as non-job in database.
+   */
+  static async bulkMarkNonJob(ids: string[], reason?: string): Promise<{ successCount: number; modifiedCount: number }> {
+    if (!Array.isArray(ids) || ids.length === 0) return { successCount: 0, modifiedCount: 0 };
+    if (!isMongoConfigured()) return { successCount: 0, modifiedCount: 0 };
+    assertMongoAvailable();
+    const pendingColl = await getPendingJobsCollection();
+    const res = await pendingColl.updateMany(
+      { id: { $in: ids } },
+      { $set: { isNonJob: true, status: 'Rejected', rejectionReason: reason || 'Marked as Non-Job announcement', updatedAt: new Date().toISOString() } }
+    );
+    return { successCount: res.modifiedCount || 0, modifiedCount: res.modifiedCount || 0 };
+  }
+
+  /**
+   * Converts a non-job or pending item back to job format.
+   */
+  static async convertToJob(id: string, updates: any = {}): Promise<any | null> {
+    if (!isMongoConfigured()) return null;
+    assertMongoAvailable();
+    const pendingColl = await getPendingJobsCollection();
+    const res = await pendingColl.findOneAndUpdate(
+      { id },
+      { $set: { ...updates, isNonJob: false, status: 'Pending', updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after' }
+    );
+    return res ? normalizeMongoJob(res) : null;
+  }
+
+  /**
+   * Checks whether a stored attachment filename is flagged as public on any job.
+   */
+  static async isAttachmentPublic(filename: string): Promise<boolean> {
+    const cleanFilename = path.basename(filename);
+    if (!cleanFilename) return false;
+
+    if (isMongoConfigured()) {
+      try {
+        const jobsColl = await getJobsCollection();
+        const pendingColl = await getPendingJobsCollection();
+
+        const query = {
+          attachments: {
+            $elemMatch: {
+              fileUrl: { $regex: cleanFilename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') },
+              isPublic: true
+            }
+          }
+        };
+
+        const [publicLive, publicPending] = await Promise.all([
+          jobsColl.findOne(query, { projection: { id: 1 } }),
+          pendingColl.findOne(query, { projection: { id: 1 } })
+        ]);
+
+        return Boolean(publicLive || publicPending);
+      } catch (err: any) {
+        console.error('[JobRepository] Error checking isAttachmentPublic in MongoDB:', err);
+        // Fail closed on Mongo failure
+        throw err;
+      }
+    }
+
+    // Local file fallback
+    try {
+      const allJobs = [...Database.getJobs(), ...Database.getPendingJobs()];
+      for (const j of allJobs) {
+        if (Array.isArray(j.attachments)) {
+          const match = j.attachments.find(
+            (a: any) => a && a.fileUrl && a.fileUrl.includes(cleanFilename) && a.isPublic === true
+          );
+          if (match) return true;
+        }
+      }
+    } catch (err) {}
+
+    return false;
+  }
+
+  /**
+   * Checks if an attachment filename belongs to any job where 'attachments' visibility is 'Free'.
+   */
+  static async isAttachmentAccessibleForFree(filename: string): Promise<boolean> {
+    const cleanFilename = path.basename(filename);
+    if (!cleanFilename) return false;
+
+    if (isMongoConfigured()) {
+      try {
+        const jobsColl = await getJobsCollection();
+        const pendingColl = await getPendingJobsCollection();
+
+        const query = {
+          attachments: {
+            $elemMatch: {
+              fileUrl: { $regex: cleanFilename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
+            }
+          },
+          "fieldVisibility.attachments": "Free"
+        };
+
+        const [freeLive, freePending] = await Promise.all([
+          jobsColl.findOne(query, { projection: { id: 1 } }),
+          pendingColl.findOne(query, { projection: { id: 1 } })
+        ]);
+
+        return Boolean(freeLive || freePending);
+      } catch (err: any) {
+        console.error('[JobRepository] Error checking isAttachmentAccessibleForFree in MongoDB:', err);
+        // Fail closed on Mongo failure
+        throw err;
+      }
+    }
+
+    // Local fallback
+    try {
+      const allJobs = [...Database.getJobs(), ...Database.getPendingJobs()];
+      for (const j of allJobs) {
+        if (j.fieldVisibility?.attachments === 'Free' && Array.isArray(j.attachments)) {
+          const match = j.attachments.find((a: any) => a && a.fileUrl && a.fileUrl.includes(cleanFilename));
+          if (match) return true;
+        }
+      }
+    } catch {}
+
+    return false;
+  }
+
+  /**
+   * Comprehensive attachment access verification.
+   * Verifies association, parent job existence, field visibility rules, and individual attachment privacy.
+   * Handles duplicate filenames across multiple jobs strictly.
+   */
+  static async verifyAttachmentAccess(filename: string, user: any, isPremium: boolean, jobId?: string): Promise<boolean> {
+    const cleanFilename = path.basename(filename);
+    if (!cleanFilename || cleanFilename === '.' || cleanFilename === '..') return false;
+
+    const isAdmin = Boolean(user && ['Super Admin', 'Admin', 'Job Moderator', 'Scraper Manager'].includes(user.role));
+
+    // Fallback to in-memory Database for tests (IS_TEST=true)
+    if (process.env.IS_TEST === 'true') {
+      const allJobs = Database.getJobs();
+      const matchingJobs = allJobs.filter((j: any) =>
+        Array.isArray(j.attachments) &&
+        j.attachments.some((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename)) &&
+        (!jobId || j.id === jobId)
+      );
+
+      if (matchingJobs.length === 0) return false;
+      if (isAdmin) return true;
+
+      for (const parentJob of matchingJobs) {
+        const att = parentJob.attachments.find((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename));
+        if (!att || att.isPublic !== true) return false;
+        const visibility = parentJob.fieldVisibility?.attachments || 'Premium';
+        if (visibility === 'Hidden' || (visibility === 'Premium' && !isPremium)) return false;
+      }
+      return true;
+    } else if (isMongoConfigured()) {
+      try {
+        const jobsColl = await getJobsCollection();
+        const pendingColl = await getPendingJobsCollection();
+
+        const regex = cleanFilename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const query: any = {
+          attachments: {
+            $elemMatch: {
+              fileUrl: { $regex: regex }
+            }
+          }
+        };
+        if (jobId) {
+          query.id = jobId;
+        }
+
+        const [matchLive, matchPending] = await Promise.all([
+          withMongoTimeout(jobsColl.find(query).toArray(), 10000, 'verifyAttachmentLive'),
+          withMongoTimeout(pendingColl.find(query).toArray(), 10000, 'verifyAttachmentPending')
+        ]);
+
+        const matchingJobs = [...matchLive, ...matchPending];
+
+        if (matchingJobs.length === 0) {
+          // Parent job does not exist or attachment is unassociated/orphaned
+          return false;
+        }
+
+        // Admin access is granted only for existing associated parent job attachments
+        if (isAdmin) {
+          return matchingJobs.some(j =>
+            Array.isArray(j.attachments) &&
+            j.attachments.some((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename))
+          );
+        }
+
+        // Non-admin enforcement:
+        // Must evaluate matching parent jobs. If duplicate filenames exist across jobs with different policies,
+        // every referencing job must authorize access (fail-safe).
+        for (const parentJob of matchingJobs) {
+          const attList = Array.isArray(parentJob.attachments) ? parentJob.attachments : [];
+          const att = attList.find((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename));
+          if (!att) {
+            return false;
+          }
+
+          // 1. Existing privacy rule: individual attachment must be public
+          if (att.isPublic !== true) {
+            return false;
+          }
+
+          // 2. Job fieldVisibility policy
+          const visibility: string = parentJob.fieldVisibility?.attachments || 'Premium';
+          if (visibility === 'Hidden') {
+            return false;
+          }
+          if (visibility === 'Premium' && !isPremium) {
+            return false;
+          }
+        }
+
+        return true;
+      } catch (err: any) {
+        console.error('[JobRepository] Error verifying attachment access in MongoDB:', err);
+        throw err; // Fail closed: explicit error on Mongo failure, never silent fallback
+      }
+    }
+
+    // Local fallback only when MongoDB is NOT configured
+    try {
+      const allJobs = [...Database.getJobs(), ...Database.getPendingJobs()];
+      const matchingJobs = allJobs.filter((j: any) =>
+        (!jobId || j.id === jobId) &&
+        Array.isArray(j.attachments) &&
+        j.attachments.some((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename))
+      );
+
+      if (matchingJobs.length === 0) {
+        return false;
+      }
+
+      if (isAdmin) {
+        return true;
+      }
+
+      for (const parentJob of matchingJobs) {
+        const attList = Array.isArray(parentJob.attachments) ? parentJob.attachments : [];
+        const att = attList.find((a: any) => a && a.fileUrl && (a.fileUrl.includes(cleanFilename) || path.basename(a.fileUrl) === cleanFilename));
+        if (!att || att.isPublic !== true) {
+          return false;
+        }
+
+        const visibility: string = parentJob.fieldVisibility?.attachments || 'Premium';
+        if (visibility === 'Hidden') {
+          return false;
+        }
+        if (visibility === 'Premium' && !isPremium) {
+          return false;
+        }
+      }
+
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+

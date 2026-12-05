@@ -372,6 +372,39 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     }
   };
 
+  const handleOpenFinanceReconciliation = async (ad: Advertisement) => {
+    const reason = window.prompt('Why does this campaign need finance reconciliation?');
+    if (!reason?.trim()) return;
+    const opened: any = await api.ads.openReconciliationCase(ad.id, reason.trim());
+    if (!opened?.success) {
+      alert(opened?.message || 'Could not open reconciliation case. Only Super Admin can do this.');
+      return;
+    }
+    const action = window.prompt(
+      'Case opened. Enter one decision: approve_unverified, reject_keep_payment, refund_verified, or archive. Leave blank to keep it in the queue.'
+    );
+    if (!action?.trim()) {
+      alert('Campaign is safely queued for reconciliation. No financial action was taken.');
+      return;
+    }
+    if (!['approve_unverified', 'reject_keep_payment', 'refund_verified', 'archive'].includes(action.trim())) {
+      alert('Invalid decision. The case remains open and unchanged.');
+      return;
+    }
+    const decisionReason = window.prompt('Enter the reason for this Super Admin decision:');
+    if (!decisionReason?.trim()) {
+      alert('Decision cancelled. The case remains open.');
+      return;
+    }
+    const result: any = await api.ads.decideReconciliationCase(ad.id, action.trim() as any, decisionReason.trim());
+    if (!result?.success) {
+      alert(result?.message || 'Decision could not be completed. The case remains available for review.');
+      return;
+    }
+    alert('Reconciliation decision saved successfully.');
+    await onReload?.();
+  };
+
   const handleOpenCreate = () => {
     if (!canManageCampaignOperations) return;
     setEditingAd(null);
@@ -1117,6 +1150,17 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   >
                     <Bell className="w-3 h-3" />
                     <span>Reject w/ Notify</span>
+                  </button>
+                )}
+                {canManageCampaignOperations && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenFinanceReconciliation(ad)}
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Super Admin finance reconciliation"
+                  >
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>Finance Review</span>
                   </button>
                 )}
 

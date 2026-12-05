@@ -472,7 +472,7 @@ export class JobRepository {
       const countryAliases = getCountryAliasesForRegion(filter.region);
       query.$and = [...(query.$and || []), {
         $or: [
-          { region: filter.region },
+          { region: { $in: countryAliases } },
           { country: { $in: countryAliases } }
         ]
       }];
@@ -755,7 +755,7 @@ export class JobRepository {
         const countryAliases = getCountryAliasesForRegion(filter.region);
         andClauses.push({
           $or: [
-            { region: filter.region },
+            { region: { $in: countryAliases } },
             { country: { $in: countryAliases } }
           ]
         });

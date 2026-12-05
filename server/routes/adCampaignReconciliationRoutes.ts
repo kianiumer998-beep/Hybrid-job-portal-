@@ -69,6 +69,15 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
     const now = new Date().toISOString();
     const collection = await getCollection();
     const existing = (await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case')) as any;
+    if (existing && ['processing', 'needs_review'].includes(String(existing.status || ''))) {
+      return res.status(409).json({
+        success: false,
+        needsReview: existing.status === 'needs_review',
+        message: existing.status === 'needs_review'
+          ? 'This case has an uncertain financial decision and requires manual review. It cannot be reopened or retried automatically.'
+          : 'This case is currently processing and cannot be reopened.'
+      });
+    }
     const entry = {
       id: existing?.id || `recon-${campaignId}`,
       campaignId,
@@ -91,7 +100,14 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
       decision: existing?.decision || null,
       history: [...(Array.isArray(existing?.history) ? existing.history : []), { action: 'opened', reason, actorId: String(req.user?.userId || req.user?.id || ''), actorName: String(req.user?.name || 'Super Admin'), at: now }]
     };
-    await withMongoTimeout(collection.updateOne({ campaignId }, { $set: entry }, { upsert: true }), 10000, 'save reconciliation case');
+    await withMongoTimeout(collection.updateOne(
+      { campaignId },
+      {
+        $set: entry,
+        $unset: { decisionIntent: '', reviewRequiredAt: '', reviewError: '', processingAt: '', processingBy: '', processingToken: '' }
+      },
+      { upsert: true }
+    ), 10000, 'save reconciliation case');
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign sent to finance reconciliation', target: campaignId, status: 'Warning', details: reason, metadata: { campaignId, paymentId: paymentId || null } }, 'Campaign Reconciliation Open');
     return res.json({ success: true, case: entry, message: 'Campaign added to reconciliation. No payment or campaign status was changed.', ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {

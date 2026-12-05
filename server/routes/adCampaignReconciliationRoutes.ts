@@ -3,6 +3,7 @@ import { getMongoDb, isMongoConfigured, withMongoTimeout } from '../db/mongodb';
 import { AdRepository } from '../db/repositories/AdRepository';
 import { PaymentRepository } from '../db/repositories/PaymentRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
+import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { requireAuth } from '../auth/authManager';
 
 export const adCampaignReconciliationRouter = Router();
@@ -155,6 +156,29 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     const now = new Date().toISOString();
     const decision = { action, reason, actorId: String(req.user?.userId || req.user?.id || ''), actorName: String(req.user?.name || 'Super Admin'), at: now, refundReferenceId: refundReferenceId || null };
     const history = [...(Array.isArray(caseDoc.history) ? caseDoc.history : []), decision];
+    if (campaign.submittedByUserId) {
+      const notificationId = `notif-campaign-reconciliation-${campaignId}-${action}-${now}`;
+      try {
+        await NotificationRepository.createAsync({
+          userId: String(campaign.submittedByUserId),
+          title: action === 'approve_unverified' ? 'Campaign Approved by Super Admin' : action === 'refund_verified' ? 'Campaign Rejected and Refund Processed' : action === 'reject_keep_payment' ? 'Campaign Rejected - Payment Under Review' : 'Campaign Archived',
+          message: action === 'approve_unverified'
+            ? 'Your campaign was approved by a Super Admin. Its payment remains marked as unverified and may require further finance review.'
+            : action === 'refund_verified'
+              ? 'Your campaign was rejected and the verified campaign payment was refunded.'
+              : action === 'reject_keep_payment'
+                ? 'Your campaign was rejected. Its payment has not been refunded and remains under separate finance review.'
+                : 'Your campaign was archived by a Super Admin.',
+          type: action === 'approve_unverified' ? 'success' : 'warning',
+          channel: 'in-app',
+          eventId: notificationId,
+          idempotencyKey: notificationId,
+          metadata: { campaignId, action, refundReferenceId: refundReferenceId || null, actionType: 'view_campaigns', actionTab: 'campaigns', campaignSubTab: 'my-campaigns', targetId: campaignId }
+        }, 'System - Campaign Reconciliation');
+      } catch (notificationError: any) {
+        console.error('[Campaign Reconciliation] Advertiser notification failed:', notificationError?.message || notificationError);
+      }
+    }
     await withMongoTimeout(collection.updateOne({ campaignId, status: 'open' }, { $set: { status: 'resolved', decision, history, updatedAt: now } }), 10000, 'close reconciliation case');
     await AuditRepository.add({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } });
     return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null });

@@ -995,7 +995,7 @@ export interface Advertisement {
   submittedByUserPhone?: string;
   
   // Approval / Rejection Workflow
-  approvalStatus?: 'Approved' | 'Pending' | 'Rejected';
+  approvalStatus?: 'Approved' | 'Pending' | 'Rejected' | 'Archived';
   rejectionReason?: string;
   approvedAt?: string;
   rejectedAt?: string;

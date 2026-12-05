@@ -6833,7 +6833,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   calculatedPostingFee === null ||
                   !!calculationError ||
                   isSubmittingFeePayment ||
-                  (calculatedPostingFee > 0 && enabledPaymentMethods.length === 0)
+                  (calculatedPostingFee > 0 && enabledPaymentMethods.length === 0 && Number(currentUser.walletBalance || 0) < calculatedPostingFee)
                 }
                 onClick={handleConfirmFeePayment}
                 className={`w-full py-2.5 sm:py-3.5 rounded-lg sm:rounded-xl font-black text-xs shadow-xl transition-all ${
@@ -6841,23 +6841,25 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   calculatedPostingFee === null ||
                   !!calculationError ||
                   isSubmittingFeePayment ||
-                  (calculatedPostingFee > 0 && enabledPaymentMethods.length === 0)
+                  (calculatedPostingFee > 0 && enabledPaymentMethods.length === 0 && Number(currentUser.walletBalance || 0) < calculatedPostingFee)
                     ? 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-60'
                     : 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-emerald-500/20 cursor-pointer active:scale-95'
                 }`}
               >
                 {isSubmittingFeePayment
-                  ? 'Submitting Payment Proof...'
+                  ? 'Processing Job Payment...'
                   : isCalculatingFee
                   ? 'Calculating Fee...'
                   : calculationError
                   ? 'Calculation Error'
                   : calculatedPostingFee === 0
                   ? 'Confirm Free Job Submission'
-                  : enabledPaymentMethods.length === 0
+                  : enabledPaymentMethods.length === 0 && Number(currentUser.walletBalance || 0) < Number(calculatedPostingFee || 0)
                   ? 'Payment Options Unavailable'
                   : calculatedPostingFee !== null && calculatedPostingFee !== undefined
-                  ? `Submit Proof & Post Job (PKR ${calculatedPostingFee.toLocaleString()})`
+                  ? Number(currentUser.walletBalance || 0) >= calculatedPostingFee
+                    ? `Pay from Wallet & Submit Job (PKR ${calculatedPostingFee.toLocaleString()})`
+                    : `Submit Proof & Post Job (PKR ${calculatedPostingFee.toLocaleString()})`
                   : 'Calculating Fee...'}
               </button>
             </div>

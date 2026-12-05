@@ -148,7 +148,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       const payment: any = paymentId ? await PaymentRepository.getByIdAsync(paymentId) : null;
       const hasUnsettledFunds = Boolean(payment && (payment.escrowStatus === 'HELD' || ['Pending', 'Escrow'].includes(String(campaign.paymentStatus || ''))));
       if (hasUnsettledFunds) return res.status(409).json({ success: false, message: 'Campaign has potentially unsettled funds. Refund or resolve the payment before archiving.' });
-      updatedCampaign = await AdRepository.updateAsync(campaignId, { status: 'archived', approvalStatus: 'Archived', archivedAt: new Date().toISOString(), archiveReason: reason });
+      updatedCampaign = await AdRepository.updateAsync(campaignId, { status: 'completed', approvalStatus: 'Archived', archivedAt: new Date().toISOString(), archiveReason: reason });
     }
 
     if (!updatedCampaign) return res.status(503).json({ success: false, message: 'Campaign decision could not be saved.' });

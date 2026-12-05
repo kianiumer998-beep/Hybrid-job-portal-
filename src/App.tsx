@@ -3926,7 +3926,12 @@ export default function App() {
           idempotencyKey: `job-fee-${createdJob.id}`
         });
 
-        if (txRes && txRes.success && txRes.transaction) {
+        const isWalletJobCheckout = String(feePayment.paymentMethod || '').trim() === 'Wallet Balance';
+        const walletCheckoutConfirmed = !isWalletJobCheckout || (
+          String(txRes?.transaction?.status || '') === 'Success' &&
+          String(txRes?.transaction?.escrowStatus || '') === 'HELD'
+        );
+        if (txRes && txRes.success && txRes.transaction && walletCheckoutConfirmed) {
           const normalizedTx = normalizeBackendTransaction(txRes.transaction);
           const nowStr = normalizedTx.dateTime;
 
@@ -3953,7 +3958,9 @@ export default function App() {
           await loadBackendJobs();
           return { success: true, transaction: normalizedTx, job: createdJob };
         } else {
-          const msg = txRes?.message || 'Job submitted, but payment proof submission could not be completed.';
+          const msg = txRes?.message || (isWalletJobCheckout
+            ? 'Wallet checkout was not confirmed as reserved. Please check your wallet transaction before retrying.'
+            : 'Job submitted, but payment proof submission could not be completed.');
           return { success: false, message: msg, job: createdJob };
         }
       } catch (err: any) {

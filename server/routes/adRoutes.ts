@@ -497,8 +497,8 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
         }
       }
 
-      // Upload inline images before any wallet/credit redemption. MongoDB stores only the Cloudinary URL.
-      campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
+      // Creative uploads are performed inside the matching payment/credit
+      // compensation boundary below. MongoDB stores only the hosted Cloudinary URL.
 
       const adPricingInput =
         adData.adPricingOptions && typeof adData.adPricingOptions === 'object' && Object.keys(adData.adPricingOptions).length > 0
@@ -566,6 +566,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
           }
 
+          campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
           redeemedCredit = await measureCampaignStage('subscription_credit_redemption', () => SubscriptionUsageRepository.consumeCampaignCredit(
             String(authUserId), campaignCalc.placement, campaignCalc.durationHours, idempotencyKey, campaignCalc.smsRecipientsCount
           ));
@@ -997,6 +998,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             adData.idempotencyKey = idempotencyKey || verifiedTx.idempotencyKey;
           }
 
+          campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
           newAd = await measureCampaignStage('campaign_insert', () => AdRepository.createAsync(adData));
           if (newAd?.id) campaignPersisted = true;
           if (!newAd || !newAd.id) {
@@ -1165,6 +1167,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
           adminMiniBarLockHeld = true;
           await measureCampaignStage('mini_bar_capacity', () => assertMiniBarPlacementCapacity());
         }
+        campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
         newAd = await measureCampaignStage('campaign_insert', () => AdRepository.createAsync(adData));
         if (newAd?.id) campaignPersisted = true;
       } finally {

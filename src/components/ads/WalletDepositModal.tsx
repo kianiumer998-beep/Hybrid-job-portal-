@@ -42,6 +42,8 @@ interface WalletDepositModalProps {
   minDefaultDepositPkr?: number;
   attachedPlan?: AttachedDepositPlan | null;
   currentWalletBalance?: number;
+  /** Require admin-configured fixed deposit amounts, hiding custom amount entry. */
+  forceFixedAmounts?: boolean;
   onBackToPlans?: () => void;
   onClose: () => void;
   onDepositWallet: (
@@ -107,6 +109,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
   minDefaultDepositPkr = 500,
   attachedPlan = null,
   currentWalletBalance = 0,
+  forceFixedAmounts = false,
   onBackToPlans,
   onClose,
   onDepositWallet
@@ -188,7 +191,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
     () => (selectedMethod?.walletDepositFixedAmounts || []).filter((item) => item.enabled),
     [selectedMethod]
   );
-  const customAmountAllowed = selectedMethod?.walletDepositAllowCustomAmount !== false;
+  const customAmountAllowed = !forceFixedAmounts && selectedMethod?.walletDepositAllowCustomAmount !== false;
   const minAmount = selectedMethod?.walletDepositMinimumAmount ?? minDefaultDepositPkr;
   const maxAmount = selectedMethod?.walletDepositMaximumAmount;
 
@@ -221,7 +224,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
     const fixed = (method.walletDepositFixedAmounts || [])
       .filter((item) => item.enabled)
       .sort((a, b) => a.amount - b.amount);
-    const allowCustom = method.walletDepositAllowCustomAmount !== false;
+    const allowCustom = !forceFixedAmounts && method.walletDepositAllowCustomAmount !== false;
     const methodMin = method.walletDepositMinimumAmount ?? minDefaultDepositPkr;
     const methodMax = method.walletDepositMaximumAmount;
     const targetInitial = attachedPlan && planShortfall > 0 ? planShortfall : initialAmount;

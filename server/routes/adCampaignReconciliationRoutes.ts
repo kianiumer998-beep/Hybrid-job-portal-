@@ -46,7 +46,7 @@ adCampaignReconciliationRouter.use(requireAuth, (req: any, res, next) => {
 adCampaignReconciliationRouter.get('/', async (_req: any, res) => {
   try {
     const collection = await getCollection();
-    const cases = await withMongoTimeout(collection.find({}).sort({ updatedAt: -1 }).limit(300).toArray(), 10000, 'load campaign reconciliation queue');
+    const cases = (await withMongoTimeout(collection.find({}).sort({ updatedAt: -1 }).limit(300).toArray(), 10000, 'load campaign reconciliation queue')) as any[];
     return res.json({ success: true, cases: cases.map(({ _id, ...item }: any) => item) });
   } catch (error: any) {
     return res.status(503).json({ success: false, message: error?.message || 'Reconciliation queue is unavailable.' });
@@ -65,7 +65,7 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
     const payment = paymentId ? await PaymentRepository.getByIdAsync(paymentId) : null;
     const now = new Date().toISOString();
     const collection = await getCollection();
-    const existing = await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case');
+    const existing = (await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case')) as any;
     const entry = {
       id: existing?.id || `recon-${campaignId}`,
       campaignId,
@@ -89,8 +89,8 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
       history: [...(Array.isArray(existing?.history) ? existing.history : []), { action: 'opened', reason, actorId: String(req.user?.userId || req.user?.id || ''), actorName: String(req.user?.name || 'Super Admin'), at: now }]
     };
     await withMongoTimeout(collection.updateOne({ campaignId }, { $set: entry }, { upsert: true }), 10000, 'save reconciliation case');
-    await AuditRepository.add({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign sent to finance reconciliation', target: campaignId, status: 'Warning', details: reason, metadata: { campaignId, paymentId: paymentId || null } });
-    return res.json({ success: true, case: entry, message: 'Campaign added to reconciliation. No payment or campaign status was changed.' });
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign sent to finance reconciliation', target: campaignId, status: 'Warning', details: reason, metadata: { campaignId, paymentId: paymentId || null } }, 'Campaign Reconciliation Open');
+    return res.json({ success: true, case: entry, message: 'Campaign added to reconciliation. No payment or campaign status was changed.', ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {
     return res.status(503).json({ success: false, message: error?.message || 'Could not open reconciliation case.' });
   }
@@ -106,7 +106,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       return res.status(400).json({ success: false, message: 'A supported decision and a clear reason are required.' });
     }
     const collection = await getCollection();
-    const caseDoc = await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case');
+    const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case')) as any;
     if (!caseDoc || caseDoc.status !== 'open') return res.status(409).json({ success: false, message: 'An open reconciliation case is required.' });
     const campaign = await AdRepository.getByIdAsync(campaignId);
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
@@ -160,7 +160,9 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     } else if (action === 'archive') {
       const paymentId = String(campaign.walletTxId || campaign.paymentTransactionId || '').trim();
       const payment: any = paymentId ? await PaymentRepository.getByIdAsync(paymentId) : null;
-      const hasUnsettledFunds = Boolean(payment && (payment.escrowStatus === 'HELD' || ['Pending', 'Escrow'].includes(String(campaign.paymentStatus || ''))));
+      const campaignSignalsUnsettledFunds = campaign.escrowStatus === 'HELD' || ['Pending Wallet Deduction', 'Escrow'].includes(String(campaign.paymentStatus || ''));
+      const paymentSignalsUnsettledFunds = Boolean(payment && (payment.escrowStatus === 'HELD' || ['SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(payment.escrowStatus || ''))));
+      const hasUnsettledFunds = campaignSignalsUnsettledFunds || paymentSignalsUnsettledFunds || (!payment && Boolean(paymentId) && campaign.paymentStatus !== 'Refunded' && campaign.paymentStatus !== 'Paid' && campaign.paymentStatus !== 'Exempt' && campaign.paymentStatus !== 'Subscription Credit');
       if (hasUnsettledFunds) return res.status(409).json({ success: false, message: 'Campaign has potentially unsettled funds. Refund or resolve the payment before archiving.' });
       updatedCampaign = await AdRepository.updateAsync(campaignId, { status: 'completed', approvalStatus: 'Archived', archivedAt: new Date().toISOString(), archiveReason: reason });
     }
@@ -193,8 +195,8 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       }
     }
     await withMongoTimeout(collection.updateOne({ campaignId, status: 'open' }, { $set: { status: 'resolved', decision, history, updatedAt: now } }), 10000, 'close reconciliation case');
-    await AuditRepository.add({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } });
-    return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null });
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } }, 'Campaign Reconciliation Decision');
+    return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null, ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {
     return res.status(503).json({ success: false, message: error?.message || 'Reconciliation decision failed. Review the case before retrying.' });
   }

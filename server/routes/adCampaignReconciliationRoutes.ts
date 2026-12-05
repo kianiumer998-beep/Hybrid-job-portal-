@@ -205,12 +205,17 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
         return res.status(409).json({ success: false, message: 'Payment still fails owner, campaign, type or amount verification. No refund was attempted; retain this case for finance review.' });
       }
       const settlement: any = await PaymentRepository.resolveAdvertisementEscrow(paymentId, 'refund', String(req.user?.name || 'Super Admin'), 'Super Admin', reason);
-      refundReferenceId = settlement?.refundReferenceId;
-      if (!refundReferenceId && !settlement?.alreadySettled) return res.status(409).json({ success: false, message: 'Payment repository did not confirm a refund. Campaign status was not changed.' });
+      refundReferenceId = settlement?.refundReferenceId || settlement?.transaction?.refundReferenceId;
+      const refundPersisted = String(settlement?.transaction?.status || '') === 'Refunded' &&
+        (String(settlement?.transaction?.escrowStatus || '') === 'RELEASED' || settlement?.transaction?.refunded === true);
+      if (!refundPersisted) {
+        return res.status(409).json({ success: false, message: 'Payment repository did not confirm a persisted refund state. Campaign status was not changed.' });
+      }
       updatedCampaign = await AdRepository.updateAsync(campaignId, {
         status: 'rejected', approvalStatus: 'Rejected',
-        paymentStatus: refundReferenceId ? 'Refunded' : campaign.paymentStatus,
-        escrowStatus: campaign.escrowStatus === 'HELD' ? 'RELEASED' : campaign.escrowStatus,
+        paymentStatus: 'Refunded',
+        escrowStatus: 'RELEASED',
+        ...(refundReferenceId ? { refundReferenceId } : {}),
         rejectionReason: reason, rejectedAt: new Date().toISOString()
       });
     } else if (action === 'archive') {

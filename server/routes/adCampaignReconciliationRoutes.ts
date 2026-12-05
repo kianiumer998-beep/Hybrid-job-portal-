@@ -100,6 +100,12 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     let updatedCampaign: any = campaign;
     let refundReferenceId: string | undefined;
     if (action === 'approve_unverified') {
+      // Require a valid pre-existing schedule; reconciliation must not invent or extend paid duration.
+      const startMs = campaign.scheduledStartAt ? Date.parse(String(campaign.scheduledStartAt).replace(' ', 'T')) : NaN;
+      const endMs = campaign.scheduledEndAt ? Date.parse(String(campaign.scheduledEndAt).replace(' ', 'T')) : NaN;
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+        return res.status(409).json({ success: false, message: 'Campaign has no valid approved schedule. Fix its schedule before approving with an unverified payment.' });
+      }
       // Explicit Super Admin override: campaign is activated, but the payment is never marked Paid.
       updatedCampaign = await AdRepository.updateAsync(campaignId, {
         status: 'active',

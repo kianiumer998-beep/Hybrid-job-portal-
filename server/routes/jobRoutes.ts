@@ -433,7 +433,7 @@ jobRouter.post('/:id/resubmit', requireAuth, async (req: any, res: any) => {
 
     const enumFields: Record<string, string[]> = {
       jobType: ['Remote', 'Hybrid', 'On-site'],
-      region: ['Global', 'US', 'UK', 'Pakistan', 'UAE', 'Saudi Arabia', 'Canada', 'Europe', 'Australia'],
+      region: ['Global', 'US', 'UK', 'Pakistan', 'UAE', 'Saudi Arabia', 'Canada', 'Europe', 'Australia', 'Qatar', 'Oman', 'Kuwait', 'Bahrain'],
       experienceLevel: ['Entry', 'Mid', 'Senior', 'Lead', 'Executive'],
       currency: ['USD', 'PKR', 'GBP', 'EUR', 'CAD', 'AUD', 'AED', 'SAR'],
       applicationType: ['internal', 'external', 'both']

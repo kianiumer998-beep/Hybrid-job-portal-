@@ -121,6 +121,7 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
 adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, res) => {
   let claimedCampaignId: string | null = null;
   let claimToken: string | null = null;
+  let decisionFailed = false;
   try {
     const campaignId = String(req.params.campaignId || '').trim();
     const action = String(req.body?.action || '');
@@ -297,6 +298,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } }, 'Campaign Reconciliation Decision');
     return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null, ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {
+    decisionFailed = true;
     // Never return an uncertain financial decision to the open queue. A refund or
     // campaign mutation may already have succeeded even if a later DB write failed.
     if (claimedCampaignId) {
@@ -333,7 +335,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
   } finally {
     // Release only a case still owned by this in-flight decision. A resolved case
     // remains resolved; failed/aborted decisions return to the open queue.
-    if (claimedCampaignId && claimToken) {
+    if (claimedCampaignId && claimToken && !decisionFailed) {
       try {
         const collection = await getCollection();
         await withMongoTimeout(collection.updateOne(

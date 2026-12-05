@@ -46,6 +46,25 @@ export interface JobFilterOptions {
   allMatching?: boolean;
 }
 
+function getCountryAliasesForRegion(region: string): string[] {
+  const aliases: Record<string, string[]> = {
+    Pakistan: ['Pakistan', 'PK'],
+    UAE: ['UAE', 'United Arab Emirates', 'AE'],
+    US: ['US', 'USA', 'United States', 'United States of America'],
+    UK: ['UK', 'GB', 'United Kingdom', 'Great Britain'],
+    'Saudi Arabia': ['Saudi Arabia', 'KSA', 'SA'],
+    Canada: ['Canada', 'CA'],
+    Australia: ['Australia', 'AU'],
+    Europe: ['Europe', 'Germany', 'France'],
+    Qatar: ['Qatar', 'QA'],
+    Oman: ['Oman', 'OM'],
+    Kuwait: ['Kuwait', 'KW'],
+    Bahrain: ['Bahrain', 'BH'],
+    Global: ['Global', 'Global / Worldwide', 'Worldwide']
+  };
+  return aliases[region] || [region];
+}
+
 function validJobTimestamp(value: any): string | null {
   if (value === undefined || value === null || value === '') return null;
   const timestamp = new Date(value).getTime();
@@ -450,7 +469,13 @@ export class JobRepository {
     }
 
     if (filter.region && filter.region !== 'All') {
-      query.region = filter.region;
+      const countryAliases = getCountryAliasesForRegion(filter.region);
+      query.$and = [...(query.$and || []), {
+        $or: [
+          { region: filter.region },
+          { country: { $in: countryAliases } }
+        ]
+      }];
     }
 
     if (filter.province && filter.province !== 'All') {
@@ -727,7 +752,13 @@ export class JobRepository {
       }
 
       if (filter.region && filter.region !== 'All') {
-        andClauses.push({ region: filter.region });
+        const countryAliases = getCountryAliasesForRegion(filter.region);
+        andClauses.push({
+          $or: [
+            { region: filter.region },
+            { country: { $in: countryAliases } }
+          ]
+        });
       }
 
       if (filter.province && filter.province !== 'All') {

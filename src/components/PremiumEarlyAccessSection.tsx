@@ -57,11 +57,22 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
   const [now, setNow] = useState(Date.now());
   const [isExpanded, setIsExpanded] = useState(false);
 
+  // Only the section selected by Admin should fetch Early Access data.
+  // App.tsx mounts this component at several possible positions; without this
+  // guard every hidden instance independently hits the same expensive endpoint.
+  const requestedPosition =
+    configuredPosition ||
+    adminConfig?.displayPosition ||
+    adminConfig?.displayLocation ||
+    'above_filters';
+  const shouldLoadEarlyAccess = !targetPosition || targetPosition === requestedPosition;
+
   useEffect(() => {
+    if (!shouldLoadEarlyAccess) return;
     let active = true;
     const load = async () => {
       try {
-        const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 3, baseDelayMs: 600 });
+        const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 2, baseDelayMs: 600 });
         if (active && result && result.success) {
           setPayload(result);
           writeEarlyAccessPublicLkg(result);
@@ -71,9 +82,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
       if (active) {
         const lkg = readEarlyAccessPublicLkg();
-        if (lkg) {
-          setPayload(lkg);
-        }
+        if (lkg) setPayload(lkg);
       }
     };
     void load();
@@ -86,7 +95,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
       window.removeEventListener('focus', load);
       window.removeEventListener('hybrid:early-access-refresh', load);
     };
-  }, [refreshKey]);
+  }, [refreshKey, shouldLoadEarlyAccess, requestedPosition]);
 
   const jobs: EarlyAccessJob[] = useMemo(
     () => Array.isArray(payload?.jobs) ? payload.jobs : [],

@@ -57,11 +57,12 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
-    setPayload(null);
     const load = async () => {
       try {
         const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 3, baseDelayMs: 600 });
         if (active && result && result.success) {
+          // A successful server response (including enabled=false) is authoritative.
+          // It replaces the old payload immediately, so an admin disable is respected.
           setPayload(result);
           writeEarlyAccessPublicLkg(result);
           return;
@@ -69,10 +70,9 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
       } catch {}
 
       if (active) {
-        const lkg = readEarlyAccessPublicLkg();
-        if (lkg) {
-          setPayload(lkg);
-        }
+        // Keep a previously rendered, valid server payload during transient failures.
+        // Only use the short-lived anonymous snapshot when nothing has loaded yet.
+        setPayload((previous: any) => previous || readEarlyAccessPublicLkg());
       }
     };
     void load();

@@ -42,6 +42,8 @@ export interface JobFilterOptions {
   status?: string;
   visibility?: string;
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
+  /** Return every matching job while reading MongoDB in bounded batches. */
+  allMatching?: boolean;
 }
 
 function validJobTimestamp(value: any): string | null {
@@ -368,7 +370,7 @@ export class JobRepository {
       });
 
       const total = processedJobs.length;
-      const paginatedJobs = processedJobs.slice(skip, skip + limit);
+      const paginatedJobs = filter.allMatching ? processedJobs : processedJobs.slice(skip, skip + limit);
       return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
     }
 
@@ -550,13 +552,8 @@ export class JobRepository {
 
     let total = 0;
     const paginatedJobs: any[] = [];
-    let cursor: any = jobsColl.find(query, { maxTimeMS: 15000, batchSize: 200 });
-    if (cursor && typeof cursor.sort === 'function') {
-      cursor = cursor.sort(sort);
-    }
-    if (cursor && typeof cursor.allowDiskUse === 'function') {
-      cursor = cursor.allowDiskUse(true);
-    }
+    const JOB_READ_BATCH_SIZE = 50;
+    let batchOffset = 0;
 
     const processDoc = (doc: any) => {
       const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
@@ -579,39 +576,42 @@ export class JobRepository {
       if (matchesStatus) {
         const currentIndex = total;
         total++;
-        if (currentIndex >= skip && paginatedJobs.length < limit) {
+        if (filter.allMatching || (currentIndex >= skip && paginatedJobs.length < limit)) {
           paginatedJobs.push(evaluated);
         }
       }
     };
 
-    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
-      await withMongoTimeout(
-        (async () => {
-          try {
-            for await (const doc of cursor) {
-              processDoc(doc);
-            }
-          } finally {
-            if (cursor && typeof cursor.close === 'function') {
-              await cursor.close().catch(() => {});
-            }
-          }
-        })(),
-        20000,
-        'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-    } else {
-      const docs = await withMongoTimeout<any[]>(
-        cursor.toArray(),
-        20000,
-        'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
-      );
-      for (const doc of docs || []) {
-        processDoc(doc);
+    // Read 50 documents per independent MongoDB request. Each batch receives
+    // its own server-side and client-side timeout so a large collection does
+    // not have to finish inside one long-lived cursor timeout.
+    while (true) {
+      let batchCursor: any = jobsColl.find(query, {
+        maxTimeMS: 10000,
+        batchSize: JOB_READ_BATCH_SIZE
+      });
+      if (batchCursor && typeof batchCursor.sort === 'function') {
+        batchCursor = batchCursor.sort(sort);
       }
+      if (batchCursor && typeof batchCursor.skip === 'function') {
+        batchCursor = batchCursor.skip(batchOffset);
+      }
+      if (batchCursor && typeof batchCursor.limit === 'function') {
+        batchCursor = batchCursor.limit(JOB_READ_BATCH_SIZE);
+      }
+
+      const docs = await withMongoTimeout<any[]>(
+        batchCursor.toArray(),
+        15000,
+        `jobs list batch offset=${batchOffset}`,
+        { cursor: batchCursor, collection: 'jobs', slowThresholdMs: 500 }
+      );
+
+      const batch = Array.isArray(docs) ? docs : [];
+      for (const doc of batch) processDoc(doc);
+
+      if (batch.length < JOB_READ_BATCH_SIZE) break;
+      batchOffset += batch.length;
     }
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }

@@ -3866,16 +3866,23 @@ export default function App() {
     feePayment?: FeePaymentData
   ): Promise<{ success: boolean; transaction?: any; job?: Job; message?: string }> => {
     let createdJob: Job | null = null;
-    if (newJob.id) {
-      // Reuse already-created pending job for payment submission retry
+    // UserDashboard creates a temporary client-side ID (job-user-<timestamp>).
+    // That ID is not a MongoDB record and must never be used as a payment jobIdRef.
+    // Only reuse IDs that are not marked as temporary; otherwise persist the job first.
+    const incomingJobId = String(newJob.id || '').trim();
+    const isTemporaryClientJobId = incomingJobId.startsWith('job-user-');
+    if (incomingJobId && !isTemporaryClientJobId) {
+      // Reuse a real persisted job ID for a safe payment retry.
       createdJob = newJob;
     } else {
       try {
         const createRes = await api.jobs.create({ ...newJob, status: 'Pending' });
-        if (createRes && createRes.job) {
-          createdJob = createRes.job;
+        const persistedJob = createRes?.job;
+        const persistedJobId = String(persistedJob?.id || '').trim();
+        if (createRes?.success !== false && persistedJob && persistedJobId && !persistedJobId.startsWith('job-user-')) {
+          createdJob = persistedJob;
         } else {
-          return { success: false, message: createRes?.message || 'Error creating job posting.' };
+          return { success: false, message: createRes?.message || 'Job could not be saved. Please try again.' };
         }
         await loadBackendJobs();
       } catch (err: any) {

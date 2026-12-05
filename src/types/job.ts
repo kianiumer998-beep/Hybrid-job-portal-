@@ -1,7 +1,7 @@
 import { CategoryPostingFee, DEFAULT_CATEGORY_POSTING_FEES } from './landing';
 
 export type JobType = 'Remote' | 'Hybrid' | 'On-site';
-export type Region = 'Global' | 'US' | 'UK' | 'Pakistan' | 'UAE' | 'Saudi Arabia' | 'Canada' | 'Europe' | 'Australia';
+export type Region = 'Global' | 'US' | 'UK' | 'Pakistan' | 'UAE' | 'Saudi Arabia' | 'Canada' | 'Europe' | 'Australia' | 'Qatar' | 'Oman' | 'Kuwait' | 'Bahrain';
 export type Currency = 'USD' | 'PKR' | 'GBP' | 'EUR' | 'CAD' | 'AUD' | 'AED' | 'SAR';
 
 export interface AdminFeatureFlags {

@@ -97,12 +97,12 @@ const getJobRegionForLandingFilter = (job: Job): string => {
     'saudi arabia': 'Saudi Arabia', 'ksa': 'Saudi Arabia', 'sa': 'Saudi Arabia',
     'canada': 'Canada', 'ca': 'Canada',
     'australia': 'Australia', 'au': 'Australia',
-    'germany': 'Europe', 'france': 'Europe', 'europe': 'Europe',
+    'germany': 'Europe', 'de': 'Europe', 'france': 'Europe', 'europe': 'Europe',
     'qatar': 'Qatar', 'qa': 'Qatar', 'oman': 'Oman', 'om': 'Oman',
     'kuwait': 'Kuwait', 'kw': 'Kuwait', 'bahrain': 'Bahrain', 'bh': 'Bahrain',
     'global': 'Global', 'global / worldwide': 'Global', 'worldwide': 'Global'
   };
-  if (rawRegion) return aliases[rawRegion.toLowerCase()] || rawRegion;
+  if (rawRegion && rawRegion.toLowerCase() !== 'all') return aliases[rawRegion.toLowerCase()] || rawRegion;
   const country = typeof job?.country === 'string' ? job.country.trim() : '';
   return country ? (aliases[country.toLowerCase()] || country) : '';
 };

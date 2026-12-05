@@ -1115,6 +1115,19 @@ export const api = {
         headers: getAuthHeader()
       });
     },
+    async getReconciliationCases() {
+      return safeFetchJson(`${API_BASE}/admin/campaign-reconciliation`, { headers: getAuthHeader(), cache: 'no-store' });
+    },
+    async openReconciliationCase(campaignId: string, reason: string) {
+      return safeFetchJson(`${API_BASE}/admin/campaign-reconciliation/${encodeURIComponent(campaignId)}/open`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ reason })
+      });
+    },
+    async decideReconciliationCase(campaignId: string, action: 'approve_unverified' | 'reject_keep_payment' | 'refund_verified' | 'archive', reason: string) {
+      return safeFetchJson(`${API_BASE}/admin/campaign-reconciliation/${encodeURIComponent(campaignId)}/decision`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ action, reason })
+      });
+    },
     async recordClick(id: string) {
       return safeFetchJson(`${API_BASE}/ads/${id}/click`, {
         method: 'POST',

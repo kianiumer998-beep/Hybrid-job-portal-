@@ -19,6 +19,23 @@ interface EarlyAccessPreview {
   earlyAccessEndsAt?: string | null;
 }
 
+// Multiple landing placements can be mounted during the same render. Share one
+// in-flight request so the active fallback and configured slot do not duplicate
+// the same database-heavy Early Access endpoint call.
+let earlyAccessFetchInFlight: Promise<any> | null = null;
+
+function fetchEarlyAccessOnce(): Promise<any> {
+  if (!earlyAccessFetchInFlight) {
+    earlyAccessFetchInFlight = retryWithBackoff(
+      () => api.jobs.getEarlyAccess(),
+      { maxAttempts: 2, baseDelayMs: 600 }
+    ).finally(() => {
+      earlyAccessFetchInFlight = null;
+    });
+  }
+  return earlyAccessFetchInFlight;
+}
+
 interface Props {
   onUpgrade: () => void;
   onExplore: () => void;
@@ -72,7 +89,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
     let active = true;
     const load = async () => {
       try {
-        const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 2, baseDelayMs: 600 });
+        const result = await fetchEarlyAccessOnce();
         if (active && result && result.success) {
           setPayload(result);
           writeEarlyAccessPublicLkg(result);

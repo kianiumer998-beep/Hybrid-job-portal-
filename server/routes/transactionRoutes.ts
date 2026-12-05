@@ -1298,7 +1298,7 @@ transactionRouter.post('/', async (req, res) => {
         // Wallet Deposit amount policy is enforced on the server; subscription, job and campaign payments are untouched.
         if (effectiveType === 'Wallet Deposit') {
           const isJobTierDeposit = typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('job_tier_');
-          const fixedAmounts = Array.isArray(methodConfig.walletDepositFixedAmounts
+          const fixedAmounts = Array.isArray(methodConfig.walletDepositFixedAmounts)
             ? methodConfig.walletDepositFixedAmounts.filter((item) => item && item.enabled && Number.isSafeInteger(item.amount) && item.amount > 0)
             : [];
           // Paid-job top-ups always require one of this payment method's enabled fixed amounts,

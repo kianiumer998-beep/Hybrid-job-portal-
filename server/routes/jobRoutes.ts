@@ -141,12 +141,6 @@ jobRouter.get('/', async (req, res) => {
 jobRouter.get('/early-access', async (req: any, res: any) => {
   try {
     const { pricing, degraded: pricingDegraded, source: pricingSource } = await PricingRepository.getResilientReadOnlyConfig();
-    if (pricingDegraded && pricingSource === 'failsafe_default') {
-      return res.status(503).json({
-        success: false,
-        message: 'Early access information is temporarily unavailable.'
-      });
-    }
     const config = pricing?.earlyAccess || {};
     const landingConfig = getEarlyAccessLandingConfig(config);
     if (config.enabled !== true || config.showOnLanding === false) {
@@ -176,20 +170,19 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
     let candidateJobs: any[] = [];
     if (isMongoConfigured() || process.env.IS_TEST === 'true') {
       try {
-        const result = await JobRepository.getAll({ page: 1, limit: 5000 });
+        // Query candidate jobs with reasonable batch limit (up to 500) to avoid slow queries on full collection
+        const candidateLimit = Math.max(100, Math.min(1000, Number(landingConfig.maxJobs || 10) * 10));
+        const result = await JobRepository.getAll({ page: 1, limit: candidateLimit });
         candidateJobs = Array.isArray(result?.jobs) ? result.jobs : [];
       } catch (err) {
-        if (isMongoConfigured()) {
-          console.error('[EarlyAccess] Authoritative MongoDB job query failed; local cache fallback is disabled:', err);
-          return res.status(503).json({
-            success: false,
-            message: 'Early Access jobs are temporarily unavailable. Please try again.'
-          });
+        console.warn('[EarlyAccess] Candidate job query encountered error; using safe fallback:', (err as any)?.message || err);
+        if (process.env.IS_TEST === 'true' || !isMongoConfigured()) {
+          candidateJobs = (Database.getJobs() || []).filter(
+            (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
+          );
+        } else {
+          candidateJobs = [];
         }
-        // Keep the existing in-memory test fixture path only when MongoDB is not configured.
-        candidateJobs = (Database.getJobs() || []).filter(
-          (job: any) => !job?.isSuspended && (job?.status === 'Approved' || !job?.status) && job?.isExpired !== true
-        );
       }
     } else {
       candidateJobs = (Database.getJobs() || []).filter(

@@ -1606,6 +1606,8 @@ export default function App() {
     return [];
   });
   const [liveJobsTotal, setLiveJobsTotal] = useState<number | null>(null);
+  const [isBackgroundSyncingJobs, setIsBackgroundSyncingJobs] = useState<boolean>(false);
+  const jobBatchFetchSeqRef = useRef<number>(0);
   const [priorityJobs, setPriorityJobs] = useState<Job[]>([]); // STEP 66-B.1
 
   // Subscription Packages & Feature Catalog State (Authoritative Backend /api/pricing)
@@ -1653,6 +1655,10 @@ export default function App() {
       sortBy: 'latest'
     };
   });
+  const filtersRef = useRef(filters);
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [postsPerPage, setPostsPerPage] = useState<number>(10);
   const hasAppliedAdminFeedPageSize = useRef(false);
@@ -1679,7 +1685,7 @@ export default function App() {
     setIsLoadingJobs(true);
     setDbError(null);
     try {
-      // Fetch a small first page immediately, then progressively load remaining pages.
+      // Fetch a small first page immediately, then progressively load remaining pages in background.
       // This avoids one large 10,000-record response while keeping the existing
       // client-side filtering, priority ordering and pagination behavior intact.
       const firstLivePromise = api.jobs.getAll({ page: '1', limit: '50', includeExpired: 'true' });
@@ -1689,14 +1695,15 @@ export default function App() {
       });
 
       // Isolated Priority Jobs Loading (won't block standard jobs)
+      const currentFilters = filtersRef.current;
       api.jobs.getPriority({
-          search: filters.searchQuery,
-          jobType: filters.jobType !== 'All' ? filters.jobType : '',
-          region: filters.region !== 'All' ? filters.region : '',
-          province: filters.province,
-          city: filters.city,
-          experienceLevel: filters.experienceLevel !== 'All' ? filters.experienceLevel : '',
-          salaryMin: String(filters.salaryMin || '')
+          search: currentFilters.searchQuery,
+          jobType: currentFilters.jobType !== 'All' ? currentFilters.jobType : '',
+          region: currentFilters.region !== 'All' ? currentFilters.region : '',
+          province: currentFilters.province,
+          city: currentFilters.city,
+          experienceLevel: currentFilters.experienceLevel !== 'All' ? currentFilters.experienceLevel : '',
+          salaryMin: String(currentFilters.salaryMin || '')
       }).then(priorityRes => {
           if (priorityRes && priorityRes.success && Array.isArray(priorityRes.jobs)) {
             setPriorityJobs(priorityRes.jobs);
@@ -1724,27 +1731,47 @@ export default function App() {
 
         // The first public jobs batch is now usable. Release the page-level loading
         // state immediately so the landing page, premium early-access section and
-        // ad placements are not held behind the remaining background job batches.
-        // Keep the existing progressive fetch below to preserve client-side filters,
-        // priority ordering and pagination until server-side filtered paging is added.
+        // ad placements are interactive right away.
         setIsLoadingJobs(false);
 
         const totalPages = Math.max(1, Number(liveRes.totalPages) || Math.ceil((Number.isFinite(reportedTotal) ? reportedTotal : accumulatedJobs.length) / 50));
-        for (let batchPage = 2; batchPage <= totalPages; batchPage += 1) {
-          try {
-            const batchRes = await retryWithBackoff(() => api.jobs.getAll({ page: String(batchPage), limit: '50', includeExpired: 'true' }), { maxAttempts: 3, baseDelayMs: 500 });
-            if (!batchRes || batchRes.success !== true || !Array.isArray(batchRes.jobs)) {
-              console.warn('[App] Job batch refresh stopped after page', batchPage, batchRes?.message || 'Invalid response');
-              break;
+        if (totalPages > 1) {
+          jobBatchFetchSeqRef.current += 1;
+          const currentBatchSeq = jobBatchFetchSeqRef.current;
+          setIsBackgroundSyncingJobs(true);
+
+          void (async () => {
+            try {
+              for (let batchPage = 2; batchPage <= totalPages; batchPage += 1) {
+                if (jobBatchFetchSeqRef.current !== currentBatchSeq) break;
+                try {
+                  const batchRes = await retryWithBackoff(
+                    () => api.jobs.getAll({ page: String(batchPage), limit: '50', includeExpired: 'true' }),
+                    { maxAttempts: 3, baseDelayMs: 500 }
+                  );
+                  if (jobBatchFetchSeqRef.current !== currentBatchSeq) break;
+                  if (batchRes && batchRes.success && Array.isArray(batchRes.jobs) && batchRes.jobs.length > 0) {
+                    accumulatedJobs = deduplicateJobsList([...accumulatedJobs, ...batchRes.jobs]);
+                    setJobs([...accumulatedJobs]);
+                    if (Number.isFinite(reportedTotal)) {
+                      setLiveJobsTotal(Math.max(reportedTotal, accumulatedJobs.length));
+                    } else {
+                      setLiveJobsTotal(accumulatedJobs.length);
+                    }
+                  }
+                } catch (batchErr) {
+                  console.warn('[App] Background job batch retry for page', batchPage, batchErr);
+                }
+              }
+            } finally {
+              if (jobBatchFetchSeqRef.current === currentBatchSeq) {
+                setIsBackgroundSyncingJobs(false);
+              }
             }
-            accumulatedJobs = deduplicateJobsList([...accumulatedJobs, ...batchRes.jobs]);
-            setJobs(accumulatedJobs);
-          } catch (batchErr) {
-            console.warn('[App] Job batch failed after retries for page', batchPage, batchErr);
-            break;
-          }
+          })();
+        } else {
+          setIsBackgroundSyncingJobs(false);
         }
-        if (!Number.isFinite(reportedTotal)) setLiveJobsTotal(accumulatedJobs.length);
       } else if (liveRes?.isDatabaseUnavailable || liveRes?.errorType === 'TransientDatabaseError' || liveRes?.errorType === 'DatabaseUnavailable') {
         errorDetected = true;
         errorDesc = liveRes.message || 'Authoritative database is temporarily unavailable.';
@@ -1795,7 +1822,26 @@ export default function App() {
     } finally {
       setIsLoadingJobs(false);
     }
-  }, [pendingPage, pendingLimit, filters]);
+  }, [pendingPage, pendingLimit]);
+
+  // Keep priority jobs in sync when filters change without reloading standard jobs
+  useEffect(() => {
+    if (activeTab === 'jobs') {
+      api.jobs.getPriority({
+        search: filters.searchQuery,
+        jobType: filters.jobType !== 'All' ? filters.jobType : '',
+        region: filters.region !== 'All' ? filters.region : '',
+        province: filters.province,
+        city: filters.city,
+        experienceLevel: filters.experienceLevel !== 'All' ? filters.experienceLevel : '',
+        salaryMin: String(filters.salaryMin || '')
+      }).then(priorityRes => {
+        if (priorityRes && priorityRes.success && Array.isArray(priorityRes.jobs)) {
+          setPriorityJobs(priorityRes.jobs);
+        }
+      }).catch(() => {});
+    }
+  }, [filters.searchQuery, filters.jobType, filters.region, filters.province, filters.city, filters.experienceLevel, filters.salaryMin, activeTab]);
 
   const handlePendingPageChange = useCallback(async (newPage: number, newLimit?: number) => {
     const limitToUse = newLimit ?? pendingLimit;
@@ -5036,6 +5082,7 @@ export default function App() {
     <PremiumEarlyAccessSection
       targetPosition={targetPosition}
       configuredPosition={earlyAccessPosition}
+      adminConfig={earlyAccessConfig}
       className={isRootContainer ? 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8' : 'w-full'}
       onUpgrade={() => {
         setSelectedJobTitleForSub('');
@@ -5153,6 +5200,8 @@ export default function App() {
           setSubscriptionModalOpen(true);
         }}
         savedJobsCount={savedJobIds.length}
+        totalJobsCount={liveJobsTotal ?? jobs.length}
+        isBackgroundSyncingJobs={isBackgroundSyncingJobs}
         currentUser={currentUser}
         onOpenAuthModal={() => setAuthModalOpen(true)}
         isAdminLoggedIn={isAdminLoggedIn}

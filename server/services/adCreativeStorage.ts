@@ -89,6 +89,17 @@ export async function persistCampaignCreative(
     const result: any = await response.json().catch(() => null);
     if (!response.ok || typeof result?.secure_url !== 'string' ||
         !result.secure_url.startsWith('https://') || result.public_id !== publicId) {
+      // Keep the advertiser-facing message generic, but retain the provider's
+      // non-secret rejection reason in server logs so Render failures are actionable.
+      const providerMessage = String(result?.error?.message || '').replace(/[\\r\\n]+/g, ' ').slice(0, 240);
+      console.error('[CampaignCreativeStorage] Cloudinary rejected campaign image upload:', {
+        httpStatus: response.status,
+        cloudName: config.cloudName,
+        providerCode: result?.error?.http_code || result?.error?.code || undefined,
+        providerMessage: providerMessage || 'No provider error message returned',
+        responseHadSecureUrl: typeof result?.secure_url === 'string',
+        returnedPublicIdMatched: result?.public_id === publicId
+      });
       const error: any = new Error('Campaign image could not be stored securely. Please try again.');
       error.statusCode = 503;
       throw error;
@@ -96,6 +107,12 @@ export async function persistCampaignCreative(
     secureUrl = result.secure_url;
   } catch (uploadError: any) {
     if (uploadError?.statusCode) throw uploadError;
+    console.error('[CampaignCreativeStorage] Cloudinary campaign image upload request failed:', {
+      cloudName: config.cloudName,
+      errorName: String(uploadError?.name || 'Error').slice(0, 80),
+      errorCode: String(uploadError?.code || '').slice(0, 80) || undefined,
+      errorMessage: String(uploadError?.message || 'Unknown upload error').replace(/[\\r\\n]+/g, ' ').slice(0, 200)
+    });
     const error: any = new Error('Campaign image upload failed. Please try again.');
     error.statusCode = 503;
     throw error;
@@ -108,7 +125,7 @@ export async function persistCampaignCreative(
 
   // Unsigned upload presets cannot securely destroy assets. In that configuration,
   // leave cleanup unavailable rather than exposing credentials or using an unsafe call.
-    return async () => {
+  return async () => {
     const deleteTimestamp = Math.floor(Date.now() / 1000);
     const deleteForm = new FormData();
     deleteForm.append('public_id', publicId);

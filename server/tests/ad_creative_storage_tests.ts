@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { persistCampaignCreative } from '../services/adCreativeStorage';
 
 async function run() {
@@ -22,7 +23,7 @@ async function run() {
     assert.equal(legacy.imageUrl, 'https://cdn.example.com/legacy-banner.jpg');
 
     // Signed uploads must use multipart/form-data (Cloudinary's upload API contract).
-    process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
+    process.env.CLOUDINARY_URL = 'cloudinary://test-key:test%2Fsecret@demo-cloud';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, body: init?.body });
@@ -48,6 +49,13 @@ async function run() {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url.endsWith('/image/upload'), true);
     assert.equal(calls[0].body instanceof FormData, true);
+    const uploadForm = calls[0].body as FormData;
+    const publicId = String(uploadForm.get('public_id'));
+    const timestamp = String(uploadForm.get('timestamp'));
+    const expectedSignature = createHash('sha1')
+      .update(`public_id=${publicId}&timestamp=${timestamp}test/secret`)
+      .digest('hex');
+    assert.equal(uploadForm.get('signature'), expectedSignature, 'URL-encoded Cloudinary API secret must be decoded before signing');
     assert.equal(typeof cleanup, 'function');
 
     // Cleanup deletes only the newly uploaded asset using the signed destroy API.

@@ -26,8 +26,13 @@ export function getCloudinaryConfig(): CloudinaryConfig | null {
       // Format: cloudinary://api_key:api_secret@cloud_name
       const parsed = new URL(cloudinaryUrl);
       const cloudName = parsed.hostname;
-      const apiKey = parsed.username;
-      const apiSecret = parsed.password;
+      // URL credentials are percent-encoded by URL parsing. Decode them before
+      // signing Cloudinary requests (API keys/secrets may contain reserved chars).
+      const decodeCredential = (value: string): string => {
+        try { return decodeURIComponent(value); } catch { return value; }
+      };
+      const apiKey = decodeCredential(parsed.username);
+      const apiSecret = decodeCredential(parsed.password);
       if (cloudName && apiKey && apiSecret) {
         return { cloudName, apiKey, apiSecret };
       }

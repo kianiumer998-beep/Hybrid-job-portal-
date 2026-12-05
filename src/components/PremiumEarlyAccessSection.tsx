@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock3, Crown, LockKeyhole, ArrowRight, Building2, ChevronDown, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
+import { retryWithBackoff, readEarlyAccessPublicLkg, writeEarlyAccessPublicLkg } from '../utils/portalResilience';
 
 interface EarlyAccessJob {
   id: string;
@@ -56,14 +57,25 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
-    const load = () => {
-      api.jobs.getEarlyAccess().then((result: any) => {
-        if (active && result?.success) setPayload(result);
-      }).catch(() => {
-        if (active) setPayload((prev: any) => prev);
-      });
+    setPayload(null);
+    const load = async () => {
+      try {
+        const result = await retryWithBackoff(() => api.jobs.getEarlyAccess(), { maxAttempts: 3, baseDelayMs: 600 });
+        if (active && result && result.success) {
+          setPayload(result);
+          writeEarlyAccessPublicLkg(result);
+          return;
+        }
+      } catch {}
+
+      if (active) {
+        const lkg = readEarlyAccessPublicLkg();
+        if (lkg) {
+          setPayload(lkg);
+        }
+      }
     };
-    load();
+    void load();
     const refreshTimer = window.setInterval(load, 60000);
     window.addEventListener('focus', load);
     window.addEventListener('hybrid:early-access-refresh', load);

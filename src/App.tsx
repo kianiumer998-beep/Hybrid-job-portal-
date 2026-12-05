@@ -30,7 +30,7 @@ import {
   isValidWhatsAppPhone
 } from './components/WhatsAppStickyButton';
 import { INITIAL_PAYMENT_TRANSACTIONS } from './data/mockTransactions';
-import { api } from './services/api';
+import { api, resolveCampaignMediaUrl } from './services/api';
 import { cvAiApi } from './services/cvAiApi';
 import { PaymentVerificationResult } from './components/admin/AdminPaymentVerificationHub';
 import { BulkJobImportResult } from './components/admin/AdminDataBackupHub';
@@ -85,6 +85,7 @@ import {
 } from './types/landing';
 import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
+import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff } from './utils/portalResilience';
 
 const ADMIN_ROLES = [
   'Super Admin',
@@ -687,7 +688,7 @@ export default function App() {
       walletTxId: rawAd?.walletTxId || rawAd?.paymentTransactionId,
       headline: rawAd?.headline || rawAd?.title || 'Untitled Campaign',
       bodyText: rawAd?.bodyText ?? '',
-      imageUrl: rawAd?.imageUrl || undefined,
+      imageUrl: resolveCampaignMediaUrl(rawAd?.imageUrl || rawAd?.image || rawAd?.creativeImage),
       ctaText: rawAd?.ctaText || undefined,
       ctaUrl: rawAd?.ctaUrl || rawAd?.destinationUrl || undefined,
       badgeText: rawAd?.badgeText || undefined,
@@ -1730,13 +1731,18 @@ export default function App() {
 
         const totalPages = Math.max(1, Number(liveRes.totalPages) || Math.ceil((Number.isFinite(reportedTotal) ? reportedTotal : accumulatedJobs.length) / 50));
         for (let batchPage = 2; batchPage <= totalPages; batchPage += 1) {
-          const batchRes = await api.jobs.getAll({ page: String(batchPage), limit: '50', includeExpired: 'true' });
-          if (!batchRes || batchRes.success !== true || !Array.isArray(batchRes.jobs)) {
-            console.warn('[App] Job batch refresh stopped after page', batchPage, batchRes?.message || 'Invalid response');
+          try {
+            const batchRes = await retryWithBackoff(() => api.jobs.getAll({ page: String(batchPage), limit: '50', includeExpired: 'true' }), { maxAttempts: 3, baseDelayMs: 500 });
+            if (!batchRes || batchRes.success !== true || !Array.isArray(batchRes.jobs)) {
+              console.warn('[App] Job batch refresh stopped after page', batchPage, batchRes?.message || 'Invalid response');
+              break;
+            }
+            accumulatedJobs = deduplicateJobsList([...accumulatedJobs, ...batchRes.jobs]);
+            setJobs(accumulatedJobs);
+          } catch (batchErr) {
+            console.warn('[App] Job batch failed after retries for page', batchPage, batchErr);
             break;
           }
-          accumulatedJobs = accumulatedJobs.concat(batchRes.jobs);
-          setJobs(accumulatedJobs);
         }
         if (!Number.isFinite(reportedTotal)) setLiveJobsTotal(accumulatedJobs.length);
       } else if (liveRes?.isDatabaseUnavailable || liveRes?.errorType === 'TransientDatabaseError' || liveRes?.errorType === 'DatabaseUnavailable') {
@@ -5524,7 +5530,7 @@ export default function App() {
                             filters={filters}
                             onChange={handleFiltersChange}
                             onReset={handleResetFilters}
-                            totalResults={filteredJobs.length}
+                            totalResults={computeJobsDisplayTotal({ liveJobsTotal, filteredJobsCount: filteredJobs.length, hasActiveFilters: (filters.searchQuery !== '' || filters.jobType !== 'All' || filters.region !== 'All' || Boolean(filters.province) || Boolean(filters.city) || Boolean(filters.district) || filters.experienceLevel !== 'All' || filters.salaryMin > 0) })}
                             postsPerPage={postsPerPage}
                             defaultPostsPerPage={campaignConfig.feedInlineSettings.standardJobsPerPage ?? 10}
                             onPostsPerPageChange={handlePostsPerPageChange}

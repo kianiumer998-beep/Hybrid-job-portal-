@@ -448,12 +448,36 @@ async function initMongoIndexes(db: Db): Promise<void> {
  * Normalizes a MongoDB document into a clean frontend Job object.
  * Removes internal MongoDB _id and guarantees valid array formats.
  */
+function normalizeJobRegion(region: any, country: any): string | undefined {
+  const aliases: Record<string, string> = {
+    'pakistan': 'Pakistan', 'pk': 'Pakistan',
+    'united arab emirates': 'UAE', 'uae': 'UAE', 'ae': 'UAE',
+    'united states': 'US', 'united states of america': 'US', 'usa': 'US', 'us': 'US',
+    'united kingdom': 'UK', 'great britain': 'UK', 'uk': 'UK', 'gb': 'UK',
+    'saudi arabia': 'Saudi Arabia', 'ksa': 'Saudi Arabia', 'sa': 'Saudi Arabia',
+    'canada': 'Canada', 'ca': 'Canada',
+    'australia': 'Australia', 'au': 'Australia',
+    'germany': 'Europe', 'france': 'Europe', 'europe': 'Europe',
+    'qatar': 'Qatar', 'qa': 'Qatar',
+    'oman': 'Oman', 'om': 'Oman',
+    'kuwait': 'Kuwait', 'kw': 'Kuwait',
+    'bahrain': 'Bahrain', 'bh': 'Bahrain',
+    'global': 'Global', 'global / worldwide': 'Global', 'worldwide': 'Global'
+  };
+  const rawRegion = typeof region === 'string' ? region.trim() : '';
+  if (rawRegion) return aliases[rawRegion.toLowerCase()] || rawRegion;
+  const rawCountry = typeof country === 'string' ? country.trim() : '';
+  if (!rawCountry) return undefined;
+  return aliases[rawCountry.toLowerCase()] || rawCountry;
+}
+
 export function normalizeMongoJob(doc: any): any {
   if (!doc) return null;
   const { _id, ...job } = doc;
   
   return {
     ...job,
+    region: normalizeJobRegion(job.region, job.country),
     id: job.id || (_id ? _id.toString() : `job-${Date.now()}`),
     tags: Array.isArray(job.tags)
       ? job.tags

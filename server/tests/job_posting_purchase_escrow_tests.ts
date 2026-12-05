@@ -128,7 +128,88 @@ async function run() {
   assert.equal(normalUser.walletBalance, 550, 'ordinary wallet deposit credits walletBalance directly');
   assert.equal(normalUser.walletEscrowBalance, 0, 'ordinary wallet deposit leaves escrow at 0');
 
-  console.log('Job posting purchase escrow tests passed (27 assertions).');
+  // 6. Direct wallet-funded Job Posting reserves funds in escrow and captures once on approval.
+  const walletJobUserId = 'job-wallet-checkout-user';
+  await UserRepository.createAsync({ id: walletJobUserId, walletBalance: 2900, walletEscrowBalance: 0 });
+  const walletJobTx = await PaymentRepository.createAsync({
+    amount: 1800, currency: 'PKR', type: 'Job Posting', paymentMethod: 'Wallet Balance',
+    transactionId: 'JOB-WALLET-CHECKOUT', userId: walletJobUserId,
+    jobIdRef: 'job-wallet-checkout-1', status: 'Pending', walletMutationState: 'NONE'
+  });
+  const walletJobHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    walletJobUserId, 1800, `hold-${walletJobTx.id}`
+  );
+  assert.ok(walletJobHold, 'wallet-funded job checkout reserves sufficient available balance');
+  await PaymentRepository.updateAsync(walletJobTx.id, {
+    status: 'Success', walletMutationState: 'DEDUCTED', escrowStatus: 'HELD',
+    escrowAmount: 1800, balanceBefore: 2900, balanceAfter: 1100
+  });
+  let walletJobUser = await UserRepository.getByIdAsync(walletJobUserId);
+  assert.equal(walletJobUser.walletBalance, 1100, 'PKR 1,800 is reserved from PKR 2,900 wallet balance');
+  assert.equal(walletJobUser.walletEscrowBalance, 1800, 'job fee remains protected in escrow while pending');
+  const walletJobCaptured = await PaymentRepository.resolveJobPostingPayment(
+    String(walletJobTx.id), 'approve', 'Test Admin', 'Admin'
+  );
+  assert.equal(walletJobCaptured.transaction.escrowStatus, 'CAPTURED', 'approved wallet-funded job captures escrow');
+  walletJobUser = await UserRepository.getByIdAsync(walletJobUserId);
+  assert.equal(walletJobUser.walletBalance, 1100, 'approval does not deduct the wallet amount a second time');
+  assert.equal(walletJobUser.walletEscrowBalance, 0, 'approved job escrow is settled');
+  const walletJobCaptureRetry = await PaymentRepository.resolveJobPostingPayment(
+    String(walletJobTx.id), 'approve', 'Test Admin', 'Admin'
+  );
+  assert.equal(walletJobCaptureRetry.alreadySettled, true, 'wallet-funded job approval is idempotent');
+
+  // 7. Rejected wallet-funded Job Posting releases the full escrow once.
+  const walletJobRefundUserId = 'job-wallet-checkout-refund-user';
+  await UserRepository.createAsync({ id: walletJobRefundUserId, walletBalance: 2900, walletEscrowBalance: 0 });
+  const walletJobRefundTx = await PaymentRepository.createAsync({
+    amount: 1800, currency: 'PKR', type: 'Job Posting', paymentMethod: 'Wallet Balance',
+    transactionId: 'JOB-WALLET-CHECKOUT-REFUND', userId: walletJobRefundUserId,
+    jobIdRef: 'job-wallet-checkout-refund-1', status: 'Pending', walletMutationState: 'NONE'
+  });
+  const walletJobRefundHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    walletJobRefundUserId, 1800, `hold-${walletJobRefundTx.id}`
+  );
+  assert.ok(walletJobRefundHold, 'rejected wallet-funded job amount is initially reserved');
+  await PaymentRepository.updateAsync(walletJobRefundTx.id, {
+    status: 'Success', walletMutationState: 'DEDUCTED', escrowStatus: 'HELD',
+    escrowAmount: 1800, balanceBefore: 2900, balanceAfter: 1100
+  });
+  const walletJobRefunded = await PaymentRepository.resolveJobPostingPayment(
+    String(walletJobRefundTx.id), 'refund', 'Test Admin', 'Admin', 'Test rejection'
+  );
+  assert.equal(walletJobRefunded.transaction.escrowStatus, 'RELEASED', 'rejected wallet-funded job releases escrow');
+  let walletJobRefundUser = await UserRepository.getByIdAsync(walletJobRefundUserId);
+  assert.equal(walletJobRefundUser.walletBalance, 2900, 'rejected job restores the full amount to available wallet');
+  assert.equal(walletJobRefundUser.walletEscrowBalance, 0, 'rejected job leaves no escrow balance');
+  const walletJobRefundRetry = await PaymentRepository.resolveJobPostingPayment(
+    String(walletJobRefundTx.id), 'refund', 'Test Admin', 'Admin', 'Repeated rejection'
+  );
+  assert.equal(walletJobRefundRetry.alreadySettled, true, 'wallet-funded job refund is idempotent');
+  walletJobRefundUser = await UserRepository.getByIdAsync(walletJobRefundUserId);
+  assert.equal(walletJobRefundUser.walletBalance, 2900, 'repeated rejection cannot refund the wallet twice');
+
+  // 8. Exact-balance wallet checkout is allowed; insufficient funds never mutate the wallet.
+  const exactBalanceUserId = 'job-wallet-exact-balance-user';
+  await UserRepository.createAsync({ id: exactBalanceUserId, walletBalance: 1800, walletEscrowBalance: 0 });
+  const exactBalanceHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    exactBalanceUserId, 1800, 'hold-job-exact-balance'
+  );
+  assert.ok(exactBalanceHold, 'wallet checkout accepts an exact balance match');
+  assert.equal(exactBalanceHold.walletBalance, 0, 'exact-balance checkout leaves zero available funds');
+  assert.equal(exactBalanceHold.walletEscrowBalance, 1800, 'exact-balance checkout reserves the full fee');
+
+  const insufficientUserId = 'job-wallet-insufficient-user';
+  await UserRepository.createAsync({ id: insufficientUserId, walletBalance: 1000, walletEscrowBalance: 0 });
+  const insufficientHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    insufficientUserId, 1800, 'hold-job-insufficient'
+  );
+  assert.equal(insufficientHold, null, 'wallet checkout rejects insufficient available balance');
+  const insufficientUser = await UserRepository.getByIdAsync(insufficientUserId);
+  assert.equal(insufficientUser.walletBalance, 1000, 'insufficient balance does not deduct any wallet funds');
+  assert.equal(insufficientUser.walletEscrowBalance, 0, 'insufficient balance does not create escrow funds');
+
+  console.log('Job posting purchase escrow tests passed (49 assertions).');
 }
 
 run().catch((error) => {

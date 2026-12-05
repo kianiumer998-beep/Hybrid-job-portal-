@@ -369,49 +369,7 @@ export class JobRepository {
 
       const total = processedJobs.length;
       const paginatedJobs = processedJobs.slice(skip, skip + limit);
-      let paginatedJobs: any[] = [];
-    if (pageDocumentIds.length > 0) {
-      const hydrationCursor: any = jobsColl.find(
-        { _id: { $in: pageDocumentIds } },
-        { maxTimeMS: 15000 }
-      );
-      let hydratedDocs: any[] = [];
-      try {
-        hydratedDocs = await withMongoTimeout<any[]>(
-          hydrationCursor.toArray(),
-          20000,
-          'jobs page hydration',
-          { cursor: hydrationCursor, collection: 'jobs', slowThresholdMs: 1500 }
-        );
-      } finally {
-        if (hydrationCursor && typeof hydrationCursor.close === 'function') {
-          try {
-            await Promise.resolve(hydrationCursor.close()).catch(() => {});
-          } catch {
-            // Cleanup must not hide the original read result or error.
-          }
-        }
-      }
-      const docsById = new Map(
-        (hydratedDocs || []).map((doc: any) => [String(doc._id), doc])
-      );
-      // $in does not preserve the original cursor order; restore the exact
-      // database sort order before returning the page to the frontend.
-      paginatedJobs = pageDocumentIds
-        .map((id) => docsById.get(String(id)))
-        .filter(Boolean)
-        .map((doc: any) => {
-          const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
-          const isExpired = checkJobExpired(normalized);
-          return {
-            ...normalized,
-            isExpired,
-            status: isExpired ? 'Expired' : (normalized.status || 'Approved')
-          };
-        });
-    }
-
-    return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
+      return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
     }
 
     // Production MongoDB Path
@@ -720,6 +678,48 @@ export class JobRepository {
         }
       }
     }
+    let paginatedJobs: any[] = [];
+    if (pageDocumentIds.length > 0) {
+      const hydrationCursor: any = jobsColl.find(
+        { _id: { $in: pageDocumentIds } },
+        { maxTimeMS: 15000 }
+      );
+      let hydratedDocs: any[] = [];
+      try {
+        hydratedDocs = await withMongoTimeout<any[]>(
+          hydrationCursor.toArray(),
+          20000,
+          'jobs page hydration',
+          { cursor: hydrationCursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+      } finally {
+        if (hydrationCursor && typeof hydrationCursor.close === 'function') {
+          try {
+            await Promise.resolve(hydrationCursor.close()).catch(() => {});
+          } catch {
+            // Cleanup must not hide the original read result or error.
+          }
+        }
+      }
+      const docsById = new Map(
+        (hydratedDocs || []).map((doc: any) => [String(doc._id), doc])
+      );
+      // $in does not preserve the original cursor order; restore the exact
+      // database sort order before returning the page to the frontend.
+      paginatedJobs = pageDocumentIds
+        .map((id) => docsById.get(String(id)))
+        .filter(Boolean)
+        .map((doc: any) => {
+          const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
+          const isExpired = checkJobExpired(normalized);
+          return {
+            ...normalized,
+            isExpired,
+            status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+          };
+        });
+    }
+
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }
 

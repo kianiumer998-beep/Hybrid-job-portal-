@@ -69,13 +69,15 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
     const now = new Date().toISOString();
     const collection = await getCollection();
     const existing = (await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case')) as any;
-    if (existing && ['processing', 'needs_review'].includes(String(existing.status || ''))) {
+    if (existing && ['processing', 'needs_review', 'resolved'].includes(String(existing.status || ''))) {
       return res.status(409).json({
         success: false,
         needsReview: existing.status === 'needs_review',
         message: existing.status === 'needs_review'
           ? 'This case has an uncertain financial decision and requires manual review. It cannot be reopened or retried automatically.'
-          : 'This case is currently processing and cannot be reopened.'
+          : existing.status === 'resolved'
+            ? 'This campaign already has a resolved finance case. A second decision cannot be opened against the same case.'
+            : 'This case is currently processing and cannot be reopened.'
       });
     }
     const entry = {

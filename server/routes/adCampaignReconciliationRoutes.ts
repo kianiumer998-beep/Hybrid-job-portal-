@@ -114,7 +114,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     // A five-minute lease allows recovery if a server process dies mid-decision.
     const claimAt = new Date().toISOString();
     const staleLeaseBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-    const claimResult = await withMongoTimeout(collection.updateOne(
+    const claimResult = await withMongoTimeout<any>(collection.updateOne(
       {
         campaignId,
         $or: [
@@ -259,7 +259,7 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
         console.error('[Campaign Reconciliation] Advertiser notification failed:', notificationError?.message || notificationError);
       }
     }
-    const closeResult = await withMongoTimeout(collection.updateOne(
+    const closeResult = await withMongoTimeout<any>(collection.updateOne(
       { campaignId, status: 'processing' },
       {
         $set: { status: 'resolved', decision, history, updatedAt: now },

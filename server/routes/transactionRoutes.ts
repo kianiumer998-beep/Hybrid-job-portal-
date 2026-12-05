@@ -489,6 +489,7 @@ transactionRouter.post('/', async (req, res) => {
       adIdRef,
       adTitleRef,
       jobPricingOptions,
+      jobDraftSnapshot,
       adPricingOptions,
       plan,
       requestedPlanId,
@@ -1086,6 +1087,21 @@ transactionRouter.post('/', async (req, res) => {
           future_job: Number(jp.futureJobDurationDays || 60),
           vip_bundle: Number(jp.vipBundleDurationDays || 45)
         };
+        let safeJobDraftSnapshot: Record<string, any> | undefined;
+        if (jobDraftSnapshot && typeof jobDraftSnapshot === 'object' && !Array.isArray(jobDraftSnapshot)) {
+          try {
+            const serializedDraft = JSON.stringify(jobDraftSnapshot);
+            if (serializedDraft.length > 40000) {
+              return res.status(413).json({ success: false, message: 'Job draft is too large to attach to this deposit. Please shorten the description or requirements and try again.' });
+            }
+            safeJobDraftSnapshot = JSON.parse(serializedDraft);
+          } catch {
+            return res.status(400).json({ success: false, message: 'Invalid saved Job draft. Please review the form and try again.' });
+          }
+        }
+        if (!safeJobDraftSnapshot) {
+          return res.status(400).json({ success: false, message: 'The paid Job deposit must include its saved Job draft. Please return to the Job form and submit again.' });
+        }
         (req as any).requestedJobPurchase = {
           requestedPlanId: requestedJobPlanId,
           priorityTier: tierId,
@@ -1101,6 +1117,7 @@ transactionRouter.post('/', async (req, res) => {
           discountAmount: jobCalc.discountAmount,
           currency: jobCalc.currency || 'PKR',
           pricingBreakdown: jobCalc.breakdown,
+          jobDraftSnapshot: safeJobDraftSnapshot,
           purchasedAt: new Date().toISOString()
         };
       }

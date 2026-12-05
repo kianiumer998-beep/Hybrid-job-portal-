@@ -1102,6 +1102,11 @@ transactionRouter.post('/', async (req, res) => {
         if (!safeJobDraftSnapshot) {
           return res.status(400).json({ success: false, message: 'The paid Job deposit must include its saved Job draft. Please return to the Job form and submit again.' });
         }
+        if (String(safeJobDraftSnapshot.priorityTier || tierId) !== tierId) {
+          return res.status(400).json({ success: false, message: 'The saved Job draft tier does not match the selected paid package. Please review the Job form and try again.' });
+        }
+        safeJobDraftSnapshot.priorityTier = tierId;
+        safeJobDraftSnapshot.submittedByUserId = String(effectiveUserId || '');
         (req as any).requestedJobPurchase = {
           requestedPlanId: requestedJobPlanId,
           priorityTier: tierId,
@@ -1292,10 +1297,13 @@ transactionRouter.post('/', async (req, res) => {
 
         // Wallet Deposit amount policy is enforced on the server; subscription, job and campaign payments are untouched.
         if (effectiveType === 'Wallet Deposit') {
-          const fixedAmounts = Array.isArray(methodConfig.walletDepositFixedAmounts)
+          const isJobTierDeposit = typeof requestedPlanId === 'string' && requestedPlanId.trim().startsWith('job_tier_');
+          const fixedAmounts = Array.isArray(methodConfig.walletDepositFixedAmounts
             ? methodConfig.walletDepositFixedAmounts.filter((item) => item && item.enabled && Number.isSafeInteger(item.amount) && item.amount > 0)
             : [];
-          const customAmountAllowed = methodConfig.walletDepositAllowCustomAmount !== false;
+          // Paid-job top-ups always require one of this payment method's enabled fixed amounts,
+          // even when standard wallet deposits permit custom amounts. Campaign deposits are unchanged.
+          const customAmountAllowed = !isJobTierDeposit && methodConfig.walletDepositAllowCustomAmount !== false;
           const isConfiguredFixedAmount = fixedAmounts.some((item) => item.amount === enforcedAmount);
           if (!customAmountAllowed && !isConfiguredFixedAmount) {
             return res.status(400).json({

@@ -457,7 +457,7 @@ function normalizeJobRegion(region: any, country: any): string | undefined {
     'saudi arabia': 'Saudi Arabia', 'ksa': 'Saudi Arabia', 'sa': 'Saudi Arabia',
     'canada': 'Canada', 'ca': 'Canada',
     'australia': 'Australia', 'au': 'Australia',
-    'germany': 'Europe', 'france': 'Europe', 'europe': 'Europe',
+    'germany': 'Europe', 'de': 'Europe', 'france': 'Europe', 'europe': 'Europe',
     'qatar': 'Qatar', 'qa': 'Qatar',
     'oman': 'Oman', 'om': 'Oman',
     'kuwait': 'Kuwait', 'kw': 'Kuwait',
@@ -465,7 +465,7 @@ function normalizeJobRegion(region: any, country: any): string | undefined {
     'global': 'Global', 'global / worldwide': 'Global', 'worldwide': 'Global'
   };
   const rawRegion = typeof region === 'string' ? region.trim() : '';
-  if (rawRegion) return aliases[rawRegion.toLowerCase()] || rawRegion;
+  if (rawRegion && rawRegion.toLowerCase() !== 'all') return aliases[rawRegion.toLowerCase()] || rawRegion;
   const rawCountry = typeof country === 'string' ? country.trim() : '';
   if (!rawCountry) return undefined;
   return aliases[rawCountry.toLowerCase()] || rawCountry;

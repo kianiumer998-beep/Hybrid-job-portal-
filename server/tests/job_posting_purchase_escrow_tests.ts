@@ -189,7 +189,27 @@ async function run() {
   walletJobRefundUser = await UserRepository.getByIdAsync(walletJobRefundUserId);
   assert.equal(walletJobRefundUser.walletBalance, 2900, 'repeated rejection cannot refund the wallet twice');
 
-  console.log('Job posting purchase escrow tests passed (43 assertions).');
+  // 8. Exact-balance wallet checkout is allowed; insufficient funds never mutate the wallet.
+  const exactBalanceUserId = 'job-wallet-exact-balance-user';
+  await UserRepository.createAsync({ id: exactBalanceUserId, walletBalance: 1800, walletEscrowBalance: 0 });
+  const exactBalanceHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    exactBalanceUserId, 1800, 'hold-job-exact-balance'
+  );
+  assert.ok(exactBalanceHold, 'wallet checkout accepts an exact balance match');
+  assert.equal(exactBalanceHold.walletBalance, 0, 'exact-balance checkout leaves zero available funds');
+  assert.equal(exactBalanceHold.walletEscrowBalance, 1800, 'exact-balance checkout reserves the full fee');
+
+  const insufficientUserId = 'job-wallet-insufficient-user';
+  await UserRepository.createAsync({ id: insufficientUserId, walletBalance: 1000, walletEscrowBalance: 0 });
+  const insufficientHold = await UserRepository.holdWalletBalanceInEscrowAsync(
+    insufficientUserId, 1800, 'hold-job-insufficient'
+  );
+  assert.equal(insufficientHold, null, 'wallet checkout rejects insufficient available balance');
+  const insufficientUser = await UserRepository.getByIdAsync(insufficientUserId);
+  assert.equal(insufficientUser.walletBalance, 1000, 'insufficient balance does not deduct any wallet funds');
+  assert.equal(insufficientUser.walletEscrowBalance, 0, 'insufficient balance does not create escrow funds');
+
+  console.log('Job posting purchase escrow tests passed (49 assertions).');
 }
 
 run().catch((error) => {

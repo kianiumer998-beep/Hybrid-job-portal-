@@ -371,15 +371,27 @@ export class JobRepository {
       const paginatedJobs = processedJobs.slice(skip, skip + limit);
       let paginatedJobs: any[] = [];
     if (pageDocumentIds.length > 0) {
-      const hydratedDocs = await withMongoTimeout<any[]>(
-        jobsColl.find(
-          { _id: { $in: pageDocumentIds } },
-          { maxTimeMS: 15000 }
-        ).toArray(),
-        20000,
-        'jobs page hydration',
-        { collection: 'jobs', slowThresholdMs: 1500 }
+      const hydrationCursor: any = jobsColl.find(
+        { _id: { $in: pageDocumentIds } },
+        { maxTimeMS: 15000 }
       );
+      let hydratedDocs: any[] = [];
+      try {
+        hydratedDocs = await withMongoTimeout<any[]>(
+          hydrationCursor.toArray(),
+          20000,
+          'jobs page hydration',
+          { cursor: hydrationCursor, collection: 'jobs', slowThresholdMs: 1500 }
+        );
+      } finally {
+        if (hydrationCursor && typeof hydrationCursor.close === 'function') {
+          try {
+            await Promise.resolve(hydrationCursor.close()).catch(() => {});
+          } catch {
+            // Cleanup must not hide the original read result or error.
+          }
+        }
+      }
       const docsById = new Map(
         (hydratedDocs || []).map((doc: any) => [String(doc._id), doc])
       );

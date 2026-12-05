@@ -585,33 +585,45 @@ export class JobRepository {
       }
     };
 
-    if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
+    if (cursor && typeof cursor.next === 'function') {
+      // Do not put the entire collection scan behind one 20-second timer.
+      // A cursor can legitimately need multiple getMore calls; time each read
+      // independently so a healthy long scan is not mistaken for a stalled query.
+      try {
+        while (true) {
+          const doc = await withMongoTimeout<any | null>(
+            cursor.next(),
+            20000,
+            'jobs list cursor read',
+            { cursor, collection: 'jobs', slowThresholdMs: 1500 }
+          );
+          if (!doc) break;
+          processDoc(doc);
+        }
+      } finally {
+        if (cursor && typeof cursor.close === 'function') {
+          await cursor.close().catch(() => {});
+        }
+      }
+    } else if (cursor && typeof cursor[Symbol.asyncIterator] === 'function') {
+      // Compatibility path for cursor-like adapters without next().
+      const docsPromise = (async () => {
+        for await (const doc of cursor) processDoc(doc);
+      })();
       await withMongoTimeout(
-        (async () => {
-          try {
-            for await (const doc of cursor) {
-              processDoc(doc);
-            }
-          } finally {
-            if (cursor && typeof cursor.close === 'function') {
-              await cursor.close().catch(() => {});
-            }
-          }
-        })(),
+        docsPromise,
         20000,
         'jobs list cursor',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+        { cursor, collection: 'jobs', slowThresholdMs: 1500 }
       );
     } else {
       const docs = await withMongoTimeout<any[]>(
         cursor.toArray(),
         20000,
         'jobs list',
-        { cursor, collection: 'jobs', slowThresholdMs: 500 }
+        { cursor, collection: 'jobs', slowThresholdMs: 1500 }
       );
-      for (const doc of docs || []) {
-        processDoc(doc);
-      }
+      for (const doc of docs || []) processDoc(doc);
     }
     return { jobs: paginatedJobs, total, page, limit, totalPages: Math.max(1, Math.ceil(total / Math.max(1, limit))) };
   }

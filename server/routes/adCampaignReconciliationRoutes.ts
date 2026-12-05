@@ -100,6 +100,7 @@ adCampaignReconciliationRouter.post('/:campaignId/open', async (req: any, res) =
 
 // Decisions are explicit and separately audited. No action silently fabricates a refund.
 adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, res) => {
+  let claimedCampaignId: string | null = null;
   try {
     const campaignId = String(req.params.campaignId || '').trim();
     const action = String(req.body?.action || '');
@@ -108,8 +109,27 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
       return res.status(400).json({ success: false, message: 'A supported decision and a clear reason are required.' });
     }
     const collection = await getCollection();
-    const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId }), 10000, 'read reconciliation case')) as any;
-    if (!caseDoc || caseDoc.status !== 'open') return res.status(409).json({ success: false, message: 'An open reconciliation case is required.' });
+    // Atomically claim the case before any campaign or wallet mutation. This prevents
+    // two Super Admin requests from processing different decisions for the same case.
+    // A five-minute lease allows recovery if a server process dies mid-decision.
+    const claimAt = new Date().toISOString();
+    const staleLeaseBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const claimResult = await withMongoTimeout(collection.updateOne(
+      {
+        campaignId,
+        $or: [
+          { status: 'open' },
+          { status: 'processing', processingAt: { $lt: staleLeaseBefore } }
+        ]
+      },
+      { $set: { status: 'processing', processingAt: claimAt, processingBy: String(req.user?.userId || req.user?.id || 'Super Admin') } }
+    ), 10000, 'claim campaign reconciliation case');
+    if (!claimResult?.modifiedCount) {
+      return res.status(409).json({ success: false, message: 'This case is already being processed or is no longer open. Refresh the queue before trying again.' });
+    }
+    claimedCampaignId = campaignId;
+    const caseDoc = (await withMongoTimeout(collection.findOne({ campaignId, status: 'processing' }), 10000, 'read claimed reconciliation case')) as any;
+    if (!caseDoc) return res.status(409).json({ success: false, message: 'The reconciliation case could not be claimed. Refresh and review its status.' });
     const campaign = await AdRepository.getByIdAsync(campaignId);
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
@@ -182,10 +202,27 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
     } else if (action === 'archive') {
       const paymentId = String(campaign.walletTxId || campaign.paymentTransactionId || '').trim();
       const payment: any = paymentId ? await PaymentRepository.getByIdAsync(paymentId) : null;
-      const campaignSignalsUnsettledFunds = campaign.escrowStatus === 'HELD' || ['Pending Wallet Deduction', 'Escrow'].includes(String(campaign.paymentStatus || ''));
-      const paymentSignalsUnsettledFunds = Boolean(payment && (payment.escrowStatus === 'HELD' || ['SETTLING_RELEASE', 'SETTLING_CAPTURE'].includes(String(payment.escrowStatus || ''))));
-      const hasUnsettledFunds = campaignSignalsUnsettledFunds || paymentSignalsUnsettledFunds || (!payment && Boolean(paymentId) && campaign.paymentStatus !== 'Refunded' && campaign.paymentStatus !== 'Paid' && campaign.paymentStatus !== 'Exempt' && campaign.paymentStatus !== 'Subscription Credit');
-      if (hasUnsettledFunds) return res.status(409).json({ success: false, message: 'Campaign has potentially unsettled funds. Refund or resolve the payment before archiving.' });
+      const campaignPaymentStatus = String(campaign.paymentStatus || '').trim().toLowerCase();
+      const campaignEscrowStatus = String(campaign.escrowStatus || '').trim().toUpperCase();
+      const paymentEscrowStatus = String(payment?.escrowStatus || '').trim().toUpperCase();
+      const paymentTransactionStatus = String(payment?.status || '').trim().toLowerCase();
+      const knownSettledCampaignStatuses = new Set(['paid', 'refunded', 'exempt', 'subscription credit']);
+      const activeEscrowStates = new Set(['HELD', 'PENDING', 'SETTLING', 'SETTLING_RELEASE', 'SETTLING_CAPTURE', 'SETTLING_REFUND', 'VERIFICATION_UNCERTAIN', 'UNKNOWN']);
+      const campaignSignalsUnsettledFunds =
+        activeEscrowStates.has(campaignEscrowStatus) ||
+        ['pending', 'pending wallet deduction', 'escrow', 'verification uncertain', 'payment under review'].includes(campaignPaymentStatus) ||
+        (!knownSettledCampaignStatuses.has(campaignPaymentStatus));
+      const paymentSignalsUnsettledFunds = Boolean(payment && (
+        activeEscrowStates.has(paymentEscrowStatus) ||
+        paymentTransactionStatus === 'pending' ||
+        paymentTransactionStatus === 'processing' ||
+        paymentTransactionStatus === 'verification_uncertain' ||
+        (!['success', 'refunded'].includes(paymentTransactionStatus))
+      ));
+      const paymentReferenceUnresolved = Boolean(paymentId && !payment);
+      const missingPaymentWithUnsettledCampaignState = !paymentId && !knownSettledCampaignStatuses.has(campaignPaymentStatus);
+      const hasUnsettledFunds = campaignSignalsUnsettledFunds || paymentSignalsUnsettledFunds || paymentReferenceUnresolved || missingPaymentWithUnsettledCampaignState;
+      if (hasUnsettledFunds) return res.status(409).json({ success: false, message: 'Campaign has pending, uncertain, missing or unsettled payment information. Resolve and verify the linked payment before archiving.' });
       updatedCampaign = await AdRepository.updateAsync(campaignId, { status: 'completed', approvalStatus: 'Archived', archivedAt: new Date().toISOString(), archiveReason: reason });
     }
 
@@ -216,10 +253,36 @@ adCampaignReconciliationRouter.post('/:campaignId/decision', async (req: any, re
         console.error('[Campaign Reconciliation] Advertiser notification failed:', notificationError?.message || notificationError);
       }
     }
-    await withMongoTimeout(collection.updateOne({ campaignId, status: 'open' }, { $set: { status: 'resolved', decision, history, updatedAt: now } }), 10000, 'close reconciliation case');
+    const closeResult = await withMongoTimeout(collection.updateOne(
+      { campaignId, status: 'processing' },
+      {
+        $set: { status: 'resolved', decision, history, updatedAt: now },
+        $unset: { processingAt: '', processingBy: '' }
+      }
+    ), 10000, 'close reconciliation case');
+    if (!closeResult?.modifiedCount) {
+      throw new Error('Campaign action completed but the reconciliation case could not be finalized. Refresh the case and verify campaign/payment state before retrying.');
+    }
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({ user: String(req.user?.name || 'Super Admin'), role: 'Super Admin', action: 'Campaign reconciliation decision: ' + action, target: campaignId, status: action === 'refund_verified' ? 'Warning' : 'Success', details: reason, metadata: { campaignId, refundReferenceId: refundReferenceId || null } }, 'Campaign Reconciliation Decision');
     return res.json({ success: true, campaign: updatedCampaign, decision, refundReferenceId: refundReferenceId || null, ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning }) });
   } catch (error: any) {
     return res.status(503).json({ success: false, message: error?.message || 'Reconciliation decision failed. Review the case before retrying.' });
+  } finally {
+    // Release only a case still owned by this in-flight decision. A resolved case
+    // remains resolved; failed/aborted decisions return to the open queue.
+    if (claimedCampaignId) {
+      try {
+        const collection = await getCollection();
+        await withMongoTimeout(collection.updateOne(
+          { campaignId: claimedCampaignId, status: 'processing' },
+          {
+            $set: { status: 'open', updatedAt: new Date().toISOString() },
+            $unset: { processingAt: '', processingBy: '' }
+          }
+        ), 10000, 'release campaign reconciliation claim');
+      } catch (releaseError: any) {
+        console.error('[Campaign Reconciliation] Could not release processing claim:', releaseError?.message || releaseError);
+      }
+    }
   }
 });

@@ -114,15 +114,19 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
         if (lkg) setPayload(lkg);
       }
     };
+    const forceRefresh = () => {
+      earlyAccessCachedAt = 0;
+      void load();
+    };
     void load();
     const refreshTimer = window.setInterval(load, 60000);
     window.addEventListener('focus', load);
-    window.addEventListener('hybrid:early-access-refresh', load);
+    window.addEventListener('hybrid:early-access-refresh', forceRefresh);
     return () => {
       active = false;
       window.clearInterval(refreshTimer);
       window.removeEventListener('focus', load);
-      window.removeEventListener('hybrid:early-access-refresh', load);
+      window.removeEventListener('hybrid:early-access-refresh', forceRefresh);
     };
   }, [refreshKey, shouldLoadEarlyAccess, requestedPosition]);
 

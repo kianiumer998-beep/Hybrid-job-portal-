@@ -49,8 +49,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           // an unrelated subscription's lowest rate (e.g. Early Access vs Premium).
           if (!pkg || pkg.enabled !== true || !Array.isArray(pkg.featureIds)) continue;
           const packageFeatureIds = pkg.featureIds.map(String);
-          const featureMatches = packageFeatureIds.includes(featureId) ||
-            (featureId === 'candidate_premium_membership' && packageFeatureIds.includes('premium_job_posting'));
+          const featureMatches = packageFeatureIds.includes(featureId);
           if (!featureMatches) continue;
 
           const raw = pkg.pricePkr;

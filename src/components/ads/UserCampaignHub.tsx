@@ -1488,7 +1488,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               )}
 
               {/* 2. Format & Placement Selector */}
-              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-2' : 'grid-cols-1'} gap-2 sm:gap-4`}>
+              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2 sm:gap-4`}>
                 {campaignConfig.formRules.showCampaignFormat !== false && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-300">Ad Format</label>
@@ -1967,7 +1967,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>
 
                 {formPlacement === 'promo-discount-banner' && (
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5 sm:p-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5 sm:p-3">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-300">Customer Discount (%) *</label>
                       <input type="number" required min="1" max="100" step="1" value={formDiscountPercent}
@@ -2008,7 +2008,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>}
 
                 {/* CTA text & link */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-slate-300 truncate">{formPlacement === 'top-header-mini-bar' ? 'Heading' : 'CTA Button'}</label>
@@ -2039,7 +2039,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>
 
                 {/* Badge text & Color theme */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {campaignConfig.formRules.showBadgeField !== false && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">

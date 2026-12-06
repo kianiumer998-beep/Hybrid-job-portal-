@@ -44,3 +44,11 @@ jobs:
         run: bun run test:ad-scheduling
       - name: Paid job purchase escrow regression tests
         run: bun run test:job-purchase-escrow
+      - name: Campaign reliability regression tests
+        run: bun run test:ad-reliability
+      - name: Portal resilience regression tests
+        run: bun run test:portal-regression
+      - name: Durable notification regression tests
+        run: bunx tsx server/tests/notification_durable_tests.ts
+      - name: Admin crash-safety regression tests
+        run: bunx tsx server/tests/admin_crash_safety_tests.ts

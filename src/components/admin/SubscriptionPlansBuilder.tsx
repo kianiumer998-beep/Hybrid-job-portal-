@@ -55,7 +55,7 @@ const FEATURE_META: Record<
   { group: 'access' | 'alerts' | 'cv' | 'jobs' | 'ads'; badge: string; shortHint: string }
 > = {
   early_access: { group: 'access', badge: 'Early Access', shortHint: 'Early unlock window' },
-  candidate_premium_membership: { group: 'access', badge: 'Candidate Membership', shortHint: 'Job details, direct apply & source PDF unlocks' },
+  candidate_premium_membership: { group: 'access', badge: 'Premium Membership', shortHint: 'Premium job details, apply links & eligible source documents' },
   email_alerts: { group: 'alerts', badge: 'Alerts', shortHint: 'Email alerts quota' },
   whatsapp_alerts: { group: 'alerts', badge: 'Alerts', shortHint: 'WhatsApp alerts quota' },
   sms_alerts: { group: 'alerts', badge: 'Alerts', shortHint: 'SMS alerts quota' },
@@ -567,7 +567,7 @@ export const SubscriptionPlansBuilder: React.FC<SubscriptionPlansBuilderProps> =
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white truncate">{feature.label}</span>
+                          <span className="text-xs font-bold text-white truncate">{feature.id === 'candidate_premium_membership' ? 'Premium Membership' : feature.label}</span>
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
                             {meta.badge}
                           </span>

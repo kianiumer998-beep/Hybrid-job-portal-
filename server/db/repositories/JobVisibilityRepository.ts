@@ -383,16 +383,20 @@ export class JobVisibilityRepository {
         if (isNaN(expiryMs) || expiryMs <= Date.now()) {
           return false;
         }
-        // Existing members and older package records without a feature snapshot retain legacy Premium access.
+        // Legacy records without a feature snapshot retain access only when the stored
+        // plan name clearly identifies the existing Premium Membership. A generic
+        // active subscription must not unlock Premium job fields.
         if (!Array.isArray(userDoc.subscriptionFeatureIds) || userDoc.subscriptionFeatureIds.length === 0) {
-          return true;
+          const legacyTier = String(userDoc.membershipTier || userDoc.subscriptionPlanName || '').trim().toLowerCase();
+          return ['premium', 'premium membership', 'premium plan', 'premium member'].includes(legacyTier);
         }
         if (!userDoc.subscriptionFeatureIds.includes('candidate_premium_membership')) {
           return false;
         }
         const entitlement = userDoc.subscriptionEntitlements?.candidate_premium_membership;
         if (!entitlement) {
-          return true;
+          // A feature ID without its active entitlement snapshot is incomplete; fail closed.
+          return false;
         }
         if (entitlement.enabled !== true) {
           return false;

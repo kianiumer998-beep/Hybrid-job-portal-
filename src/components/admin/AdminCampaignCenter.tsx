@@ -1193,7 +1193,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Campaign Title</span>
                 <div className="text-white font-bold mt-0.5">
@@ -1564,7 +1564,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 onSubmit={handleSaveAd}
                 className="lg:col-span-6 space-y-3.5"
               >
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Campaign Title</label>
                     <input
@@ -1594,7 +1594,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Placement Slot</label>
                     <select
@@ -1707,7 +1707,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Badge Label</label>
                     <input
@@ -1760,7 +1760,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   </div>
                 </div>}
 
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading' : 'CTA Button'}</label>
                     <input

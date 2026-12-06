@@ -201,10 +201,15 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
       : [];
     if (explicitEnabledOverrideIds.length > 0) {
       const presentIds = new Set(candidateJobs.map((j: any) => String(j?.id || '')));
-      const missingIds = explicitEnabledOverrideIds.filter((id: string) => !presentIds.has(id)).slice(0, 20);
-      if (missingIds.length > 0) {
-        const extraJobs = await Promise.all(
-          missingIds.map(async (id: string) => {
+      const missingIds = explicitEnabledOverrideIds.filter((id: string) => !presentIds.has(id));
+      // Resolve every explicitly enabled Admin override, but keep database fan-out bounded.
+      // This avoids silently dropping configured jobs after the first 20 while preserving
+      // the existing small-batch query behavior.
+      const extraJobs: any[] = [];
+      for (let offset = 0; offset < missingIds.length; offset += 20) {
+        const batchIds = missingIds.slice(offset, offset + 20);
+        const batchJobs = await Promise.all(
+          batchIds.map(async (id: string) => {
             try {
               const found = await JobRepository.getById(id);
               if (found && !found.isSuspended && (found.status === 'Approved' || !found.status) && found.isExpired !== true) {
@@ -214,8 +219,9 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
             return null;
           })
         );
-        candidateJobs = [...candidateJobs, ...extraJobs.filter(Boolean)];
+        extraJobs.push(...batchJobs.filter(Boolean));
       }
+      candidateJobs = [...candidateJobs, ...extraJobs];
     }
 
     const getJobStartTimestamp = (job: any): number => {

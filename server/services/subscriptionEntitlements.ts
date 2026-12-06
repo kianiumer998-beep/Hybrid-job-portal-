@@ -63,7 +63,7 @@ export function normalizeSubscriptionFeatureCatalog(raw: unknown): SubscriptionF
     return true;
   }).map((item: any) => ({
     id: String(item.id) as SubscriptionFeatureId,
-    label: String(item.label || SUBSCRIPTION_FEATURES.find((feature) => feature.id === item.id)?.label || item.id).trim().slice(0, 80),
+    label: (id === 'candidate_premium_membership' ? 'Premium Membership (Job Details & Apply Unlock)' : String(item.label || SUBSCRIPTION_FEATURES.find((feature) => feature.id === item.id)?.label || item.id)).trim().slice(0, 80),
     enabled: item.enabled === true,
     pricePkr: Number.isSafeInteger(Number(item.pricePkr)) && Number(item.pricePkr) >= 0 ? Number(item.pricePkr) : 0,
     durationDays: Number.isInteger(Number(item.durationDays)) && Number(item.durationDays) > 0 && Number(item.durationDays) <= 3650 ? Number(item.durationDays) : 30,

@@ -15,6 +15,10 @@ async function run() {
     { id: 'campaign_credits', label: 'Campaign Credits', enabled: true, pricePkr: 900, durationDays: 30, includedSlots: 0, slotDurationDays: 30, campaignCredits: [{ placement: 'sidebar', durationHours: 168, quantity: 2 }] },
     { id: 'unknown_feature', label: 'Unsupported', enabled: true, pricePkr: 1 }
   ]);
+  const premiumCatalog = normalizeSubscriptionFeatureCatalog([
+    { id: 'candidate_premium_membership', label: 'Candidate Premium Membership', enabled: true, pricePkr: 700, durationDays: 30, includedSlots: 0, slotDurationDays: 30 }
+  ]);
+  assert.equal(premiumCatalog[0].label, 'Premium Membership (Job Details & Apply Unlock)', 'legacy internal feature ID is presented as the existing Premium Membership');
   assert.equal(catalog.length, 4, 'unsupported IDs are excluded while campaign credits are supported');
   assert.equal(catalog[2].id, 'sms_alerts');
   assert.equal(catalog[1].unlimitedMessages, undefined, 'legacy catalog entries keep their unconfigured state instead of silently selecting Unlimited');

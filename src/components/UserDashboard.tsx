@@ -2321,6 +2321,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 { id: 'my-jobs', label: 'My Listings', icon: Briefcase, isAction: false },
                 { id: 'wallet', label: 'Wallet', icon: Wallet, isAction: false },
                 { id: 'campaigns', label: 'Ads', icon: Megaphone, isAction: false },
+                { id: 'mem-whatsapp', label: 'Alerts', icon: Bell, isAction: false },
                 { id: 'profile', label: 'Profile', icon: User, isAction: false },
                 { id: 'chat', label: 'Inbox', icon: MessageSquare, isAction: false },
                 { id: 'explore-jobs', label: 'Explore', icon: Search, isAction: true }
@@ -2339,6 +2340,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         } else {
                           onOpenSubscriptionModal();
                         }
+                        return;
+                      }
+                      if (t.id === 'mem-whatsapp') {
+                        setActiveTab('overview');
+                        setActiveNavId('mem-whatsapp');
                         return;
                       }
                       setActiveTab(t.id as any);

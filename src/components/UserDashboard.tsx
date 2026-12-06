@@ -2095,7 +2095,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   // The account's wallet escrow balance is the authoritative held-funds ledger.
   // Transaction/ad/job snapshots can describe the same reservation, so summing them
   // alongside the wallet balance can double-count a single held amount.
-  const displayedEscrowHeld = Math.max(0, Number(currentUser.walletEscrowBalance || 0));
+  const walletEscrowBalanceValue = Number(currentUser.walletEscrowBalance ?? 0);
+  const displayedEscrowHeld = Number.isFinite(walletEscrowBalanceValue)
+    ? Math.max(0, walletEscrowBalanceValue)
+    : 0;
 
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {

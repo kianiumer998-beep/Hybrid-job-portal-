@@ -2108,10 +2108,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     (sum: number, job: any) => sum + Math.max(0, Number(job.escrowAmount || job.postingFee || job.fee || 0)),
     0
   );
-  const displayedEscrowHeld = Math.max(
-    Number(currentUser.walletEscrowBalance || 0),
-    readyCampaignEscrowTotal + readyJobEscrowTotal + pendingAdsEscrowTotal + pendingJobsEscrowTotal
-  );
+  // The account's wallet escrow balance is the authoritative held-funds ledger.
+  // Transaction/ad/job snapshots can describe the same reservation, so summing them
+  // alongside the wallet balance can double-count a single held amount.
+  const displayedEscrowHeld = Math.max(0, Number(currentUser.walletEscrowBalance || 0));
 
   // Subscription Plan Expiry & Days Remaining
   const isPlanExpired = useMemo(() => {
@@ -2560,6 +2560,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </span>
                         <div className="text-[11px] text-slate-300">
                           Top up remaining wallet balance to reserve your campaign slot in escrow.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                      >
+                        Top Up Wallet →
+                      </button>
+                    </div>
+                  )}
+
+                  {jobPurchasesNeedingTopUp.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-bold text-amber-300">
+                          {jobPurchasesNeedingTopUp.length} job package needs remaining deposit.
+                        </span>
+                        <div className="text-[11px] text-slate-300">
+                          Top up the remaining wallet balance to complete this job posting purchase.
                         </div>
                       </div>
                       <button

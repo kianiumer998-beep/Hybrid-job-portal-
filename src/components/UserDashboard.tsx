@@ -7686,10 +7686,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-slate-200 space-y-1">
                 <div className="font-bold text-emerald-300 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>100% Protected Escrow Guarantee</span>
+                  <span>Escrow Payment Protection</span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-snug">
-                  When you purchase an Ad Campaign or Premium Job, the cost is reserved from your available wallet into Escrow. Your funds are never lost: they are only charged when approved and published live. If rejected or cancelled, the entire reserved amount returns immediately to your available wallet.
+                  When you purchase an Ad Campaign or Premium Job with wallet funds, the purchase amount is reserved in Escrow while it is reviewed. If approved, the reserved amount is captured. If rejected, the system releases the reserved amount back to your available wallet. If a settlement cannot be confirmed, the transaction is held for finance reconciliation; contact support with your Purchase ID.
                 </p>
               </div>
 
@@ -7707,7 +7707,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <div className="text-xs sm:text-sm font-black text-amber-300 font-mono tabular-nums truncate">
                     PKR {displayedEscrowHeld.toLocaleString()}
                   </div>
-                  <div className="text-[9px] text-slate-500 truncate">Guaranteed locked</div>
+                  <div className="text-[9px] text-slate-500 truncate">Currently reserved</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-0.5">
                   <div className="text-[10px] uppercase font-bold text-slate-400 truncate">Total Account Value</div>
@@ -7822,7 +7822,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </div>
                         <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
                           <p className="text-[10px] text-slate-400">
-                            Under administrator review. Funds finalize only upon approval; refunded if rejected.
+                            Under administrator review. Funds are captured after approval or released to your wallet after a confirmed rejection refund.
                           </p>
                           <button
                             type="button"

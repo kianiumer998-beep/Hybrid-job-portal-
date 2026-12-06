@@ -3425,7 +3425,7 @@ export default function App() {
       setSelectedJobTitleForSub(job.title);
       setSelectedGate(applyGate);
       setSubscriptionInitialCategory('job_posting');
-      setSubscriptionInitialFeatureId('premium_job_posting');
+      setSubscriptionInitialFeatureId('candidate_premium_membership');
       setPremiumUpgradeModalOpen(true);
       return;
     }
@@ -5207,7 +5207,7 @@ export default function App() {
         setSelectedJobTitleForSub(jobTitle || '');
         setSelectedGate(null);
         setSubscriptionInitialCategory('job_posting');
-        setSubscriptionInitialFeatureId('premium_job_posting');
+        setSubscriptionInitialFeatureId('candidate_premium_membership');
         setPremiumUpgradeModalOpen(true);
       }}
       onExplore={() => {
@@ -6081,7 +6081,7 @@ export default function App() {
         onToggleSave={handleToggleSaveJob}
         onUpgrade={() => {
           setSubscriptionInitialCategory('job_posting');
-          setSubscriptionInitialFeatureId('premium_job_posting');
+          setSubscriptionInitialFeatureId('candidate_premium_membership');
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
           setSubscriptionInitialOpenCheckout(false);
@@ -6105,11 +6105,11 @@ export default function App() {
         jobTitle={selectedJobTitleForSub}
         customTitle={selectedGate?.title}
         customMessage={selectedGate?.message}
-        featureId={selectedGate?.title?.toLowerCase().includes('early access') ? 'early_access' : 'premium_job_posting'}
+        featureId={selectedGate?.title?.toLowerCase().includes('early access') ? 'early_access' : 'candidate_premium_membership'}
         onUpgradeClick={() => {
           const isEarlyAccess = selectedGate?.title?.toLowerCase().includes('early access');
           setSubscriptionInitialCategory(isEarlyAccess ? 'alerts_early_access' : 'job_posting');
-          setSubscriptionInitialFeatureId(isEarlyAccess ? 'early_access' : 'premium_job_posting');
+          setSubscriptionInitialFeatureId(isEarlyAccess ? 'early_access' : 'candidate_premium_membership');
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
           setSubscriptionInitialOpenCheckout(false);

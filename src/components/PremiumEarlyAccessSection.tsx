@@ -1,15 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Clock3, Crown, LockKeyhole, ArrowRight, Building2, ChevronDown, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Clock3, Crown, LockKeyhole, ArrowRight, Building2, ChevronDown, Sparkles, MapPin, Bookmark, Send } from 'lucide-react';
 import { api } from '../services/api';
 import { retryWithBackoff, readEarlyAccessPublicLkg, writeEarlyAccessPublicLkg } from '../utils/portalResilience';
 
-interface EarlyAccessJob {
+export interface EarlyAccessJob {
   id: string;
   title?: string;
   company?: string;
   department?: string;
   city?: string;
   province?: string;
+  jobType?: string;
+  deadlineDate?: string;
+  salary?: string;
+  totalVacancies?: number | string;
+  experienceLevel?: string;
+  jobCategory?: string;
+  sourceType?: string;
   sourceLabel?: string;
   earlyAccessEndsAt?: string | null;
 }
@@ -50,7 +57,12 @@ function fetchEarlyAccessOnce(): Promise<any> {
 
 interface Props {
   onUpgrade: () => void;
+  onUpgradePremiumMembership?: (jobTitle?: string) => void;
   onExplore: () => void;
+  onSelectEarlyAccessJob?: (jobId: string, previewJob?: EarlyAccessJob) => void;
+  onApplyEarlyAccessJob?: (jobId: string, previewJob?: EarlyAccessJob) => void;
+  savedJobIds?: string[];
+  onToggleSaveJob?: (jobId: string) => void;
   refreshKey?: string | number;
   targetPosition?: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements';
   configuredPosition?: string;
@@ -75,7 +87,12 @@ function formatRemaining(endsAt?: string | null, now = Date.now()): string {
 
 export const PremiumEarlyAccessSection: React.FC<Props> = ({
   onUpgrade,
+  onUpgradePremiumMembership,
   onExplore,
+  onSelectEarlyAccessJob,
+  onApplyEarlyAccessJob,
+  savedJobIds = [],
+  onToggleSaveJob,
   refreshKey,
   targetPosition,
   configuredPosition,
@@ -85,6 +102,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
   const [payload, setPayload] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
   const [isExpanded, setIsExpanded] = useState(false);
+  const lastRefreshKeyRef = useRef<string | number | undefined>(refreshKey);
 
   // Only the section selected by Admin should fetch Early Access data.
   // App.tsx mounts this component at several possible positions; without this
@@ -98,6 +116,10 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   useEffect(() => {
     if (!shouldLoadEarlyAccess) return;
+    if (lastRefreshKeyRef.current !== refreshKey) {
+      lastRefreshKeyRef.current = refreshKey;
+      earlyAccessCachedAt = 0;
+    }
     let active = true;
     const load = async () => {
       try {
@@ -175,7 +197,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
-      <div className="overflow-hidden rounded-xl border border-emerald-500/35 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
+      <div className="overflow-hidden rounded-xl border border-emerald-500/40 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
@@ -185,7 +207,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-xs sm:text-sm font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
-                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25">
+                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25 tabular-nums">
                     {count > 0 ? `${count} early-access ${count === 1 ? 'job' : 'jobs'}` : 'Early access active'}
                   </span>
                 )}
@@ -210,27 +232,205 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
           className="group border-t border-white/10"
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/[0.03] sm:px-4">
-            <span>{hasEarlyAccess ? 'View available early-access jobs and release timers' : 'See how early access works and job release timers'}</span>
+            <span>
+              {hasEarlyAccess
+                ? (count > 0 ? `View available early-access jobs (${count}) & full details` : 'View available early-access jobs and release timers')
+                : 'See how early access works and job release timers'}
+            </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-emerald-300 transition-transform group-open:rotate-180" />
           </summary>
 
           {hasEarlyAccess ? (
             jobs.length > 0 ? (
-              <div className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto border-t border-white/5 p-2 sm:grid-cols-2">
-                {jobs.map((job) => (
-                  <button key={job.id} type="button" onClick={onExplore} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-left hover:border-emerald-400/40">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[11px] font-bold text-white">{job.title || 'Job opportunity'}</span>
-                      <span className="mt-0.5 block truncate text-[10px] text-slate-400">{[job.company, job.department, job.city || job.province].filter(Boolean).join(' · ')}</span>
-                      {job.sourceLabel && <span className="mt-0.5 flex items-center gap-1 truncate text-[9px] text-emerald-300"><Building2 className="h-2.5 w-2.5" />{job.sourceLabel}</span>}
-                    </span>
-                    {config.showCountdown !== false && (
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200">
-                        <Clock3 className="h-3 w-3" />{formatRemaining(job.earlyAccessEndsAt, now)}
-                      </span>
-                    )}
+              <div className="border-t border-white/5 bg-slate-950/60">
+                <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto p-2.5 sm:grid-cols-2 sm:p-3">
+                  {jobs.map((job) => {
+                    const isRedactedVal = (val: unknown): boolean => {
+                      if (typeof val !== 'string') return false;
+                      return val.startsWith('🔒') || val.includes('Unlock with Premium') || val.includes('Premium Content');
+                    };
+                    const handleLockedFieldClick = () => {
+                      if (onUpgradePremiumMembership) {
+                        onUpgradePremiumMembership(job.title);
+                      } else {
+                        onUpgrade();
+                      }
+                    };
+                    const isSaved = savedJobIds.includes(job.id);
+                    const safeCompany = job.company && !isRedactedVal(job.company) ? job.company : '';
+                    const safeDepartment = job.department && !isRedactedVal(job.department) ? job.department : '';
+                    const lockedOrgValue = isRedactedVal(job.company) ? String(job.company) : (isRedactedVal(job.department) ? String(job.department) : '');
+                    const orgLabel = [safeCompany, safeDepartment].filter(Boolean).join(' · ');
+
+                    const safeCity = job.city && !isRedactedVal(job.city) ? job.city : '';
+                    const safeProvince = job.province && !isRedactedVal(job.province) ? job.province : '';
+                    const lockedLocationValue = isRedactedVal(job.city) ? String(job.city) : (isRedactedVal(job.province) ? String(job.province) : '');
+                    const locationLabel = [safeCity, safeProvince].filter(Boolean).join(', ');
+
+                    const isSalaryLocked = isRedactedVal(job.salary);
+                    const safeSalary = job.salary && !isSalaryLocked ? job.salary : '';
+
+                    const detailSegments = [
+                      job.jobType ? { text: job.jobType, locked: isRedactedVal(job.jobType) } : null,
+                      job.experienceLevel
+                        ? { text: isRedactedVal(job.experienceLevel) ? String(job.experienceLevel) : `${job.experienceLevel} Level`, locked: isRedactedVal(job.experienceLevel) }
+                        : null,
+                      job.jobCategory ? { text: job.jobCategory, locked: isRedactedVal(job.jobCategory) } : null,
+                      job.totalVacancies !== undefined && job.totalVacancies !== ''
+                        ? { text: isRedactedVal(job.totalVacancies) ? String(job.totalVacancies) : `${job.totalVacancies} Vacancies`, locked: isRedactedVal(job.totalVacancies) }
+                        : null,
+                      job.deadlineDate
+                        ? { text: isRedactedVal(job.deadlineDate) ? String(job.deadlineDate) : `Deadline: ${job.deadlineDate}`, locked: isRedactedVal(job.deadlineDate) }
+                        : null
+                    ].filter((seg): seg is { text: string; locked: boolean } => Boolean(seg));
+
+                    return (
+                      <div
+                        key={job.id}
+                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-500/25 bg-slate-900/95 p-3 text-left transition-colors hover:border-emerald-400/50"
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => (onSelectEarlyAccessJob ? onSelectEarlyAccessJob(job.id, job) : onExplore())}
+                              className="min-w-0 flex-1 text-left cursor-pointer group/title"
+                            >
+                              <span className="block truncate text-xs sm:text-[13px] font-bold text-white group-hover/title:text-emerald-300 transition-colors">
+                                {job.title || 'Early Access Opportunity'}
+                              </span>
+                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {config.showCountdown !== false && (
+                                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-300 tabular-nums font-mono">
+                                  <Clock3 className="h-3 w-3 shrink-0" />
+                                  <span>{formatRemaining(job.earlyAccessEndsAt, now)}</span>
+                                </span>
+                              )}
+                              {onToggleSaveJob && (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleSaveJob(job.id)}
+                                  title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
+                                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                                    isSaved ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  <Bookmark className="w-3 h-3 fill-current" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {(orgLabel || lockedOrgValue || job.sourceLabel) && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-300">
+                              {orgLabel && <span className="font-semibold truncate">{orgLabel}</span>}
+                              {!orgLabel && lockedOrgValue && (
+                                <button
+                                  type="button"
+                                  onClick={handleLockedFieldClick}
+                                  className="text-[10px] text-slate-400 hover:text-emerald-300 underline decoration-dotted cursor-pointer text-left"
+                                >
+                                  {lockedOrgValue}
+                                </button>
+                              )}
+                              {job.sourceLabel && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-300">
+                                  <Building2 className="h-2.5 w-2.5 shrink-0" />
+                                  <span>{job.sourceLabel}</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {(locationLabel || lockedLocationValue || safeSalary || isSalaryLocked || detailSegments.length > 0) && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-400">
+                              {safeSalary && (
+                                <span className="font-bold text-emerald-300">{safeSalary}</span>
+                              )}
+                              {isSalaryLocked && (
+                                <button
+                                  type="button"
+                                  onClick={handleLockedFieldClick}
+                                  className="font-bold text-emerald-300/90 hover:text-emerald-200 underline decoration-dotted cursor-pointer text-left"
+                                >
+                                  {job.salary}
+                                </button>
+                              )}
+                              {(safeSalary || isSalaryLocked) && (locationLabel || lockedLocationValue || detailSegments.length > 0) && <span aria-hidden="true">·</span>}
+                              {locationLabel && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <MapPin className="h-2.5 w-2.5 shrink-0 text-slate-500" />
+                                  <span>{locationLabel}</span>
+                                </span>
+                              )}
+                              {!locationLabel && lockedLocationValue && (
+                                <button
+                                  type="button"
+                                  onClick={handleLockedFieldClick}
+                                  className="hover:text-emerald-300 underline decoration-dotted cursor-pointer text-left"
+                                >
+                                  {lockedLocationValue}
+                                </button>
+                              )}
+                              {(locationLabel || lockedLocationValue) && detailSegments.length > 0 && <span aria-hidden="true">·</span>}
+                              {detailSegments.map((seg, idx) => (
+                                <React.Fragment key={`${job.id}-seg-${idx}`}>
+                                  {idx > 0 && <span aria-hidden="true">·</span>}
+                                  {seg.locked ? (
+                                    <button
+                                      type="button"
+                                      onClick={handleLockedFieldClick}
+                                      className="hover:text-emerald-300 underline decoration-dotted cursor-pointer text-left"
+                                    >
+                                      {seg.text}
+                                    </button>
+                                  ) : (
+                                    <span>{seg.text}</span>
+                                  )}
+                                </React.Fragment>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                          <span className="text-[10px] font-semibold text-emerald-300/90 inline-flex items-center gap-1">
+                            <Crown className="h-3 w-3 shrink-0" />
+                            <span>Early Access Unlocked</span>
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => (onSelectEarlyAccessJob ? onSelectEarlyAccessJob(job.id, job) : onExplore())}
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                            >
+                              Details
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => (onApplyEarlyAccessJob ? onApplyEarlyAccessJob(job.id, job) : onExplore())}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Send className="h-2.5 w-2.5" />
+                              <span>Apply</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between border-t border-white/5 px-3 py-2 text-[10px] text-slate-400 sm:px-4">
+                  <span>All admin-enabled fields are shown above. Highlighted with Early Access in the main job feed as well.</span>
+                  <button
+                    type="button"
+                    onClick={onExplore}
+                    className="shrink-0 font-bold text-emerald-300 hover:text-emerald-200 cursor-pointer whitespace-nowrap ml-2"
+                  >
+                    Browse in Feed ↓
                   </button>
-                ))}
+                </div>
               </div>
             ) : (
               <p className="border-t border-white/5 px-3 py-3 text-[11px] text-slate-400">There are no active early-access jobs right now. This list refreshes automatically.</p>
@@ -247,7 +447,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                         <span>Premium job #{item.slot}</span>
                       </span>
                       {config.showCountdown !== false && (
-                        <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200">
+                        <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">
                           <Clock3 className="h-3 w-3" />{formatRemaining(item.earlyAccessEndsAt, now)}
                         </span>
                       )}
@@ -257,7 +457,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
               ) : (
                 <p className="text-[10px] text-slate-500">{count > 0 ? 'Unlock Premium to view the available jobs and their individual release times.' : 'New early-access jobs will appear here when available.'}</p>
               )}
-              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-400 px-3 py-2 text-[11px] font-black text-slate-950 hover:bg-emerald-300">
+              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-400 px-3 py-2 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
                 Buy Now to unlock jobs <ArrowRight className="h-3 w-3" />
               </button>
             </div>
@@ -267,3 +467,4 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
     </section>
   );
 };
+

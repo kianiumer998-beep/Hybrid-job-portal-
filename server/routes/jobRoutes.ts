@@ -119,6 +119,10 @@ jobRouter.get('/', async (req, res) => {
             filtered.applicationUrl = "[LOCKED]";
             filtered._applyGate = accessRes.gate;
           }
+          if (hasEarlyAccess && pricing?.earlyAccess?.enabled === true && isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
+            filtered.isEarlyAccess = true;
+            filtered.earlyAccessEndsAt = getEarlyAccessReleaseAt(job, pricing?.earlyAccess);
+          }
           return filtered;
         })
       );
@@ -190,6 +194,30 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
       );
     }
 
+    const explicitEnabledOverrideIds = Array.isArray(config.jobOverrides)
+      ? config.jobOverrides
+          .filter((item: any) => item && item.enabled === true && item.jobId)
+          .map((item: any) => String(item.jobId))
+      : [];
+    if (explicitEnabledOverrideIds.length > 0) {
+      const presentIds = new Set(candidateJobs.map((j: any) => String(j?.id || '')));
+      const missingIds = explicitEnabledOverrideIds.filter((id: string) => !presentIds.has(id)).slice(0, 20);
+      if (missingIds.length > 0) {
+        const extraJobs = await Promise.all(
+          missingIds.map(async (id: string) => {
+            try {
+              const found = await JobRepository.getById(id);
+              if (found && !found.isSuspended && (found.status === 'Approved' || !found.status) && found.isExpired !== true) {
+                return found;
+              }
+            } catch {}
+            return null;
+          })
+        );
+        candidateJobs = [...candidateJobs, ...extraJobs.filter(Boolean)];
+      }
+    }
+
     const getJobStartTimestamp = (job: any): number => {
       const candidates = [
         job?.approvedAt, job?.verifiedDate, job?.publishedAt,
@@ -225,7 +253,7 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
           } catch (err) {
             console.error('[EarlyAccess] applyPolicyToJob failed; using job defaults:', err);
           }
-          const filtered = JobVisibilityRepository.filterJobForUser(policyApplied, user, true);
+          const filtered = JobVisibilityRepository.filterJobForUser(policyApplied, user, isPremium);
           return buildEarlyAccessDisplayJob(filtered, config);
         }))
       : [];
@@ -310,6 +338,10 @@ jobRouter.get('/priority', async (req, res) => {
             filtered.externalApplyUrl = "[LOCKED]";
             filtered.applicationUrl = "[LOCKED]";
             filtered._applyGate = accessRes.gate;
+          }
+          if (hasEarlyAccess && pricing?.earlyAccess?.enabled === true && isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
+            filtered.isEarlyAccess = true;
+            filtered.earlyAccessEndsAt = getEarlyAccessReleaseAt(job, pricing?.earlyAccess);
           }
           return filtered;
         })
@@ -2753,6 +2785,10 @@ jobRouter.get('/:idOrSlug', async (req, res) => {
       filteredJob.externalApplyUrl = "[LOCKED]";
       filteredJob.applicationUrl = "[LOCKED]";
       filteredJob._applyGate = accessRes.gate;
+    }
+    if (hasEarlyAccess && pricing?.earlyAccess?.enabled === true && isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
+      filteredJob.isEarlyAccess = true;
+      filteredJob.earlyAccessEndsAt = getEarlyAccessReleaseAt(job, pricing?.earlyAccess);
     }
 
     res.json({ success: true, job: filteredJob });

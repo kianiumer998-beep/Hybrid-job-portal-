@@ -1193,7 +1193,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 text-xs">
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Campaign Title</span>
                 <div className="text-white font-bold mt-0.5">
@@ -1564,7 +1564,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 onSubmit={handleSaveAd}
                 className="lg:col-span-6 space-y-3.5"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Campaign Title</label>
                     <input
@@ -1573,7 +1573,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       value={formTitle}
                       onChange={(e) => setFormTitle(e.target.value)}
                       placeholder="e.g. Featured Govt Jobs Digest"
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
 
@@ -1583,7 +1583,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       disabled={formPlacement === 'top-header-mini-bar'}
                       value={formPlacement === 'top-header-mini-bar' ? 'banner' : formType}
                       onChange={(e) => setFormType(e.target.value as AdType)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="banner">Banner</option>
                       <option value="popup">Pop-up Modal</option>
@@ -1594,7 +1594,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Placement Slot</label>
                     <select
@@ -1707,7 +1707,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-300">Badge Label</label>
                     <input
@@ -1715,7 +1715,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       value={formBadgeText}
                       onChange={(e) => setFormBadgeText(e.target.value)}
                       placeholder="Sponsored Partner"
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
 
@@ -1724,7 +1724,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                     <select
                       value={formTheme}
                       onChange={(e) => setFormTheme(e.target.value as AdTheme)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     >
                       <option value="emerald">Emerald Green (Standard)</option>
                       <option value="indigo">Indigo Blue (Pro)</option>
@@ -1745,9 +1745,9 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       value={formImageUrl}
                       onChange={(e) => setFormImageUrl(e.target.value)}
                       placeholder="https://..."
-                      className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="flex-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
-                    <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold cursor-pointer text-slate-300 flex items-center space-x-1.5 shrink-0">
+                    <label className="px-3 py-1.5 sm:py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold cursor-pointer text-slate-300 flex items-center space-x-1.5 shrink-0">
                       <Upload className="w-3.5 h-3.5 text-emerald-400" />
                       <span>Upload</span>
                       <input
@@ -1760,25 +1760,25 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   </div>
                 </div>}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <div>
-                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading' : 'CTA Button'}</label>
                     <input
                       type="text"
                       value={formCtaText}
                       onChange={(e) => setFormCtaText(e.target.value)}
                       placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'Apply Now / Learn More'}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Destination URL (hidden in ticker)' : 'CTA Destination URL'}</label>
+                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Destination URL' : 'CTA Destination'}</label>
                     <input
                       type="text"
                       value={formCtaUrl}
                       onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder={formPlacement === 'top-header-mini-bar' ? '#jobs or https://... (URL itself is not displayed)' : '#jobs or https://...'}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      placeholder="#jobs or https://..."
+                      className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
                 </div>

@@ -380,7 +380,25 @@ export class JobVisibilityRepository {
       const authoritativeExpiry = userDoc.subscriptionExpiresAt || userDoc.expiryDate;
       if (authoritativeExpiry) {
         const expiryMs = new Date(authoritativeExpiry).getTime();
-        return !isNaN(expiryMs) && expiryMs > Date.now();
+        if (isNaN(expiryMs) || expiryMs <= Date.now()) {
+          return false;
+        }
+        // Existing members and older package records without a feature snapshot retain legacy Premium access.
+        if (!Array.isArray(userDoc.subscriptionFeatureIds) || userDoc.subscriptionFeatureIds.length === 0) {
+          return true;
+        }
+        if (!userDoc.subscriptionFeatureIds.includes('candidate_premium_membership')) {
+          return false;
+        }
+        const entitlement = userDoc.subscriptionEntitlements?.candidate_premium_membership;
+        if (!entitlement) {
+          return true;
+        }
+        if (entitlement.enabled !== true) {
+          return false;
+        }
+        const featureExpiry = Date.parse(String(entitlement.expiresAt || ''));
+        return Number.isFinite(featureExpiry) && featureExpiry > Date.now();
       }
     }
     return false;

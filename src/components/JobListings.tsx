@@ -23,7 +23,8 @@ import {
   RefreshCw,
   Megaphone,
   Briefcase,
-  ArrowRight
+  ArrowRight,
+  Crown
 } from 'lucide-react';
 import { Job, HomepagePrioritySlotConfig } from '../types/job';
 import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig, CampaignCustomizationConfig } from '../types/ad';
@@ -98,6 +99,19 @@ const getDeadlineRemaining = (value: string | undefined, now: number): string =>
   return `${minutes} minute${minutes === 1 ? '' : 's'} left`;
 };
 
+const formatEarlyAccessCardCountdown = (endsAt: string | null | undefined, now: number): string => {
+  if (!endsAt) return '';
+  const remaining = new Date(endsAt).getTime() - now;
+  if (!Number.isFinite(remaining) || remaining <= 0) return '';
+  const totalMinutes = Math.floor(remaining / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+};
+
 interface JobListingsProps {
   jobs: Job[];
   priorityJobs?: Job[];
@@ -167,6 +181,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
   const [jumpPageInput, setJumpPageInput] = useState<string>('');
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
   const [feedRotationTick, setFeedRotationTick] = useState<number>(0);
+  const [onlyEarlyAccessFilter, setOnlyEarlyAccessFilter] = useState<boolean>(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(Date.now()), 60000);
@@ -314,13 +329,25 @@ export const JobListings: React.FC<JobListingsProps> = ({
     return rule.displayMode === 'each_card' || (rule.displayMode === 'manual' && Boolean(rule.showOnEachCard));
   };
 
-  const totalStandardJobs = standardJobs.length;
+  const earlyAccessStandardCount = React.useMemo(
+    () => standardJobs.filter((j) => j.isEarlyAccess === true).length,
+    [standardJobs]
+  );
+
+  const displayedStandardJobs = React.useMemo(
+    () => (onlyEarlyAccessFilter && earlyAccessStandardCount > 0
+      ? standardJobs.filter((j) => j.isEarlyAccess === true)
+      : standardJobs),
+    [onlyEarlyAccessFilter, earlyAccessStandardCount, standardJobs]
+  );
+
+  const totalStandardJobs = displayedStandardJobs.length;
   const totalPages = Math.max(1, Math.ceil(totalStandardJobs / postsPerPage));
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
 
   const startIndex = (safePage - 1) * postsPerPage;
   const endIndex = Math.min(startIndex + postsPerPage, totalStandardJobs);
-  const currentStandardJobs = standardJobs.slice(startIndex, endIndex);
+  const currentStandardJobs = displayedStandardJobs.slice(startIndex, endIndex);
 
   const handlePageSelect = (pageNumber: number) => {
     const targetPage = Math.min(Math.max(1, pageNumber), totalPages);
@@ -392,6 +419,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
     let tierBadgeText = '';
     let tierBadgeStyle = '';
 
+    const isEarlyAccessJob = job.isEarlyAccess === true;
+    const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
+
     if (activeTier === 'vip' || job.priorityTier === 'vip_bundle') {
       cardBgStyle = 'bg-gradient-to-b from-amber-500/15 via-amber-950/20 to-slate-900 border-2 border-amber-400 shadow-lg shadow-amber-500/10 hover:border-amber-300';
       if (design.visibility.vipBadge !== false) {
@@ -422,6 +452,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
         tierBadgeText = '🚀 ADVANCE INTAKE PLACEMENT';
         tierBadgeStyle = 'from-indigo-500/30 via-indigo-500/20 to-slate-900 border-indigo-400/80 text-indigo-300';
       }
+    } else if (isEarlyAccessJob) {
+      cardBgStyle = 'bg-gradient-to-b from-emerald-500/12 via-emerald-950/15 to-slate-900 border-2 border-emerald-500/50 shadow-lg shadow-emerald-500/10 hover:border-emerald-400';
     }
 
     // Apply design theme overrides
@@ -430,7 +462,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
     
     if (design.theme.cardBgPreset === 'glass') {
       cardBgStyle = `bg-slate-950/40 backdrop-blur-md border border-white/10 ${accentStyles.hoverBorder}`;
-    } else if (design.theme.cardBgPreset === 'gradient' && !tierBadgeText) {
+    } else if (design.theme.cardBgPreset === 'gradient' && !tierBadgeText && !isEarlyAccessJob) {
       cardBgStyle = `bg-gradient-to-br from-slate-900 via-slate-900 ${accentStyles.gradientEnd} border border-slate-800 ${accentStyles.hoverBorder}`;
     }
 
@@ -446,6 +478,17 @@ export const JobListings: React.FC<JobListingsProps> = ({
               className={`group relative ${borderRadiusClass} ${densityPadding} shadow-xl transition-all duration-300 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
             >
                <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-2' : 'space-y-2'}>
+                    {isEarlyAccessJob && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-200">
+                        <span className="inline-flex items-center gap-1">
+                          <Crown className="h-3 w-3 text-emerald-300 shrink-0" />
+                          <span>Early Access Exclusive</span>
+                        </span>
+                        {earlyAccessCountdown && (
+                          <span className="font-mono tabular-nums text-[9px] text-emerald-300">Public in {earlyAccessCountdown}</span>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                             {design.visibility.title && (
@@ -599,6 +642,17 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 <span>{tierBadgeText}</span>
               </span>
               <span className="text-[8px] sm:text-[10px] font-bold font-mono">Slot Protected</span>
+            </div>
+          )}
+          {isEarlyAccessJob && (
+            <div className="mb-1.5 sm:mb-2.5 flex items-center justify-between bg-gradient-to-r from-emerald-500/25 via-emerald-500/15 to-slate-900 border border-emerald-400/60 text-emerald-200 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg">
+              <span className="text-[9px] sm:text-[11px] font-black flex items-center space-x-1 sm:space-x-1.5 tracking-wide">
+                <Crown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-300 shrink-0" />
+                <span>Early Access Exclusive</span>
+              </span>
+              <span className="text-[8px] sm:text-[10px] font-bold font-mono tabular-nums text-emerald-300">
+                {earlyAccessCountdown ? `Public in ${earlyAccessCountdown}` : 'Member Early Unlock'}
+              </span>
             </div>
           )}
           <div className="flex items-start justify-between gap-1.5 sm:gap-2 mb-1.5 sm:mb-3">
@@ -899,21 +953,54 @@ export const JobListings: React.FC<JobListingsProps> = ({
       )}
 
       {/* 2. STANDARD JOBS SECTION HEADER SUMMARY */}
-      <div className="flex items-center justify-between bg-slate-900/60 border border-slate-800/80 rounded-xl sm:rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3.5 shadow-md">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 border border-slate-800/80 rounded-xl sm:rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3.5 shadow-md">
         <div className="flex items-center space-x-2 text-xs text-slate-300">
           <Layers className="w-4 h-4 text-emerald-400" />
-          <span>
+          <span className="tabular-nums">
             Showing <strong className="text-white font-bold">{totalStandardJobs > 0 ? startIndex + 1 : 0}–{endIndex}</strong> of{' '}
-            <strong className="text-emerald-400 font-bold">{totalStandardJobs}</strong> standard listings
+            <strong className="text-emerald-400 font-bold">{totalStandardJobs}</strong> {onlyEarlyAccessFilter && earlyAccessStandardCount > 0 ? 'early-access listings' : 'standard listings'}
           </span>
         </div>
-        {isLoading && (
-          <div className="flex items-center space-x-1.5 text-[11px] text-amber-300 font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20">
-            <div className="w-3 h-3 rounded-full border border-amber-400/40 border-t-amber-400 animate-spin" />
-            <span className="hidden sm:inline">Updating in background...</span>
-            <span className="sm:hidden">Updating...</span>
-          </div>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {earlyAccessStandardCount > 0 && (
+            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyEarlyAccessFilter(false);
+                  if (onPageChange) onPageChange(1);
+                  else setInternalPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  !onlyEarlyAccessFilter ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                All ({standardJobs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyEarlyAccessFilter(true);
+                  if (onPageChange) onPageChange(1);
+                  else setInternalPage(1);
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  onlyEarlyAccessFilter ? 'bg-emerald-500 text-slate-950 font-black' : 'text-emerald-300 hover:bg-emerald-500/15'
+                }`}
+              >
+                <Crown className="w-3 h-3 shrink-0" />
+                <span>Early Access ({earlyAccessStandardCount})</span>
+              </button>
+            </div>
+          )}
+          {isLoading && (
+            <div className="flex items-center space-x-1.5 text-[11px] text-amber-300 font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20">
+              <div className="w-3 h-3 rounded-full border border-amber-400/40 border-t-amber-400 animate-spin" />
+              <span className="hidden sm:inline">Updating in background...</span>
+              <span className="sm:hidden">Updating...</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {(() => {

@@ -241,6 +241,8 @@ export interface Job {
   escrowAmountPkr?: number;
   paymentTransactionId?: string;
   walletTxId?: string;
+  isEarlyAccess?: boolean;
+  earlyAccessEndsAt?: string | null;
   jobCategory?: 'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote' | string;
   sourceUrl?: string;
   scraperSourceId?: string;

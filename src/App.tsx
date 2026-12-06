@@ -5125,6 +5125,56 @@ export default function App() {
         : earlyAccessPosition === 'above_announcements' ? 'custom-announcements'
           : 'jobs-feed';
   const hasEarlyAccessHostSectionEnabled = (landingConfig.sections || []).some((sec) => sec.isEnabled && sec.id === earlyAccessHostSectionId);
+  const earlyAccessRefreshKey = `${currentUser?.id || 'guest'}-${isSubscribed ? 'sub' : 'free'}-${(currentUser?.subscriptionFeatureIds || []).join(',')}-${earlyAccessConfig?.updatedAt || ''}`;
+
+  const resolveEarlyAccessFullJob = async (jobId: string, previewJob?: any): Promise<Job | null> => {
+    const existing =
+      jobs.find((j) => String(j.id) === String(jobId)) ||
+      priorityJobs.find((j) => String(j.id) === String(jobId));
+    if (existing) {
+      return {
+        ...existing,
+        isEarlyAccess: true,
+        earlyAccessEndsAt: existing.earlyAccessEndsAt ?? previewJob?.earlyAccessEndsAt ?? null
+      };
+    }
+    try {
+      const res = await api.jobs.getById(jobId);
+      if (res?.success && res?.job) {
+        return {
+          ...res.job,
+          isEarlyAccess: true,
+          earlyAccessEndsAt: res.job.earlyAccessEndsAt ?? previewJob?.earlyAccessEndsAt ?? null
+        };
+      }
+    } catch {}
+    if (!previewJob) return null;
+    return {
+      id: String(previewJob.id || jobId),
+      title: String(previewJob.title || 'Early Access Opportunity'),
+      company: String(previewJob.company || previewJob.sourceLabel || ''),
+      jobType: (previewJob.jobType || 'On-site') as Job['jobType'],
+      region: 'Pakistan',
+      province: previewJob.province,
+      city: previewJob.city,
+      salary: String(previewJob.salary || ''),
+      currency: 'PKR',
+      experienceLevel: (previewJob.experienceLevel || '') as Job['experienceLevel'],
+      department: String(previewJob.department || ''),
+      tags: [],
+      description: 'Early Access opportunity unlocked ahead of public release.',
+      requirements: [],
+      benefits: [],
+      postedAt: new Date().toISOString().split('T')[0],
+      applicationsCount: 0,
+      deadlineDate: previewJob.deadlineDate,
+      totalVacancies: previewJob.totalVacancies !== undefined && !String(previewJob.totalVacancies).startsWith('🔒') ? Number(previewJob.totalVacancies) : undefined,
+      jobCategory: previewJob.jobCategory,
+      isEarlyAccess: true,
+      earlyAccessEndsAt: previewJob.earlyAccessEndsAt ?? null
+    };
+  };
+
   const renderEarlyAccessAt = (
     targetPosition: 'above_filters' | 'below_filters' | 'below_hero' | 'above_promo' | 'above_announcements',
     isRootContainer = false
@@ -5133,13 +5183,31 @@ export default function App() {
       targetPosition={targetPosition}
       configuredPosition={earlyAccessPosition}
       adminConfig={earlyAccessConfig}
+      refreshKey={earlyAccessRefreshKey}
+      savedJobIds={savedJobIds}
+      onToggleSaveJob={handleToggleSaveJob}
       className={isRootContainer ? 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8' : 'w-full'}
+      onSelectEarlyAccessJob={async (jobId, previewJob) => {
+        const resolved = await resolveEarlyAccessFullJob(jobId, previewJob);
+        if (resolved) setSelectedJob(resolved);
+      }}
+      onApplyEarlyAccessJob={async (jobId, previewJob) => {
+        const resolved = await resolveEarlyAccessFullJob(jobId, previewJob);
+        if (resolved) handleApplyClick(resolved);
+      }}
       onUpgrade={() => {
         setSelectedJobTitleForSub('');
         setSelectedGate({
           title: 'Premium Early Access',
           message: 'Unlock selected jobs before they become available to other members.'
         });
+        setPremiumUpgradeModalOpen(true);
+      }}
+      onUpgradePremiumMembership={(jobTitle) => {
+        setSelectedJobTitleForSub(jobTitle || '');
+        setSelectedGate(null);
+        setSubscriptionInitialCategory('job_posting');
+        setSubscriptionInitialFeatureId('premium_job_posting');
         setPremiumUpgradeModalOpen(true);
       }}
       onExplore={() => {

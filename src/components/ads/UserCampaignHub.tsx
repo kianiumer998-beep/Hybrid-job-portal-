@@ -64,6 +64,7 @@ import {
   Tag,
   Globe,
   Loader2,
+  ShieldCheck,
   X
 } from 'lucide-react';
 
@@ -107,6 +108,7 @@ interface UserCampaignHubProps {
   onOpenGlobalDepositModal?: () => void;
   onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard', options?: { scrollToId?: string }) => void;
   onCampaignSubTabChange?: (tab: 'my-campaigns' | 'create' | 'wallet') => void;
+  onOpenEscrowDetails?: () => void;
   showInternalNavigation?: boolean;
 }
 
@@ -137,6 +139,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   onOpenGlobalDepositModal,
   onNavigateGlobalTab,
   onCampaignSubTabChange,
+  onOpenEscrowDetails,
   showInternalNavigation = true
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>(initialSubTab);
@@ -163,7 +166,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   };
   
   // Status Filter for My Campaigns
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending' | 'rejected' | 'completed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'escrow' | 'active' | 'pending' | 'rejected' | 'completed'>('all');
+  const [isEscrowDropdownOpen, setIsEscrowDropdownOpen] = useState<boolean>(false);
   
   // Expanded rejection details accordion
   const [expandedRejectionId, setExpandedRejectionId] = useState<string | null>(null);
@@ -620,6 +624,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
   // Filter user ads
   const filteredUserAds = userAds.filter((ad) => {
+    if (statusFilter === 'escrow') return ad.escrowStatus === 'HELD' || ad.paymentStatus === 'Escrow';
     if (statusFilter === 'active') return ad.status === 'active' && ad.approvalStatus === 'Approved';
     if (statusFilter === 'pending') return ad.status === 'pending_approval' || ad.approvalStatus === 'Pending';
     if (statusFilter === 'rejected') return ad.status === 'rejected' || ad.approvalStatus === 'Rejected';
@@ -803,7 +808,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         </div>
       )}
 
-      {readyCampaignPurchases.length > 0 && (
+      {activeSubTab !== 'my-campaigns' && readyCampaignPurchases.length > 0 && (
         <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 sm:p-4 space-y-2">
           <div className="text-sm font-black text-emerald-200">Paid campaign ready to complete</div>
           <p className="text-xs text-slate-300">Your payment has been verified and the campaign amount is held in escrow. Complete the creative details to submit it for administrator approval.</p>
@@ -934,6 +939,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               <span className="text-slate-400 mr-1">Filter by Status:</span>
               {[
                 { id: 'all', label: `All (${userAds.length})` },
+                { id: 'escrow', label: `In Escrow (${readyCampaignPurchases.length + userAds.filter((a) => a.escrowStatus === 'HELD' || a.paymentStatus === 'Escrow').length})` },
                 { id: 'active', label: `Live / Running (${userAds.filter((a) => a.status === 'active').length})` },
                 { id: 'pending', label: `Pending Approval (${userAds.filter((a) => a.status === 'pending_approval' || a.approvalStatus === 'Pending').length})` },
                 { id: 'rejected', label: `Rejected (${userAds.filter((a) => a.status === 'rejected' || a.approvalStatus === 'Rejected').length})` },
@@ -941,7 +947,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               ].map((filter) => (
                 <button
                   key={filter.id}
-                  onClick={() => setStatusFilter(filter.id as any)}
+                  onClick={() => {
+                    setStatusFilter(filter.id as any);
+                    if (filter.id === 'escrow') {
+                      setIsEscrowDropdownOpen(true);
+                    }
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     statusFilter === filter.id
                       ? 'bg-emerald-500 text-slate-950 shadow-sm'
@@ -961,6 +972,222 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               <span>New Campaign</span>
             </button>
           </div>
+
+          {/* DEDICATED PROMINENT ESCROW DROPDOWN CARD FOR MY CAMPAIGNS */}
+          {(() => {
+            const escrowHeldAds = userAds.filter((a) => a.escrowStatus === 'HELD' || a.paymentStatus === 'Escrow');
+            const totalEscrowCampaignItems = readyCampaignPurchases.length + escrowHeldAds.length;
+            const readyEscrowTotalPkr = readyCampaignPurchases.reduce(
+              (sum, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0)),
+              0
+            );
+            const pendingAdsEscrowTotalPkr = escrowHeldAds.reduce(
+              (sum, ad: any) => sum + Math.max(0, Number(ad.escrowAmount || ad.campaignCostPkr || ad.cost || 0)),
+              0
+            );
+            const campaignEscrowDisplayPkr = readyEscrowTotalPkr + pendingAdsEscrowTotalPkr > 0
+              ? readyEscrowTotalPkr + pendingAdsEscrowTotalPkr
+              : walletEscrowBalance;
+
+            if (totalEscrowCampaignItems === 0 && walletEscrowBalance <= 0) return null;
+
+            return (
+              <div className="rounded-2xl border-2 border-emerald-500/50 bg-gradient-to-br from-slate-900 via-slate-900/95 to-emerald-950/30 shadow-xl text-white overflow-hidden">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setIsEscrowDropdownOpen((prev) => !prev)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setIsEscrowDropdownOpen((prev) => !prev);
+                    }
+                  }}
+                  aria-expanded={isEscrowDropdownOpen}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 sm:p-4 cursor-pointer hover:bg-emerald-500/[0.04] transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-black text-white">Campaigns Held in Escrow</h4>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold tabular-nums">
+                          {totalEscrowCampaignItems} Reserved
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[10px] font-bold font-mono tabular-nums">
+                          PKR {campaignEscrowDisplayPkr.toLocaleString()} Held
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Budget deducted from wallet &amp; locked safely in Escrow · Will never be lost
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                    {onOpenEscrowDetails && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenEscrowDetails();
+                        }}
+                        className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Escrow Breakdown</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsEscrowDropdownOpen((prev) => !prev);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{isEscrowDropdownOpen ? 'Hide Campaigns' : `View Campaigns (${totalEscrowCampaignItems})`}</span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isEscrowDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+
+                {isEscrowDropdownOpen && (
+                  <div className="border-t border-slate-800/90 p-3.5 sm:p-5 space-y-3.5 bg-slate-950/35">
+                    {/* Ready Campaign Purchases in Escrow Cards */}
+                    {readyCampaignPurchases.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-bold text-emerald-300 flex items-center justify-between">
+                          <span>Paid Packages Waiting for Creative Details:</span>
+                          <span className="text-[10px] text-slate-400 font-normal">Placement &amp; timeframe locked</span>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                          {readyCampaignPurchases.map((tx: any) => {
+                            const snapshot = tx.campaignPurchaseSnapshot || {};
+                            const placementLabel = snapshot.placement ? getPlacementDisplayName(snapshot.placement as AdPlacement) : 'Campaign Package';
+                            const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Standard Duration');
+                            const reservedAmount = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
+
+                            return (
+                              <div
+                                key={`hub-escrow-ready-${String(tx.id)}`}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 text-xs"
+                              >
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-black text-white text-sm">{placementLabel}</span>
+                                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase">
+                                      Ready to Complete Setup
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                                    <span>Duration: <strong className="text-white">{durationLabel}</strong></span>
+                                    <span>·</span>
+                                    <span>Held in Escrow: <strong className="text-emerald-400 font-mono font-bold tabular-nums">PKR {reservedAmount.toLocaleString()}</strong></span>
+                                    <span>·</span>
+                                    <span>Ref: <span className="font-mono">{String(tx.transactionId || tx.id)}</span></span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {onOpenEscrowDetails && (
+                                    <button
+                                      type="button"
+                                      onClick={onOpenEscrowDetails}
+                                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                                    >
+                                      Details
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => continueCampaignPurchase(tx)}
+                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer shadow-md"
+                                  >
+                                    Complete Campaign Setup →
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pending Approval Escrow Ads */}
+                    {escrowHeldAds.length > 0 && (
+                      <div className={`space-y-2 ${readyCampaignPurchases.length > 0 ? 'pt-2 border-t border-slate-800/80' : ''}`}>
+                        <div className="text-xs font-bold text-amber-300 flex items-center justify-between">
+                          <span>Submitted Campaigns Under Admin Review (Escrow Held):</span>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                          {escrowHeldAds.map((ad: any) => {
+                            const cost = Math.max(0, Number(ad.escrowAmount || ad.campaignCostPkr || ad.cost || 0));
+                            return (
+                              <div
+                                key={`hub-escrow-pending-${String(ad.id)}`}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-amber-500/30 text-xs"
+                              >
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-bold text-white truncate">{ad.headline || ad.title || 'Campaign Advertisement'}</span>
+                                    <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px] uppercase shrink-0">
+                                      Pending Approval · Escrow Held
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                                    <span>Placement: <strong className="text-slate-300">{getPlacementDisplayName(ad.placement as AdPlacement)}</strong></span>
+                                    <span>·</span>
+                                    <span>Reserved: <strong className="text-amber-300 font-mono tabular-nums">PKR {cost.toLocaleString()}</strong></span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailsAd(ad)}
+                                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                                  >
+                                    View Campaign
+                                  </button>
+                                  {onOpenEscrowDetails && (
+                                    <button
+                                      type="button"
+                                      onClick={onOpenEscrowDetails}
+                                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold cursor-pointer"
+                                    >
+                                      Escrow Details
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Fallback if account walletEscrowBalance > 0 comes from job escrow or other pending packages */}
+                    {totalEscrowCampaignItems === 0 && walletEscrowBalance > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300">
+                        <span>
+                          PKR <strong className="text-emerald-400 font-mono tabular-nums">{walletEscrowBalance.toLocaleString()}</strong> is currently held in Escrow across your account (such as a paid job posting or reserved package).
+                        </span>
+                        {onOpenEscrowDetails && (
+                          <button
+                            type="button"
+                            onClick={onOpenEscrowDetails}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-black cursor-pointer shrink-0 self-start sm:self-auto"
+                          >
+                            View Full Breakdown
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Campaigns List */}
           {isLoading ? (
@@ -1215,23 +1442,23 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Left Form (8 Cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            <form onSubmit={handleCreateSubmit} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-6">
+          <div className="lg:col-span-7 space-y-4 sm:space-y-6">
+            <form onSubmit={handleCreateSubmit} className="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl space-y-3.5 sm:space-y-6">
               
-              <div className="border-b border-slate-800 pb-4 flex items-center justify-between">
+              <div className="border-b border-slate-800 pb-3 sm:pb-4 flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-black text-white flex items-center space-x-2">
-                    <Sparkles className="w-5 h-5 text-emerald-400" />
-                    <span>Create & Launch Advertisement</span>
+                  <h3 className="text-base sm:text-lg font-black text-white flex items-center space-x-2">
+                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+                    <span>Create &amp; Launch Advertisement</span>
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-[11px] sm:text-xs text-slate-400">
                     Configure your placement, timeframe, and creative assets. Pricing updates dynamically.
                   </p>
                 </div>
 
                 <div className="text-right">
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">Your Wallet Balance</div>
-                  <div className="text-sm font-black text-emerald-400 font-mono">
+                  <div className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-bold">Your Wallet Balance</div>
+                  <div className="text-xs sm:text-sm font-black text-emerald-400 font-mono">
                     PKR {walletBalance.toLocaleString()}
                   </div>
                 </div>
@@ -1244,16 +1471,16 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     <span>🚀 Fast-Track with Verified Templates</span>
                     <span className="text-[10px] text-slate-400">One-click auto-fill</span>
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                     {AD_BANNER_PRESETS.slice(0, 6).map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => handleApplyPreset(preset)}
-                        className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-all cursor-pointer group"
+                        className="p-2 sm:p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-all cursor-pointer group"
                       >
-                        <div className="text-[11px] font-bold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
-                        <div className="text-[10px] text-slate-400">{preset.category}</div>
+                        <div className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
+                        <div className="text-[9px] sm:text-[10px] text-slate-400">{preset.category}</div>
                       </button>
                     ))}
                   </div>
@@ -1261,7 +1488,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               )}
 
               {/* 2. Format & Placement Selector */}
-              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-4`}>
+              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-2' : 'grid-cols-1'} gap-2 sm:gap-4`}>
                 {campaignConfig.formRules.showCampaignFormat !== false && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-300">Ad Format</label>
@@ -1740,18 +1967,18 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>
 
                 {formPlacement === 'promo-discount-banner' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5 sm:p-3">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-300">Customer Discount (%) *</label>
                       <input type="number" required min="1" max="100" step="1" value={formDiscountPercent}
                         onChange={(e) => setFormDiscountPercent(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-                        className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        className="w-full px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-300">Promo Code (Optional)</label>
                       <input type="text" maxLength={40} value={formPromoCode} onChange={(e) => setFormPromoCode(e.target.value.slice(0, 40))}
-                        placeholder="e.g. SAVE20" className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        placeholder="e.g. SAVE20" className="w-full px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                       />
                     </div>
                   </div>
@@ -1770,9 +1997,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       value={formImageUrl}
                       onChange={(e) => setFormImageUrl(e.target.value)}
                       placeholder="https://..."
-                      className="flex-1 px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="flex-1 px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                    <label className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-all">
+                    <label className="px-3 py-2 sm:py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-all">
                       <Upload className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Upload</span>
                       <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
@@ -1781,12 +2008,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 </div>}
 
                 {/* CTA text & link */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Link Heading (shown in ticker)' : 'CTA Button Text'}</label>
+                      <label className="text-xs font-bold text-slate-300 truncate">{formPlacement === 'top-header-mini-bar' ? 'Heading' : 'CTA Button'}</label>
                       <span className={`text-[10px] font-mono font-bold ${formCtaText.length > ctaMax ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {formCtaText.length} / {ctaMax} chars
+                        {formCtaText.length}/{ctaMax}
                       </span>
                     </div>
                     <input
@@ -1794,25 +2021,25 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       maxLength={ctaMax}
                       value={formCtaText}
                       onChange={(e) => setFormCtaText(e.target.value)}
-                      placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'e.g. Apply Now, Enroll Today'}
-                      className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'e.g. Apply Now'}
+                      className="w-full px-2.5 sm:px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">{formPlacement === 'top-header-mini-bar' ? 'Destination URL (hidden from visitors)' : 'CTA Target URL or Tab'}</label>
+                    <label className="text-xs font-bold text-slate-300 truncate">{formPlacement === 'top-header-mini-bar' ? 'URL' : 'Target URL / Tab'}</label>
                     <input
                       type="text"
                       value={formCtaUrl}
                       onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder="#jobs, #cv, or https://example.com — only the heading is shown"
-                      className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      placeholder="#jobs or https://..."
+                      className="w-full px-2.5 sm:px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
                     />
                   </div>
                 </div>
 
                 {/* Badge text & Color theme */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {campaignConfig.formRules.showBadgeField !== false && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">

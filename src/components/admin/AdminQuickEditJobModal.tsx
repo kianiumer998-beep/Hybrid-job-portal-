@@ -369,19 +369,19 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-6 text-white animate-in fade-in zoom-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden my-3 sm:my-6 text-white animate-in fade-in zoom-in duration-200">
         {/* Header */}
-        <div className="p-6 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-              <Edit3 className="w-5 h-5" />
+        <div className="p-3.5 sm:p-6 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
+              <Edit3 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h3 className="text-lg font-black text-white">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-lg font-black text-white truncate">
                 {isBulkMode ? `Bulk Edit ${selectedJobs.length} Selected Jobs` : `Quick Edit Job: ${formData.title || 'Untitled'}`}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-[11px] sm:text-xs text-slate-400 truncate">
                 {isBulkMode
                   ? 'Apply standardized updates to all selected job postings at once.'
                   : 'Modify title, department, scale, salary, deadlines, and live visibility status.'}
@@ -392,24 +392,24 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
         {/* BULK EDIT FORM */}
         {isBulkMode ? (
-          <form onSubmit={handleBulkSubmit} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
-            <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center space-x-3 text-amber-300">
-              <Sparkles className="w-5 h-5 flex-shrink-0" />
+          <form onSubmit={handleBulkSubmit} className="p-3.5 sm:p-6 space-y-3.5 sm:space-y-5 max-h-[78vh] overflow-y-auto text-xs">
+            <div className="p-3 sm:p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl sm:rounded-2xl flex items-center space-x-2.5 sm:space-x-3 text-amber-300">
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
               <div>
-                <strong className="block text-sm font-black">Bulk Attribute Batch Editor</strong>
-                <span>Check the boxes below to apply specific attributes across all {selectedJobs.length} selected postings. Unchecked fields will remain untouched.</span>
+                <strong className="block text-xs sm:text-sm font-black">Bulk Attribute Batch Editor</strong>
+                <span className="text-[11px] sm:text-xs">Check boxes below to apply attributes across all {selectedJobs.length} selected postings.</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4">
               {/* Category */}
               <div className={`p-4 rounded-xl border transition-all ${bulkFields.applyCategory ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/50 border-slate-800'}`}>
                 <label className="flex items-center space-x-2 cursor-pointer mb-2">
@@ -624,10 +624,10 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
           </form>
         ) : (
           /* SINGLE JOB EDIT FORM */
-          <form onSubmit={handleSingleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+          <form onSubmit={handleSingleSubmit} className="p-3.5 sm:p-6 space-y-3 sm:space-y-4 max-h-[78vh] overflow-y-auto text-xs">
             {job && isScrapedJob(job) && currentMissingFields.length > 0 && (
-              <div className="p-3.5 bg-amber-500/10 border border-amber-500/40 rounded-2xl flex items-start space-x-3 text-amber-300">
-                <AlertCircle className="w-5 h-5 flex-shrink-0 text-amber-400 mt-0.5" />
+              <div className="p-3 bg-amber-500/10 border border-amber-500/40 rounded-xl sm:rounded-2xl flex items-start space-x-2.5 text-amber-300">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-400 mt-0.5" />
                 <div className="text-xs">
                   <div className="font-black text-amber-300">
                     Missing Required Factual Fields: <span className="text-rose-400 font-bold">{currentMissingFields.join(', ')}</span>
@@ -639,15 +639,15 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2 space-y-1">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+              <div className="col-span-2 space-y-1">
                 <label className="font-bold text-slate-300">Job Title *</label>
                 <input
                   type="text"
                   required
                   value={formData.title}
                   onChange={(e) => setFormData(p => ({ ...p, title: e.target.value }))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white font-bold focus:border-amber-400 outline-none text-sm"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-white font-bold focus:border-amber-400 outline-none text-xs sm:text-sm"
                 />
               </div>
 

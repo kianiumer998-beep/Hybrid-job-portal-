@@ -164,9 +164,29 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             </div>
             <h2 className="text-lg sm:text-2xl font-black text-white leading-tight line-clamp-2">{job.title}</h2>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-sm text-slate-400 mt-1">
-              <span className="text-slate-200 font-bold">{job.company}</span>
+              {(isRedactedUrl(job.company) || hints.company?.requiresUpgrade) ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPremiumUpgrade(true)}
+                  className="text-slate-200 font-bold hover:text-emerald-300 underline decoration-dotted underline-offset-2 cursor-pointer text-left"
+                >
+                  {job.company}
+                </button>
+              ) : (
+                <span className="text-slate-200 font-bold">{job.company}</span>
+              )}
               <span>•</span>
-              <span className="text-emerald-400 font-bold">{job.salary}</span>
+              {(isRedactedUrl(job.salary) || hints.salary?.requiresUpgrade) ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPremiumUpgrade(true)}
+                  className="text-emerald-400 font-bold hover:text-emerald-300 underline decoration-dotted underline-offset-2 cursor-pointer text-left"
+                >
+                  {job.salary}
+                </button>
+              ) : (
+                <span className="text-emerald-400 font-bold">{job.salary}</span>
+              )}
             </div>
           </div>
 
@@ -183,6 +203,21 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
         {/* Scrollable Modal Body */}
         <div className="p-3 sm:p-5 flex-1 overflow-y-auto space-y-4 sm:space-y-5 text-xs sm:text-sm text-slate-300 break-words">
           
+          {/* Early Access Exclusive Banner */}
+          {job.isEarlyAccess && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/40 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+              <div className="flex items-center gap-2 font-bold">
+                <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Early Access Exclusive — Unlocked ahead of public release</span>
+              </div>
+              {job.earlyAccessEndsAt && (
+                <span className="text-[11px] font-mono tabular-nums text-emerald-300">
+                  Public release: {new Date(job.earlyAccessEndsAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Expired Job Alert */}
           {isExpired && (
             <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center space-x-2.5 text-xs text-rose-300">
@@ -231,19 +266,6 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               {job.province && <span className="text-slate-400 shrink-0">• Province: {job.province}</span>}
               {job.city && <span className="text-slate-400 shrink-0">• City: {job.city}</span>}
               {job.district && <span className="text-slate-400 shrink-0">• District/Area: {job.district}</span>}
-              
-              {hints.salary?.requiresUpgrade && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPremiumUpgrade(true);
-                  }}
-                  className="ml-auto flex items-center space-x-1.5 px-3 py-1.5 bg-[#071d15] hover:bg-[#0a281d] text-emerald-300 border border-emerald-500/30 rounded-xl text-[11px] font-bold transition-all shadow-[0_0_12px_rgba(16,185,129,0.12)] active:scale-95 cursor-pointer"
-                >
-                  <Crown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Upgrade to View Salary</span>
-                </button>
-              )}
             </div>
           </div>
 
@@ -259,12 +281,20 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                 ['Application deadline', job.deadlineDate], ['Listing expiry', job.expiryDate],
                 ['Age limit', job.ageLimit], ['Qualification summary', job.qualificationSummary],
                 ['Domicile', job.domicile], ['Future intake', job.futureIntakeDate]
-              ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
-                <div key={label} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 min-w-0">
-                  <div className="text-[9px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
-                  <div className="text-slate-200 break-words">{String(value)}</div>
-                </div>
-              ))}
+              ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => {
+                const strVal = String(value);
+                const isRedactedField = isRedactedUrl(strVal);
+                return (
+                  <div
+                    key={label}
+                    onClick={isRedactedField ? () => setShowPremiumUpgrade(true) : undefined}
+                    className={`p-2.5 rounded-lg bg-slate-900 border border-slate-800 min-w-0 ${isRedactedField ? 'cursor-pointer hover:border-emerald-500/40 transition-colors' : ''}`}
+                  >
+                    <div className="text-[9px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
+                    <div className="text-slate-200 break-words">{strVal}</div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -349,21 +379,44 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                       Official Supporting Documents
                     </h3>
                   </div>
-                  {hasPremiumAttachments && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowPremiumUpgrade(true);
-                      }}
-                      className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#071d15] hover:bg-[#0a281d] text-emerald-300 border border-emerald-500/30 rounded-xl text-[11px] font-bold transition-all shadow-[0_0_12px_rgba(16,185,129,0.12)] active:scale-95 cursor-pointer"
-                    >
-                      <Crown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span>Unlock {rawJob?.attachments?.length || 'Premium'} Docs</span>
-                    </button>
-                  )}
                 </div>
 
                 <div className="space-y-2">
+                  {publicAttachments.length === 0 && hasPremiumAttachments && (
+                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-3 hover:border-slate-700 transition-colors">
+                      <div className="flex items-center space-x-3 min-w-0 flex-1">
+                        <div className="p-2 rounded-lg shrink-0 bg-rose-500/20 text-rose-400">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-xs text-white truncate block">
+                            Official Supporting Document{Array.isArray(rawJob?.attachments) && rawJob.attachments.length > 1 ? `s (${rawJob.attachments.length})` : ''}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            Official PDF Circular / Attachment
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowPremiumUpgrade(true)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-indigo-400" />
+                          <span>Preview</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPremiumUpgrade(true)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center space-x-1 cursor-pointer transition-all"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {publicAttachments.map((att) => {
                     const attName = att.name || att.fileName || '';
                     const isPdf = att.fileType === 'application/pdf' || attName.toLowerCase().endsWith('.pdf');
@@ -449,10 +502,10 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                     onClick={() => {
                       setShowPremiumUpgrade(true);
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#071d15] hover:bg-[#0a281d] text-emerald-300 text-xs font-bold border border-emerald-500/30 flex items-center space-x-1.5 transition-all shadow-[0_0_12px_rgba(16,185,129,0.12)] cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white text-xs font-bold border border-rose-500/40 flex items-center space-x-1.5 transition-all cursor-pointer"
                   >
-                    <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Unlock Source PDF</span>
+                    <FileText className="w-4 h-4" />
+                    <span>View Official PDF</span>
                   </button>
                 )}
 
@@ -479,10 +532,10 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                     onClick={() => {
                       setShowPremiumUpgrade(true);
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#071d15] hover:bg-[#0a281d] text-emerald-300 text-xs font-bold border border-emerald-500/30 flex items-center space-x-1.5 transition-all shadow-[0_0_12px_rgba(16,185,129,0.12)] cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-teal-500/20 hover:bg-teal-500 text-teal-300 hover:text-white text-xs font-bold border border-teal-500/40 flex items-center space-x-1.5 transition-all cursor-pointer"
                   >
-                    <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Unlock Ad Clipping</span>
+                    <ImageIcon className="w-4 h-4" />
+                    <span>View Clipping Image</span>
                   </button>
                 )}
               </div>
@@ -544,25 +597,15 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
           {/* External Application Notice & Warning */}
           {isExternal && (
-            <div className={`p-4 rounded-2xl space-y-2.5 transition-all ${
-              validExternalUrl 
-                ? 'bg-slate-900/90 border border-slate-800' 
-                : 'bg-[#051811] border border-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.12)]'
-            }`}>
+            <div className="p-4 rounded-2xl space-y-2.5 transition-all bg-slate-900/90 border border-slate-800">
               <div className="flex items-center space-x-2 font-bold text-xs">
-                {validExternalUrl ? (
-                  <ExternalLink className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
-                )}
+                <ExternalLink className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="text-white font-extrabold text-xs sm:text-sm">
-                  {validExternalUrl ? 'External Department / Official Portal Application (سرکاری و دفتری پورٹل)' : 'Premium Feature — Direct External Application Link'}
+                  External Department / Official Portal Application (سرکاری و دفتری پورٹل)
                 </span>
               </div>
               <p className="text-xs text-emerald-100/70 leading-relaxed">
-                {validExternalUrl 
-                  ? (applySettings.externalApplicationWarning || 'Notice: You can submit your application directly on the official employer/department recruitment website.')
-                  : 'Notice: The direct external portal URL and official application link for this vacancy are restricted to Premium Subscribers. Upgrade your account to unlock direct application URLs.'}
+                {applySettings.externalApplicationWarning || 'Notice: You can submit your application directly on the official employer/department recruitment website.'}
               </p>
               {validExternalUrl ? (
                 <div className="pt-1">
@@ -581,10 +624,10 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPremiumUpgrade(true)}
-                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black rounded-xl text-xs shadow-[0_0_15px_rgba(16,185,129,0.2)] transition-all cursor-pointer active:scale-95"
+                    className="inline-flex items-center space-x-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs shadow-lg transition-all cursor-pointer active:scale-95"
                   >
-                    <Crown className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                    <span>Unlock Direct Application Link (اپلائی لنک انلاک کریں)</span>
+                    <span>سرکاری پورٹل پر جائیں (Visit Official Portal)</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 </div>
               )}
@@ -622,7 +665,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 max-w-full">
-            {/* External Portal link button (renders ONLY if valid URL exists, or shows locked Premium badge) */}
+            {/* External Portal link button (opens URL when allowed, or prompts Premium when clicked if locked) */}
             {validExternalUrl ? (
               <a
                 href={validExternalUrl}
@@ -637,45 +680,34 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPremiumUpgrade(true)}
-                className="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-[#071d15] hover:bg-[#0a281d] text-emerald-300 border border-emerald-500/30 flex items-center space-x-1.5 transition-all shrink-0 cursor-pointer shadow-[0_0_12px_rgba(16,185,129,0.12)] max-w-full truncate"
-                title="Premium Feature — External Link Locked (Click to Upgrade)"
+                className="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center space-x-1.5 transition-colors shrink-0 cursor-pointer max-w-full truncate"
               >
-                <Crown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Premium Link Locked</span>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>External Portal (باہر کا لنک)</span>
               </button>
             ) : null}
 
-            {/* Apply Button */}
-            {isApplyRestricted ? (
-              <button
-                type="button"
-                onClick={() => {
+            {/* Apply Button (keeps normal Apply button; clicking prompts Premium if restricted) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isApplyRestricted) {
                   setShowPremiumUpgrade(true);
-                }}
-                className="px-4 sm:px-5 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.25)] border border-emerald-400/40 flex items-center space-x-2 shrink-0 cursor-pointer transition-all active:scale-95 motion-reduce:animate-none max-w-full truncate"
-                title="Upgrade to Premium Subscription to unlock application destination"
-              >
-                <Crown className="w-4 h-4 text-slate-950 shrink-0" />
-                <span>Upgrade to Apply (اپلائی کے لیے اپگریڈ کریں)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onApply(job);
-                }}
-                disabled={isExpired || applySettings.enableApplyButton === false}
-                className={`px-4 sm:px-6 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xl transition-all flex items-center space-x-2 shrink-0 max-w-full truncate ${
-                  isExpired || applySettings.enableApplyButton === false
-                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/20 hover:scale-105 active:scale-95'
-                }`}
-              >
-                <Send className="w-4 h-4 text-slate-950 shrink-0" />
-                <span>{applySettings.applyButtonText || 'Apply Directly (پورٹل پر اپلائی کریں)'}</span>
-              </button>
-            )}
+                  return;
+                }
+                onClose();
+                onApply(job);
+              }}
+              disabled={isExpired || applySettings.enableApplyButton === false}
+              className={`px-4 sm:px-6 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xl transition-all flex items-center space-x-2 shrink-0 max-w-full truncate ${
+                isExpired || applySettings.enableApplyButton === false
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/20 hover:scale-105 active:scale-95 cursor-pointer'
+              }`}
+            >
+              <Send className="w-4 h-4 text-slate-950 shrink-0" />
+              <span>{applySettings.applyButtonText || 'Apply Directly (پورٹل پر اپلائی کریں)'}</span>
+            </button>
           </div>
         </div>
 

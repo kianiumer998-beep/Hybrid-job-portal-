@@ -50,11 +50,10 @@ export const Header: React.FC<HeaderProps> = ({
   belowHeaderSlot
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const bellBadgeCount = unreadNotificationsCount > 0 ? unreadNotificationsCount : activeAdsCount;
-  const bellBadgeClass =
-    unreadNotificationsCount > 0
-      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/40'
-      : 'bg-amber-500 text-slate-950';
+  const isAuthenticatedForNotifications = Boolean(currentUser || isAdminLoggedIn);
+  const effectiveUnreadCount = isAuthenticatedForNotifications ? Math.max(0, unreadNotificationsCount) : 0;
+  const bellBadgeCount = effectiveUnreadCount;
+  const bellBadgeClass = 'bg-rose-500 text-white shadow-md shadow-rose-500/40';
 
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
@@ -175,11 +174,17 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenAdDrawer}
               className="relative p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 hover:border-amber-500/40 transition-all cursor-pointer"
               title={
-                unreadNotificationsCount > 0
-                  ? `${unreadNotificationsCount} unread notifications`
-                  : 'View Notifications & Live Announcements'
+                isAuthenticatedForNotifications
+                  ? (effectiveUnreadCount > 0
+                      ? `${effectiveUnreadCount} unread notifications`
+                      : 'View Notifications & Live Announcements')
+                  : 'View Live Announcements'
               }
-              aria-label={`Notifications (${unreadNotificationsCount} unread)`}
+              aria-label={
+                isAuthenticatedForNotifications
+                  ? `Notifications (${effectiveUnreadCount} unread)`
+                  : 'View Live Announcements'
+              }
             >
               <Bell className="w-4 h-4" />
               {bellBadgeCount > 0 && (
@@ -275,11 +280,17 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenAdDrawer}
                 className="relative p-1.5 sm:p-2 rounded-xl bg-slate-800 text-amber-400 border border-slate-700 hover:border-amber-500/40 transition-all cursor-pointer shrink-0"
                 title={
-                  unreadNotificationsCount > 0
-                    ? `${unreadNotificationsCount} unread notifications`
-                    : 'View Notifications & Live Announcements'
+                  isAuthenticatedForNotifications
+                    ? (effectiveUnreadCount > 0
+                        ? `${effectiveUnreadCount} unread notifications`
+                        : 'View Notifications & Live Announcements')
+                    : 'View Live Announcements'
                 }
-                aria-label={`Notifications (${unreadNotificationsCount} unread)`}
+                aria-label={
+                  isAuthenticatedForNotifications
+                    ? `Notifications (${effectiveUnreadCount} unread)`
+                    : 'View Live Announcements'
+                }
               >
                 <Bell className="w-4 h-4" />
                 {bellBadgeCount > 0 && (

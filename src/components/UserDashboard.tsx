@@ -236,6 +236,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [lockedJobPurchase, setLockedJobPurchase] = useState<PaymentTransaction | null>(null);
   const [isSubmittingEscrowJob, setIsSubmittingEscrowJob] = useState<boolean>(false);
   const [isEscrowNoticeExpanded, setIsEscrowNoticeExpanded] = useState<boolean>(false);
+  const [showEscrowDetailsModal, setShowEscrowDetailsModal] = useState<boolean>(false);
+  const [escrowModalFilter, setEscrowModalFilter] = useState<'all' | 'campaigns' | 'jobs'>('all');
   const [jobTopUpTargetTx, setJobTopUpTargetTx] = useState<PaymentTransaction | null>(null);
   const [openStandaloneDepositModal, setOpenStandaloneDepositModal] = useState<boolean>(false);
   const [standaloneDepositAmount, setStandaloneDepositAmount] = useState<number>(2500);
@@ -2047,7 +2049,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     () =>
       userAds.filter((ad: any) =>
         ad &&
-        ad.escrowStatus === 'HELD' &&
+        (ad.escrowStatus === 'HELD' || ad.paymentStatus === 'Escrow') &&
         (ad.status === 'pending_approval' || ad.approvalStatus === 'Pending')
       ),
     [userAds]
@@ -2084,8 +2086,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     () =>
       displayUserJobs.filter((job: any) =>
         job &&
-        job.escrowStatus === 'HELD' &&
-        job.status === 'Pending'
+        (job.escrowStatus === 'HELD' || job.paymentStatus === 'Escrow') &&
+        (job.status === 'Pending' || job.moderationStatus === 'Pending' || (job as any).approvalStatus === 'Pending')
       ),
     [displayUserJobs]
   );
@@ -2098,9 +2100,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     (sum: number, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr || 0)),
     0
   );
+  const pendingAdsEscrowTotal = pendingEscrowAds.reduce(
+    (sum: number, ad: any) => sum + Math.max(0, Number(ad.escrowAmount || ad.campaignCostPkr || ad.cost || 0)),
+    0
+  );
+  const pendingJobsEscrowTotal = pendingEscrowJobs.reduce(
+    (sum: number, job: any) => sum + Math.max(0, Number(job.escrowAmount || job.postingFee || job.fee || 0)),
+    0
+  );
   const displayedEscrowHeld = Math.max(
     Number(currentUser.walletEscrowBalance || 0),
-    readyCampaignEscrowTotal + readyJobEscrowTotal
+    readyCampaignEscrowTotal + readyJobEscrowTotal + pendingAdsEscrowTotal + pendingJobsEscrowTotal
   );
 
   // Subscription Plan Expiry & Days Remaining
@@ -2223,23 +2233,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setShowNotificationDrawer(true);
-                loadNotifications();
-              }}
-              aria-label={`Open Notifications (${unreadNotifCount} unread)`}
-              className="relative px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Bell className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Alerts</span>
-              {unreadNotifCount > 0 && (
-                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
-                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                </span>
-              )}
-            </button>
             {/* ADMIN-CONTROLLED MENU MODE SWITCHER */}
             {showMenuModeSwitcher && (
               <div className="bg-slate-950 border border-slate-800 p-0.5 rounded-lg flex flex-wrap items-center shrink-0" role="group" aria-label="Choose dashboard menu">
@@ -2431,7 +2424,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </div>
             );
 
-            // Reusable Escrow / Holding Notice
+            // Reusable Escrow / Holding Notice & Prominent Protection Banner
             const renderEscrowNotice = () => {
               const totalReadyCount = readyCampaignPurchases.length + readyJobPurchases.length;
               const totalTopUpCount = campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length;
@@ -2440,24 +2433,144 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               if (!hasEscrowNotice) return null;
 
               return (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/[0.08] p-3 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center space-x-2 text-xs">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="font-bold">
-                      {totalReadyCount > 0
-                        ? `${totalReadyCount} paid package ready to complete.`
-                        : totalTopUpCount > 0
-                          ? `${totalTopUpCount} package needs wallet top-up.`
-                          : `${displayedEscrowHeld.toLocaleString()} PKR held safely in escrow for your submissions.`}
-                    </span>
+                <div className="rounded-2xl border-2 border-emerald-500/40 bg-gradient-to-br from-slate-900 via-slate-900/95 to-emerald-950/25 p-3.5 sm:p-4 text-white shadow-xl shadow-emerald-500/5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-xs sm:text-sm font-black text-white">
+                            Escrow Protection Active
+                          </h4>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
+                            100% Protected
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-tight mt-0.5">
+                          Funds reserved from wallet for your ads and jobs · Only charged when published live
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEscrowModalFilter('all');
+                          setShowEscrowDetailsModal(true);
+                        }}
+                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer shadow-sm transition-all flex items-center gap-1.5"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Escrow Details</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                    className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer shrink-0 self-start sm:self-auto"
-                  >
-                    View Wallet &amp; Escrow
-                  </button>
+
+                  {/* 3 Compact Metric Chips */}
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-emerald-500/30">
+                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Held in Escrow</div>
+                      <div className="text-xs sm:text-base font-black text-emerald-400 font-mono tabular-nums truncate mt-0.5">
+                        PKR {displayedEscrowHeld.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Ad Campaigns</div>
+                      <div className="text-xs sm:text-base font-black text-white font-mono tabular-nums truncate mt-0.5">
+                        {readyCampaignPurchases.length + pendingEscrowAds.length} <span className="text-[10px] text-slate-400 font-normal">({readyCampaignPurchases.length} to set up)</span>
+                      </div>
+                    </div>
+                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Job Posts</div>
+                      <div className="text-xs sm:text-base font-black text-white font-mono tabular-nums truncate mt-0.5">
+                        {readyJobPurchases.length + pendingEscrowJobs.length} <span className="text-[10px] text-slate-400 font-normal">({readyJobPurchases.length} to post)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contextual Action Notification Rows */}
+                  {readyCampaignPurchases.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-bold text-emerald-300">
+                          {readyCampaignPurchases.length} paid ad campaign ready to complete creative details!
+                        </span>
+                        <div className="text-[11px] text-slate-300">
+                          Placement &amp; duration are locked in escrow. Complete the title and graphic to submit for approval.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstTx = readyCampaignPurchases[0];
+                          if (firstTx) {
+                            setPendingTopUpPurchaseTxId(null);
+                            setPendingCampaignPurchaseTxId(String(firstTx.id));
+                            setCampaignActionNonce((n) => n + 1);
+                            setCampaignSubTab('create');
+                            setActiveTab('campaigns');
+                            setActiveNavId('ads-create');
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                      >
+                        Complete Campaign Now →
+                      </button>
+                    </div>
+                  )}
+
+                  {readyJobPurchases.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-bold text-sky-300">
+                          {readyJobPurchases.length} paid job package ready to post!
+                        </span>
+                        <div className="text-[11px] text-slate-300">
+                          Posting fee is locked in escrow. Enter the job vacancy details to publish.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstTx = readyJobPurchases[0];
+                          if (firstTx) {
+                            setLockedJobPurchase(firstTx);
+                            if (firstTx.jobPurchaseSnapshot?.priorityTier) {
+                              setPriorityTier(firstTx.jobPurchaseSnapshot.priorityTier);
+                            }
+                            restorePaidJobDraft(firstTx.jobPurchaseSnapshot?.jobDraftSnapshot);
+                            setActiveTab('post-job');
+                            setActiveNavId('emp-post');
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                      >
+                        Complete Job Post →
+                      </button>
+                    </div>
+                  )}
+
+                  {campaignPurchasesNeedingTopUp.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-bold text-amber-300">
+                          {campaignPurchasesNeedingTopUp.length} ad package needs remaining deposit.
+                        </span>
+                        <div className="text-[11px] text-slate-300">
+                          Top up remaining wallet balance to reserve your campaign slot in escrow.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                      >
+                        Top Up Wallet →
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             };
@@ -3351,24 +3464,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                       <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Deposit</span>
-                          <div className="p-2 rounded-xl bg-teal-500/10 text-teal-400">
-                            <Megaphone className="w-4 h-4" />
+                          <span className="text-[11px] font-bold text-emerald-400 uppercase">Escrow Held</span>
+                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                            <ShieldCheck className="w-4 h-4" />
                           </div>
                         </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
-                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono tabular-nums">
+                          PKR {displayedEscrowHeld.toLocaleString()}
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            setStandaloneDepositPlan(null);
-                            setStandaloneDepositAmount(2500);
-                            setOpenStandaloneDepositModal(true);
+                            setEscrowModalFilter('all');
+                            setShowEscrowDetailsModal(true);
                           }}
                           className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
                         >
-                          <span>Add Funds</span>
+                          <span>View Escrow Details</span>
                           <ArrowRight className="w-3 h-3" />
                         </button>
                       </div>
@@ -5568,36 +5680,36 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
 
             {/* APPLICATION CONTACT & DEADLINE */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-4 text-xs">
+              <div className="col-span-2 sm:col-span-1">
                 <label className="block font-bold text-slate-300 mb-1">Direct Apply Link (Optional)</label>
                 <input
                   type="url"
                   value={externalApplyUrl}
                   onChange={(e) => setExternalApplyUrl(e.target.value)}
                   placeholder="https://company.com/careers"
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white"
+                  className="w-full px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl text-white text-xs sm:text-sm"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 mb-1">HR Contact Email or WhatsApp</label>
+                <label className="block font-bold text-slate-300 mb-1 truncate">HR Contact (Email/Phone)</label>
                 <input
                   type="text"
                   value={contactEmailOrPhone}
                   onChange={(e) => setContactEmailOrPhone(e.target.value)}
-                  placeholder="hr@company.com or +92 300 1234567"
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white"
+                  placeholder="hr@company.com"
+                  className="w-full px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl text-white text-xs sm:text-sm"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 mb-1">Application Deadline</label>
+                <label className="block font-bold text-slate-300 mb-1 truncate">Deadline</label>
                 <input
                   type="date"
                   value={applicationDeadline}
                   onChange={(e) => setApplicationDeadline(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white"
+                  className="w-full px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl text-white text-xs sm:text-sm"
                 />
               </div>
             </div>
@@ -5638,7 +5750,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 text-xs">
                 {/* 1. Standard Option */}
                 {jobPostingPricing.enableStandard !== false && (
                   <button
@@ -6334,6 +6446,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             }
           }}
           onNavigateGlobalTab={onNavigateGlobalTab}
+          onOpenEscrowDetails={() => {
+            setEscrowModalFilter('campaigns');
+            setShowEscrowDetailsModal(true);
+          }}
           onCampaignSubTabChange={(subTab) => {
             setCampaignSubTab(subTab);
             if (navigationMode === 'professional') {
@@ -6404,7 +6520,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </div>
 
               <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/30 space-y-1">
-                <div className="text-[11px] uppercase font-bold text-slate-400">Held Funds (Escrow)</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] uppercase font-bold text-slate-400">Held Funds (Escrow)</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEscrowModalFilter('all');
+                      setShowEscrowDetailsModal(true);
+                    }}
+                    className="text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer flex items-center gap-1"
+                  >
+                    <span>View Breakdown</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
                 <div className="text-2xl sm:text-3xl font-black font-mono text-amber-300 tabular-nums">
                   PKR {displayedEscrowHeld.toLocaleString()}
                 </div>
@@ -7074,34 +7203,34 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
               <section className="space-y-3">
                 <h4 className="border-b border-slate-800 pb-2 text-xs font-black uppercase tracking-wide text-emerald-300">Basic job information</h4>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-semibold text-slate-300">Job Title *
-                    <input value={resubmissionDraft.title || ''} onChange={(e) => updateResubmissionField('title', e.target.value)} maxLength={180} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <label className="col-span-2 sm:col-span-1 text-xs font-semibold text-slate-300">Job Title *
+                    <input value={resubmissionDraft.title || ''} onChange={(e) => updateResubmissionField('title', e.target.value)} maxLength={180} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
-                  <label className="text-xs font-semibold text-slate-300">Company / Employer *
-                    <input value={resubmissionDraft.company || ''} onChange={(e) => updateResubmissionField('company', e.target.value)} maxLength={180} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                  <label className="col-span-2 sm:col-span-1 text-xs font-semibold text-slate-300">Company / Employer *
+                    <input value={resubmissionDraft.company || ''} onChange={(e) => updateResubmissionField('company', e.target.value)} maxLength={180} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
                   <label className="text-xs font-semibold text-slate-300">Job Type
-                    <select value={resubmissionDraft.jobType || 'On-site'} onChange={(e) => updateResubmissionField('jobType', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white">
+                    <select value={resubmissionDraft.jobType || 'On-site'} onChange={(e) => updateResubmissionField('jobType', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white">
                       <option>On-site</option><option>Hybrid</option><option>Remote</option>
                     </select>
                   </label>
                   <label className="text-xs font-semibold text-slate-300">Region
-                    <select value={resubmissionDraft.region || 'Pakistan'} onChange={(e) => updateResubmissionField('region', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white">
+                    <select value={resubmissionDraft.region || 'Pakistan'} onChange={(e) => updateResubmissionField('region', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white">
                       {['Pakistan','Global','US','UK','UAE','Saudi Arabia','Canada','Europe','Australia'].map((value) => <option key={value}>{value}</option>)}
                     </select>
                   </label>
                   <label className="text-xs font-semibold text-slate-300">Country
-                    <input value={resubmissionDraft.country || 'Pakistan'} onChange={(e) => updateResubmissionField('country', e.target.value)} maxLength={80} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                    <input value={resubmissionDraft.country || 'Pakistan'} onChange={(e) => updateResubmissionField('country', e.target.value)} maxLength={80} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
                   <label className="text-xs font-semibold text-slate-300">Province / State
-                    <input value={resubmissionDraft.province || ''} onChange={(e) => updateResubmissionField('province', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                    <input value={resubmissionDraft.province || ''} onChange={(e) => updateResubmissionField('province', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
                   <label className="text-xs font-semibold text-slate-300">City
-                    <input value={resubmissionDraft.city || ''} onChange={(e) => updateResubmissionField('city', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                    <input value={resubmissionDraft.city || ''} onChange={(e) => updateResubmissionField('city', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
                   <label className="text-xs font-semibold text-slate-300">District
-                    <input value={resubmissionDraft.district || ''} onChange={(e) => updateResubmissionField('district', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                    <input value={resubmissionDraft.district || ''} onChange={(e) => updateResubmissionField('district', e.target.value)} maxLength={100} className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 sm:py-2.5 text-xs sm:text-sm text-white" />
                   </label>
                 </div>
               </section>
@@ -7358,16 +7487,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
       {/* PAYMENT TRANSACTION DETAILS & RESUBMIT MODAL */}
       {selectedPaymentTransaction && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Payment transaction details">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-6 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Payment transaction details">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-3.5 sm:p-6 space-y-3 sm:space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-2.5 sm:pb-3">
               <div>
-                <h3 className="text-base sm:text-lg font-black text-white">Payment Transaction Details</h3>
-                <p className="text-[11px] text-slate-400 mt-1">Reference: {selectedPaymentTransaction.transactionId || selectedPaymentTransaction.id}</p>
+                <h3 className="text-sm sm:text-lg font-black text-white">Payment Transaction Details</h3>
+                <p className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 sm:mt-1">Reference: {selectedPaymentTransaction.transactionId || selectedPaymentTransaction.id}</p>
               </div>
-              <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white" aria-label="Close details"><X className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="p-1.5 sm:p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer" aria-label="Close details"><X className="w-4 h-4" /></button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 text-xs">
               {[
                 ['Date & Time', selectedPaymentTransaction.dateTime],
                 ['Transaction Type', selectedPaymentTransaction.type],
@@ -7384,9 +7513,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 ['Rejection Reason', selectedPaymentTransaction.rejectionReason],
                 ['Proof Note', selectedPaymentTransaction.proofNote]
               ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
-                <div key={label} className="p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
-                  <div className="text-slate-200 break-words">{String(value)}</div>
+                <div key={label} className="p-2 sm:p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0">
+                  <div className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-500 font-bold mb-0.5 sm:mb-1 truncate">{label}</div>
+                  <div className="text-slate-200 break-words text-[11px] sm:text-xs">{String(value)}</div>
                 </div>
               ))}
             </div>
@@ -7499,6 +7628,352 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             {paymentResubmitMessage && <p className="text-[11px] text-amber-200">{paymentResubmitMessage}</p>}
             <div className="flex justify-end pt-2 border-t border-slate-800">
               <button type="button" onClick={() => setSelectedPaymentTransaction(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DEDICATED ESCROW & BUDGET PROTECTION DETAILS MODAL */}
+      {showEscrowDetailsModal && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Escrow budget and holdings breakdown"
+        >
+          <div className="w-full max-w-2xl max-h-[88vh] bg-slate-900 border border-slate-700 rounded-2xl flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="p-3.5 sm:p-4 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-white truncate">
+                    Escrow &amp; Budget Protection Details
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    Full breakdown of funds reserved for ad campaigns &amp; job listings
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEscrowDetailsModal(false)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer shrink-0"
+                aria-label="Close escrow details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Content */}
+            <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 flex-1 text-xs">
+              {/* Reassurance Banner */}
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-slate-200 space-y-1">
+                <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>100% Protected Escrow Guarantee</span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-snug">
+                  When you purchase an Ad Campaign or Premium Job, the cost is reserved from your available wallet into Escrow. Your funds are never lost: they are only charged when approved and published live. If rejected or cancelled, the entire reserved amount returns immediately to your available wallet.
+                </p>
+              </div>
+
+              {/* 3-Part Financial Balance Summary */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-0.5">
+                  <div className="text-[10px] uppercase font-bold text-slate-400 truncate">Available Balance</div>
+                  <div className="text-xs sm:text-sm font-black text-emerald-400 font-mono tabular-nums truncate">
+                    PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
+                  </div>
+                  <div className="text-[9px] text-slate-500 truncate">Ready to spend</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950 border border-amber-500/30 space-y-0.5">
+                  <div className="text-[10px] uppercase font-bold text-amber-300 truncate">Reserved in Escrow</div>
+                  <div className="text-xs sm:text-sm font-black text-amber-300 font-mono tabular-nums truncate">
+                    PKR {displayedEscrowHeld.toLocaleString()}
+                  </div>
+                  <div className="text-[9px] text-slate-500 truncate">Guaranteed locked</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-0.5">
+                  <div className="text-[10px] uppercase font-bold text-slate-400 truncate">Total Account Value</div>
+                  <div className="text-xs sm:text-sm font-black text-white font-mono tabular-nums truncate">
+                    PKR {((currentUser.walletBalance ?? 0) + displayedEscrowHeld).toLocaleString()}
+                  </div>
+                  <div className="text-[9px] text-slate-500 truncate">Wallet + Escrow</div>
+                </div>
+              </div>
+
+              {/* Filter Chips */}
+              <div className="flex items-center gap-1.5 border-b border-slate-800 pb-2">
+                {[
+                  { id: 'all', label: `All Items (${readyCampaignPurchases.length + pendingEscrowAds.length + readyJobPurchases.length + pendingEscrowJobs.length + campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length})` },
+                  { id: 'campaigns', label: `Campaigns (${readyCampaignPurchases.length + pendingEscrowAds.length + campaignPurchasesNeedingTopUp.length})` },
+                  { id: 'jobs', label: `Jobs (${readyJobPurchases.length + pendingEscrowJobs.length + jobPurchasesNeedingTopUp.length})` }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setEscrowModalFilter(f.id as any)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      escrowModalFilter === f.id
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Itemized List */}
+              <div className="space-y-2.5">
+                {/* 1. Ready Campaign Purchases */}
+                {(escrowModalFilter === 'all' || escrowModalFilter === 'campaigns') &&
+                  readyCampaignPurchases.map((tx: any) => {
+                    const snapshot = tx.campaignPurchaseSnapshot || {};
+                    const placementLabel = snapshot.placement ? getPlacementDisplayName(snapshot.placement as AdPlacement) : 'Ad Campaign Package';
+                    const durationLabel = String(snapshot.durationDisplay || snapshot.durationPresetId || 'Standard Timeframe');
+                    const cost = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
+
+                    return (
+                      <div key={`modal-ad-ready-${String(tx.id)}`} className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-xs sm:text-sm">{placementLabel}</span>
+                              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase">
+                                Ready to Complete Setup
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Duration: {durationLabel} · Purchased on {tx.dateTime || 'Verified'} · Ref #{String(tx.transactionId || tx.id)}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] uppercase font-bold text-slate-500">Reserved Amount</div>
+                            <div className="text-xs sm:text-sm font-black text-emerald-400 font-mono tabular-nums">
+                              PKR {cost.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-[10px] text-slate-400">
+                            Placement &amp; duration are locked. Complete creative details to launch.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowEscrowDetailsModal(false);
+                              setPendingTopUpPurchaseTxId(null);
+                              setPendingCampaignPurchaseTxId(String(tx.id));
+                              setCampaignActionNonce((n) => n + 1);
+                              setCampaignSubTab('create');
+                              setActiveTab('campaigns');
+                              setActiveNavId('ads-create');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                          >
+                            Complete Campaign Setup Now →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {/* 2. Pending Escrow Ads under review */}
+                {(escrowModalFilter === 'all' || escrowModalFilter === 'campaigns') &&
+                  pendingEscrowAds.map((ad: any) => {
+                    const cost = Math.max(0, Number(ad.escrowAmount || ad.campaignCostPkr || ad.cost || 0));
+                    return (
+                      <div key={`modal-ad-pending-${String(ad.id)}`} className="p-3 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-xs sm:text-sm truncate">{ad.headline || 'Ad Campaign'}</span>
+                              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px] uppercase">
+                                Under Admin Review · Escrow Held
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Placement: {getPlacementDisplayName(ad.placement as AdPlacement)} · Ad ID: {String(ad.id)}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] uppercase font-bold text-slate-500">Held in Escrow</div>
+                            <div className="text-xs sm:text-sm font-black text-amber-300 font-mono tabular-nums">
+                              PKR {cost.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                          <p className="text-[10px] text-slate-400">
+                            Under administrator review. Funds finalize only upon approval; refunded if rejected.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowEscrowDetailsModal(false);
+                              setCampaignSubTab('my-campaigns');
+                              setActiveTab('campaigns');
+                              setActiveNavId('ads-list');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+                          >
+                            View in Campaigns Hub
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {/* 3. Ready Job Purchases */}
+                {(escrowModalFilter === 'all' || escrowModalFilter === 'jobs') &&
+                  readyJobPurchases.map((tx: any) => {
+                    const snapshot = tx.jobPurchaseSnapshot || {};
+                    const cost = Math.max(0, Number(tx.escrowAmount || snapshot.totalCostPkr || 0));
+
+                    return (
+                      <div key={`modal-job-ready-${String(tx.id)}`} className="p-3 rounded-xl bg-slate-950 border border-sky-500/30 space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-xs sm:text-sm">
+                                {String(snapshot.tierName || 'Premium Job Posting Package')}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px] uppercase">
+                                Ready to Post
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Paid on {tx.dateTime || 'Verified'} · Ref #{String(tx.transactionId || tx.id)}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] uppercase font-bold text-slate-500">Reserved Amount</div>
+                            <div className="text-xs sm:text-sm font-black text-sky-400 font-mono tabular-nums">
+                              PKR {cost.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-[10px] text-slate-400">
+                            Job posting fee is reserved. Complete job vacancy details to publish.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowEscrowDetailsModal(false);
+                              setLockedJobPurchase(tx);
+                              if (snapshot.priorityTier) setPriorityTier(snapshot.priorityTier);
+                              restorePaidJobDraft(snapshot.jobDraftSnapshot);
+                              setActiveTab('post-job');
+                              setActiveNavId('emp-post');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer"
+                          >
+                            Complete Job Post Now →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {/* 4. Pending Escrow Jobs under review */}
+                {(escrowModalFilter === 'all' || escrowModalFilter === 'jobs') &&
+                  pendingEscrowJobs.map((job: any) => {
+                    const cost = Math.max(0, Number(job.escrowAmount || job.postingFee || job.fee || 0));
+                    return (
+                      <div key={`modal-job-pending-${String(job.id)}`} className="p-3 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-xs sm:text-sm truncate">{job.title} at {job.company}</span>
+                              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px] uppercase">
+                                Under Admin Review · Escrow Held
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Priority: {String(job.priorityTier || 'Standard')} · Job ID: {String(job.id)}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] uppercase font-bold text-slate-500">Held in Escrow</div>
+                            <div className="text-xs sm:text-sm font-black text-amber-300 font-mono tabular-nums">
+                              PKR {cost.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {/* 5. Packages Needing Top-up */}
+                {(escrowModalFilter === 'all' || escrowModalFilter === 'campaigns') &&
+                  campaignPurchasesNeedingTopUp.map((tx: any) => {
+                    const snapshot = tx.requestedCampaignPurchase || {};
+                    const placementLabel = snapshot.placement ? getPlacementDisplayName(snapshot.placement as AdPlacement) : 'Campaign Package';
+                    const shortfall = Math.max(0, Number(tx.campaignPurchaseShortfallPkr || 0));
+                    return (
+                      <div key={`modal-topup-ad-${String(tx.id)}`} className="p-3 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-white text-xs">{placementLabel} (Top-up Required)</div>
+                            <div className="text-[11px] text-amber-300">Remaining to deposit: PKR {shortfall.toLocaleString()}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowEscrowDetailsModal(false);
+                              setStandaloneDepositAmount(Math.max(100, shortfall || 2500));
+                              setStandaloneDepositPlan({
+                                id: String(tx.requestedPlanId || `ad_${snapshot.placement || 'feed-inline'}_${snapshot.durationPresetId || '7d'}`),
+                                name: `${placementLabel} (${snapshot.durationDisplay || 'Selected'})`,
+                                pricePkr: Number(snapshot.totalCostPkr || 0),
+                                durationDays: 30
+                              });
+                              setOpenStandaloneDepositModal(true);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer"
+                          >
+                            Top up &amp; Reserve →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {/* Empty State */}
+                {readyCampaignPurchases.length === 0 &&
+                  pendingEscrowAds.length === 0 &&
+                  readyJobPurchases.length === 0 &&
+                  pendingEscrowJobs.length === 0 &&
+                  campaignPurchasesNeedingTopUp.length === 0 &&
+                  jobPurchasesNeedingTopUp.length === 0 && (
+                    <div className="p-8 text-center bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
+                      <ShieldCheck className="w-8 h-8 text-slate-600 mx-auto" />
+                      <div className="font-bold text-white text-sm">No Active Escrow Holdings</div>
+                      <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                        You currently have no funds held in Escrow. Your full balance of PKR {(currentUser.walletBalance ?? 0).toLocaleString()} is available in your active wallet.
+                      </p>
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-3 sm:p-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-2">
+              <div className="text-[11px] text-slate-400">
+                Escrow balance: <strong className="text-amber-300 font-mono">PKR {displayedEscrowHeld.toLocaleString()}</strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEscrowDetailsModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

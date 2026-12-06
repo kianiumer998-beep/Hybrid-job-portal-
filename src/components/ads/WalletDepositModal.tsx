@@ -606,7 +606,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
                   Choose a payment method to continue:
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {enabledMethods.map(([key, method]) => {
                     const fixedCount = (method.walletDepositFixedAmounts || []).filter((a) => a.enabled).length;
                     const allowCustom = method.walletDepositAllowCustomAmount !== false;
@@ -953,7 +953,7 @@ export const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold text-slate-300">
                       {selectedMethod.senderNameLabel || 'Sender Name'}

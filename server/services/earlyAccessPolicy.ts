@@ -125,7 +125,12 @@ export function buildEarlyAccessDisplayJob(job: any, config: EarlyAccessConfig):
   const display: Record<string, any> = { id: String(job.id || '') };
   for (const field of fields) {
     const value = job[field];
-    if (value !== undefined && value !== null && value !== '') display[field] = field === 'title' && jobOverride?.displayTitle ? jobOverride.displayTitle : value;
+    if (value !== undefined && value !== null && value !== '') {
+      display[field] =
+        field === 'title' && jobOverride?.displayTitle && !String(value).startsWith('🔒')
+          ? jobOverride.displayTitle
+          : value;
+    }
   }
 
   if (config.showSource === true) {

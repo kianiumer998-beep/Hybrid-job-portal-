@@ -49,7 +49,57 @@ async function run() {
   assert.equal(landing.maxJobs, 5);
   assert.equal(landing.showCountdown, true);
 
-  console.log('Premium early access policy tests passed (20 assertions).');
+  const { JobVisibilityRepository } = await import('../db/repositories/JobVisibilityRepository');
+  const futureExpiry = new Date(Date.now() + 86400000).toISOString();
+  assert.equal(
+    JobVisibilityRepository.evaluateUserDocForPremium({
+      membershipStatus: 'Active',
+      subscriptionExpiresAt: futureExpiry,
+      subscriptionFeatureIds: ['early_access'],
+      subscriptionEntitlements: { early_access: { enabled: true, expiresAt: futureExpiry } }
+    }),
+    false,
+    'early_access-only subscriber does NOT unlock candidate_premium_membership job fields'
+  );
+  assert.equal(
+    JobVisibilityRepository.evaluateUserDocForPremium({
+      membershipStatus: 'Active',
+      subscriptionExpiresAt: futureExpiry,
+      subscriptionFeatureIds: ['early_access', 'candidate_premium_membership'],
+      subscriptionEntitlements: {
+        early_access: { enabled: true, expiresAt: futureExpiry },
+        candidate_premium_membership: { enabled: true, expiresAt: futureExpiry }
+      }
+    }),
+    true,
+    'subscriber with candidate_premium_membership unlocks Premium job fields'
+  );
+
+  const policyJob = {
+    id: 'ea-vis-1',
+    title: 'Senior Backend Engineer',
+    company: 'Tech Corp',
+    department: 'Engineering',
+    salary: 'PKR 400,000',
+    applicationUrl: 'https://techcorp.example/apply',
+    fieldVisibility: {
+      title: 'Free',
+      department: 'Hidden',
+      salary: 'Premium',
+      applicationUrl: 'Premium'
+    }
+  };
+  const filteredNonPremiumEa = JobVisibilityRepository.filterJobForUser(policyJob, { id: 'u-ea', role: 'Job Seeker' }, false);
+  const displayNonPremiumEa = buildEarlyAccessDisplayJob(filteredNonPremiumEa, {
+    ...config,
+    displayFields: ['title', 'department', 'salary']
+  });
+  assert.equal(displayNonPremiumEa.title, 'Senior Backend Engineer', 'Free fields remain visible on Early Access card');
+  assert.equal(displayNonPremiumEa.department, undefined, 'Hidden fields remain hidden on Early Access card');
+  assert.equal(displayNonPremiumEa.salary, '🔒 Unlock with Premium Subscription', 'Premium-locked fields remain locked for Early-Access-only users');
+  assert.equal(filteredNonPremiumEa.applicationUrl, '🔒 Unlock with Premium Subscription', 'Premium-locked apply URL remains locked for Early-Access-only users');
+
+  console.log('Premium early access policy tests passed (26 assertions).');
 }
 
 run().catch((error) => {

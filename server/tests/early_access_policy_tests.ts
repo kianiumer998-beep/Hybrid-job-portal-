@@ -65,6 +65,16 @@ async function run() {
     JobVisibilityRepository.evaluateUserDocForPremium({
       membershipStatus: 'Active',
       subscriptionExpiresAt: futureExpiry,
+      subscriptionFeatureIds: ['candidate_premium_membership'],
+      subscriptionEntitlements: {}
+    }),
+    false,
+    'a Premium feature ID without an active entitlement snapshot fails closed'
+  );
+  assert.equal(
+    JobVisibilityRepository.evaluateUserDocForPremium({
+      membershipStatus: 'Active',
+      subscriptionExpiresAt: futureExpiry,
       membershipTier: 'Premium',
       subscriptionFeatureIds: []
     }),
@@ -120,7 +130,7 @@ async function run() {
   assert.equal(displayNonPremiumEa.salary, '🔒 Unlock with Premium Subscription', 'Premium-locked fields remain locked for Early-Access-only users');
   assert.equal(filteredNonPremiumEa.applicationUrl, '🔒 Unlock with Premium Subscription', 'Premium-locked apply URL remains locked for Early-Access-only users');
 
-  console.log('Premium early access policy tests passed (28 assertions).');
+  console.log('Premium early access policy tests passed (29 assertions).');
 }
 
 run().catch((error) => {

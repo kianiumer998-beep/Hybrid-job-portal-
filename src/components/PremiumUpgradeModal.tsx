@@ -19,7 +19,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   onUpgradeClick,
   customTitle,
   customMessage,
-  featureId = 'premium_job_posting'
+  featureId = 'candidate_premium_membership'
 }) => {
   const isEarlyAccess = featureId === 'early_access';
   const [lowestPricePkr, setLowestPricePkr] = useState<number | null>(null);
@@ -50,7 +50,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           if (!pkg || pkg.enabled !== true || !Array.isArray(pkg.featureIds)) continue;
           const packageFeatureIds = pkg.featureIds.map(String);
           const featureMatches = packageFeatureIds.includes(featureId) ||
-            (featureId === 'premium_job_posting' && packageFeatureIds.includes('candidate_premium_membership'));
+            (featureId === 'candidate_premium_membership' && packageFeatureIds.includes('premium_job_posting'));
           if (!featureMatches) continue;
 
           const raw = pkg.pricePkr;

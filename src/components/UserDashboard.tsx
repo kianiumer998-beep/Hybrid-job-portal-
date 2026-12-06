@@ -2092,22 +2092,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     [displayUserJobs]
   );
 
-  const readyCampaignEscrowTotal = readyCampaignPurchases.reduce(
-    (sum: number, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.campaignPurchaseSnapshot?.totalCostPkr || 0)),
-    0
-  );
-  const readyJobEscrowTotal = readyJobPurchases.reduce(
-    (sum: number, tx: any) => sum + Math.max(0, Number(tx.escrowAmount || tx.jobPurchaseSnapshot?.totalCostPkr || 0)),
-    0
-  );
-  const pendingAdsEscrowTotal = pendingEscrowAds.reduce(
-    (sum: number, ad: any) => sum + Math.max(0, Number(ad.escrowAmount || ad.campaignCostPkr || ad.cost || 0)),
-    0
-  );
-  const pendingJobsEscrowTotal = pendingEscrowJobs.reduce(
-    (sum: number, job: any) => sum + Math.max(0, Number(job.escrowAmount || job.postingFee || job.fee || 0)),
-    0
-  );
   // The account's wallet escrow balance is the authoritative held-funds ledger.
   // Transaction/ad/job snapshots can describe the same reservation, so summing them
   // alongside the wallet balance can double-count a single held amount.

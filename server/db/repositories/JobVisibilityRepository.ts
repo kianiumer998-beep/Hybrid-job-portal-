@@ -395,7 +395,8 @@ export class JobVisibilityRepository {
         }
         const entitlement = userDoc.subscriptionEntitlements?.candidate_premium_membership;
         if (!entitlement) {
-          return true;
+          // A feature ID without its active entitlement snapshot is incomplete; fail closed.
+          return false;
         }
         if (entitlement.enabled !== true) {
           return false;

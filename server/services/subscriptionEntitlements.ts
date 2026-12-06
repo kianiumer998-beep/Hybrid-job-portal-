@@ -1,6 +1,6 @@
 export const SUBSCRIPTION_FEATURES = [
   { id: 'early_access', label: 'Premium Early Access' },
-  { id: 'candidate_premium_membership', label: 'Candidate Premium Membership (Job Detail & Apply Unlock)' },
+  { id: 'candidate_premium_membership', label: 'Premium Membership (Job Details & Apply Unlock)' },
   { id: 'whatsapp_alerts', label: 'WhatsApp Job Alerts' },
   { id: 'email_alerts', label: 'Email Job Alerts' },
   { id: 'sms_alerts', label: 'SMS Job Alerts' },
@@ -186,8 +186,14 @@ export async function hasActiveSubscriptionFeature(userId: string | undefined, f
   if (!user || user.membershipStatus !== 'Active') return false;
   const expiry = Date.parse(String(user.subscriptionExpiresAt || ''));
   if (!Number.isFinite(expiry) || expiry <= now) return false;
-  // Existing members and older package records without a feature snapshot retain legacy Premium access.
-  if (!Array.isArray(user.subscriptionFeatureIds) || user.subscriptionFeatureIds.length === 0) return true;
+  // Legacy records without a feature snapshot may retain Premium access only when
+  // their stored plan name clearly identifies the existing Premium Membership.
+  // Never infer Early Access from a generic active subscription.
+  if (!Array.isArray(user.subscriptionFeatureIds) || user.subscriptionFeatureIds.length === 0) {
+    const legacyTier = String(user.membershipTier || user.subscriptionPlanName || '').trim().toLowerCase();
+    const isLegacyPremium = ['premium', 'premium membership', 'premium plan', 'premium member'].includes(legacyTier);
+    return featureId === 'candidate_premium_membership' && isLegacyPremium;
+  }
   if (!user.subscriptionFeatureIds.includes(featureId)) return false;
   const entitlement = user.subscriptionEntitlements?.[featureId];
   if (!entitlement || entitlement.enabled !== true) return false;

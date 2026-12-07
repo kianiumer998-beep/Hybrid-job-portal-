@@ -19,7 +19,7 @@ let campaignReminderTask: ReturnType<typeof cron.schedule> | null = null;
 let reminderTickRunning = false;
 let campaignReminderTickRunning = false;
 
-async function processConsentedAutoRenewals(users: any[], now: Date): Promise<number> {
+export async function processConsentedAutoRenewals(users: any[], now: Date): Promise<number> {
   let renewed = 0;
   const nowMs = now.getTime();
   const windowEnd = nowMs + 24 * 60 * 60 * 1000;
@@ -28,6 +28,16 @@ async function processConsentedAutoRenewals(users: any[], now: Date): Promise<nu
 
   for (const user of users || []) {
     if (user?.autoRenew !== true || user?.autoRenewPaymentMethod !== 'Wallet Balance' || !user?.autoRenewConsentAt || !user?.autoRenewPackageId) continue;
+    const rawRemainingCycles = user?.autoRenewCyclesRemaining;
+    const hasFiniteCycleLimit = typeof rawRemainingCycles === 'number' && Number.isFinite(rawRemainingCycles);
+    if (hasFiniteCycleLimit && rawRemainingCycles <= 0) {
+      await UserRepository.updateAsync(String(user.id), {
+        autoRenew: false,
+        autoRenewCyclesRemaining: 0,
+        autoRenewDisabledAt: now.toISOString()
+      });
+      continue;
+    }
     const expiryMs = Date.parse(String(user.subscriptionExpiresAt || ''));
     if (!Number.isFinite(expiryMs) || expiryMs <= nowMs - 24 * 60 * 60 * 1000 || expiryMs > windowEnd) continue;
 
@@ -137,6 +147,10 @@ async function processConsentedAutoRenewals(users: any[], now: Date): Promise<nu
       };
     }
 
+    const nextRemainingCycles = hasFiniteCycleLimit ? Math.max(0, rawRemainingCycles - 1) : null;
+    const keepAutoRenewAfterCycle = nextRemainingCycles === null ? true : nextRemainingCycles > 0;
+    const nextCompletedCycles = (Number(user?.autoRenewCyclesCompleted || 0) || 0) + 1;
+
     const updatedUser = await UserRepository.deductWalletBalanceOnceAsync(
       String(user.id),
       packagePrice,
@@ -147,7 +161,11 @@ async function processConsentedAutoRenewals(users: any[], now: Date): Promise<nu
         subscriptionExpiresAt: renewedExpiry,
         subscriptionFeatureIds: resolved.featureIds,
         subscriptionEntitlements: entitlements,
-        autoRenewLastAttemptAt: now.toISOString()
+        autoRenewLastAttemptAt: now.toISOString(),
+        autoRenew: keepAutoRenewAfterCycle,
+        autoRenewCyclesRemaining: nextRemainingCycles,
+        autoRenewCyclesCompleted: nextCompletedCycles,
+        ...(keepAutoRenewAfterCycle ? {} : { autoRenewDisabledAt: now.toISOString() })
       },
       {
         autoRenew: true,
@@ -191,10 +209,15 @@ async function processConsentedAutoRenewals(users: any[], now: Date): Promise<nu
       adminNote: 'Automatically renewed using the user-consented wallet payment method.',
       autoRenewal: true
     });
+    const cycleNote = nextRemainingCycles === null
+      ? ''
+      : nextRemainingCycles > 0
+        ? ` Remaining auto-renewal cycles: ${nextRemainingCycles}.`
+        : ' Your selected auto-renewal cycle limit is now complete and auto-renewal has been switched off.';
     await NotificationRepository.createAsync({
       userId: String(user.id),
       title: 'Subscription Automatically Renewed',
-      message: `Your ${String(pkg.name || 'subscription')} renewed successfully. PKR ${packagePrice.toLocaleString()} was deducted from your wallet; remaining balance: PKR ${Number(updatedUser.walletBalance).toLocaleString()}.`,
+      message: `Your ${String(pkg.name || 'subscription')} renewed successfully. PKR ${packagePrice.toLocaleString()} was deducted from your wallet; remaining balance: PKR ${Number(updatedUser.walletBalance).toLocaleString()}.${cycleNote}`,
       type: 'success',
       channel: 'in-app',
       eventId: `subscription-auto-renew-success:${String(user.id)}:${expiryIso}:${String(pkg.id)}`,

@@ -46,6 +46,40 @@ export function getResolvedApiBase(): string {
 
 export const API_BASE = getResolvedApiBase();
 
+export function clearStoredAuthSession(expectedToken?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const current = localStorage.getItem('hybrid_auth_token') || '';
+    if (expectedToken && current && current !== expectedToken) {
+      return false;
+    }
+    localStorage.removeItem('hybrid_auth_token');
+    localStorage.removeItem('hybrid_admin_dev_passkey');
+    localStorage.removeItem('hybrid_current_user');
+    localStorage.removeItem('hybrid_admin_view_preference');
+    localStorage.removeItem('hybrid_user_is_subscribed');
+    window.dispatchEvent(new CustomEvent('hybrid:session-expired'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractBearerToken(headers?: HeadersInit): string | null {
+  if (!headers) return null;
+  let authVal = '';
+  if (headers instanceof Headers) {
+    authVal = headers.get('Authorization') || headers.get('authorization') || '';
+  } else if (Array.isArray(headers)) {
+    const match = headers.find(([k]) => String(k).toLowerCase() === 'authorization');
+    authVal = match ? String(match[1] || '') : '';
+  } else {
+    const record = headers as Record<string, string>;
+    authVal = record.Authorization || record.authorization || '';
+  }
+  return authVal.startsWith('Bearer ') ? authVal.slice(7).trim() : null;
+}
+
 function getAuthHeader(): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'
@@ -58,6 +92,7 @@ function getAuthHeader(): Record<string, string> {
 }
 
 export async function safeFetchJson<T = any>(url: string, init?: RequestInit): Promise<T> {
+  const sentBearerToken = extractBearerToken(init?.headers);
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') || '';
@@ -73,6 +108,19 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
     const data = await res.json();
     if (!res.ok && data && typeof data === 'object' && !Array.isArray(data) && (data as any).statusCode === undefined) {
       (data as any).statusCode = res.status;
+    }
+    if (
+      res.status === 401 &&
+      sentBearerToken &&
+      !/\/auth\/(login|admin-login|register|change-password|bootstrap)/.test(url)
+    ) {
+      const msg = String((data as any)?.message || '');
+      if (
+        !msg ||
+        /session is invalid or expired|session is no longer valid|administrative role has changed|authentication required/i.test(msg)
+      ) {
+        clearStoredAuthSession(sentBearerToken);
+      }
     }
     return data;
   } catch (err: any) {
@@ -1183,7 +1231,7 @@ export const api = {
         body: JSON.stringify({ cvData })
       });
     },
-    async updateRenewalPreference(data: { enabled: boolean; packageId?: string; consent?: boolean }) {
+    async updateRenewalPreference(data: { enabled: boolean; packageId?: string; consent?: boolean; maxCycles?: number | null }) {
       return safeFetchJson(`${API_BASE}/users/subscription/renewal-preference`, {
         method: 'POST',
         headers: getAuthHeader(),

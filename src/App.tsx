@@ -30,7 +30,7 @@ import {
   isValidWhatsAppPhone
 } from './components/WhatsAppStickyButton';
 import { INITIAL_PAYMENT_TRANSACTIONS } from './data/mockTransactions';
-import { api, resolveCampaignMediaUrl } from './services/api';
+import { api, clearStoredAuthSession, resolveCampaignMediaUrl } from './services/api';
 import { cvAiApi } from './services/cvAiApi';
 import { PaymentVerificationResult } from './components/admin/AdminPaymentVerificationHub';
 import { BulkJobImportResult } from './components/admin/AdminDataBackupHub';
@@ -164,24 +164,46 @@ export async function executeAuthoritativeJobUpdate(params: {
   };
 }
 
+function purgeExpiredClientSessionKeys() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('hybrid_auth_token');
+    localStorage.removeItem('hybrid_admin_dev_passkey');
+    localStorage.removeItem('hybrid_current_user');
+    localStorage.removeItem('hybrid_admin_view_preference');
+    localStorage.removeItem('hybrid_user_is_subscribed');
+  } catch {}
+}
+
 function decodeStoredAuthTokenPayload(): Record<string, any> | null {
   if (typeof window === 'undefined') return null;
   try {
     const token = localStorage.getItem('hybrid_auth_token');
     if (!token) return null;
     const parts = token.split('.');
-    if (parts.length !== 3) return null;
+    if (parts.length !== 3) {
+      purgeExpiredClientSessionKeys();
+      return null;
+    }
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
     const payload = JSON.parse(atob(padded));
-    if (!payload || typeof payload !== 'object') return null;
+    if (!payload || typeof payload !== 'object') {
+      purgeExpiredClientSessionKeys();
+      return null;
+    }
     if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      purgeExpiredClientSessionKeys();
       return null;
     }
     const uid = payload.userId || payload.id;
-    if (!uid) return null;
+    if (!uid) {
+      purgeExpiredClientSessionKeys();
+      return null;
+    }
     return payload;
   } catch {
+    purgeExpiredClientSessionKeys();
     return null;
   }
 }
@@ -713,32 +735,55 @@ export default function App() {
     setIsAdsLoading(true);
     setAdsLoadError(null);
 
+    const normalizeAndApplyAds = (rawList: any[]) => {
+      const seen = new Set<string>();
+      const normalizedAds: Advertisement[] = [];
+      for (const rawAd of rawList) {
+        if (rawAd && rawAd.id && !seen.has(String(rawAd.id))) {
+          seen.add(String(rawAd.id));
+          normalizedAds.push(normalizeBackendAd(rawAd));
+        }
+      }
+      setAdvertisements(normalizedAds);
+      try { localStorage.removeItem('hybrid_portal_ads'); } catch {}
+      setAdsLoadError(null);
+      if (requestId === adsLoadRequestRef.current) setIsAdsLoading(false);
+    };
+
     // Retry only transient list failures. Auth/permission failures must surface
-    // immediately so an expired admin session is never mistaken for an empty list.
+    // immediately unless a stale stored token triggered a 401 on boot/expiry, in which
+    // case we clear the expired session and reload public approved campaigns cleanly.
     let lastMessage = 'Campaign list could not be loaded.';
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await api.ads.getAll();
         if (requestId !== adsLoadRequestRef.current) return;
-        if (requestToken !== (localStorage.getItem('hybrid_auth_token') || '')) {
+
+        const currentToken = localStorage.getItem('hybrid_auth_token') || '';
+        const isAuth401 =
+          Number((res as any)?.statusCode || 0) === 401 ||
+          /401|unauthorized|session is invalid or expired|session is no longer valid/i.test(String(res?.message || ''));
+
+        if (currentToken && currentToken !== requestToken) {
           setIsAdsLoading(false);
           return;
         }
 
         if (res && res.success && Array.isArray(res.advertisements)) {
-          const seen = new Set<string>();
-          const normalizedAds: Advertisement[] = [];
-          for (const rawAd of res.advertisements) {
-            if (rawAd && rawAd.id && !seen.has(String(rawAd.id))) {
-              seen.add(String(rawAd.id));
-              normalizedAds.push(normalizeBackendAd(rawAd));
-            }
-          }
-          setAdvertisements(normalizedAds);
-          try { localStorage.removeItem('hybrid_portal_ads'); } catch {}
-          setAdsLoadError(null);
-          if (requestId === adsLoadRequestRef.current) setIsAdsLoading(false);
+          normalizeAndApplyAds(res.advertisements);
           return;
+        }
+
+        if (requestToken && isAuth401) {
+          clearStoredAuthSession(requestToken);
+          const anonRes = await api.ads.getAll();
+          if (requestId !== adsLoadRequestRef.current) return;
+          if (anonRes && anonRes.success && Array.isArray(anonRes.advertisements)) {
+            normalizeAndApplyAds(anonRes.advertisements);
+            return;
+          }
+          lastMessage = String(anonRes?.message || res?.message || 'Campaign list could not be loaded.');
+          break;
         }
 
         lastMessage = String(res?.message || 'Invalid /api/ads response');
@@ -1534,14 +1579,15 @@ export default function App() {
     return DEFAULT_WHATSAPP_CONFIG;
   });
 
-  const [channelAvailability, setChannelAvailability] = useState<{ email: boolean; whatsapp: boolean }>({ email: false, whatsapp: false });
+  const [channelAvailability, setChannelAvailability] = useState<{ email: boolean; whatsapp: boolean; sms: boolean }>({ email: false, whatsapp: false, sms: true });
   const [isChannelStatusLoaded, setIsChannelStatusLoaded] = useState<boolean>(false);
 
-  const handleUpdateChannelAvailability = useCallback((updates: { email?: boolean; whatsapp?: boolean }) => {
+  const handleUpdateChannelAvailability = useCallback((updates: { email?: boolean; whatsapp?: boolean; sms?: boolean }) => {
     setChannelAvailability(prev => ({
       ...prev,
       ...(typeof updates.email === 'boolean' ? { email: updates.email } : {}),
-      ...(typeof updates.whatsapp === 'boolean' ? { whatsapp: updates.whatsapp } : {})
+      ...(typeof updates.whatsapp === 'boolean' ? { whatsapp: updates.whatsapp } : {}),
+      ...(typeof updates.sms === 'boolean' ? { sms: updates.sms } : {})
     }));
   }, []);
 
@@ -1559,7 +1605,8 @@ export default function App() {
         if (res.channelAvailability) {
           setChannelAvailability({
             email: res.channelAvailability.email === true,
-            whatsapp: res.channelAvailability.whatsapp === true
+            whatsapp: res.channelAvailability.whatsapp === true,
+            sms: res.channelAvailability.sms !== false
           });
           setIsChannelStatusLoaded(true);
         } else {
@@ -1705,6 +1752,7 @@ export default function App() {
   const loadBackendJobs = useCallback(async (targetPage?: number, targetLimit?: number): Promise<{ success: boolean; message?: string }> => {
     const pageToFetch = targetPage ?? pendingPage;
     const limitToFetch = targetLimit ?? pendingLimit;
+    const requestToken = typeof window !== 'undefined' ? (localStorage.getItem('hybrid_auth_token') || '') : '';
     setIsLoadingJobs(true);
     setDbError(null);
     try {
@@ -1735,7 +1783,33 @@ export default function App() {
           console.warn('[App] Failed to load priority jobs (non-blocking):', err);
       });
 
-      const liveRes = await firstLivePromise;
+      let liveRes = await firstLivePromise;
+      const isLiveAuth401 =
+        requestToken &&
+        liveRes &&
+        !liveRes.success &&
+        (Number((liveRes as any).statusCode || 0) === 401 ||
+          /401|session is invalid or expired|session is no longer valid/i.test(String(liveRes.message || '')));
+      if (isLiveAuth401) {
+        const currentToken = typeof window !== 'undefined' ? (localStorage.getItem('hybrid_auth_token') || '') : '';
+        if (!currentToken || currentToken === requestToken) {
+          clearStoredAuthSession(requestToken);
+          liveRes = await api.jobs.getAll({ page: '1', limit: '50', includeExpired: 'true' });
+          api.jobs.getPriority({
+            search: currentFilters.searchQuery,
+            jobType: currentFilters.jobType !== 'All' ? currentFilters.jobType : '',
+            region: currentFilters.region !== 'All' ? currentFilters.region : '',
+            province: currentFilters.province,
+            city: currentFilters.city,
+            experienceLevel: currentFilters.experienceLevel !== 'All' ? currentFilters.experienceLevel : '',
+            salaryMin: String(currentFilters.salaryMin || '')
+          }).then(priorityRes => {
+            if (priorityRes && priorityRes.success && Array.isArray(priorityRes.jobs)) {
+              setPriorityJobs(priorityRes.jobs);
+            }
+          }).catch(() => {});
+        }
+      }
       let errorDetected = false;
       let errorDesc = '';
 
@@ -2205,6 +2279,18 @@ export default function App() {
       loadBackendUserProfile(tokenUserId);
     }
   }, [getAuthenticatedUserIdFromToken, loadBackendUserProfile]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+      setIsSubscribed(false);
+      setIsAdminLoggedIn(false);
+      setShowAdminView(false);
+    };
+    window.addEventListener('hybrid:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('hybrid:session-expired', handleSessionExpired);
+  }, []);
 
   const loadAppNotifications = useCallback(async () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') : null;
@@ -5881,12 +5967,13 @@ export default function App() {
                   void loadBackendAds();
                 }}
                 onNotificationsUpdated={loadAppNotifications}
-                onOpenSubscriptionModal={() => {
+                onOpenSubscriptionModal={(options?: { category?: 'ads_campaigns' | 'job_posting' | 'alerts_early_access' | 'membership_plans' | 'cv_career' | 'mega_packages' | 'all_enabled'; featureId?: string; packageId?: string }) => {
+                  const safeOpts = options && typeof options === 'object' && !('nativeEvent' in options) ? options : undefined;
                   setSelectedJobTitleForSub('');
-                  setSubscriptionInitialCategory(undefined);
-                  setSubscriptionInitialFeatureId(undefined);
+                  setSubscriptionInitialCategory(safeOpts?.category);
+                  setSubscriptionInitialFeatureId(safeOpts?.featureId);
                   setSubscriptionInitialPlacement(undefined);
-                  setSubscriptionInitialPackageId(undefined);
+                  setSubscriptionInitialPackageId(safeOpts?.packageId);
                   setSubscriptionInitialOpenCheckout(false);
                   setSubscriptionModalOpen(true);
                 }}
@@ -6137,7 +6224,7 @@ export default function App() {
         initialOpenCheckout={subscriptionInitialOpenCheckout}
         currentUser={currentUser}
         whatsappEnabledGlobal={channelAvailability.whatsapp}
-        channelAvailability={channelAvailability}
+        channelAvailability={isChannelStatusLoaded ? channelAvailability : undefined}
         onDepositWallet={handleDepositFunds}
         onNavigateToCampaigns={(placement, durationPresetId) => {
           const targetPlacement = (placement || subscriptionInitialPlacement) as import('./types/ad').AdPlacement | undefined;

@@ -40,7 +40,20 @@ function fetchEarlyAccessOnce(): Promise<any> {
   }
   if (!earlyAccessFetchInFlight) {
     earlyAccessFetchInFlight = retryWithBackoff(
-      () => api.jobs.getEarlyAccess(),
+      async () => {
+        const hadToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('hybrid_auth_token'));
+        const res = await api.jobs.getEarlyAccess();
+        if (
+          hadToken &&
+          res &&
+          !res.success &&
+          (Number((res as any).statusCode) === 401 ||
+            /session is invalid or expired|session is no longer valid/i.test(String(res.message || '')))
+        ) {
+          return api.jobs.getEarlyAccess();
+        }
+        return res;
+      },
       { maxAttempts: 2, baseDelayMs: 600 }
     ).then((result) => {
       if (result && result.success) {

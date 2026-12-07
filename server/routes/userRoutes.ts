@@ -849,17 +849,30 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
       if (!Number.isSafeInteger(consentedMaxAmount) || consentedMaxAmount <= 0) {
         return res.status(400).json({ success: false, message: 'The selected package does not have a valid positive PKR price for auto-renewal.' });
       }
+      const rawMaxCycles = req.body?.maxCycles;
+      let normalizedMaxCycles: number | null = null;
+      if (rawMaxCycles !== undefined && rawMaxCycles !== null && rawMaxCycles !== '') {
+        const parsedCycles = Number(rawMaxCycles);
+        if (!Number.isInteger(parsedCycles) || parsedCycles < 1 || parsedCycles > 120) {
+          return res.status(400).json({ success: false, message: 'Auto-renewal cycle count must be a whole number between 1 and 120, or left unlimited.' });
+        }
+        normalizedMaxCycles = parsedCycles;
+      }
       const user = await UserRepository.getByIdAsync(userId);
       if (!user) return res.status(404).json({ success: false, message: 'User account not found.' });
       if (user.membershipStatus !== 'Active' || !user.subscriptionExpiresAt || Date.parse(String(user.subscriptionExpiresAt)) <= Date.now()) {
         return res.status(409).json({ success: false, message: 'Only an active subscription can enable auto-renewal.' });
       }
+      const consentAt = new Date().toISOString();
       const updated = await UserRepository.updateAsync(userId, {
         autoRenew: true,
         autoRenewPackageId: packageId,
         autoRenewPaymentMethod: 'Wallet Balance',
         autoRenewMaxAmountPkr: consentedMaxAmount,
-        autoRenewConsentAt: new Date().toISOString(),
+        autoRenewMaxCycles: normalizedMaxCycles,
+        autoRenewCyclesRemaining: normalizedMaxCycles,
+        autoRenewCyclesCompleted: 0,
+        autoRenewConsentAt: consentAt,
         autoRenewConsentVersion: 'wallet-auto-renew-v1'
       });
       if (!updated) return res.status(500).json({ success: false, message: 'Could not save renewal preference.' });
@@ -870,7 +883,7 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
           forAdmin: true,
           recipientRole: 'admin',
           title: `Subscription Auto-Renewal Enabled`,
-          message: `${user.name || user.email || userId} enabled wallet auto-renewal for package "${pkg.name || packageId}".`,
+          message: `${user.name || user.email || userId} enabled wallet auto-renewal for package "${pkg.name || packageId}" (${normalizedMaxCycles === null ? 'while wallet balance lasts' : `${normalizedMaxCycles} cycle(s)`}).`,
           type: 'info',
           channel: 'in-app',
           eventId: renewEventId,
@@ -886,11 +899,23 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
       } catch (e) {
         console.error('[Admin Notification AutoRenew On Error]:', e);
       }
-      return res.json({ success: true, autoRenew: true, packageId, message: 'Wallet auto-renewal enabled with your explicit consent.' });
+      return res.json({
+        success: true,
+        autoRenew: true,
+        packageId,
+        maxCycles: normalizedMaxCycles,
+        cyclesRemaining: normalizedMaxCycles,
+        consentAt,
+        message: normalizedMaxCycles === null
+          ? 'Wallet auto-renewal enabled while your wallet balance covers renewals.'
+          : `Wallet auto-renewal enabled for ${normalizedMaxCycles} cycle${normalizedMaxCycles > 1 ? 's' : ''}.`
+      });
     }
 
     const updated = await UserRepository.updateAsync(userId, {
       autoRenew: false,
+      autoRenewMaxCycles: null,
+      autoRenewCyclesRemaining: null,
       autoRenewDisabledAt: new Date().toISOString()
     });
     if (!updated) return res.status(500).json({ success: false, message: 'Could not update renewal preference.' });
@@ -917,7 +942,7 @@ userRouter.post('/subscription/renewal-preference', requireAuth, async (req: any
     } catch (e) {
       console.error('[Admin Notification AutoRenew Off Error]:', e);
     }
-    return res.json({ success: true, autoRenew: false, message: 'Wallet auto-renewal disabled. Your current subscription remains active until expiry.' });
+    return res.json({ success: true, autoRenew: false, maxCycles: null, cyclesRemaining: null, message: 'Wallet auto-renewal disabled. Your current subscription remains active until expiry.' });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error?.message || 'Could not update renewal preference.' });
   }

@@ -153,6 +153,8 @@ export interface UserAccount {
   socialLinks?: Record<string, any>;
   notificationsEnabled?: boolean;
   whatsappAlertsEnabled?: boolean;
+  smsAlertsEnabled?: boolean;
+  emailAlertsEnabled?: boolean;
   plan: 'Free' | 'Premium';
   paymentStatus?: 'Paid' | 'Unpaid' | 'Overdue';
   membershipStatus?: 'Active' | 'Revoked' | 'Expired' | 'Unpaid';
@@ -164,6 +166,13 @@ export interface UserAccount {
   expiryDate?: string;     // "YYYY-MM-DD HH:MM"
   renewalCount?: number;   // counter
   autoRenew: boolean;
+  autoRenewPackageId?: string;
+  autoRenewPaymentMethod?: string;
+  autoRenewMaxAmountPkr?: number;
+  autoRenewMaxCycles?: number | null;
+  autoRenewCyclesRemaining?: number | null;
+  autoRenewCyclesCompleted?: number;
+  autoRenewConsentAt?: string;
   transactions?: PaymentTransaction[];
   customFieldsData?: Record<string, string>;
   appliedJobs?: JobApplication[];

@@ -263,7 +263,7 @@ interface AdminDashboardProps {
   paymentTransactions?: PaymentTransaction[];
   onApprovePaymentTransaction?: (transactionId: string, note?: string) => Promise<PaymentVerificationResult>;
   onRejectPaymentTransaction?: (transactionId: string, reason: string) => Promise<PaymentVerificationResult>;
-  onUpdateChannelAvailability?: (updates: { email?: boolean; whatsapp?: boolean }) => void;
+  onUpdateChannelAvailability?: (updates: { email?: boolean; whatsapp?: boolean; sms?: boolean }) => void;
   initialAdminTab?: string | null;
   adminNavigationNonce?: number;
   onNotificationsUpdated?: () => void;
@@ -2368,6 +2368,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onUpdateChannelAvailability?.({ email: updated.enableEmailAlerts });
         } else if (flagKey === 'enableWhatsAppAlerts') {
           onUpdateChannelAvailability?.({ whatsapp: updated.enableWhatsAppAlerts });
+        } else if (flagKey === 'enableSmsAlerts') {
+          onUpdateChannelAvailability?.({ sms: updated.enableSmsAlerts });
         }
       } else {
         console.error('Backend rejected feature flag update:', res?.message);

@@ -1510,13 +1510,19 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                                 type="number"
                                 min={0}
                                 disabled={!canManagePricing}
-                                value={pkg.configuredPricePkr ?? pkg.pricePkr ?? 0}
+                                value={
+                                  pkg.pricingMode === 'catalog' && pkg.displayPricePkr !== undefined
+                                    ? pkg.displayPricePkr
+                                    : (pkg.configuredPricePkr ?? pkg.pricePkr ?? 0)
+                                }
                                 onChange={(e) => {
-                                  const val = Math.max(0, Number(e.target.value) || 0);
+                                  const val = Math.max(0, Math.round(Number(e.target.value) || 0));
                                   updatePackageById(pkg.id, (cur) => ({
                                     ...cur,
+                                    pricingMode: 'fixed',
                                     configuredPricePkr: val,
-                                    pricePkr: val
+                                    pricePkr: val,
+                                    displayPricePkr: val
                                   }));
                                 }}
                                 className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums font-bold text-xs"
@@ -1531,12 +1537,24 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                                 max={3650}
                                 disabled={!canManagePricing}
                                 value={pkg.durationDays ?? 30}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextDays = Math.max(1, Math.min(3650, Math.round(Number(e.target.value) || 30)));
                                   updatePackageById(pkg.id, (cur) => ({
                                     ...cur,
-                                    durationDays: Math.max(1, Number(e.target.value) || 30)
-                                  }))
-                                }
+                                    durationDays: nextDays,
+                                    ...(cur.featureOverrides?.[featureId]
+                                      ? {
+                                          featureOverrides: {
+                                            ...cur.featureOverrides,
+                                            [featureId]: {
+                                              ...cur.featureOverrides[featureId],
+                                              durationDays: nextDays
+                                            }
+                                          }
+                                        }
+                                      : {})
+                                  }));
+                                }}
                                 className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums font-bold text-xs"
                               />
                             </div>

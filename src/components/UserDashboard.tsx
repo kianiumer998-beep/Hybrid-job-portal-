@@ -6,11 +6,16 @@ import { UserCampaignHub } from './ads/UserCampaignHub';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { PAKISTAN_LOCATIONS } from '../data/pakistanLocations';
 import { api } from '../services/api';
-import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown, Mail, Smartphone } from 'lucide-react';
+import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
 import { PublicPaymentSettings, PublicPaymentMethodConfig } from '../types/adminPayment';
 import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 
 import { UserDashboardNavigation } from './UserDashboardNavigation';
+import { DashboardSummaryCards } from './dashboard/DashboardSummaryCards';
+import { MembershipPackagesHub } from './dashboard/MembershipPackagesHub';
+import { PaymentHistoryPanel } from './dashboard/PaymentHistoryPanel';
+import { computeUserDashboardSummary } from '../utils/dashboardFinance';
+import { SubscriptionModalCategory } from '../utils/membershipHub';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 import { getUserDashboardPath, getUserDashboardRouteId, getUserDashboardRouteIdForState, USER_DASHBOARD_ROUTES } from '../utils/userDashboardRouting';
 import { readAndCompressReceiptImage } from '../utils/imageCompression';
@@ -85,7 +90,11 @@ interface UserDashboardProps {
     jobId?: string
   ) => Promise<{ success: boolean; application?: JobApplication; message?: string }>;
   onLogout: () => void;
-  onOpenSubscriptionModal: () => void;
+  onOpenSubscriptionModal: (options?: {
+    category?: SubscriptionModalCategory;
+    featureId?: string;
+    packageId?: string;
+  }) => void;
   onNavigateGlobalTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard', options?: { scrollToId?: string }) => void;
   dashboardMenuOpen?: boolean;
   onDashboardMenuClose?: () => void;
@@ -2004,7 +2013,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, [allJobs, currentUser, userApplications, savedJobIds]);
 
   // Derived Billing Dates & Times
-  const planDisplayName = currentUser.plan || 'Not recorded';
+  const isUserActivePaidMember =
+    currentUser.plan !== 'Free' &&
+    String(currentUser.membershipStatus || '').trim().toLowerCase() === 'active' &&
+    (!currentUser.expiryDate || isNaN(new Date(currentUser.expiryDate).getTime()) || new Date(currentUser.expiryDate).getTime() >= Date.now());
+  const planDisplayName = isUserActivePaidMember
+    ? (String(currentUser.membershipTier || '').trim() || 'Premium Member')
+    : 'Free Member';
   const activationTimeStr = currentUser.activationDate || 'Not recorded';
   const expiryTimeStr = currentUser.expiryDate || 'Not set';
   const renewalCount =
@@ -2136,6 +2151,129 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
           : 'bg-slate-800 text-slate-300 border-slate-700';
 
+  const dashboardSummary = useMemo(
+    () =>
+      computeUserDashboardSummary({
+        currentUser,
+        transactions: userTransactions,
+        userAds,
+        userJobs: displayUserJobs,
+        readyCampaignPurchases,
+        campaignPurchasesNeedingTopUp,
+        pendingEscrowAds,
+        readyJobPurchases,
+        jobPurchasesNeedingTopUp,
+        pendingEscrowJobs
+      }),
+    [
+      currentUser,
+      userTransactions,
+      userAds,
+      displayUserJobs,
+      readyCampaignPurchases,
+      campaignPurchasesNeedingTopUp,
+      pendingEscrowAds,
+      readyJobPurchases,
+      jobPurchasesNeedingTopUp,
+      pendingEscrowJobs
+    ]
+  );
+
+  const activeFeatureCount = useMemo(
+    () =>
+      Array.isArray(currentUser.subscriptionFeatureIds)
+        ? currentUser.subscriptionFeatureIds.filter((f) => f && f !== '__no_features__').length
+        : 0,
+    [currentUser.subscriptionFeatureIds]
+  );
+
+  const renderSummaryCards = (variant: 'overview' | 'wallet' = 'overview') => (
+    <DashboardSummaryCards
+      variant={variant}
+      summary={dashboardSummary}
+      planDisplayName={currentUser.membershipTier || planDisplayName}
+      membershipStatusLabel={membershipStatusLabel}
+      daysRemaining={daysRemaining}
+      expiryTimeStr={expiryTimeStr}
+      activeFeatureCount={activeFeatureCount}
+      autoRenew={Boolean(currentUser.autoRenew)}
+      onAddFunds={() => {
+        setStandaloneDepositPlan(null);
+        setStandaloneDepositAmount(2500);
+        setOpenStandaloneDepositModal(true);
+      }}
+      onViewWallet={() => {
+        setActiveTab('wallet');
+        setActiveNavId('mem-wallet');
+      }}
+      onOpenEscrowDetails={() => {
+        setEscrowModalFilter('all');
+        setShowEscrowDetailsModal(true);
+      }}
+      onViewHistory={() => {
+        setActiveTab('overview');
+        setOverviewSubView('history');
+        setActiveNavId('mem-history');
+      }}
+      onViewJobs={() => {
+        setActiveTab('my-jobs');
+        setActiveNavId('emp-jobs');
+      }}
+      onPostJob={() => {
+        setActiveTab('post-job');
+        setActiveNavId('emp-post');
+      }}
+      onViewCampaigns={() => {
+        setCampaignSubTab('my-campaigns');
+        setActiveTab('campaigns');
+        setActiveNavId('ads-list');
+      }}
+      onLaunchCampaign={() => {
+        setCampaignSubTab('create');
+        setActiveTab('campaigns');
+        setActiveNavId('ads-create');
+      }}
+      onOpenPackages={() => onOpenSubscriptionModal({ category: 'all_enabled' })}
+      onUpgradeMembership={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+      onRenewSubscription={onRenewSubscription}
+    />
+  );
+
+  const renderMembershipPackagesHub = (compact = false) => (
+    <MembershipPackagesHub
+      currentUser={currentUser}
+      renewalPackages={renewalPackages}
+      renewalPackageId={renewalPackageId}
+      onChangeRenewalPackageId={setRenewalPackageId}
+      userAds={userAds}
+      userJobs={displayUserJobs}
+      readyCampaignPurchases={readyCampaignPurchases}
+      readyJobPurchases={readyJobPurchases}
+      daysRemaining={daysRemaining}
+      isPlanExpired={isPlanExpired}
+      membershipStatusLabel={membershipStatusLabel}
+      expiryTimeStr={expiryTimeStr}
+      activationTimeStr={activationTimeStr}
+      channelAvailability={channelAvailability}
+      onRenewSubscription={onRenewSubscription}
+      onOpenSubscriptionModal={onOpenSubscriptionModal}
+      onOpenDepositModal={(suggestedAmount) => {
+        setStandaloneDepositPlan(null);
+        setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
+        setOpenStandaloneDepositModal(true);
+      }}
+      onNavigateDashboardTab={(tab) => {
+        setActiveTab(tab);
+        if (tab === 'campaigns') setActiveNavId('ads-list');
+        else if (tab === 'post-job') setActiveNavId('emp-post');
+        else if (tab === 'my-jobs') setActiveNavId('emp-jobs');
+        else if (tab === 'wallet') setActiveNavId('mem-wallet');
+      }}
+      onUpdateProfile={onUpdateProfile}
+      compact={compact}
+    />
+  );
+
   return (
     <div className={`min-h-screen bg-slate-950 transition-all duration-300 ${navigationMode !== 'classic' ? 'lg:pl-64 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>
       <UserDashboardNavigation
@@ -2169,7 +2307,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           setStandaloneDepositAmount(2500);
           setOpenStandaloneDepositModal(true);
         }}
-        onOpenSubscription={onOpenSubscriptionModal}
+        onOpenSubscription={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
         onNavigate={handleProNavigate}
         onLogout={handleLogout}
         isOpen={isProMenuOpen}
@@ -2305,7 +2443,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onOpenSubscriptionModal}
+                onClick={() => onOpenSubscriptionModal()}
                 className="hidden sm:flex px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-bold text-xs items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Crown className="w-3 h-3" />
@@ -2378,21 +2516,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
             // Reusable Promotional Ad / Campaign Banner Slot
             const renderPromoAdSlot = () => (
-              <div className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-r from-emerald-900/60 via-slate-900 to-indigo-950/60 border border-emerald-500/30 p-3.5 sm:p-4 text-white shadow-lg">
+              <div className="rounded-xl sm:rounded-2xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 text-white">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                      <Megaphone className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                      <Megaphone className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Promotional Banner &amp; Ads
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="font-bold uppercase tracking-wider text-emerald-400">
+                          Promotional Ads
                         </span>
-                        <span className="text-[11px] text-slate-400">Live Campaign Hub</span>
+                        <span className="text-slate-600" aria-hidden="true">·</span>
+                        <span className="text-slate-400">Live Campaign Hub</span>
                       </div>
-                      <div className="text-xs sm:text-sm font-black text-white truncate mt-0.5">
-                        Promote Your Job Openings, Top Banner Ads &amp; Commercial Announcements Across Pakistan
+                      <div className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                        Promote Your Job Openings, Top Banner Ads &amp; Announcements Across Pakistan
                       </div>
                     </div>
                   </div>
@@ -2400,7 +2539,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => { setActiveTab('campaigns'); setActiveNavId('ads-create'); }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Launch Campaign</span>
@@ -2426,10 +2565,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               if (!hasEscrowNotice) return null;
 
               return (
-                <div className="rounded-2xl border-2 border-emerald-500/40 bg-gradient-to-br from-slate-900 via-slate-900/95 to-emerald-950/25 p-3.5 sm:p-4 text-white shadow-xl shadow-emerald-500/5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-2.5">
+                <div className="rounded-2xl border border-emerald-500/35 bg-slate-900 p-3.5 sm:p-4 text-white space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-2.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
                         <ShieldCheck className="w-4 h-4" />
                       </div>
                       <div>
@@ -2437,7 +2576,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <h4 className="text-xs sm:text-sm font-black text-white">
                             Escrow Protection Active
                           </h4>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className="text-[11px] font-bold text-emerald-400">
                             100% Protected
                           </span>
                         </div>
@@ -2453,7 +2593,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           setEscrowModalFilter('all');
                           setShowEscrowDetailsModal(true);
                         }}
-                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer shadow-sm transition-all flex items-center gap-1.5"
+                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         <span>Escrow Details</span>
@@ -2596,218 +2736,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     {/* Mobile Style: Classic Default (क्लासिक डिफ़ॉल्ट) - Original Layout */}
                     {mobileStyle === 'classic_default' && (
                       <div className="space-y-3.5">
-                        {/* 1. Classic Membership Hero Card */}
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl space-y-3">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-xs text-emerald-400">{planDisplayName}</span>
-                              <span className="text-slate-500">·</span>
-                              <span className={`text-xs font-bold ${membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                                {membershipStatusLabel}
-                              </span>
-                            </div>
-                            <Crown className="w-5 h-5 text-amber-400 shrink-0" />
-                          </div>
-                          <div>
-                            <h3 className="text-base font-black text-white">{planDisplayName} Membership</h3>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              Manage active subscription packages, alert channels, CV builder access, and wallet billing in one place.
-                            </p>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={onRenewSubscription}
-                              className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl cursor-pointer"
-                            >
-                              Renew Subscription
-                            </button>
-                            <button
-                              type="button"
-                              onClick={onOpenSubscriptionModal}
-                              className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs rounded-xl cursor-pointer"
-                            >
-                              View Packages
-                            </button>
-                          </div>
+                        {/* 1. Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                        {renderMembershipPackagesHub(true)}
+                        {renderEscrowNotice()}
 
-                          {renderEscrowNotice()}
-
-                          {/* 4 Specs Grid */}
-                          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
-                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
-                              <div className="text-[9px] uppercase font-bold text-slate-400">Plan Type</div>
-                              <div className="text-xs font-black text-emerald-400 mt-0.5 truncate">{planDisplayName}</div>
-                            </div>
-                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
-                              <div className="text-[9px] uppercase font-bold text-slate-400">Activation</div>
-                              <div className="text-xs font-bold text-white font-mono mt-0.5 truncate">{activationTimeStr}</div>
-                            </div>
-                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
-                              <div className="text-[9px] uppercase font-bold text-slate-400">Expiry Date</div>
-                              <div className="text-xs font-bold text-amber-300 font-mono mt-0.5 truncate">{expiryTimeStr}</div>
-                            </div>
-                            <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800">
-                              <div className="text-[9px] uppercase font-bold text-slate-400">Renewals</div>
-                              <div className="text-xs font-bold text-indigo-400 font-mono mt-0.5 truncate">
-                                {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 2. Key Metrics 2x2 Grid */}
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase">Post Job</span>
-                              <Briefcase className="w-4 h-4 text-emerald-400" />
-                            </div>
-                            <div className="text-lg font-black text-white font-mono">{userJobs.length}</div>
-                            <button
-                              type="button"
-                              onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
-                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>View Jobs</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-
-                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase">Deposit</span>
-                              <Megaphone className="w-4 h-4 text-teal-400" />
-                            </div>
-                            <div className="text-base font-black text-emerald-400 font-mono truncate">
-                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setStandaloneDepositPlan(null);
-                                setStandaloneDepositAmount(2500);
-                                setOpenStandaloneDepositModal(true);
-                              }}
-                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Add Funds</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-
-                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase">Wallet</span>
-                              <Wallet className="w-4 h-4 text-emerald-400" />
-                            </div>
-                            <div className="text-base font-black text-emerald-400 font-mono truncate">
-                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Manage</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-
-                          <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex flex-col justify-between space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase">Alerts</span>
-                              <Bell className="w-4 h-4 text-amber-400" />
-                            </div>
-                            <div className="text-lg font-black text-white font-mono">{jobAlerts.length}</div>
-                            <button
-                              type="button"
-                              onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
-                              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Manage</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
+                        {/* 2. Financial & Activity Overview Cards (3-col Mobile Grid with Dropdowns) */}
+                        {renderSummaryCards('overview')}
 
                         {/* 3. Promotional Ad / Campaign Banner Slot */}
                         {renderPromoAdSlot()}
 
-                        {/* 4. Available Subscription Packages */}
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                            <span className="font-bold text-xs text-white flex items-center gap-1.5">
-                              <Sparkles className="w-4 h-4 text-emerald-400" /> Available Packages ({renewalPackages.length})
-                            </span>
-                            <button
-                              type="button"
-                              onClick={onOpenSubscriptionModal}
-                              className="text-xs text-emerald-400 font-bold cursor-pointer"
-                            >
-                              View All →
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-1 gap-2">
-                            {renewalPackages.slice(0, 2).map((pkg: any) => (
-                              <div key={`mob-cls-pkg-${pkg.id}`} className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <div className="text-xs font-bold text-white truncate">{pkg.name}</div>
-                                  <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
-                                </div>
-                                <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
-                                <button
-                                  type="button"
-                                  onClick={onOpenSubscriptionModal}
-                                  className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
-                                >
-                                  Subscribe Now
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* 5. Premium Alert Channels */}
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2.5">
-                          <div className="border-b border-slate-800 pb-2">
-                            <span className="font-bold text-xs text-white flex items-center gap-1.5">
-                              <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
-                            </span>
-                            <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
-                          </div>
-                          <div className="space-y-2">
-                            {[
-                              { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
-                              { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
-                              { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
-                            ].map((ch) => {
-                              const IconComponent = ch.icon;
-                              return (
-                                <label key={`mob-cls-ch-${ch.field}`} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer">
-                                  <div className="flex items-center space-x-2">
-                                    <IconComponent className={`w-4 h-4 ${ch.color}`} />
-                                    <span className="font-semibold text-xs">{ch.label}</span>
-                                  </div>
-                                  <input
-                                    type="checkbox"
-                                    checked={(currentUser as any)[ch.field] === true}
-                                    onChange={async (e) => {
-                                      const enabled = e.target.checked;
-                                      try {
-                                        await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
-                                        if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
-                                      } catch {}
-                                    }}
-                                    className="accent-emerald-500 w-4 h-4 rounded"
-                                  />
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 6. Recommended Openings */}
+                        {/* 4. Recommended Openings */}
                         {recommendedJobs.length > 0 && (
                           <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2.5">
                             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -2881,89 +2820,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       </div>
                     )}
 
-                    {/* Mobile Style 1: Profile & Wallet Action (Screenshot 2 bottom-left) */}
+                    {/* Mobile Style 1: Organized Profile, Metrics & Membership Hub */}
                     {mobileStyle === 'mobile_app_profile' && (
                       <div className="space-y-3">
-                        {/* User Identity Card */}
-                        <div className="flex items-center space-x-3 p-3.5 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg">
-                          <div className="w-12 h-12 rounded-2xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-xl font-black text-emerald-300 shrink-0">
-                            {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="font-black text-sm text-white truncate">{currentUser.name || 'User'}</div>
-                            <div className="text-[11px] text-slate-400 truncate">{currentUser.email}</div>
-                          </div>
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            {planDisplayName}
-                          </span>
-                        </div>
+                        {/* Financial & Activity Overview Cards (3-col Mobile Grid with Dropdowns) */}
+                        {renderSummaryCards('overview')}
 
-                        {/* Big Green Wallet Balance Action Card */}
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                          className="w-full p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-slate-950 text-left flex items-center justify-between shadow-xl cursor-pointer hover:opacity-95 transition-all"
-                        >
-                          <div className="flex items-center space-x-3">
-                            <div className="p-2.5 bg-slate-950/20 rounded-xl text-white">
-                              <Wallet className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <div className="text-[11px] font-bold text-emerald-100 uppercase tracking-wide">Wallet Balance</div>
-                              <div className="text-xl font-black text-white font-mono mt-0.5">
-                                PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                              </div>
-                            </div>
-                          </div>
-                          <ArrowRight className="w-5 h-5 text-emerald-100" />
-                        </button>
+                        {renderEscrowNotice()}
 
-                        {/* Premium Membership Card with Ribbon */}
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-2">
-                              <Crown className="w-5 h-5 text-amber-400" />
-                              <div>
-                                <div className="text-xs font-black text-white">Premium Membership</div>
-                                <div className="text-[10px] text-slate-400">Active Plan: {planDisplayName}</div>
-                              </div>
-                            </div>
-                            <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                              Premium
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={onOpenSubscriptionModal}
-                            className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1 cursor-pointer"
-                          >
-                            <span>Manage Subscription</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Quick Stats 4-Column Strip */}
-                        <div className="grid grid-cols-4 gap-2">
-                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
-                            <div className="text-sm font-black text-white font-mono">{userJobs.length}</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">Jobs</div>
-                          </div>
-                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
-                            <div className="text-sm font-black text-emerald-400 font-mono">{userAds.length}</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">Ads</div>
-                          </div>
-                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
-                            <div className="text-sm font-black text-amber-300 font-mono">{jobAlerts.length}</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">Alerts</div>
-                          </div>
-                          <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-center">
-                            <div className="text-xs font-black text-emerald-400 mt-0.5">Active</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">Plan</div>
-                          </div>
-                        </div>
+                        {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                        {renderMembershipPackagesHub(true)}
 
                         {renderPromoAdSlot()}
-                        {renderEscrowNotice()}
 
                         {/* Recommended Jobs */}
                         {recommendedJobs.length > 0 && (
@@ -3007,49 +2875,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <p className="text-[11px] text-slate-300 mt-0.5">Quick access to wallet and renewal packages.</p>
                         </div>
 
-                        {/* Green Wallet Card */}
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                          className="w-full p-4 rounded-2xl bg-emerald-600 text-slate-950 text-left flex items-center justify-between shadow-lg cursor-pointer"
-                        >
-                          <div>
-                            <div className="text-[11px] font-bold text-emerald-100 uppercase">Wallet Balance</div>
-                            <div className="text-xl font-black text-white font-mono">
-                              PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                            </div>
-                          </div>
-                          <ArrowRight className="w-5 h-5 text-white" />
-                        </button>
+                        {renderSummaryCards('overview')}
 
-                        {/* Premium Membership Card with Renew Button */}
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-                          <div className="flex items-center space-x-2">
-                            <Crown className="w-5 h-5 text-amber-400" />
-                            <div>
-                              <div className="text-xs font-black text-white">Premium Membership</div>
-                              <div className="text-[10px] text-slate-400">Get more benefits and priority access.</div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={onRenewSubscription}
-                            className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer"
-                          >
-                            Renew Subscription
-                          </button>
-                        </div>
+                        {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                        {renderMembershipPackagesHub(true)}
 
                         {/* Available Packages Grid */}
                         <div className="grid grid-cols-2 gap-2">
                           {renewalPackages.slice(0, 2).map((pkg: any) => (
                             <div key={`mob-pkg-${pkg.id}`} className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
                               <div className="text-xs font-bold text-white truncate">{pkg.name}</div>
-                              <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
+                              <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 1} features</div>
                               <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
                               <button
                                 type="button"
-                                onClick={onOpenSubscriptionModal}
+                                onClick={() => onOpenSubscriptionModal({ packageId: pkg.id })}
                                 className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
                               >
                                 Subscribe
@@ -3065,45 +2905,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     {/* Mobile Style 3: Compact Native App & Latest Jobs (Screenshot 2 bottom-right) */}
                     {mobileStyle === 'mobile_compact_feed' && (
                       <div className="space-y-3">
-                        {/* Premium Member Active Banner */}
-                        <button
-                          type="button"
-                          onClick={onOpenSubscriptionModal}
-                          className="w-full p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-left flex items-center justify-between cursor-pointer"
-                        >
-                          <div className="flex items-center space-x-2.5">
-                            <Crown className="w-5 h-5 text-amber-400" />
-                            <div>
-                              <div className="text-xs font-black text-amber-300">Premium Member</div>
-                              <div className="text-[10px] text-slate-400">Active Plan: {planDisplayName}</div>
-                            </div>
-                          </div>
-                          <ArrowRight className="w-4 h-4 text-amber-400" />
-                        </button>
+                        {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                        {renderMembershipPackagesHub(true)}
 
-                        {/* 4 Square Quick Stats Buttons */}
-                        <div className="grid grid-cols-4 gap-2">
-                          <button type="button" onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
-                            <Briefcase className="w-4 h-4 text-emerald-400 mx-auto" />
-                            <div className="text-sm font-black text-white font-mono mt-1">{userJobs.length}</div>
-                            <div className="text-[9px] text-slate-400 mt-0.5">Jobs</div>
-                          </button>
-                          <button type="button" onClick={() => { setActiveTab('campaigns'); setActiveNavId('ads-list'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
-                            <Megaphone className="w-4 h-4 text-teal-400 mx-auto" />
-                            <div className="text-sm font-black text-white font-mono mt-1">{userAds.length}</div>
-                            <div className="text-[9px] text-slate-400 mt-0.5">Ads</div>
-                          </button>
-                          <button type="button" onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
-                            <Bell className="w-4 h-4 text-amber-400 mx-auto" />
-                            <div className="text-sm font-black text-white font-mono mt-1">{jobAlerts.length}</div>
-                            <div className="text-[9px] text-slate-400 mt-0.5">Alerts</div>
-                          </button>
-                          <button type="button" onClick={onOpenSubscriptionModal} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-center cursor-pointer">
-                            <Star className="w-4 h-4 text-amber-400 mx-auto" />
-                            <div className="text-xs font-black text-emerald-400 mt-1">Premium</div>
-                            <div className="text-[9px] text-slate-400 mt-0.5">Active</div>
-                          </button>
-                        </div>
+                        {renderSummaryCards('overview')}
 
                         {renderPromoAdSlot()}
 
@@ -3147,25 +2952,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       <p className="text-xs text-slate-300 mt-0.5">Manage your subscription, jobs and alerts from here.</p>
                     </div>
 
-                    {/* Horizontal Metric Strip */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">Wallet Balance</div>
-                        <div className="text-base font-black text-emerald-400 font-mono">PKR {(currentUser.walletBalance ?? 0).toLocaleString()}</div>
-                      </div>
-                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">Premium Plan</div>
-                        <div className="text-base font-black text-amber-300 font-mono">{membershipStatusLabel}</div>
-                      </div>
-                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">Post Job</div>
-                        <div className="text-base font-black text-white font-mono">{userJobs.length}</div>
-                      </div>
-                      <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">Active Ads</div>
-                        <div className="text-base font-black text-white font-mono">{userAds.length}</div>
-                      </div>
-                    </div>
+                    {/* Financial & Activity Metric Cards */}
+                    {renderSummaryCards('overview')}
 
                     {renderPromoAdSlot()}
                     {renderEscrowNotice()}
@@ -3173,44 +2961,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     {/* 2-Column Split: Content Left (2/3) + Sidebar Right (1/3) */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                       <div className="lg:col-span-2 space-y-4">
-                        {/* Premium Membership Card */}
-                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-                          <div className="flex items-center space-x-3">
-                            <Crown className="w-8 h-8 text-amber-400 shrink-0" />
-                            <div>
-                              <h3 className="text-base font-black text-white">Premium Membership</h3>
-                              <p className="text-xs text-slate-400">Get more visibility, priority access and premium features.</p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 pt-1">
-                            <button type="button" onClick={onRenewSubscription} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl cursor-pointer">
-                              Renew Subscription
-                            </button>
-                            <button type="button" onClick={onOpenSubscriptionModal} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs rounded-xl cursor-pointer">
-                              View Packages
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Available Packages */}
-                        <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                            <span className="font-bold text-xs text-white">Available Packages ({renewalPackages.length})</span>
-                            <button type="button" onClick={onOpenSubscriptionModal} className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer">View All →</button>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {renewalPackages.slice(0, 2).map((pkg: any) => (
-                              <div key={`forest-pkg-${pkg.id}`} className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                                <div className="text-xs font-bold text-white">{pkg.name}</div>
-                                <div className="text-[10px] text-slate-400">{pkg.durationDays || 30} days · 1 features</div>
-                                <div className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</div>
-                                <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
-                                  Subscribe
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                        {renderMembershipPackagesHub()}
 
                         {/* Recommended Jobs */}
                         {recommendedJobs.length > 0 && (
@@ -3261,8 +3013,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             <div className="flex justify-between text-slate-400"><span>Plan:</span><span className="text-white font-bold">{planDisplayName}</span></div>
                             <div className="flex justify-between text-slate-400"><span>Balance:</span><span className="text-emerald-400 font-mono font-bold">PKR {(currentUser.walletBalance ?? 0).toLocaleString()}</span></div>
                           </div>
-                          <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl cursor-pointer">
-                            Manage Subscription
+                          <button type="button" onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })} className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl cursor-pointer">
+                            Manage Membership
                           </button>
                         </div>
 
@@ -3297,81 +3049,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       <p className="text-xs text-slate-400">Your dashboard at a glance.</p>
                     </div>
 
-                    {/* Side-by-Side Hero Cards: Left Premium Membership + Right Wallet Balance */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Left: Premium Membership Card */}
-                      <div className="p-5 bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900/40 border border-emerald-500/40 rounded-2xl space-y-4 shadow-xl">
-                        <div className="flex items-center space-x-3">
-                          <Crown className="w-7 h-7 text-amber-400" />
-                          <h3 className="text-base font-black text-white">Premium Membership</h3>
-                        </div>
-                        <div className="text-xs text-slate-300">
-                          Active Plan: <span className="font-bold text-white">{planDisplayName}</span>
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          Expiry: <span className="font-mono text-white">{expiryTimeStr}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onOpenSubscriptionModal}
-                          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-xl inline-flex items-center space-x-1 cursor-pointer"
-                        >
-                          <span>Manage Subscription</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                    {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                    {renderMembershipPackagesHub()}
 
-                      {/* Right: Wallet Balance Card */}
-                      <div className="p-5 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/60 border border-teal-500/40 rounded-2xl space-y-4 shadow-xl flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center space-x-3">
-                            <Wallet className="w-7 h-7 text-teal-400" />
-                            <h3 className="text-base font-black text-white">Wallet Balance</h3>
-                          </div>
-                          <div className="text-2xl font-black text-emerald-400 font-mono mt-3">
-                            PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStandaloneDepositPlan(null);
-                            setStandaloneDepositAmount(2500);
-                            setOpenStandaloneDepositModal(true);
-                          }}
-                          className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl inline-flex items-center space-x-1 cursor-pointer self-start"
-                        >
-                          <span>Add Funds</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Quick Stats 4-Card Row */}
+                    {/* Quick Stats & Financial Cards */}
                     <div className="space-y-2">
-                      <h4 className="text-xs font-bold text-slate-300">Quick Stats</h4>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                          <Briefcase className="w-5 h-5 text-emerald-400" />
-                          <div className="text-lg font-black text-white font-mono mt-1">{userJobs.length}</div>
-                          <div className="text-xs text-slate-400">Jobs Posted</div>
-                        </div>
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                          <Megaphone className="w-5 h-5 text-teal-400" />
-                          <div className="text-lg font-black text-white font-mono mt-1">{userAds.length}</div>
-                          <div className="text-xs text-slate-400">Ads Running</div>
-                        </div>
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                          <Bell className="w-5 h-5 text-amber-400" />
-                          <div className="text-lg font-black text-white font-mono mt-1">{jobAlerts.length}</div>
-                          <div className="text-xs text-slate-400">Alerts</div>
-                        </div>
-                        <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                          <Star className="w-5 h-5 text-amber-400" />
-                          <div className="text-xs font-black text-emerald-400 mt-2">Active</div>
-                          <div className="text-xs text-slate-400">Premium</div>
-                        </div>
-                      </div>
+                      <h4 className="text-xs font-bold text-slate-300">Financial &amp; Activity Overview</h4>
+                      {renderSummaryCards('overview')}
                     </div>
 
                     {renderPromoAdSlot()}
@@ -3422,271 +3106,64 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
                 )}
 
-                {/* 3. STYLE: Clean SaaS Pro (Default Recommended - Matches Screenshot 1 & Screenshot 2 top-left) */}
+                {/* 3. STYLE: Clean SaaS Pro (Default Recommended Overview) */}
                 {desktopStyle === 'saas_clean' && (
-                  <div className="space-y-4 sm:space-y-6">
-                    {/* Welcome Banner with Avatar & Golden Ribbon */}
-                    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 border border-emerald-500/30 p-4 sm:p-6 shadow-2xl">
-                      <div className="absolute right-0 top-0 translate-x-4 -translate-y-4 opacity-10 pointer-events-none">
-                        <Crown className="w-64 h-64 text-amber-400" />
+                  <div className="space-y-4">
+                    {/* Crisp Account Overview Heading & Primary Membership Action */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-slate-900 border border-slate-800 px-4 py-3.5 sm:px-5">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
+                            Account Overview
+                          </h2>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className={`text-xs font-bold ${isUserActivePaidMember ? 'text-emerald-400' : 'text-amber-300'}`}>
+                            {planDisplayName}
+                          </span>
+                          {daysRemaining !== null && daysRemaining > 0 && (
+                            <>
+                              <span className="text-slate-600" aria-hidden="true">·</span>
+                              <span className="text-xs font-mono tabular-nums text-slate-300">{daysRemaining}d left</span>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          Manage wallet funds, active memberships, job postings, and ad campaigns from one workspace.
+                        </p>
                       </div>
-                      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="flex items-center space-x-4">
-                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-600/30 border-2 border-emerald-400/50 flex items-center justify-center text-2xl font-black text-emerald-300 shadow-inner shrink-0">
-                            {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
-                          </div>
-                          <div className="space-y-1">
-                            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                              Welcome Back, {currentUser.name || 'User'}!
-                            </h2>
-                            <p className="text-xs sm:text-sm text-slate-300">
-                              Here's your account overview and latest updates.
-                            </p>
-                          </div>
-                        </div>
 
-                        {/* Golden Ribbon Badge */}
-                        <div className="flex items-center space-x-2 shrink-0">
-                          <div className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs shadow-lg flex items-center space-x-1.5 uppercase tracking-wide">
-                            <Crown className="w-4 h-4 text-slate-950 shrink-0" />
-                            <span>Premium Member</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 4 Top Metric Cards */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Post Job</span>
-                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
-                            <Briefcase className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-2xl font-black text-white font-mono">{userJobs.length}</div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                          onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
-                          <span>View Jobs</span>
-                          <ArrowRight className="w-3 h-3" />
+                          <Crown className="w-3.5 h-3.5" />
+                          <span>{isUserActivePaidMember ? 'Membership Plans' : 'Upgrade Plan'}</span>
                         </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-emerald-400 uppercase">Escrow Held</span>
-                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
-                            <ShieldCheck className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono tabular-nums">
-                          PKR {displayedEscrowHeld.toLocaleString()}
-                        </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            setEscrowModalFilter('all');
-                            setShowEscrowDetailsModal(true);
-                          }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                          onClick={() => onOpenSubscriptionModal({ category: 'all_enabled' })}
+                          className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer whitespace-nowrap"
                         >
-                          <span>View Escrow Details</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Wallet Balance</span>
-                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
-                            <Wallet className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
-                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>View Wallet</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Active Alerts</span>
-                          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
-                            <Bell className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-2xl font-black text-white font-mono">{jobAlerts.length}</div>
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>Manage Alerts</span>
-                          <ArrowRight className="w-3 h-3" />
+                          Browse All Plans
                         </button>
                       </div>
                     </div>
 
-                    {renderPromoAdSlot()}
+                    {/* Financial & Activity Metric Cards */}
+                    {renderSummaryCards('overview')}
+
+                    {/* Escrow / Pending Action Protection Notice */}
                     {renderEscrowNotice()}
 
-                    {/* Premium Membership Card with 3D Crown */}
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
-                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-                        <div className="flex items-center space-x-3.5">
-                          <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-lg">
-                            <Crown className="w-6 h-6" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-base sm:text-lg font-black text-white">Premium Membership</h3>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                {membershipStatusLabel}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-400 mt-0.5">
-                              Manage your subscription, jobs and alerts from here.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={onRenewSubscription}
-                            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Renew Subscription</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onOpenSubscriptionModal}
-                            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
-                          >
-                            View Packages &amp; Upgrade
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Right Specs Strip */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Plan Type</div>
-                          <div className="text-sm font-black text-emerald-400 mt-0.5">{planDisplayName}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Activation</div>
-                          <div className="text-sm font-bold text-white font-mono mt-0.5">{activationTimeStr}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Expiry Date</div>
-                          <div className="text-sm font-bold text-amber-300 font-mono mt-0.5">{expiryTimeStr}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Renewals</div>
-                          <div className="text-sm font-bold text-indigo-400 font-mono mt-0.5">
-                            {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Two-Column Middle Section: Available Subscription Packages + Premium Alert Channels */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                      {/* Left: Available Packages (2 columns span) */}
-                      <div className="lg:col-span-2 p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                          <span className="font-bold text-sm text-white flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-emerald-400" /> Available Subscription Packages ({renewalPackages.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={onOpenSubscriptionModal}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
-                          >
-                            View All Plans →
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {renewalPackages.slice(0, 2).map((pkg: any) => (
-                            <div key={`saas-pkg-${pkg.id}`} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-2.5 flex flex-col justify-between">
-                              <div className="space-y-1">
-                                <div className="text-xs font-black text-white">{pkg.name}</div>
-                                <div className="text-[11px] text-slate-400">
-                                  {pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 1} features
-                                </div>
-                                <div className="text-sm font-black font-mono text-emerald-400">
-                                  PKR {Number(pkg.pricePkr || 0).toLocaleString()}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={onOpenSubscriptionModal}
-                                className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
-                              >
-                                Subscribe Now
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Right: Premium Alert Channels */}
-                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
-                        <div className="border-b border-slate-800 pb-2.5">
-                          <span className="font-bold text-sm text-white flex items-center gap-2">
-                            <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
-                          </span>
-                          <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
-                        </div>
-                        <div className="space-y-2">
-                          {[
-                            { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
-                            { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
-                            { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
-                          ].map((ch) => {
-                            const IconComponent = ch.icon;
-                            return (
-                              <label key={ch.field} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors">
-                                <div className="flex items-center space-x-2">
-                                  <IconComponent className={`w-4 h-4 ${ch.color}`} />
-                                  <span className="font-semibold">{ch.label}</span>
-                                </div>
-                                <input
-                                  type="checkbox"
-                                  checked={(currentUser as any)[ch.field] === true}
-                                  onChange={async (e) => {
-                                    const enabled = e.target.checked;
-                                    try {
-                                      await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
-                                      if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
-                                    } catch {}
-                                  }}
-                                  className="accent-emerald-500 w-4 h-4 rounded"
-                                />
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
+                    {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                    {renderMembershipPackagesHub()}
 
                     {/* Bottom Two-Column Row: Recommended Openings + Recent Billing Transactions */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {/* Left: Recommended Openings For You */}
-                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                           <span className="font-bold text-sm text-white flex items-center gap-2">
                             <Briefcase className="w-4 h-4 text-emerald-400" /> Recommended Openings For You
@@ -3694,7 +3171,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => setOverviewSubView('recommendations')}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer tabular-nums"
                           >
                             View All ({recommendedJobs.length}) →
                           </button>
@@ -3704,27 +3181,25 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             <div key={`saas-rec-${job.id}`} className="p-3 bg-slate-950 rounded-xl border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-3 transition-colors">
                               <div className="min-w-0 flex-1">
                                 <div className="font-bold text-xs sm:text-sm text-white truncate">{job.title}</div>
-                                <div className="text-[11px] text-slate-400 truncate">{job.company} · {job.city || job.region}</div>
+                                <div className="text-[11px] text-slate-400 truncate">
+                                  {job.company} · {job.city || job.region} ·{' '}
+                                  <span className="text-emerald-400 font-semibold font-mono tabular-nums">{fitPercent}% match</span>
+                                </div>
                               </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                  {fitPercent}% Match
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectJob && onSelectJob(job)}
-                                  className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer whitespace-nowrap"
-                                >
-                                  View Details →
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onSelectJob && onSelectJob(job)}
+                                className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                View →
+                              </button>
                             </div>
                           ))}
                         </div>
                       </div>
 
                       {/* Right: Recent Billing Transactions */}
-                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
+                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                           <span className="font-bold text-sm text-white flex items-center gap-2">
                             <History className="w-4 h-4 text-emerald-400" /> Recent Billing Transactions
@@ -3732,7 +3207,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => setOverviewSubView('history')}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
+                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer tabular-nums"
                           >
                             View All ({userTransactions.length}) →
                           </button>
@@ -3750,11 +3225,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             <tbody className="divide-y divide-slate-800/80">
                               {userTransactions.slice(0, 3).map((tx) => (
                                 <tr key={`saas-tx-${tx.id}`} className="hover:bg-slate-800/40">
-                                  <td className="py-2.5 px-2.5 font-mono text-slate-300 text-[10px]">{tx.dateTime}</td>
+                                  <td className="py-2.5 px-2.5 font-mono text-slate-300 text-[10px] tabular-nums">{tx.dateTime}</td>
                                   <td className="py-2.5 px-2.5 text-white font-medium truncate max-w-[140px]">{tx.jobTitleRef || tx.type}</td>
-                                  <td className="py-2.5 px-2.5 font-bold text-emerald-400 font-mono text-[11px]">PKR {tx.amount.toLocaleString()}</td>
+                                  <td className="py-2.5 px-2.5 font-bold text-emerald-400 font-mono text-[11px] tabular-nums">PKR {tx.amount.toLocaleString()}</td>
                                   <td className="py-2.5 px-2.5">
-                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                    <span className="text-[11px] font-bold text-emerald-400">
                                       {tx.status}
                                     </span>
                                   </td>
@@ -3765,241 +3240,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {renderPromoAdSlot()}
                   </div>
                 )}
 
                 {/* 4. STYLE: Classic Default (क्लासिक डिफ़ॉल्ट) - Original Layout */}
                 {(desktopStyle === 'classic_default' || desktopStyle === 'default') && (
                   <div className="space-y-4 sm:space-y-6">
-                    {/* Membership & Subscription Hero Card */}
-                    <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl text-white space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 text-xs text-slate-400">
-                            <span className="font-bold text-emerald-400">{planDisplayName}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className={`font-bold ${membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                              {membershipStatusLabel}
-                            </span>
-                          </div>
-                          <h3 className="text-base sm:text-xl font-black text-white tracking-tight flex items-center space-x-2">
-                            <span>{planDisplayName} Membership</span>
-                            <Crown className="w-5 h-5 text-amber-400 shrink-0" />
-                          </h3>
-                          <p className="text-[11px] sm:text-xs text-slate-400">
-                            Manage active subscription packages, alert channels, CV builder access, and wallet billing in one place.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={onRenewSubscription}
-                            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer shadow-md inline-flex items-center gap-1.5"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Renew Subscription</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onOpenSubscriptionModal}
-                            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-xs cursor-pointer"
-                          >
-                            View Packages &amp; Upgrade
-                          </button>
-                        </div>
-                      </div>
+                    {/* Membership, Packages, Subscriptions & Auto-Renewal Hub */}
+                    {renderMembershipPackagesHub()}
+                    {renderEscrowNotice()}
 
-                      {renderEscrowNotice()}
-
-                      {/* 4 Specs */}
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Plan Type</div>
-                          <div className="text-sm font-black text-emerald-400 mt-1">{planDisplayName}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Activation</div>
-                          <div className="text-sm font-bold text-white font-mono mt-1">{activationTimeStr}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Expiry Date</div>
-                          <div className="text-sm font-bold text-amber-300 font-mono mt-1">{expiryTimeStr}</div>
-                        </div>
-                        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Renewals</div>
-                          <div className="text-sm font-bold text-indigo-400 font-mono mt-1">
-                            {renewalCount === null ? 'Not recorded' : `${renewalCount} Cycles`}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 4 Key Metric Cards */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Post Job</span>
-                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
-                            <Briefcase className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-2xl font-black text-white font-mono">{userJobs.length}</div>
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>View Jobs</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Deposit</span>
-                          <div className="p-2 rounded-xl bg-teal-500/10 text-teal-400">
-                            <Megaphone className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
-                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStandaloneDepositPlan(null);
-                            setStandaloneDepositAmount(2500);
-                            setOpenStandaloneDepositModal(true);
-                          }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>Add Funds</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Wallet Balance</span>
-                          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
-                            <Wallet className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">
-                          PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>View Wallet</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg space-y-1.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">Active Alerts</span>
-                          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
-                            <Bell className="w-4 h-4" />
-                          </div>
-                        </div>
-                        <div className="text-2xl font-black text-white font-mono">{jobAlerts.length}</div>
-                        <button
-                          type="button"
-                          onClick={() => { setActiveTab('overview'); setActiveNavId('mem-whatsapp'); }}
-                          className="text-xs text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                        >
-                          <span>Manage Alerts</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
+                    {/* Financial & Activity Metric Cards */}
+                    {renderSummaryCards('overview')}
 
                     {/* Promotional Ad Slot */}
                     {renderPromoAdSlot()}
-
-                    {/* Two-Column Middle Section: Available Subscription Packages + Premium Alert Channels */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                      {/* Left: Available Packages (2 columns span) */}
-                      <div className="lg:col-span-2 p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                          <span className="font-bold text-sm text-white flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-emerald-400" /> Available Subscription Packages ({renewalPackages.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={onOpenSubscriptionModal}
-                            className="text-xs text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
-                          >
-                            View All Plans →
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {renewalPackages.slice(0, 2).map((pkg: any) => (
-                            <div key={`cls-pkg-${pkg.id}`} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-2.5 flex flex-col justify-between">
-                              <div className="space-y-1">
-                                <div className="text-xs font-black text-white">{pkg.name}</div>
-                                <div className="text-[11px] text-slate-400">
-                                  {pkg.durationDays || 30} days · {Array.isArray(pkg.featureIds) ? pkg.featureIds.length : 1} features
-                                </div>
-                                <div className="text-sm font-black font-mono text-emerald-400">
-                                  PKR {Number(pkg.pricePkr || 0).toLocaleString()}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={onOpenSubscriptionModal}
-                                className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer"
-                              >
-                                Subscribe Now
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Right: Premium Alert Channels */}
-                      <div className="p-4 sm:p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-xl">
-                        <div className="border-b border-slate-800 pb-2.5">
-                          <span className="font-bold text-sm text-white flex items-center gap-2">
-                            <Bell className="w-4 h-4 text-amber-400" /> Premium Alert Channels
-                          </span>
-                          <p className="text-[10px] text-slate-400 mt-0.5">Choose how you receive job alerts.</p>
-                        </div>
-                        <div className="space-y-2">
-                          {[
-                            { field: 'emailAlertsEnabled', label: 'Email alerts', icon: Mail, color: 'text-sky-400' },
-                            { field: 'whatsappAlertsEnabled', label: 'WhatsApp alerts', icon: MessageSquare, color: 'text-emerald-400' },
-                            { field: 'smsAlertsEnabled', label: 'SMS alerts', icon: Smartphone, color: 'text-indigo-400' }
-                          ].map((ch) => {
-                            const IconComponent = ch.icon;
-                            return (
-                              <label key={`cls-ch-${ch.field}`} className="flex items-center justify-between p-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors">
-                                <div className="flex items-center space-x-2">
-                                  <IconComponent className={`w-4 h-4 ${ch.color}`} />
-                                  <span className="font-semibold">{ch.label}</span>
-                                </div>
-                                <input
-                                  type="checkbox"
-                                  checked={(currentUser as any)[ch.field] === true}
-                                  onChange={async (e) => {
-                                    const enabled = e.target.checked;
-                                    try {
-                                      await api.users.updateProfile(currentUser.id, { [ch.field]: enabled });
-                                      if (onUpdateProfile) await onUpdateProfile({ ...currentUser, [ch.field]: enabled });
-                                    } catch {}
-                                  }}
-                                  className="accent-emerald-500 w-4 h-4 rounded"
-                                />
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
 
                     {/* Bottom Two-Column Row: Recommended Openings + Recent Billing Transactions */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -4246,7 +3503,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={onOpenSubscriptionModal}
+                    onClick={() => onOpenSubscriptionModal()}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs cursor-pointer"
                   >
                     Plans
@@ -4254,63 +3511,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                  <div>
-                    <h3 className="text-base sm:text-lg font-black flex items-center space-x-2">
-                      <History className="w-5 h-5 text-emerald-400" />
-                      <span>Payment History</span>
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">All your payments, deposits, plan renewals, and receipts.</p>
-                  </div>
-                  <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                    {userTransactions.length} Payments
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-300">
-                    <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
-                      <tr>
-                        <th className="py-3 px-4">Date & Time</th>
-                        <th className="py-3 px-4">Type</th>
-                        <th className="py-3 px-4">Item</th>
-                        <th className="py-3 px-4">Amount</th>
-                        <th className="py-3 px-4">Payment Method</th>
-                        <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4">Details</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      {userTransactions.length === 0 ? (
-                        <tr><td colSpan={7} className="py-8 px-4 text-center text-slate-400">No payments yet.</td></tr>
-                      ) : userTransactions.map((tx) => (
-                        <tr key={tx.id} className="hover:bg-slate-800/50 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-semibold text-white">{tx.dateTime}</td>
-                          <td className="py-3.5 px-4 font-bold text-emerald-400">{tx.type}</td>
-                          <td className="py-3.5 px-4 text-slate-300">{tx.jobTitleRef || tx.adTitleRef || (tx as any).requestedJobPurchase?.tierName || ((tx as any).requestedCampaignPurchase?.placement ? getPlacementDisplayName((tx as any).requestedCampaignPurchase.placement as AdPlacement) : null) || (tx.type === 'Subscription' ? 'Subscription' : tx.type === 'Wallet Deposit' ? 'Wallet Deposit' : '—')}</td>
-                          <td className="py-3.5 px-4 font-black text-white font-mono">{tx.currency} {tx.amount.toLocaleString()}</td>
-                          <td className="py-3.5 px-4 font-medium text-slate-300">{tx.paymentMethod}</td>
-                          <td className="py-3.5 px-4">
-                            {(() => {
-                              const status = getPaymentStatusPresentation(tx.status);
-                              return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${status.className}`}>{status.label}</span>;
-                            })()}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <button type="button" onClick={() => {
-                              setSelectedPaymentTransaction(tx);
-                              setPaymentResubmitDraft({ transactionId: tx.transactionId || '', proofScreenshotUrl: '', senderName: tx.senderName || '', senderPhoneOrAccount: tx.senderPhoneOrAccount || '', depositBankOrWalletName: tx.depositBankOrWalletName || '', proofNote: '' });
-                              setPaymentResubmitCustomFields({});
-                              setPaymentResubmitMessage('');
-                            }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-bold text-[10px] cursor-pointer">View details</button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <PaymentHistoryPanel
+                transactions={userTransactions}
+                getStatusPresentation={getPaymentStatusPresentation}
+                onSelectTransaction={(tx) => {
+                  setSelectedPaymentTransaction(tx);
+                  setPaymentResubmitDraft({
+                    transactionId: tx.transactionId || '',
+                    proofScreenshotUrl: '',
+                    senderName: tx.senderName || '',
+                    senderPhoneOrAccount: tx.senderPhoneOrAccount || '',
+                    depositBankOrWalletName: tx.depositBankOrWalletName || '',
+                    proofNote: ''
+                  });
+                  setPaymentResubmitCustomFields({});
+                  setPaymentResubmitMessage('');
+                }}
+              />
             </div>
           )}
 
@@ -4330,7 +3547,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={onOpenSubscriptionModal}
+                    onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
                     className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Crown className="w-3.5 h-3.5" />
@@ -4346,28 +3563,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Active Plan Card */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Current Active Package</div>
-                  <div className="text-base font-black text-emerald-400">{planDisplayName}</div>
-                  <div className="text-xs text-slate-300">Status: <span className={membershipStatusLabel === 'Active & Verified' ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>{membershipStatusLabel}</span></div>
-                  <div className="text-[11px] text-slate-400">Expiry: <span className="font-mono text-white">{expiryTimeStr}</span></div>
-                </div>
-                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Renewal Cycles &amp; Auto-Renew</div>
-                  <div className="text-base font-black text-indigo-400">{renewalCount === null ? '0 Cycles' : `${renewalCount} Cycles`}</div>
-                  <div className="text-xs text-slate-300">Auto-Renew: <span className={currentUser.autoRenew ? 'text-emerald-300 font-bold' : 'text-slate-400'}>{currentUser.autoRenew ? 'ON (Wallet deducted automatically)' : 'OFF (Manual)'}</span></div>
-                  <button type="button" onClick={onRenewSubscription} className="mt-1 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold rounded-lg cursor-pointer">
-                    {isPlanExpired ? 'Request Renewal Now' : 'Renew / Extend Now'}
-                  </button>
-                </div>
-                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Instant vs. Approval Status</div>
-                  <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400"/> Instant Verification Enabled</div>
-                  <p className="text-[10px] text-slate-400">Packages paid via wallet balance activate instantly. Bank/JazzCash manual transfers require quick admin review.</p>
-                </div>
-              </div>
+              {/* Interactive 4-Pillar Membership, Packages & Auto-Renewal Hub */}
+              {renderMembershipPackagesHub()}
 
               {/* Available Packages to Purchase */}
               <div className="space-y-3 pt-2">
@@ -4386,7 +3583,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <div className="text-[10px] text-slate-400">Duration: {pkg.durationDays || 30} days</div>
                           <div className="text-[11px] text-slate-300 line-clamp-2">{pkg.cvBenefitsDescription || 'Full professional package access.'}</div>
                         </div>
-                        <button type="button" onClick={onOpenSubscriptionModal} className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
+                        <button type="button" onClick={() => onOpenSubscriptionModal({ packageId: pkg.id })} className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
                           Purchase / Upgrade Package
                         </button>
                       </div>
@@ -6514,7 +5711,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onOpenSubscriptionModal}
+                  onClick={() => onOpenSubscriptionModal()}
                   className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Crown className="w-3.5 h-3.5" />
@@ -6523,36 +5720,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-1">
-                <div className="text-[11px] uppercase font-bold text-slate-400">Available Balance</div>
-                <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 tabular-nums">
-                  PKR {(currentUser.walletBalance ?? 0).toLocaleString()}
-                </div>
-                <p className="text-xs text-slate-400">Ready to use for plans, job posts, and ads.</p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/30 space-y-1">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] uppercase font-bold text-slate-400">Held Funds (Escrow)</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEscrowModalFilter('all');
-                      setShowEscrowDetailsModal(true);
-                    }}
-                    className="text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer flex items-center gap-1"
-                  >
-                    <span>View Breakdown</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
-                <div className="text-2xl sm:text-3xl font-black font-mono text-amber-300 tabular-nums">
-                  PKR {displayedEscrowHeld.toLocaleString()}
-                </div>
-                <p className="text-xs text-slate-400">Money set aside for pending or ready packages.</p>
-              </div>
-            </div>
+            {renderSummaryCards('wallet')}
 
             {(campaignPurchasesNeedingTopUp.length > 0 || jobPurchasesNeedingTopUp.length > 0 || readyCampaignPurchases.length > 0 || readyJobPurchases.length > 0) && (
               <div className="space-y-2 pt-1">

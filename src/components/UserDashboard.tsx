@@ -12,6 +12,7 @@ import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 
 import { UserDashboardNavigation } from './UserDashboardNavigation';
 import { DashboardSummaryCards } from './dashboard/DashboardSummaryCards';
+import { DashboardShowcaseOverview, isDashboardShowcaseDesign } from './dashboard/DashboardShowcaseOverview';
 import { MembershipPackagesHub } from './dashboard/MembershipPackagesHub';
 import { PaymentHistoryPanel } from './dashboard/PaymentHistoryPanel';
 import { computeUserDashboardSummary } from '../utils/dashboardFinance';
@@ -2513,6 +2514,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {overviewSubView === 'metrics' && (() => {
             const desktopStyle = dashboardNavConfig?.overviewStyle || 'saas_clean';
             const mobileStyle = dashboardNavConfig?.mobileOverviewStyle || 'mobile_app_profile';
+            const isShowcaseDesktopStyle = isDashboardShowcaseDesign(desktopStyle);
+            const isShowcaseMobileStyle = isDashboardShowcaseDesign(mobileStyle);
 
             // Reusable Promotional Ad / Campaign Banner Slot
             const renderPromoAdSlot = () => (
@@ -2731,7 +2734,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             return (
               <div className="space-y-4 sm:space-y-6 text-white">
                 {/* MOBILE APP VIEWS (Active on small screens when mobileStyle is not responsive) */}
-                {mobileStyle !== 'responsive' && (
+                {mobileStyle !== 'responsive' && !isShowcaseMobileStyle && (
                   <div className="block md:hidden space-y-3 text-white">
                     {/* Mobile Style: Classic Default (क्लासिक डिफ़ॉल्ट) - Original Layout */}
                     {mobileStyle === 'classic_default' && (
@@ -2941,8 +2944,53 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
                 )}
 
+                <DashboardShowcaseOverview
+                  desktopDesign={desktopStyle}
+                  mobileDesign={mobileStyle}
+                  userName={currentUser.name || 'User'}
+                  userEmail={currentUser.email || ''}
+                  planName={planDisplayName}
+                  walletBalance={Number(currentUser.walletBalance || 0)}
+                  escrowBalance={Number(displayedEscrowHeld || 0)}
+                  jobsCount={displayUserJobs.length}
+                  campaignsCount={userAds.length}
+                  summaryContent={renderSummaryCards('overview')}
+                  membershipContent={renderMembershipPackagesHub()}
+                  escrowContent={renderEscrowNotice()}
+                  promoContent={renderPromoAdSlot()}
+                  recommendationsContent={
+                    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3 sm:p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-black text-white">Recommended Jobs</h3>
+                        <button type="button" onClick={() => setOverviewSubView('recommendations')} className="text-xs font-bold text-emerald-400">View all</button>
+                      </div>
+                      {recommendedJobs.length ? recommendedJobs.slice(0, 4).map(({ job, fitPercent }) => (
+                        <div key={`showcase-rec-${job.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                          <div className="min-w-0"><div className="truncate text-xs font-bold text-white">{job.title}</div><div className="truncate text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div></div>
+                          <div className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-black text-emerald-300">{fitPercent}%</span><button type="button" onClick={() => onSelectJob && onSelectJob(job)} className="rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[10px] font-black text-slate-950">View</button></div>
+                        </div>
+                      )) : <p className="text-xs text-slate-400">New job matches will appear here when available.</p>}
+                    </section>
+                  }
+                  historyContent={
+                    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3 sm:p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white">Recent Billing Transactions</h3><button type="button" onClick={() => setOverviewSubView('history')} className="text-xs font-bold text-emerald-400">View all</button></div>
+                      {userTransactions.length ? userTransactions.slice(0, 5).map((tx) => (
+                        <div key={`showcase-tx-${tx.id}`} className="flex items-center justify-between gap-3 border-b border-slate-800 py-2 last:border-0">
+                          <div className="min-w-0"><div className="truncate text-xs font-bold text-white">{tx.type}</div><div className="text-[10px] text-slate-400">{tx.dateTime}</div></div>
+                          <div className="shrink-0 text-right"><div className="text-xs font-black text-white tabular-nums">{tx.currency || 'PKR'} {Number(tx.amount || 0).toLocaleString()}</div><div className="text-[10px] text-slate-400">{tx.status}</div></div>
+                        </div>
+                      )) : <p className="text-xs text-slate-400">No billing transactions to display yet.</p>}
+                    </section>
+                  }
+                  onAddFunds={() => { setStandaloneDepositPlan(null); setStandaloneDepositAmount(2500); setOpenStandaloneDepositModal(true); }}
+                  onPostJob={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
+                  onLaunchCampaign={() => { setCampaignSubTab('create'); setActiveTab('campaigns'); setActiveNavId('ads-create'); }}
+                  onMyAds={() => { setCampaignSubTab('my-campaigns'); setActiveTab('campaigns'); setActiveNavId('ads-list'); }}
+                />
+
                 {/* DESKTOP VIEWS (Screens >= 768px, or on all screens if mobileStyle is responsive) */}
-                <div className={mobileStyle !== 'responsive' ? 'hidden md:block space-y-4 sm:space-y-6' : 'space-y-4 sm:space-y-6'}>
+                <div className={isShowcaseDesktopStyle ? 'hidden' : mobileStyle !== 'responsive' ? 'hidden md:block space-y-4 sm:space-y-6' : 'space-y-4 sm:space-y-6'}>
                 {/* 1. STYLE: SaaS Emerald Forest (Screenshot 2 top-middle) */}
                 {desktopStyle === 'saas_forest' && (
                   <div className="space-y-4">

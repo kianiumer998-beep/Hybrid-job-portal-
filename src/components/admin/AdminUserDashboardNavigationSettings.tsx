@@ -3,8 +3,9 @@ import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Mon
 import { api } from '../../services/api';
 
 type MenuMode = 'classic' | 'professional' | 'new' | 'classic-new';
-type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default' | 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
-type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive' | 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
+type ShowcaseStyle = 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
+type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default' | ShowcaseStyle;
+type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive' | ShowcaseStyle;
 type QuickAction = { id: string; label: string; icon: string; destination: string; enabled: boolean; mobile: boolean; desktop: boolean };
 type Config = {
   enabledModes: MenuMode[];
@@ -15,7 +16,7 @@ type Config = {
   quickActions: QuickAction[];
 };
 
-const SHOWCASE_DESIGNS: Array<{ id: OverviewDesktopStyle; title: string; description: string }> = [
+const SHOWCASE_DESIGNS: Array<{ id: ShowcaseStyle; title: string; description: string }> = [
   { id: 'showcase_1', title: 'Example 1 — Clean SaaS', description: 'Soft sage and white, spacious cards, calm wallet and billing presentation.' },
   { id: 'showcase_2', title: 'Example 2 — Elegant Dark', description: 'Charcoal and restrained gold accents for a compact premium dashboard.' },
   { id: 'showcase_3', title: 'Example 3 — Soft Delicate', description: 'Blush and cream palette, rose accents and rounded pill actions.' },

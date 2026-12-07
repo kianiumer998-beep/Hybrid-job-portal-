@@ -3,8 +3,9 @@ import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Mon
 import { api } from '../../services/api';
 
 type MenuMode = 'classic' | 'professional' | 'new' | 'classic-new';
-type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default';
-type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive';
+type ShowcaseStyle = 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
+type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default' | ShowcaseStyle;
+type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive' | ShowcaseStyle;
 type QuickAction = { id: string; label: string; icon: string; destination: string; enabled: boolean; mobile: boolean; desktop: boolean };
 type Config = {
   enabledModes: MenuMode[];
@@ -14,6 +15,14 @@ type Config = {
   mobileOverviewStyle: OverviewMobileStyle;
   quickActions: QuickAction[];
 };
+
+const SHOWCASE_DESIGNS: Array<{ id: ShowcaseStyle; title: string; description: string }> = [
+  { id: 'showcase_1', title: 'Example 1 — Clean SaaS', description: 'Soft sage and white, spacious cards, calm wallet and billing presentation.' },
+  { id: 'showcase_2', title: 'Example 2 — Elegant Dark', description: 'Charcoal and restrained gold accents for a compact premium dashboard.' },
+  { id: 'showcase_3', title: 'Example 3 — Soft Delicate', description: 'Blush and cream palette, rose accents and rounded pill actions.' },
+  { id: 'showcase_4', title: 'Example 4 — Modern Managed', description: 'Organized KPI grid and structured, responsive content sections.' },
+  { id: 'showcase_3_refined', title: 'Example 3 — Refined Edition', description: 'An improved soft rose and warm cream variation with more refined contrast and spacing.' }
+];
 
 const DEFAULT_CONFIG: Config = {
   enabledModes: ['classic', 'professional', 'new', 'classic-new'],
@@ -81,10 +90,44 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
     setSaving(true); setMessage('');
     try {
       const result: any = await api.settings.updateUserDashboardNavigation(config);
-      if (result?.success && result.config) {
-        setConfig({ ...DEFAULT_CONFIG, ...result.config });
-        setMessage('Settings successfully saved to server.');
-      } else setMessage(result?.message || 'Save failed. Existing saved settings were not changed.');
+      if (!result?.success || !result.config) {
+        setMessage(result?.message || 'Save failed. Server did not confirm the update.');
+        return;
+      }
+
+      // Independently reload from the server with cache bypass. A successful PUT
+      // response alone is not enough to claim that the selected configuration persists.
+      const readback: any = await api.settings.getUserDashboardNavigation();
+      if (!readback?.success || !readback.config) {
+        setMessage(readback?.message || 'Save response received, but fresh server readback failed. Please retry.');
+        return;
+      }
+
+      const expected = {
+        overviewStyle: config.overviewStyle,
+        mobileOverviewStyle: config.mobileOverviewStyle,
+        defaultMode: config.defaultMode,
+        allowModeSwitching: config.allowModeSwitching,
+        enabledModes: [...config.enabledModes].sort(),
+        quickActions: config.quickActions
+      };
+      const actual = {
+        overviewStyle: readback.config.overviewStyle,
+        mobileOverviewStyle: readback.config.mobileOverviewStyle,
+        defaultMode: readback.config.defaultMode,
+        allowModeSwitching: readback.config.allowModeSwitching,
+        enabledModes: [...(readback.config.enabledModes || [])].sort(),
+        quickActions: readback.config.quickActions
+      };
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        setConfig({ ...DEFAULT_CONFIG, ...readback.config });
+        setMessage('Save verification failed: server returned different settings. The loaded server selection is shown; please check backend/database deployment.');
+        return;
+      }
+
+      setConfig({ ...DEFAULT_CONFIG, ...readback.config });
+      setMessage('Settings saved and independently verified from the server.');
+
     } catch { setMessage('Unable to save settings. Please try again.'); }
     finally { setSaving(false); }
   };
@@ -93,6 +136,10 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
 
   return <section className="rounded-2xl border border-emerald-500/20 bg-slate-900 p-3 sm:p-5 space-y-4">
     <div className="flex items-center gap-2"><Settings2 className="h-5 w-5 text-emerald-400"/><div><h3 className="text-sm font-black text-white">User Dashboard — Navigation & Quick Actions</h3><p className="text-[11px] text-slate-400">Enable the four menu styles, set the default and switching rules, and manage the fixed Quick Actions bar.</p></div></div>
+    <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-slate-900/95 p-3 shadow-lg backdrop-blur">
+      <p className="text-[11px] text-slate-300">Selection tabdeel karne ke baad yahan <strong className="text-emerald-300">Save Settings</strong> dabayein. Save hone ke baad hi changes users ko apply hongi.</p>
+      <button type="button" onClick={save} disabled={saving || !config.enabledModes.length} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>{saving?'Saving…':'Save Settings'}</button>
+    </div>
     <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
       <h4 className="text-xs font-bold text-emerald-300">Menu Style Control</h4>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -153,6 +200,12 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
             <div className="text-[10px] text-slate-400 mt-0.5">पहले वाला मूल क्लासिक लेआउट: सदस्यता कार्ड, 4 त्वरित मेट्रिक्स, पैकेज कैटलॉग, अलर्ट चैनल्स, अनुशंसित नौकरियां और बिलिंग ट्रांजेक्शन तालिका।</div>
           </div>
         </label>
+        {SHOWCASE_DESIGNS.map((design) => (
+          <label key={design.id} className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.overviewStyle === design.id ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="overviewStyle" checked={config.overviewStyle === design.id} onChange={() => setConfig(p => ({ ...p, overviewStyle: design.id }))} className="mt-0.5 accent-emerald-500" />
+            <div><div className="font-bold text-white">{design.title}</div><div className="text-[10px] text-slate-400 mt-0.5">{design.description}</div></div>
+          </label>
+        ))}
       </div>
 
       <div className="pt-2 border-t border-slate-800/80">
@@ -206,6 +259,12 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
               <div className="text-[10px] text-slate-400 mt-0.5">Adapts the desktop layout to mobile screens automatically using standard responsive columns.</div>
             </div>
           </label>
+          {SHOWCASE_DESIGNS.map((design) => (
+            <label key={design.id} className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === design.id ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+              <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === design.id} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: design.id }))} className="mt-0.5 accent-emerald-500" />
+              <div><div className="font-bold text-white">{design.title}</div><div className="text-[10px] text-slate-400 mt-0.5">{design.description}</div></div>
+            </label>
+          ))}
         </div>
       </div>
     </div>
@@ -220,7 +279,7 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
       </div>)}
       <p className="text-[10px] text-amber-300/80">Address preview/reference is an internal path. The actual dashboard action is resolved by its existing menu destination ID and permission checks; editing a path cannot grant access to another page.</p>
     </div>
-    {message && <p role="status" className="text-xs text-emerald-300">{message}</p>}
+    {message && <p role={message.startsWith('Settings successfully saved') ? 'status' : 'alert'} className={`rounded-lg border p-3 text-xs ${message.startsWith('Settings successfully saved') ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-rose-500/30 bg-rose-950/30 text-rose-300'}`}>{message}</p>}
     <div className="flex justify-end"><button type="button" onClick={save} disabled={saving || !config.enabledModes.length} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>{saving?'Saving…':'Save Navigation Settings'}</button></div>
   </section>;
 };

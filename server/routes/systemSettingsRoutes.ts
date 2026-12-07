@@ -428,8 +428,8 @@ function validateUserDashboardNavigationConfig(raw: any): { valid: boolean; mess
     }
     quickActions.push({ id, label, icon, destination, enabled: item.enabled, mobile: item.mobile, desktop: item.desktop });
   }
-  const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default'];
-  const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive'];
+  const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default', 'showcase_1', 'showcase_2', 'showcase_3', 'showcase_4', 'showcase_3_refined'];
+  const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive', 'showcase_1', 'showcase_2', 'showcase_3', 'showcase_4', 'showcase_3_refined'];
   const overviewStyle = validDesktopStyles.includes(raw.overviewStyle) ? raw.overviewStyle : 'saas_clean';
   const mobileOverviewStyle = validMobileStyles.includes(raw.mobileOverviewStyle) ? raw.mobileOverviewStyle : 'mobile_app_profile';
   return { valid: true, config: { enabledModes, defaultMode, allowModeSwitching: raw.allowModeSwitching, overviewStyle, mobileOverviewStyle, quickActions } };
@@ -437,6 +437,12 @@ function validateUserDashboardNavigationConfig(raw: any): { valid: boolean; mess
 
 // Public read exposes presentation settings only. Updates require settings.manage permission.
 systemSettingsRouter.get('/user-dashboard-navigation', async (_req, res) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    'Pragma': 'no-cache',
+    'Expires': '0',
+    'Surrogate-Control': 'no-store'
+  });
   try {
     const config = await SystemSettingsRepository.getUserDashboardNavigationConfig();
     return res.json({ success: true, config });
@@ -447,6 +453,12 @@ systemSettingsRouter.get('/user-dashboard-navigation', async (_req, res) => {
 });
 
 systemSettingsRouter.put('/user-dashboard-navigation', requireAdminPermission('settings.manage'), async (req, res) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    'Pragma': 'no-cache',
+    'Expires': '0',
+    'Surrogate-Control': 'no-store'
+  });
   try {
     const validation = validateUserDashboardNavigationConfig(req.body?.config ?? req.body);
     if (!validation.valid || !validation.config) return res.status(400).json({ success: false, message: validation.message });

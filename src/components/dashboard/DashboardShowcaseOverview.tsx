@@ -1,4 +1,5 @@
 import React from 'react';
+import './DashboardShowcaseOverview.css';
 import { ArrowRight, BriefcaseBusiness, Crown, Megaphone, ShieldCheck, Wallet } from 'lucide-react';
 
 export type DashboardShowcaseDesign =
@@ -84,7 +85,6 @@ export const DashboardShowcaseOverview: React.FC<DashboardShowcaseOverviewProps>
   const renderDesign = (designId: string, device: 'desktop' | 'mobile') => {
     if (!isShowcase(designId)) return null;
     const design = DESIGNS[designId];
-    const isDark = designId === 'showcase_2';
     const sections = device === 'mobile'
       ? [props.escrowContent, props.membershipContent, props.summaryContent, props.promoContent, props.recommendationsContent, props.historyContent]
       : designId === 'showcase_4'

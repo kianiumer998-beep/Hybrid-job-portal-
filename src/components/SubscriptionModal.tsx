@@ -59,6 +59,7 @@ import {
   computeMegaPackagesSummary,
   deduplicateCommercialPackages,
   filterAdminEligiblePackages,
+  findEligiblePackageForCheckout,
   findActiveMatchForPackage,
   getEnabledAlertChannels,
   getEnabledMembershipOptions,
@@ -816,7 +817,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   // Checkout must use only a package that is visible in the currently selected category
   // and passed the admin-eligibility checks. Do not fall back to a hidden/stale package.
-  const activePackage = packagesBeforeDurationFilter.find((p) => String(p.id) === String(selectedPackageId)) || null;
+  const activePackage = findEligiblePackageForCheckout(packagesBeforeDurationFilter, selectedPackageId);
 
   const amountPaid = campaignDuration
     ? Number(campaignDuration.pricePkr || 0)

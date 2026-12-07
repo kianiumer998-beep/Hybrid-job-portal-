@@ -6,6 +6,7 @@ import {
   computeMegaPackagesSummary,
   deduplicateCommercialPackages,
   filterAdminEligiblePackages,
+  findEligiblePackageForCheckout,
   findActiveMatchForPackage,
   getEnabledAlertChannels,
   getEnabledMembershipOptions,
@@ -25,6 +26,12 @@ import {
 import type { UserAccount } from '../../src/types/job';
 
 function run() {
+  // Checkout may only resolve a package that remains in the current eligible/visible list.
+  const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];
+  assert.equal(findEligiblePackageForCheckout(checkoutEligible, 'visible-plan')?.id, 'visible-plan');
+  assert.equal(findEligiblePackageForCheckout(checkoutEligible, 'hidden-disabled-plan'), null);
+  assert.equal(findEligiblePackageForCheckout(checkoutEligible, ''), null);
+
   const samplePackages = [
     {
       id: 'wa-weekly',

@@ -136,11 +136,12 @@ export const DashboardShowcaseOverview: React.FC<DashboardShowcaseOverviewProps>
   };
 
   const desktop = isShowcase(props.desktopDesign);
-  const mobile = isShowcase(props.mobileDesign);
+  const mobileDesign = props.mobileDesign === 'responsive' && desktop ? props.desktopDesign : props.mobileDesign;
+  const mobile = isShowcase(mobileDesign);
   return (
     <>
       {desktop && <div className="hidden md:block">{renderDesign(props.desktopDesign, 'desktop')}</div>}
-      {mobile && <div className="md:hidden">{renderDesign(props.mobileDesign, 'mobile')}</div>}
+      {mobile && <div className="md:hidden">{renderDesign(mobileDesign, 'mobile')}</div>}
     </>
   );
 };

@@ -3,8 +3,8 @@ import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Mon
 import { api } from '../../services/api';
 
 type MenuMode = 'classic' | 'professional' | 'new' | 'classic-new';
-type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default';
-type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive';
+type OverviewDesktopStyle = 'saas_clean' | 'saas_forest' | 'saas_card_grid' | 'classic_default' | 'default' | 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
+type OverviewMobileStyle = 'classic_default' | 'mobile_app_profile' | 'mobile_app_packages' | 'mobile_compact_feed' | 'responsive' | 'showcase_1' | 'showcase_2' | 'showcase_3' | 'showcase_4' | 'showcase_3_refined';
 type QuickAction = { id: string; label: string; icon: string; destination: string; enabled: boolean; mobile: boolean; desktop: boolean };
 type Config = {
   enabledModes: MenuMode[];
@@ -14,6 +14,14 @@ type Config = {
   mobileOverviewStyle: OverviewMobileStyle;
   quickActions: QuickAction[];
 };
+
+const SHOWCASE_DESIGNS: Array<{ id: OverviewDesktopStyle; title: string; description: string }> = [
+  { id: 'showcase_1', title: 'Example 1 — Clean SaaS', description: 'Soft sage and white, spacious cards, calm wallet and billing presentation.' },
+  { id: 'showcase_2', title: 'Example 2 — Elegant Dark', description: 'Charcoal and restrained gold accents for a compact premium dashboard.' },
+  { id: 'showcase_3', title: 'Example 3 — Soft Delicate', description: 'Blush and cream palette, rose accents and rounded pill actions.' },
+  { id: 'showcase_4', title: 'Example 4 — Modern Managed', description: 'Organized KPI grid and structured, responsive content sections.' },
+  { id: 'showcase_3_refined', title: 'Example 3 — Refined Edition', description: 'An improved soft rose and warm cream variation with more refined contrast and spacing.' }
+];
 
 const DEFAULT_CONFIG: Config = {
   enabledModes: ['classic', 'professional', 'new', 'classic-new'],
@@ -153,6 +161,12 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
             <div className="text-[10px] text-slate-400 mt-0.5">पहले वाला मूल क्लासिक लेआउट: सदस्यता कार्ड, 4 त्वरित मेट्रिक्स, पैकेज कैटलॉग, अलर्ट चैनल्स, अनुशंसित नौकरियां और बिलिंग ट्रांजेक्शन तालिका।</div>
           </div>
         </label>
+        {SHOWCASE_DESIGNS.map((design) => (
+          <label key={design.id} className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.overviewStyle === design.id ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+            <input type="radio" name="overviewStyle" checked={config.overviewStyle === design.id} onChange={() => setConfig(p => ({ ...p, overviewStyle: design.id }))} className="mt-0.5 accent-emerald-500" />
+            <div><div className="font-bold text-white">{design.title}</div><div className="text-[10px] text-slate-400 mt-0.5">{design.description}</div></div>
+          </label>
+        ))}
       </div>
 
       <div className="pt-2 border-t border-slate-800/80">
@@ -206,6 +220,12 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
               <div className="text-[10px] text-slate-400 mt-0.5">Adapts the desktop layout to mobile screens automatically using standard responsive columns.</div>
             </div>
           </label>
+          {SHOWCASE_DESIGNS.map((design) => (
+            <label key={design.id} className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${config.mobileOverviewStyle === design.id ? 'border-emerald-500/60 bg-emerald-950/20 text-white' : 'border-slate-800 text-slate-300 hover:border-slate-700'}`}>
+              <input type="radio" name="mobileOverviewStyle" checked={config.mobileOverviewStyle === design.id} onChange={() => setConfig(p => ({ ...p, mobileOverviewStyle: design.id }))} className="mt-0.5 accent-emerald-500" />
+              <div><div className="font-bold text-white">{design.title}</div><div className="text-[10px] text-slate-400 mt-0.5">{design.description}</div></div>
+            </label>
+          ))}
         </div>
       </div>
     </div>

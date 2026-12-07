@@ -102,6 +102,10 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
 
   return <section className="rounded-2xl border border-emerald-500/20 bg-slate-900 p-3 sm:p-5 space-y-4">
     <div className="flex items-center gap-2"><Settings2 className="h-5 w-5 text-emerald-400"/><div><h3 className="text-sm font-black text-white">User Dashboard — Navigation & Quick Actions</h3><p className="text-[11px] text-slate-400">Enable the four menu styles, set the default and switching rules, and manage the fixed Quick Actions bar.</p></div></div>
+    <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-slate-900/95 p-3 shadow-lg backdrop-blur">
+      <p className="text-[11px] text-slate-300">Selection tabdeel karne ke baad yahan <strong className="text-emerald-300">Save Settings</strong> dabayein. Save hone ke baad hi changes users ko apply hongi.</p>
+      <button type="button" onClick={save} disabled={saving || !config.enabledModes.length} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>{saving?'Saving…':'Save Settings'}</button>
+    </div>
     <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
       <h4 className="text-xs font-bold text-emerald-300">Menu Style Control</h4>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -241,7 +245,7 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
       </div>)}
       <p className="text-[10px] text-amber-300/80">Address preview/reference is an internal path. The actual dashboard action is resolved by its existing menu destination ID and permission checks; editing a path cannot grant access to another page.</p>
     </div>
-    {message && <p role="status" className="text-xs text-emerald-300">{message}</p>}
+    {message && <p role={message.startsWith('Settings successfully saved') ? 'status' : 'alert'} className={`rounded-lg border p-3 text-xs ${message.startsWith('Settings successfully saved') ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-rose-500/30 bg-rose-950/30 text-rose-300'}`}>{message}</p>}
     <div className="flex justify-end"><button type="button" onClick={save} disabled={saving || !config.enabledModes.length} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>{saving?'Saving…':'Save Navigation Settings'}</button></div>
   </section>;
 };

@@ -1,0 +1,44 @@
+/* Scoped presentation-only skin overrides. Dashboard actions and data remain owned by existing components. */
+.dashboard-showcase-showcase_1 .bg-slate-900,
+.dashboard-showcase-showcase_1 .bg-slate-950 { background-color: #ffffff !important; }
+.dashboard-showcase-showcase_1 .text-white { color: #263b30 !important; }
+.dashboard-showcase-showcase_1 .text-slate-300,
+.dashboard-showcase-showcase_1 .text-slate-400 { color: #64766a !important; }
+.dashboard-showcase-showcase_1 .border-slate-800,
+.dashboard-showcase-showcase_1 .border-slate-700 { border-color: #dce7df !important; }
+.dashboard-showcase-showcase_1 .bg-emerald-500 { background-color: #426b55 !important; }
+.dashboard-showcase-showcase_1 .text-emerald-400,
+.dashboard-showcase-showcase_1 .text-emerald-300 { color: #426b55 !important; }
+
+.dashboard-showcase-showcase_3 .bg-slate-900,
+.dashboard-showcase-showcase_3 .bg-slate-950 { background-color: #fffdfb !important; }
+.dashboard-showcase-showcase_3 .text-white { color: #493c3b !important; }
+.dashboard-showcase-showcase_3 .text-slate-300,
+.dashboard-showcase-showcase_3 .text-slate-400 { color: #927d79 !important; }
+.dashboard-showcase-showcase_3 .border-slate-800,
+.dashboard-showcase-showcase_3 .border-slate-700 { border-color: #f0ddd7 !important; }
+.dashboard-showcase-showcase_3 .bg-emerald-500 { background-color: #e9807c !important; }
+.dashboard-showcase-showcase_3 .text-emerald-400,
+.dashboard-showcase-showcase_3 .text-emerald-300 { color: #d65f5b !important; }
+
+.dashboard-showcase-showcase_3_refined .bg-slate-900,
+.dashboard-showcase-showcase_3_refined .bg-slate-950 { background-color: #fffdfa !important; }
+.dashboard-showcase-showcase_3_refined .text-white { color: #433536 !important; }
+.dashboard-showcase-showcase_3_refined .text-slate-300,
+.dashboard-showcase-showcase_3_refined .text-slate-400 { color: #8b7776 !important; }
+.dashboard-showcase-showcase_3_refined .border-slate-800,
+.dashboard-showcase-showcase_3_refined .border-slate-700 { border-color: #ead9d0 !important; }
+.dashboard-showcase-showcase_3_refined .bg-emerald-500 { background-color: #a95e68 !important; }
+.dashboard-showcase-showcase_3_refined .text-emerald-400,
+.dashboard-showcase-showcase_3_refined .text-emerald-300 { color: #a95e68 !important; }
+
+.dashboard-showcase-showcase_4 .bg-slate-900,
+.dashboard-showcase-showcase_4 .bg-slate-950 { background-color: #ffffff !important; }
+.dashboard-showcase-showcase_4 .text-white { color: #26384d !important; }
+.dashboard-showcase-showcase_4 .text-slate-300,
+.dashboard-showcase-showcase_4 .text-slate-400 { color: #64748b !important; }
+.dashboard-showcase-showcase_4 .border-slate-800,
+.dashboard-showcase-showcase_4 .border-slate-700 { border-color: #d8e1eb !important; }
+.dashboard-showcase-showcase_4 .bg-emerald-500 { background-color: #315f91 !important; }
+.dashboard-showcase-showcase_4 .text-emerald-400,
+.dashboard-showcase-showcase_4 .text-emerald-300 { color: #315f91 !important; }

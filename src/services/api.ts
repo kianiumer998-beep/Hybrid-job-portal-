@@ -1427,12 +1427,17 @@ export const api = {
   // --- SETTINGS ---
   settings: {
     async getUserDashboardNavigation() {
-      return safeFetchJson<{ success: boolean; config?: any; message?: string }>(`${API_BASE}/settings/user-dashboard-navigation`);
+      return safeFetchJson<{ success: boolean; config?: any; message?: string }>(`${API_BASE}/settings/user-dashboard-navigation`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+      });
     },
     async updateUserDashboardNavigation(config: any) {
       return safeFetchJson<{ success: boolean; config?: any; message?: string }>(`${API_BASE}/settings/user-dashboard-navigation`, {
         method: 'PUT',
-        headers: getAuthHeader(),
+        cache: 'no-store',
+        headers: { ...getAuthHeader(), 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' },
         body: JSON.stringify({ config })
       });
     },

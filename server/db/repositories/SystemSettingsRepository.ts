@@ -413,8 +413,8 @@ export class SystemSettingsRepository {
   }
 
   static async saveUserDashboardNavigationConfig(config: any): Promise<any> {
-    const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default'];
-    const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive'];
+    const validDesktopStyles = ['saas_clean', 'saas_forest', 'saas_card_grid', 'classic_default', 'default', 'showcase_1', 'showcase_2', 'showcase_3', 'showcase_4', 'showcase_3_refined'];
+    const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive', 'showcase_1', 'showcase_2', 'showcase_3', 'showcase_4', 'showcase_3_refined'];
     const sanitized = {
       ...config,
       overviewStyle: validDesktopStyles.includes(config?.overviewStyle) ? config.overviewStyle : 'saas_clean',

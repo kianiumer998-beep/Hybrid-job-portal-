@@ -90,10 +90,44 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
     setSaving(true); setMessage('');
     try {
       const result: any = await api.settings.updateUserDashboardNavigation(config);
-      if (result?.success && result.config) {
-        setConfig({ ...DEFAULT_CONFIG, ...result.config });
-        setMessage('Settings successfully saved to server.');
-      } else setMessage(result?.message || 'Save failed. Existing saved settings were not changed.');
+      if (!result?.success || !result.config) {
+        setMessage(result?.message || 'Save failed. Server did not confirm the update.');
+        return;
+      }
+
+      // Independently reload from the server with cache bypass. A successful PUT
+      // response alone is not enough to claim that the selected configuration persists.
+      const readback: any = await api.settings.getUserDashboardNavigation();
+      if (!readback?.success || !readback.config) {
+        setMessage(readback?.message || 'Save response received, but fresh server readback failed. Please retry.');
+        return;
+      }
+
+      const expected = {
+        overviewStyle: config.overviewStyle,
+        mobileOverviewStyle: config.mobileOverviewStyle,
+        defaultMode: config.defaultMode,
+        allowModeSwitching: config.allowModeSwitching,
+        enabledModes: [...config.enabledModes].sort(),
+        quickActions: config.quickActions
+      };
+      const actual = {
+        overviewStyle: readback.config.overviewStyle,
+        mobileOverviewStyle: readback.config.mobileOverviewStyle,
+        defaultMode: readback.config.defaultMode,
+        allowModeSwitching: readback.config.allowModeSwitching,
+        enabledModes: [...(readback.config.enabledModes || [])].sort(),
+        quickActions: readback.config.quickActions
+      };
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        setConfig({ ...DEFAULT_CONFIG, ...readback.config });
+        setMessage('Save verification failed: server returned different settings. The loaded server selection is shown; please check backend/database deployment.');
+        return;
+      }
+
+      setConfig({ ...DEFAULT_CONFIG, ...readback.config });
+      setMessage('Settings saved and independently verified from the server.');
+
     } catch { setMessage('Unable to save settings. Please try again.'); }
     finally { setSaving(false); }
   };

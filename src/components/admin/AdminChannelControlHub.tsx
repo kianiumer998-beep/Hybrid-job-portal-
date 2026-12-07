@@ -1527,6 +1527,11 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                                 }}
                                 className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums font-bold text-xs"
                               />
+                              <p className="mt-1 text-[9px] leading-snug text-slate-500">
+                                {pkg.pricingMode === 'catalog'
+                                  ? 'Manual price edit switches this package to Fixed pricing.'
+                                  : 'Fixed price: this package will not auto-follow catalog rate changes.'}
+                              </p>
                             </div>
 
                             <div>

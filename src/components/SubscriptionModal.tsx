@@ -59,6 +59,7 @@ import {
   computeMegaPackagesSummary,
   deduplicateCommercialPackages,
   filterAdminEligiblePackages,
+  findEligiblePackageForCheckout,
   findActiveMatchForPackage,
   getEnabledAlertChannels,
   getEnabledMembershipOptions,
@@ -278,6 +279,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
     setIsLoadingPackages(true);
     setPricingData(null);
+    // Clear any prior selection before loading the authoritative, admin-eligible package list.
+    setSelectedPackageId('');
     api.pricing
       .get()
       .then((res) => {
@@ -357,33 +360,32 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]);
           setPackages(availablePackages);
           const resolvedAvailability = resolveModalChannelAvailability(res.pricing, channelAvailability);
-          const initialEligible = filterAdminEligiblePackages(availablePackages, res.pricing, resolvedAvailability);
-          const targetPool = initialEligible.length > 0 ? initialEligible : availablePackages;
-          if (targetPool.length > 0) {
-            let targetPkg = targetPool[0];
-            if (initialPackageId) {
-              const foundById = targetPool.find((p: any) => String(p.id) === String(initialPackageId));
-              if (foundById) targetPkg = foundById;
-            } else if (initialFeatureId) {
-              const targetFeatureId = resolveRequestedFeatureId(initialFeatureId);
-              const found = targetPool.find((p: any) => {
-                const featureIds = Array.isArray(p.featureIds) ? p.featureIds.map(String) : [];
-                return (
-                  (targetFeatureId && featureIds.includes(targetFeatureId)) ||
-                  featureIds.includes(initialFeatureId) ||
-                  (targetFeatureId === 'premium_job_posting' && featureIds.includes('candidate_premium_membership'))
-                );
-              });
-              if (found) targetPkg = found;
-            } else if (initialCategory) {
-              const foundCat = targetPool.find((p: any) => {
-                const cats = getPackageCategories(p);
-                return cats.has(target.category);
-              });
-              if (foundCat) targetPkg = foundCat;
-            }
-            setSelectedPackageId(targetPkg.id);
+          const targetPool = filterAdminEligiblePackages(availablePackages, res.pricing, resolvedAvailability);
+          let targetPkg: any = null;
+
+          if (initialPackageId) {
+            targetPkg = targetPool.find((p: any) => String(p.id) === String(initialPackageId)) || null;
           }
+          if (!targetPkg && initialFeatureId) {
+            const targetFeatureId = resolveRequestedFeatureId(initialFeatureId);
+            targetPkg = targetPool.find((p: any) => {
+              const featureIds = Array.isArray(p.featureIds) ? p.featureIds.map(String) : [];
+              return (
+                (targetFeatureId && featureIds.includes(targetFeatureId)) ||
+                featureIds.includes(initialFeatureId) ||
+                (targetFeatureId === 'premium_job_posting' && featureIds.includes('candidate_premium_membership'))
+              );
+            }) || null;
+          }
+          if (!targetPkg && initialCategory) {
+            targetPkg = targetPool.find((p: any) => getPackageCategories(p).has(target.category)) || null;
+          }
+          // Only use a default package when the user did not request a specific package,
+          // feature, or category. Never silently select a disabled/ineligible fallback.
+          if (!targetPkg && !initialPackageId && !initialFeatureId && !initialCategory) {
+            targetPkg = targetPool[0] || null;
+          }
+          setSelectedPackageId(targetPkg ? String(targetPkg.id) : '');
         }
       })
       .finally(() => {
@@ -813,7 +815,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     ? enabledJobTiers.find((t) => t.priorityTier === pendingPostCheckoutAction.priorityTier)
     : null;
 
-  const activePackage = packages.find((p) => p.id === selectedPackageId) || packages[0] || null;
+  // Checkout must use only a package that is visible in the currently selected category
+  // and passed the admin-eligibility checks. Do not fall back to a hidden/stale package.
+  const activePackage = findEligiblePackageForCheckout(packagesBeforeDurationFilter, selectedPackageId);
 
   const amountPaid = campaignDuration
     ? Number(campaignDuration.pricePkr || 0)

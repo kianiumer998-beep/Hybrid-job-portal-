@@ -404,6 +404,15 @@ export function filterAdminEligiblePackages(
   });
 }
 
+/**
+ * Resolve a checkout package strictly from the already-filtered, currently visible list.
+ * Returns null for stale, hidden, disabled, or category-mismatched selections.
+ */
+export function findEligiblePackageForCheckout(packages: any[], selectedPackageId?: string): any | null {
+  if (!Array.isArray(packages) || !selectedPackageId) return null;
+  return packages.find((pkg) => String(pkg?.id || '') === String(selectedPackageId)) || null;
+}
+
 export function matchesAdSubOption(pkg: any, subOption: AdSubOption, catalog: any[] = []): boolean {
   if (subOption === 'all') return true;
   const corpus = getPackageTextCorpus(pkg);

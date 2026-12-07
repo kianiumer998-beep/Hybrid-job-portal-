@@ -437,6 +437,12 @@ function validateUserDashboardNavigationConfig(raw: any): { valid: boolean; mess
 
 // Public read exposes presentation settings only. Updates require settings.manage permission.
 systemSettingsRouter.get('/user-dashboard-navigation', async (_req, res) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    'Pragma': 'no-cache',
+    'Expires': '0',
+    'Surrogate-Control': 'no-store'
+  });
   try {
     const config = await SystemSettingsRepository.getUserDashboardNavigationConfig();
     return res.json({ success: true, config });
@@ -447,6 +453,12 @@ systemSettingsRouter.get('/user-dashboard-navigation', async (_req, res) => {
 });
 
 systemSettingsRouter.put('/user-dashboard-navigation', requireAdminPermission('settings.manage'), async (req, res) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    'Pragma': 'no-cache',
+    'Expires': '0',
+    'Surrogate-Control': 'no-store'
+  });
   try {
     const validation = validateUserDashboardNavigationConfig(req.body?.config ?? req.body);
     if (!validation.valid || !validation.config) return res.status(400).json({ success: false, message: validation.message });

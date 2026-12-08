@@ -8749,7 +8749,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               if (onBulkDeleteJobs) {
                 const result = await onBulkDeleteJobs(targetIds);
                 if (result?.success === false) {
-                  setBulkJobActionError(result?.message || 'Bulk deletion failed. Selected jobs remain selected.');
+                  const reportedRemainingIds = Array.isArray(result?.remainingIds)
+                    ? result.remainingIds.map((id: unknown) => String(id)).filter((id: string) => targetIds.includes(id))
+                    : [];
+                  const retryIds = reportedRemainingIds.length > 0 ? reportedRemainingIds : targetIds;
+                  if (isPendingTarget) {
+                    setSelectedPendingIds(retryIds);
+                    setSelectedPendingJobCache(cache => cache.filter(job => retryIds.includes(job.id)));
+                  } else {
+                    setSelectedJobIds(retryIds);
+                  }
+                  setBulkJobActionError(result?.message || 'Bulk deletion was not fully confirmed. Only remaining jobs are kept selected for retry.');
                   return;
                 }
               } else if (isPendingTarget && onBulkRejectPendingJobs) {

@@ -668,6 +668,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                     alt="Sample advertiser creative"
                     placement={selectedPlacement}
                     layout={currentConfig}
+                    frameMode={currentCardSettings.imageFrameMode}
                     roundedClass="rounded-xl"
                   />
                 )}

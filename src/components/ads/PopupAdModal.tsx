@@ -399,7 +399,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   )}
 
                   {/* Content */}
-                  <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between">
+                  <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between" style={{ display: showPopupText ? undefined : 'none' }}>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         {(!ad.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && ad.badgeText ? (

@@ -2439,6 +2439,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 portalPages={campaignConfig.portalPages}
                 textLimits={campaignConfig.textLimits}
                 placementImageLayouts={campaignConfig.placementImageLayouts}
+                placementCardSettings={campaignConfig.placementCardSettings}
               />
             </div>
           </div>

@@ -116,6 +116,16 @@ function run() {
       amount: 1999,
       currency: 'PKR',
       paymentMethod: 'Easypaisa'
+    },
+    // 11. Confirmed CV Design Purchase -> counts in cvSpent & totalSpent
+    {
+      id: 'tx-cv-ok',
+      type: 'CV Design Purchase',
+      status: 'Success',
+      amount: 400,
+      currency: 'PKR',
+      paymentMethod: 'Wallet Balance',
+      cvTemplateId: 'exec-cv'
     }
   ];
 
@@ -131,9 +141,9 @@ function run() {
       { id: 'ad-3', status: 'rejected', approvalStatus: 'Rejected' } as any
     ],
     userJobs: [
-      { id: 'job-1', status: 'Approved' } as any,
-      { id: 'job-2', status: 'Pending' } as any,
-      { id: 'job-3', status: 'Rejected' } as any
+      { id: 'job-1', status: 'Approved', priorityTier: 'standard', paymentStatus: 'Exempt' } as any,
+      { id: 'job-2', status: 'Pending', priorityTier: 'featured', paymentStatus: 'Paid', postingFee: 800 } as any,
+      { id: 'job-3', status: 'Rejected', priorityTier: 'standard' } as any
     ],
     readyCampaignPurchases: [],
     campaignPurchasesNeedingTopUp: [],
@@ -155,19 +165,24 @@ function run() {
   assert.equal(summary.escrowHeld, 1000);
   assert.equal(summary.totalAccountValue, 4700);
 
-  // Total Spent = 2000 (Sub) + 2500 (Captured deposit-ad) + 800 (Captured job) = 5300 (excludes Held 1000, Refunded 1500, Pending 1999)
-  assert.equal(summary.totalSpent, 5300, 'Total Spent includes only confirmed/captured spends');
+  // Total Spent = 2000 (Sub) + 2500 (Captured deposit-ad) + 800 (Captured job) + 400 (CV) = 5700
+  assert.equal(summary.totalSpent, 5700, 'Total Spent includes only confirmed/captured spends');
   assert.equal(summary.subscriptionsSpent, 2000);
   assert.equal(summary.campaignsSpent, 2500);
   assert.equal(summary.jobsSpent, 800);
+  assert.equal(summary.cvSpent, 400);
+  assert.equal(summary.cvSpentCount, 1);
 
   // Refunded = 1500
   assert.equal(summary.totalRefunded, 1500);
   assert.equal(summary.refundedCount, 1);
   assert.equal(summary.refundedJobsAmount, 1500);
 
-  // Activity counts
+  // Activity counts & Standard vs Paid jobs
   assert.equal(summary.postedJobsTotal, 3);
+  assert.equal(summary.standardJobsCount, 2);
+  assert.equal(summary.paidJobsCount, 1);
+  assert.equal(summary.paidJobsAmount, 800);
   assert.equal(summary.approvedJobsCount, 1);
   assert.equal(summary.pendingJobsCount, 1);
   assert.equal(summary.otherJobsCount, 1);

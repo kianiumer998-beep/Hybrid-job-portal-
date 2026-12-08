@@ -264,8 +264,8 @@ export const DashboardSummaryCards: React.FC<DashboardSummaryCardsProps> = ({
         },
         {
           label: 'CV & Other',
-          value: formatPkr(summary.otherSpent),
-          subtext: `${summary.otherSpentCount} items`,
+          value: formatPkr(summary.cvSpent + summary.otherSpent),
+          subtext: `${summary.cvSpentCount + summary.otherSpentCount} items`,
           tone: 'neutral'
         }
       ],

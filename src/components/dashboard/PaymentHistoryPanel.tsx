@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { History, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { PaymentTransaction } from '../../types/job';
 import {
@@ -17,6 +17,9 @@ import {
 
 export interface PaymentHistoryPanelProps {
   transactions: PaymentTransaction[];
+  initialTypeFilter?: PaymentTypeFilter;
+  initialStatusFilter?: PaymentStatusFilter;
+  filterNonce?: number;
   getStatusPresentation: (status: PaymentTransaction['status'] | string | undefined) => {
     label: string;
     className: string;
@@ -60,11 +63,26 @@ const SORT_OPTIONS: Array<{ value: PaymentSortOrder; label: string }> = [
 
 export const PaymentHistoryPanel: React.FC<PaymentHistoryPanelProps> = ({
   transactions,
+  initialTypeFilter = 'all',
+  initialStatusFilter = 'all',
+  filterNonce = 0,
   getStatusPresentation,
   onSelectTransaction
 }) => {
-  const [filters, setFilters] = useState<PaymentHistoryFilterState>(DEFAULT_PAYMENT_HISTORY_FILTERS);
+  const [filters, setFilters] = useState<PaymentHistoryFilterState>({
+    ...DEFAULT_PAYMENT_HISTORY_FILTERS,
+    type: initialTypeFilter,
+    status: initialStatusFilter
+  });
   const [showMoreFilters, setShowMoreFilters] = useState<boolean>(false);
+
+  useEffect(() => {
+    setFilters({
+      ...DEFAULT_PAYMENT_HISTORY_FILTERS,
+      type: initialTypeFilter,
+      status: initialStatusFilter
+    });
+  }, [initialTypeFilter, initialStatusFilter, filterNonce]);
 
   const availableMethods = useMemo(
     () => extractAvailablePaymentMethods(transactions),

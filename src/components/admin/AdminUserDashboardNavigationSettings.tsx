@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Monitor } from 'lucide-react';
+import { Save, Plus, Trash2, ArrowUp, ArrowDown, Eye, Settings2, Smartphone, Monitor, Crown, Wallet, Megaphone } from 'lucide-react';
 import { api } from '../../services/api';
 
 type MenuMode = 'classic' | 'professional' | 'new' | 'classic-new';
@@ -14,6 +14,9 @@ type Config = {
   overviewStyle: OverviewDesktopStyle;
   mobileOverviewStyle: OverviewMobileStyle;
   quickActions: QuickAction[];
+  showMembershipHub?: boolean;
+  showAutoRenewCard?: boolean;
+  showPromoBannerCard?: boolean;
 };
 
 const SHOWCASE_DESIGNS: Array<{ id: ShowcaseStyle; title: string; description: string }> = [
@@ -30,6 +33,9 @@ const DEFAULT_CONFIG: Config = {
   allowModeSwitching: true,
   overviewStyle: 'saas_clean',
   mobileOverviewStyle: 'mobile_app_profile',
+  showMembershipHub: true,
+  showAutoRenewCard: true,
+  showPromoBannerCard: true,
   quickActions: [
     { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
     { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -64,7 +70,15 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     api.settings.getUserDashboardNavigation().then((result: any) => {
-      if (mounted && result?.success && result.config) setConfig({ ...DEFAULT_CONFIG, ...result.config });
+      if (mounted && result?.success && result.config) {
+        setConfig({
+          ...DEFAULT_CONFIG,
+          ...result.config,
+          showMembershipHub: result.config?.showMembershipHub !== false,
+          showAutoRenewCard: result.config?.showAutoRenewCard !== false,
+          showPromoBannerCard: result.config?.showPromoBannerCard !== false
+        });
+      }
     }).catch(() => {}).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, []);
@@ -109,7 +123,10 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
         defaultMode: config.defaultMode,
         allowModeSwitching: config.allowModeSwitching,
         enabledModes: [...config.enabledModes].sort(),
-        quickActions: config.quickActions
+        quickActions: config.quickActions,
+        showMembershipHub: config.showMembershipHub !== false,
+        showAutoRenewCard: config.showAutoRenewCard !== false,
+        showPromoBannerCard: config.showPromoBannerCard !== false
       };
       const actual = {
         overviewStyle: readback.config.overviewStyle,
@@ -117,7 +134,10 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
         defaultMode: readback.config.defaultMode,
         allowModeSwitching: readback.config.allowModeSwitching,
         enabledModes: [...(readback.config.enabledModes || [])].sort(),
-        quickActions: readback.config.quickActions
+        quickActions: readback.config.quickActions,
+        showMembershipHub: readback.config.showMembershipHub !== false,
+        showAutoRenewCard: readback.config.showAutoRenewCard !== false,
+        showPromoBannerCard: readback.config.showPromoBannerCard !== false
       };
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         setConfig({ ...DEFAULT_CONFIG, ...readback.config });
@@ -268,6 +288,103 @@ export const AdminUserDashboardNavigationSettings: React.FC = () => {
         </div>
       </div>
     </div>
+
+    {/* Section: Dashboard Bottom Cards & Feature Visibility (ڈیش بورڈ باٹم سیکشنز اور کارڈز ڈسپلے) */}
+    <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-xs font-bold text-emerald-300">
+          Dashboard Bottom Cards Visibility (ڈیش بورڈ باٹم سیکشنز اور کارڈز ڈسپلے)
+        </h4>
+        <span className="text-[10px] text-slate-400">Controls 3 bottom cards below Recent Transactions</span>
+      </div>
+      <p className="text-[11px] text-slate-300">
+        یوزر ڈیش بورڈ میں ریسنٹ ٹرانزیکشن کے نیچے آنے والے کارڈز (پریمیم ممبرشپ، والٹ آٹو رینیول اور پروموشنل ایڈز فلیک کارڈ) کو انیبل یا ڈس ایبل کریں۔ جب ڈس ایبل کیا جائے گا تو یہ کارڈز یوزر کو نظر نہیں آئیں گے۔
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+        {/* Toggle 1: Premium Membership Cards */}
+        <div className={`rounded-xl border p-3 flex flex-col justify-between transition-colors ${config.showMembershipHub !== false ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-slate-800 bg-slate-900/60'}`}>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>1. Premium Membership</span>
+              </div>
+              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${config.showMembershipHub !== false ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
+                {config.showMembershipHub !== false ? 'Visible (آن)' : 'Hidden (آف)'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400 leading-relaxed">
+              پریمیم ممبرشپ کارڈز اور ممبرشپ ہب سیکشن۔ اس میں فری / پیڈ پلان تفصیلات اور پیکجز شامل ہیں۔
+            </div>
+          </div>
+          <label className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer pt-2 border-t border-slate-800/80">
+            <input
+              type="checkbox"
+              checked={config.showMembershipHub !== false}
+              onChange={(e) => setConfig((p) => ({ ...p, showMembershipHub: e.target.checked }))}
+              className="accent-emerald-500 w-4 h-4 rounded"
+            />
+            <span>Show Membership Card</span>
+          </label>
+        </div>
+
+        {/* Toggle 2: Wallet Auto-Renewal Card */}
+        <div className={`rounded-xl border p-3 flex flex-col justify-between transition-colors ${config.showAutoRenewCard !== false ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-slate-800 bg-slate-900/60'}`}>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>2. Wallet Auto-Renewal</span>
+              </div>
+              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${config.showAutoRenewCard !== false ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
+                {config.showAutoRenewCard !== false ? 'Visible (آن)' : 'Hidden (آف)'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400 leading-relaxed">
+              والٹ آٹو رینیول کارڈ اور سائیکل کوریج پلانر۔ خودکار تجدید اور بیلنس کوریج کا حساب۔
+            </div>
+          </div>
+          <label className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer pt-2 border-t border-slate-800/80">
+            <input
+              type="checkbox"
+              checked={config.showAutoRenewCard !== false}
+              onChange={(e) => setConfig((p) => ({ ...p, showAutoRenewCard: e.target.checked }))}
+              className="accent-emerald-500 w-4 h-4 rounded"
+            />
+            <span>Show Auto-Renewal Card</span>
+          </label>
+        </div>
+
+        {/* Toggle 3: Promotional Ads Fleek Card */}
+        <div className={`rounded-xl border p-3 flex flex-col justify-between transition-colors ${config.showPromoBannerCard !== false ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-slate-800 bg-slate-900/60'}`}>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Megaphone className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>3. Promotional Ads (Fleek)</span>
+              </div>
+              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${config.showPromoBannerCard !== false ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
+                {config.showPromoBannerCard !== false ? 'Visible (آن)' : 'Hidden (آف)'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400 leading-relaxed">
+              پروموشنل ایڈز لانچ بینر اور مہمات کا کارڈ۔ ٹاپ بینر اشتہارات اور جاب پروموشن۔
+            </div>
+          </div>
+          <label className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer pt-2 border-t border-slate-800/80">
+            <input
+              type="checkbox"
+              checked={config.showPromoBannerCard !== false}
+              onChange={(e) => setConfig((p) => ({ ...p, showPromoBannerCard: e.target.checked }))}
+              className="accent-emerald-500 w-4 h-4 rounded"
+            />
+            <span>Show Promotional Ads Card</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
     <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
       <div className="flex items-center justify-between gap-2"><h4 className="text-xs font-bold text-emerald-300">Quick Actions Manager</h4><span className="text-[10px] text-slate-500">{config.quickActions.length}/5</span></div>
       <div className="flex flex-col sm:flex-row gap-2"><select value={newDestination} onChange={e => setNewDestination(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white">{DESTINATIONS.filter(item => !selectedIds.has(item[0])).map(item => <option key={item[0]} value={item[0]}>{item[1]}</option>)}</select><button type="button" onClick={addAction} disabled={config.quickActions.length>=5 || selectedIds.has(newDestination)} className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-40"><Plus className="h-3.5 w-3.5"/> Add Destination</button></div>

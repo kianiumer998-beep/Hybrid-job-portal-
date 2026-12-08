@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Advertisement, 
-  AdPlacement, 
-  AdTheme, 
+import {
+  Advertisement,
+  AdPlacement,
+  AdTheme,
   AdTargetPage,
   PortalPageConfig,
   CampaignCustomizationConfig,
@@ -10,33 +10,24 @@ import {
   getPageDisplayName,
   truncateDisplayWords
 } from '../../types/ad';
-import { 
-  Eye, 
-  Smartphone, 
-  Monitor, 
-  Tablet, 
-  Bell, 
-  Briefcase, 
-  FileText, 
-  Users, 
-  Globe, 
-  Sparkles, 
-  ExternalLink, 
-  CheckCircle2, 
-  X, 
-  Search, 
-  Filter, 
-  MapPin, 
-  DollarSign, 
-  ArrowRight, 
-  Layers, 
-  Mail, 
-  Send,
-  Radio,
-  Clock,
-  ShieldCheck,
-  Maximize2,
-  Megaphone
+import {
+  Smartphone,
+  Monitor,
+  Tablet,
+  Bell,
+  Briefcase,
+  FileText,
+  Users,
+  Globe,
+  CheckCircle2,
+  X,
+  Search,
+  Filter,
+  ArrowRight,
+  Layers,
+  Megaphone,
+  Eye,
+  Lock
 } from 'lucide-react';
 
 export interface CampaignLiveContextPreviewProps {
@@ -75,52 +66,67 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   smsAudience: propSmsAudience,
   selectedPreviewPage: externalPreviewPage,
   onSelectPreviewPage,
-  portalPages,
   textLimits
 }) => {
-  // Resolve unified fields
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
   const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
-  const headline = rawHeadline ? truncateDisplayWords(rawHeadline, textLimits?.displayHeadingMaxWords, wordLimitEnabled) : '';
-  const bodyText = rawBodyText ? truncateDisplayWords(rawBodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled) : '';
+  const headline = rawHeadline
+    ? truncateDisplayWords(rawHeadline, textLimits?.displayHeadingMaxWords, wordLimitEnabled)
+    : '';
+  const bodyText = rawBodyText
+    ? truncateDisplayWords(rawBodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled)
+    : '';
   const imageUrl = campaign?.imageUrl ?? propImageUrl;
-  const ctaText = campaign?.ctaText ?? propCtaText ?? 'Apply Now';
+  const ctaText = campaign?.ctaText ?? propCtaText ?? 'Learn More';
   const ctaUrl = campaign?.ctaUrl ?? propCtaUrl ?? '#jobs';
   const badgeText = campaign?.badgeText ?? propBadgeText ?? 'Featured Partner';
   const theme = (campaign?.theme ?? propTheme ?? 'indigo') as AdTheme;
   const placement = (campaign?.placement ?? propPlacement ?? 'top-header') as AdPlacement;
   const targetPages = (campaign?.targetPages ?? propTargetPages ?? ['jobs']) as AdTargetPage[];
   const dismissable = campaign?.dismissable ?? propDismissable ?? true;
-  const smsSenderId = propSmsSenderId ?? 'HybridJobs';
-  const smsAudience = propSmsAudience ?? 'All Registered Users';
+  const smsSenderId = campaign?.smsSenderId ?? propSmsSenderId ?? 'HybridJobs';
+  const smsAudience = campaign?.smsAudience ?? propSmsAudience ?? 'All Registered Users';
 
-  // Viewport mode: Desktop, Tablet, Mobile
   const [deviceViewport, setDeviceViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [isHighlightOn, setIsHighlightOn] = useState<boolean>(true);
+  const [isDismissedInPreview, setIsDismissedInPreview] = useState<boolean>(false);
+  const [failedImageUrl, setFailedImageUrl] = useState<string>('');
+  const [lastActionToast, setLastActionToast] = useState<string | null>(null);
 
-  const allPreviewPageOptions = useMemo(() => [
-    { id: 'jobs', label: 'Jobs & Home Page', icon: Briefcase },
-    { id: 'alerts', label: 'Job Alerts Page', icon: Bell },
-    { id: 'cv', label: 'CV Builder Page', icon: FileText },
-    { id: 'dashboard', label: 'User Dashboard', icon: Users },
-    { id: 'all', label: 'All Pages (Entire Site)', icon: Globe }
-  ], []);
+  useEffect(() => {
+    setIsDismissedInPreview(false);
+  }, [placement, headline, bodyText]);
 
+  const allPreviewPageOptions = useMemo(
+    () => [
+      { id: 'all', label: 'All Pages (Entire Site)', icon: Globe },
+      { id: 'jobs', label: 'Jobs & Home Page', icon: Briefcase },
+      { id: 'alerts', label: 'Job Alerts Page', icon: Bell },
+      { id: 'cv', label: 'CV Builder Page', icon: FileText },
+      { id: 'dashboard', label: 'User Dashboard', icon: Users },
+      { id: 'detail-modal', label: 'Job Details Popup', icon: Layers }
+    ],
+    []
+  );
+
+  // Strictly show ONLY the page(s) the user actually selected so Display Location is never confusing.
   const selectablePreviewPages = useMemo(() => {
     if (placement === 'sms-broadcast') return [];
     if (targetPages.includes('all')) {
-      return allPreviewPageOptions;
+      return allPreviewPageOptions.filter((pg) => pg.id === 'all');
     }
     const filtered = allPreviewPageOptions.filter((pg) => targetPages.includes(pg.id as AdTargetPage));
     return filtered.length > 0 ? filtered : allPreviewPageOptions.filter((pg) => pg.id === 'jobs');
   }, [placement, targetPages, allPreviewPageOptions]);
 
-  // Target Page simulator: restricted strictly to user's selected pages
   const [internalPreviewPage, setInternalPreviewPage] = useState<string>(() => {
+    if (targetPages.includes('all')) return 'all';
     if (targetPages.includes('jobs')) return 'jobs';
     if (targetPages.includes('alerts')) return 'alerts';
     if (targetPages.includes('cv')) return 'cv';
     if (targetPages.includes('dashboard')) return 'dashboard';
+    if (targetPages.includes('detail-modal')) return 'detail-modal';
     return 'jobs';
   });
 
@@ -140,164 +146,147 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     else setInternalPreviewPage(p);
   };
 
-  // Highlighting & interactive state
-  const [isHighlightOn, setIsHighlightOn] = useState<boolean>(true);
-  const [isDismissedInPreview, setIsDismissedInPreview] = useState<boolean>(false);
-  const [lastActionToast, setLastActionToast] = useState<string | null>(null);
-
   const handleSimulateClick = () => {
-    setLastActionToast(`Simulated Click ➔ Redirecting to "${ctaUrl || '#jobs'}"`);
-    setTimeout(() => setLastActionToast(null), 3000);
+    setLastActionToast(`Preview click: "${ctaUrl || '#jobs'}"`);
+    setTimeout(() => setLastActionToast(null), 2600);
   };
 
-  // Theme styling helper
+  const hasRenderableImage = Boolean(imageUrl && imageUrl.trim() && failedImageUrl !== imageUrl);
+
   const getThemeClasses = () => {
     switch (theme) {
       case 'emerald':
         return {
           bannerBg: 'bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 border-emerald-500/40 text-white',
-          badgeBg: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40',
-          btnBg: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-emerald-500/20',
-          cardBorder: 'border-emerald-500/40',
-          accentText: 'text-emerald-400',
-          highlightRing: 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-emerald-300',
+          btnBg: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold',
+          highlightRing: 'ring-2 ring-emerald-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'indigo':
         return {
           bannerBg: 'bg-gradient-to-r from-indigo-950 via-slate-900 to-blue-950 border-indigo-500/40 text-white',
-          badgeBg: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
-          btnBg: 'bg-indigo-500 hover:bg-indigo-400 text-white font-black shadow-indigo-500/20',
-          cardBorder: 'border-indigo-500/40',
-          accentText: 'text-indigo-400',
-          highlightRing: 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-indigo-300',
+          btnBg: 'bg-indigo-500 hover:bg-indigo-400 text-white font-bold',
+          highlightRing: 'ring-2 ring-indigo-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'amber':
         return {
           bannerBg: 'bg-gradient-to-r from-amber-950 via-slate-900 to-orange-950 border-amber-500/40 text-white',
-          badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-          btnBg: 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-amber-500/20',
-          cardBorder: 'border-amber-500/40',
-          accentText: 'text-amber-400',
-          highlightRing: 'ring-2 ring-amber-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-amber-300',
+          btnBg: 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold',
+          highlightRing: 'ring-2 ring-amber-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'rose':
         return {
           bannerBg: 'bg-gradient-to-r from-rose-950 via-slate-900 to-pink-950 border-rose-500/40 text-white',
-          badgeBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-          btnBg: 'bg-rose-500 hover:bg-rose-400 text-white font-black shadow-rose-500/20',
-          cardBorder: 'border-rose-500/40',
-          accentText: 'text-rose-400',
-          highlightRing: 'ring-2 ring-rose-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-rose-300',
+          btnBg: 'bg-rose-500 hover:bg-rose-400 text-white font-bold',
+          highlightRing: 'ring-2 ring-rose-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'gradient-purple':
         return {
           bannerBg: 'bg-gradient-to-r from-purple-900 via-indigo-950 to-slate-950 border-purple-500/40 text-white',
-          badgeBg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
-          btnBg: 'bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-400 hover:to-indigo-400 text-white font-black',
-          cardBorder: 'border-purple-500/40',
-          accentText: 'text-purple-400',
-          highlightRing: 'ring-2 ring-purple-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-purple-300',
+          btnBg: 'bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-400 hover:to-indigo-400 text-white font-bold',
+          highlightRing: 'ring-2 ring-purple-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'gradient-ocean':
         return {
           bannerBg: 'bg-gradient-to-r from-cyan-950 via-blue-950 to-slate-900 border-cyan-500/40 text-white',
-          badgeBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-          btnBg: 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-black',
-          cardBorder: 'border-cyan-500/40',
-          accentText: 'text-cyan-400',
-          highlightRing: 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-cyan-300',
+          btnBg: 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-bold',
+          highlightRing: 'ring-2 ring-cyan-400/80 ring-offset-2 ring-offset-slate-950'
         };
       case 'slate':
       default:
         return {
           bannerBg: 'bg-slate-900 border-slate-700 text-white',
-          badgeBg: 'bg-slate-800 text-slate-300 border-slate-700',
-          btnBg: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black',
-          cardBorder: 'border-slate-700',
-          accentText: 'text-emerald-400',
-          highlightRing: 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-slate-950'
+          badgeText: 'text-emerald-300',
+          btnBg: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold',
+          highlightRing: 'ring-2 ring-emerald-400/80 ring-offset-2 ring-offset-slate-950'
         };
     }
   };
 
   const themeStyle = getThemeClasses();
 
-  // Render the Ad Component in Place
-  const renderActualAdComponent = (contextLocation: string) => {
+  const renderAdGraphic = (className: string) => {
+    if (hasRenderableImage) {
+      return (
+        <img
+          src={imageUrl}
+          alt={headline || 'Campaign Graphic'}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedImageUrl(imageUrl || '')}
+          className={className}
+        />
+      );
+    }
+    return (
+      <div className={`${className} bg-white/10 flex items-center justify-center`}>
+        <Megaphone className="w-5 h-5 text-white/80" />
+      </div>
+    );
+  };
+
+  const renderActualAdComponent = (contextLabel: string) => {
     if (isDismissedInPreview) {
       return (
-        <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center space-x-2">
-          <span>Ad Dismissed in Preview.</span>
-          <button 
-            type="button" 
+        <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+          <span>Dismissed in preview.</span>
+          <button
+            type="button"
             onClick={() => setIsDismissedInPreview(false)}
-            className="text-emerald-400 underline font-bold cursor-pointer"
+            className="text-emerald-400 underline font-semibold cursor-pointer"
           >
-            Show Again
+            Restore
           </button>
         </div>
       );
     }
 
-    const highlightBorder = isHighlightOn ? `${themeStyle.highlightRing} animate-pulse` : '';
+    const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
 
     // 1. TOP HEADER BANNER
     if (placement === 'top-header') {
       return (
-        <div id="ad-live-preview-top-header" className={`relative rounded-xl border p-3.5 sm:p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
-          {isHighlightOn && (
-            <div className="absolute -top-2.5 left-4 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-md">
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>Live Campaign Display Location</span>
-            </div>
-          )}
-
+        <div
+          id="ad-live-preview-top-header"
+          className={`rounded-xl border p-3.5 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+        >
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-start space-x-3 max-w-2xl">
-              {imageUrl ? (
-                <img 
-                  src={imageUrl} 
-                  alt="Campaign Graphic" 
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover border border-white/10 shrink-0" 
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                  <Megaphone className="w-5 h-5 text-white" />
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              {renderAdGraphic('w-11 h-11 rounded-lg object-cover border border-white/10 shrink-0')}
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 text-[11px] text-slate-300">
+                  <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{contextLabel}</span>
                 </div>
-              )}
-
-              <div className="space-y-0.5">
-                <div className="flex items-center space-x-2">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${themeStyle.badgeBg}`}>
-                    {badgeText || 'Sponsored'}
-                  </span>
-                  <span className="text-[10px] text-slate-300/80 font-medium">Top Announcement</span>
-                </div>
-                <h4 className="text-xs sm:text-sm font-black text-white leading-tight">
-                  {headline || 'Enter your compelling campaign headline...'}
+                <h4 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  {headline || 'Enter your campaign headline'}
                 </h4>
                 <p className="text-[11px] text-slate-300 line-clamp-1">
-                  {bodyText || 'Your promotional text, course summary, or job details will be showcased here.'}
+                  {bodyText || 'Your campaign description appears concisely below the headline.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2 w-full sm:w-auto justify-end shrink-0 pt-2 sm:pt-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
               <button
                 type="button"
                 onClick={handleSimulateClick}
-                className={`px-4 py-2 rounded-xl text-xs font-black flex items-center space-x-1.5 transition-all cursor-pointer shadow-md active:scale-95 ${themeStyle.btnBg}`}
+                className={`px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
               >
                 <span>{ctaText || 'Learn More'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
-
               {dismissable && (
                 <button
                   type="button"
                   onClick={() => setIsDismissedInPreview(true)}
-                  className="p-1.5 rounded-lg bg-black/20 hover:bg-black/40 text-slate-400 hover:text-white transition-all cursor-pointer"
-                  title="Simulate Dismiss"
+                  className="p-1.5 rounded-lg bg-black/25 hover:bg-black/45 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  aria-label="Dismiss preview banner"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -308,54 +297,33 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 2. INLINE FEED CARD (Job Listings Feed or Alert Subscriptions Feed)
+    // 2. INLINE FEED CARD
     if (placement === 'feed-inline') {
       return (
-        <div id="ad-live-preview-feed-inline" className={`relative rounded-2xl border p-4 sm:p-5 shadow-xl transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
-          {isHighlightOn && (
-            <div className="absolute -top-2.5 left-4 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-md">
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>Native Feed Placement: {contextLocation}</span>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-4 items-start">
-            {imageUrl && (
-              <img 
-                src={imageUrl} 
-                alt="Banner" 
-                className="w-full sm:w-40 h-28 sm:h-28 rounded-xl object-cover border border-white/10 shrink-0" 
-              />
-            )}
-
-            <div className="flex-1 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase border ${themeStyle.badgeBg}`}>
-                    {badgeText || 'Featured Employer'}
-                  </span>
-                  <span className="text-[10px] text-slate-400">Verified Partner</span>
-                </div>
-                <span className="text-[10px] text-slate-400">Sponsored Notice</span>
+        <div
+          id="ad-live-preview-feed-inline"
+          className={`rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+        >
+          <div className="flex flex-col sm:flex-row gap-3.5 items-start">
+            {hasRenderableImage &&
+              renderAdGraphic('w-full sm:w-32 h-24 rounded-lg object-cover border border-white/10 shrink-0')}
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Employer'}</span>
+                <span className="text-slate-400">Sponsored · {contextLabel}</span>
               </div>
-
-              <h4 className="text-sm sm:text-base font-black text-white">
-                {headline || 'Exciting Career & Academic Opportunity Headline'}
+              <h4 className="text-sm font-bold text-white leading-snug">
+                {headline || 'Featured Hiring or Training Opportunity'}
               </h4>
-
               <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
-                {bodyText || 'Comprehensive description of the open positions, Gulf relocation contracts, or technical training certifications.'}
+                {bodyText || 'Inline details appear seamlessly between job cards in the main feed.'}
               </p>
-
-              <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                <div className="text-[10px] text-slate-400">
-                  Target Link: <span className="text-slate-200 font-mono">{ctaUrl || '#jobs'}</span>
-                </div>
-
+              <div className="flex items-center justify-between pt-2 border-t border-white/10 gap-2">
+                <span className="text-[11px] text-slate-400 font-mono truncate">{ctaUrl || '#jobs'}</span>
                 <button
                   type="button"
                   onClick={handleSimulateClick}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black flex items-center space-x-1.5 transition-all cursor-pointer ${themeStyle.btnBg}`}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
                 >
                   <span>{ctaText || 'Apply Now'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -367,52 +335,41 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 3. FLOATING TOAST NOTIFICATION (Bottom Right)
+    // 3. FLOATING TOAST NOTIFICATION
     if (placement === 'toast-float') {
       return (
-        <div id="ad-live-preview-toast" className={`relative rounded-2xl border p-4 shadow-2xl transition-all max-w-sm ml-auto ${themeStyle.bannerBg} ${highlightBorder}`}>
-          {isHighlightOn && (
-            <div className="absolute -top-2.5 right-4 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-md">
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>Floating Toast (Bottom-Right)</span>
+        <div
+          id="ad-live-preview-toast"
+          className={`rounded-xl border p-3.5 shadow-xl transition-all max-w-sm ml-auto ${themeStyle.bannerBg} ${highlightClass}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5 text-white/80" />
+              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Instant Alert'}</span>
+              <span className="text-slate-400">· Corner Toast</span>
             </div>
-          )}
-
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center space-x-2">
-              <span className="p-1 rounded-lg bg-white/10">
-                <Bell className="w-3.5 h-3.5 text-white" />
-              </span>
-              <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase border ${themeStyle.badgeBg}`}>
-                {badgeText || 'Instant Alert'}
-              </span>
-            </div>
-
             {dismissable && (
-              <button 
+              <button
                 type="button"
                 onClick={() => setIsDismissedInPreview(true)}
-                className="text-slate-400 hover:text-white"
+                className="text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Dismiss toast preview"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-
-          <div className="mt-2 space-y-1">
-            <h5 className="text-xs font-black text-white leading-snug">
-              {headline || 'Instant Job Opportunity Notification'}
-            </h5>
-            <p className="text-[11px] text-slate-300 line-clamp-2">
-              {bodyText || 'Alert details will be highlighted here in a floating corner notification.'}
-            </p>
-          </div>
-
-          <div className="mt-3 pt-2 border-t border-white/10 flex justify-end">
+          <h5 className="text-xs font-bold text-white mt-1.5 leading-snug">
+            {headline || 'Instant Job Opportunity Notification'}
+          </h5>
+          <p className="text-[11px] text-slate-300 line-clamp-2 mt-0.5">
+            {bodyText || 'Compact notification shown in the bottom-right corner.'}
+          </p>
+          <div className="mt-2.5 pt-2 border-t border-white/10 flex justify-end">
             <button
               type="button"
               onClick={handleSimulateClick}
-              className={`px-3 py-1 rounded-lg text-[11px] font-black flex items-center space-x-1 cursor-pointer ${themeStyle.btnBg}`}
+              className={`px-3 py-1 rounded-lg text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
             >
               <span>{ctaText || 'Check Now'}</span>
               <ArrowRight className="w-3 h-3" />
@@ -422,66 +379,58 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 4. CENTERED LIGHTBOX POPUP MODAL
+    // 4. CENTERED POPUP MODAL
     if (placement === 'popup-modal') {
       return (
-        <div id="ad-live-preview-popup" className={`relative rounded-3xl border p-6 shadow-2xl max-w-md mx-auto my-4 transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
-          {isHighlightOn && (
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-lg">
-              <Sparkles className="w-3 h-3" />
-              <span>Centered Lightbox Popup Display</span>
-            </div>
-          )}
-
+        <div
+          id="ad-live-preview-popup"
+          className={`rounded-2xl border p-5 shadow-2xl max-w-md mx-auto my-2 transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+        >
           <div className="flex justify-between items-center mb-3">
-            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${themeStyle.badgeBg}`}>
-              {badgeText || 'Special Announcement'}
-            </span>
+            <div className="text-[11px] text-slate-300">
+              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Special Announcement'}</span>
+              <span className="text-slate-400"> · Centered Popup</span>
+            </div>
             {dismissable && (
-              <button 
+              <button
                 type="button"
                 onClick={() => setIsDismissedInPreview(true)}
-                className="p-1 rounded-full bg-black/30 hover:bg-black/60 text-slate-300"
+                className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-slate-300 cursor-pointer"
+                aria-label="Close popup preview"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          {imageUrl && (
-            <img 
-              src={imageUrl} 
-              alt="Popup Modal Graphic" 
-              className="w-full h-36 rounded-2xl object-cover border border-white/10 mb-4 shadow-md" 
-            />
-          )}
+          {hasRenderableImage &&
+            renderAdGraphic('w-full h-32 rounded-xl object-cover border border-white/10 mb-3.5')}
 
-          <div className="space-y-2 text-center">
-            <h3 className="text-base font-black text-white leading-tight">
-              {headline || 'Special Pop-up Announcement Title'}
+          <div className="space-y-1.5 text-center">
+            <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
+              {headline || 'Special Announcement Title'}
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {bodyText || 'Full details of your high-priority campaign, admissions deadline, or government exam recruitment schedule.'}
+              {bodyText || 'Centered lightbox modal visible when visitors open selected pages.'}
             </p>
           </div>
 
-          <div className="mt-5 space-y-2">
+          <div className="mt-4 space-y-2">
             <button
               type="button"
               onClick={handleSimulateClick}
-              className={`w-full py-2.5 rounded-xl text-xs font-black shadow-lg flex items-center justify-center space-x-2 transition-all cursor-pointer ${themeStyle.btnBg}`}
+              className={`w-full py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer ${themeStyle.btnBg}`}
             >
               <span>{ctaText || 'Claim Opportunity'}</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
-
             {dismissable && (
               <button
                 type="button"
                 onClick={() => setIsDismissedInPreview(true)}
                 className="w-full py-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
               >
-                Dismiss / Continue to Page
+                Dismiss
               </button>
             )}
           </div>
@@ -489,42 +438,30 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 5. SIDEBAR WIDGET CARD
+    // 5. SIDEBAR CARD
     if (placement === 'sidebar') {
       return (
-        <div id="ad-live-preview-sidebar" className={`relative rounded-2xl border p-4 shadow-xl transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
-          {isHighlightOn && (
-            <div className="absolute -top-2.5 left-3 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-md">
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>Sidebar / Filter Card</span>
+        <div
+          id="ad-live-preview-sidebar"
+          className={`rounded-xl border p-3.5 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+        >
+          <div className="space-y-2">
+            <div className="text-[11px] text-slate-300 flex items-center justify-between">
+              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Service'}</span>
+              <span className="text-slate-400">Sidebar</span>
             </div>
-          )}
-
-          <div className="space-y-2.5">
-            <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase border ${themeStyle.badgeBg}`}>
-              {badgeText || 'Sponsored Service'}
-            </span>
-
-            {imageUrl && (
-              <img 
-                src={imageUrl} 
-                alt="Sidebar Graphic" 
-                className="w-full h-24 rounded-xl object-cover border border-white/10" 
-              />
-            )}
-
-            <h5 className="text-xs font-black text-white leading-snug">
+            {hasRenderableImage &&
+              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+            <h5 className="text-xs font-bold text-white leading-snug">
               {headline || 'Career Acceleration Service'}
             </h5>
-
             <p className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
-              {bodyText || 'Sidebar placement appears alongside search filters and form builders.'}
+              {bodyText || 'Displayed neatly beside search filters on desktop & tablet views.'}
             </p>
-
             <button
               type="button"
               onClick={handleSimulateClick}
-              className={`w-full py-2 rounded-xl text-[11px] font-black flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${themeStyle.btnBg}`}
+              className={`w-full py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 cursor-pointer ${themeStyle.btnBg}`}
             >
               <span>{ctaText || 'Learn More'}</span>
               <ArrowRight className="w-3 h-3" />
@@ -537,18 +474,21 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     // 6. MINI SCROLLING BAR
     if (placement === 'top-header-mini-bar') {
       return (
-        <div id="ad-live-preview-mini-bar" className={`relative rounded-xl border px-3 py-1.5 shadow-md flex items-center justify-between gap-2 ${themeStyle.bannerBg} ${highlightBorder}`}>
+        <div
+          id="ad-live-preview-mini-bar"
+          className={`rounded-lg border px-3 py-1.5 shadow-md flex items-center justify-between gap-2 ${themeStyle.bannerBg} ${highlightClass}`}
+        >
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-            <span className="shrink-0 text-[9px] font-black uppercase tracking-wider text-emerald-300">Sponsored ·</span>
-            <span className="text-[11px] font-bold text-white truncate">
-              {[headline || 'Your Short Headline', bodyText || 'Scrolling message appears across the header bar.'].filter(Boolean).join(' · ')}
+            <span className="shrink-0 text-[10px] font-bold text-emerald-300">Sponsored ·</span>
+            <span className="text-[11px] font-semibold text-white truncate">
+              {[headline || 'Your Short Headline', bodyText || 'Scrolling announcement message'].filter(Boolean).join(' · ')}
             </span>
           </div>
           {ctaText && (
             <button
               type="button"
               onClick={handleSimulateClick}
-              className="shrink-0 px-2.5 py-0.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 text-[10px] font-black text-emerald-200 cursor-pointer"
+              className="shrink-0 px-2.5 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/15 text-[10px] font-bold text-emerald-200 cursor-pointer whitespace-nowrap"
             >
               {ctaText}
             </button>
@@ -560,18 +500,21 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     // 7. HOME PAGE PROMO BANNER
     if (placement === 'promo-discount-banner') {
       return (
-        <div id="ad-live-preview-promo" className={`relative rounded-2xl border p-4 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${highlightBorder}`}>
-          <div className="space-y-1.5 min-w-0">
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30 inline-block">
-              {badgeText || 'Special Offer'}
+        <div
+          id="ad-live-preview-promo"
+          className={`rounded-xl border p-4 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${highlightClass}`}
+        >
+          <div className="space-y-1 min-w-0">
+            <span className="text-[10px] font-bold text-white/90">
+              {badgeText || 'Special Offer'} · Promo Banner
             </span>
-            <h4 className="text-sm font-black text-white leading-tight">{headline || 'Promotional Offer Headline'}</h4>
-            <p className="text-xs text-white/90 line-clamp-2">{bodyText || 'Promotional description displayed on the Jobs & Home page.'}</p>
+            <h4 className="text-sm font-bold text-white leading-tight">{headline || 'Promotional Offer Headline'}</h4>
+            <p className="text-xs text-white/90 line-clamp-2">{bodyText || 'Displayed prominently on the Jobs & Home page.'}</p>
           </div>
           <button
             type="button"
             onClick={handleSimulateClick}
-            className="px-4 py-2 rounded-xl bg-white text-slate-950 font-black text-xs shrink-0 cursor-pointer shadow-md"
+            className="px-3.5 py-1.5 rounded-lg bg-white text-slate-950 font-bold text-xs shrink-0 cursor-pointer whitespace-nowrap"
           >
             {ctaText || 'Claim Offer'} →
           </button>
@@ -582,20 +525,23 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     // 8. HOME PAGE ANNOUNCEMENT CARD
     if (placement === 'dynamic-announcement-card') {
       return (
-        <div id="ad-live-preview-announcement" className={`relative rounded-2xl border p-4 shadow-xl transition-all ${themeStyle.bannerBg} ${highlightBorder}`}>
+        <div
+          id="ad-live-preview-announcement"
+          className={`rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+        >
           <div className="space-y-2">
-            {imageUrl && (
-              <img src={imageUrl} alt="Announcement Graphic" className="w-full h-28 rounded-xl object-cover border border-white/10" />
-            )}
-            <span className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${themeStyle.badgeBg}`}>
-              {badgeText || 'Featured Notice'}
-            </span>
-            <h4 className="text-sm font-black text-white leading-snug">{headline || 'Featured Announcement Headline'}</h4>
+            {hasRenderableImage &&
+              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+            <div className="text-[11px] text-slate-300">
+              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Notice'}</span>
+              <span className="text-slate-400"> · Announcement Card</span>
+            </div>
+            <h4 className="text-sm font-bold text-white leading-snug">{headline || 'Featured Announcement Headline'}</h4>
             <p className="text-xs text-slate-300 leading-snug">{bodyText || 'Announcement card shown on the Jobs & Home page.'}</p>
             <button
               type="button"
               onClick={handleSimulateClick}
-              className={`px-4 py-1.5 rounded-lg text-xs font-black cursor-pointer ${themeStyle.btnBg}`}
+              className={`px-3.5 py-1.5 rounded-lg text-xs cursor-pointer whitespace-nowrap ${themeStyle.btnBg}`}
             >
               {ctaText || 'Learn More'} →
             </button>
@@ -606,34 +552,36 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
     // 9. SMS TEXT MESSAGE BROADCAST
     return (
-      <div id="ad-live-preview-sms" className="p-4 bg-emerald-950/40 border border-emerald-500/40 rounded-2xl space-y-2">
-        <div className="flex items-center justify-between text-xs text-emerald-400 font-bold">
-          <span>📱 Direct Cellular SMS Preview</span>
-          <span>From: {smsSenderId || 'HybridJobs'}</span>
+      <div id="ad-live-preview-sms" className="p-4 bg-slate-900 border border-emerald-500/40 rounded-xl space-y-2.5">
+        <div className="flex items-center justify-between text-xs text-slate-300">
+          <span className="font-semibold text-emerald-400">Mobile SMS Preview</span>
+          <span className="font-mono text-[11px] text-slate-400">
+            From: {smsSenderId} · {smsAudience}
+          </span>
         </div>
-        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-white font-mono leading-relaxed">
-          {headline && <strong>{headline}: </strong>}
-          {bodyText || 'HybridJobs Alert: 18 high-paying Remote & Gulf software engineer jobs matching your profile were posted today. Apply now at https://hybridjobs.pk/jobs'}
+        <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-xs text-slate-100 leading-relaxed">
+          {headline && <strong className="text-white">{headline}: </strong>}
+          {bodyText || 'Registered recipients receive this direct SMS alert on their mobile phones.'}
         </div>
       </div>
     );
   };
 
+  // When 'all' is selected, show the Jobs & Home layout as representative portal backdrop
+  const effectiveRenderPage = activePreviewPage === 'all' ? 'jobs' : activePreviewPage;
+
   return (
-    <div className="space-y-4 text-white">
-      
-      {/* Top Controls Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        
-        {/* Target Page Mockup Switcher (Strictly Selected Pages Only) */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-slate-400 mr-1 flex items-center space-x-1">
+    <div className="space-y-3 text-white">
+      {/* Top Controls Bar: Display Location (strictly selected) + Highlight + Device */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 mr-1 shrink-0">
             <Globe className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{placement === 'sms-broadcast' ? 'SMS Preview' : 'Display Location:'}</span>
+            <span>{placement === 'sms-broadcast' ? 'Delivery:' : 'Display Location:'}</span>
           </span>
 
           {placement === 'sms-broadcast' ? (
-            <span className="px-3 py-1 rounded-xl text-xs font-black bg-emerald-500 text-slate-950">
+            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
               Mobile SMS Inbox
             </span>
           ) : (
@@ -645,10 +593,10 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                   key={page.id}
                   type="button"
                   onClick={() => setActivePreviewPage(page.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer relative ${
-                    isCurrent 
-                      ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
-                      : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    isCurrent
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-800'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -659,431 +607,297 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           )}
         </div>
 
-        {/* Viewport Frame Selector & Highlight Toggle */}
-        <div className="flex items-center space-x-2 self-end md:self-auto">
-          {/* Highlight Placement Switch */}
+        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
           <button
             type="button"
-            onClick={() => setIsHighlightOn(!isHighlightOn)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              isHighlightOn 
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40' 
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
+            onClick={() => setIsHighlightOn((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 border ${
+              isHighlightOn
+                ? 'bg-slate-800 text-emerald-300 border-emerald-500/40'
+                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
             }`}
-            title="Toggle animated spotlight on ad placement"
+            title="Highlight ad position in preview"
           >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Spotlight Ad</span>
+            <Eye className="w-3.5 h-3.5" />
+            <span>Highlight</span>
           </button>
 
-          {/* Device icons */}
-          <div className="p-1 bg-slate-950 border border-slate-800 rounded-xl flex items-center space-x-1">
+          <div className="p-0.5 bg-slate-950 border border-slate-800 rounded-lg flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => setDeviceViewport('desktop')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all ${
-                deviceViewport === 'desktop' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-400 hover:text-white'
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'desktop' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
               }`}
-              title="Desktop Monitor View"
+              aria-label="Desktop preview"
+              title="Desktop view"
             >
-              <Monitor className="w-4 h-4" />
+              <Monitor className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setDeviceViewport('tablet')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all ${
-                deviceViewport === 'tablet' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-400 hover:text-white'
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'tablet' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
               }`}
-              title="Tablet (iPad) View"
+              aria-label="Tablet preview"
+              title="Tablet view"
             >
-              <Tablet className="w-4 h-4" />
+              <Tablet className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setDeviceViewport('mobile')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all ${
-                deviceViewport === 'mobile' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-400 hover:text-white'
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'mobile' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
               }`}
-              title="Mobile (iPhone) View"
+              aria-label="Mobile preview"
+              title="Mobile view"
             >
-              <Smartphone className="w-4 h-4" />
+              <Smartphone className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-
       </div>
 
       {/* Simulated Click Toast */}
       {lastActionToast && (
-        <div className="p-3 bg-emerald-500 text-slate-950 rounded-xl text-xs font-black shadow-2xl flex items-center justify-between animate-in slide-in-from-top duration-200">
-          <div className="flex items-center space-x-2">
-            <CheckCircle2 className="w-4 h-4" />
+        <div className="px-3 py-2 bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-lg text-xs font-semibold flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{lastActionToast}</span>
-          </div>
-          <span className="text-[10px] uppercase font-bold bg-slate-950/20 px-2 py-0.5 rounded">Live Simulation</span>
+          </span>
+          <span className="text-[11px] text-emerald-300">Live Simulation</span>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* AUTHENTIC BROWSER / DEVICE CANVAS MOCKUP */}
-      {/* ========================================================================= */}
-      <div className={`mx-auto transition-all duration-300 ${
-        deviceViewport === 'mobile' 
-          ? 'max-w-[400px]' 
-          : deviceViewport === 'tablet' 
-          ? 'max-w-[768px]' 
-          : 'w-full'
-      }`}>
-        
-        {/* Browser / Phone Wrapper Frame */}
-        <div className="bg-slate-950 border-2 border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
-          
-          {/* Top Browser Chrome / Window Header */}
-          <div className="bg-slate-900/90 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <span className="w-3 h-3 rounded-full bg-rose-500/80"></span>
-              <span className="w-3 h-3 rounded-full bg-amber-500/80"></span>
-              <span className="w-3 h-3 rounded-full bg-emerald-500/80"></span>
-            </div>
-
-            {/* URL Address Bar */}
-            <div className="px-4 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 flex items-center space-x-2 max-w-sm w-full mx-3 justify-center">
-              <span className="text-emerald-400">🔒 https://hybridjobs.pk</span>
+      {/* Live Device Canvas */}
+      <div
+        className={`mx-auto transition-all duration-200 ${
+          deviceViewport === 'mobile'
+            ? 'max-w-[390px]'
+            : deviceViewport === 'tablet'
+            ? 'max-w-[680px]'
+            : 'w-full'
+        }`}
+      >
+        <div className="bg-slate-950 border border-slate-800 rounded-xl shadow-xl overflow-hidden">
+          {/* Clean Browser Address Bar */}
+          <div className="bg-slate-900 px-3.5 py-2 border-b border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+            <div className="flex items-center gap-1.5 font-mono truncate">
+              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span className="text-slate-300">hybridjobs.pk</span>
               <span className="text-slate-500">
-                {activePreviewPage === 'alerts' ? '/job-alerts' : activePreviewPage === 'jobs' ? '/explore-jobs' : activePreviewPage === 'cv' ? '/cv-builder' : '/dashboard'}
+                {placement === 'sms-broadcast'
+                  ? '/sms'
+                  : activePreviewPage === 'alerts'
+                  ? '/job-alerts'
+                  : activePreviewPage === 'cv'
+                  ? '/cv-builder'
+                  : activePreviewPage === 'dashboard'
+                  ? '/dashboard'
+                  : activePreviewPage === 'detail-modal'
+                  ? '/jobs/detail'
+                  : activePreviewPage === 'all'
+                  ? ' (All Pages)'
+                  : '/jobs'}
               </span>
             </div>
-
-            <div className="flex items-center space-x-2 text-[11px] text-slate-400">
-              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">
-                {deviceViewport.toUpperCase()} PREVIEW
-              </span>
-            </div>
+            <span className="text-[11px] font-medium text-slate-400 capitalize shrink-0">
+              {deviceViewport}
+            </span>
           </div>
 
-          {/* PAGE CONTENT SIMULATION CANVAS */}
-          <div className="p-4 sm:p-6 bg-slate-950 space-y-6 min-h-[480px]">
-            
-            {/* 1. Global Navigation Bar in Mockup */}
-            <div className="pb-3 border-b border-slate-800/80 flex items-center justify-between text-xs">
-              <div className="flex items-center space-x-2">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center font-black text-slate-950 text-xs">
-                  HJ
+          {/* Page Content Canvas */}
+          <div className="p-3.5 sm:p-4 bg-slate-950 space-y-4 min-h-[340px]">
+            {/* Minimal Portal Nav */}
+            {placement !== 'sms-broadcast' && (
+              <div className="pb-2.5 border-b border-slate-800/80 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-md bg-emerald-500 flex items-center justify-center font-bold text-slate-950 text-[11px]">
+                    HJ
+                  </div>
+                  <span className="font-bold text-white text-xs">HybridJobs</span>
                 </div>
-                <div>
-                  <span className="font-black text-white text-sm tracking-tight">HybridJobs</span>
-                  <span className="text-[10px] text-emerald-400 font-bold ml-1.5">PAKISTAN</span>
+                <div className="hidden sm:flex items-center gap-3 text-slate-400 text-[11px]">
+                  <span className={effectiveRenderPage === 'jobs' ? 'text-emerald-400 font-semibold' : ''}>Jobs</span>
+                  <span className={effectiveRenderPage === 'alerts' ? 'text-emerald-400 font-semibold' : ''}>Alerts</span>
+                  <span className={effectiveRenderPage === 'cv' ? 'text-emerald-400 font-semibold' : ''}>CV Builder</span>
+                  <span className={effectiveRenderPage === 'dashboard' ? 'text-emerald-400 font-semibold' : ''}>Dashboard</span>
                 </div>
-              </div>
-
-              <div className="hidden sm:flex items-center space-x-3 text-slate-300 text-xs font-semibold">
-                <span className={activePreviewPage === 'jobs' ? 'text-emerald-400 font-bold underline' : 'hover:text-white'}>Jobs Feed</span>
-                <span className={activePreviewPage === 'alerts' ? 'text-emerald-400 font-bold underline' : 'hover:text-white'}>Job Alerts</span>
-                <span className={activePreviewPage === 'cv' ? 'text-emerald-400 font-bold underline' : 'hover:text-white'}>ATS CV Builder</span>
-                <span className={activePreviewPage === 'dashboard' ? 'text-emerald-400 font-bold underline' : 'hover:text-white'}>Dashboard</span>
-              </div>
-
-              <div className="px-3 py-1 bg-emerald-500 text-slate-950 rounded-lg font-black text-[11px]">
-                Post a Job
-              </div>
-            </div>
-
-            {/* AD RENDERED IN TOP HEADER OR MINI BAR POSITION */}
-            {(placement === 'top-header' || placement === 'top-header-mini-bar') && (
-              <div className="space-y-1">
-                {renderActualAdComponent(getPageDisplayName(activePreviewPage as any))}
+                <span className="px-2.5 py-1 bg-emerald-500 text-slate-950 rounded-md font-bold text-[10px]">
+                  Post a Job
+                </span>
               </div>
             )}
 
-            {/* HOME PROMO / ANNOUNCEMENT PLACEMENT PREVIEW */}
-            {(placement === 'promo-discount-banner' || placement === 'dynamic-announcement-card') && (
-              <div className="space-y-1">
-                {renderActualAdComponent(getPageDisplayName(activePreviewPage as any))}
-              </div>
+            {/* Top Header / Mini Bar / Promo / Announcement Placements */}
+            {(placement === 'top-header' ||
+              placement === 'top-header-mini-bar' ||
+              placement === 'promo-discount-banner' ||
+              placement === 'dynamic-announcement-card') && (
+              <div>{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
             )}
 
-            {/* DIRECT SMS PREVIEW (NO UNRELATED WEB PLACEMENT CLUTTER) */}
+            {/* Direct SMS Preview */}
             {placement === 'sms-broadcast' && (
-              <div className="max-w-lg mx-auto">
-                {renderActualAdComponent('Mobile SMS')}
-              </div>
+              <div className="py-4 max-w-md mx-auto">{renderActualAdComponent('Mobile SMS')}</div>
             )}
 
-            {/* ================================================================= */}
-            {/* VIEW A: REALISTIC JOB ALERTS PAGE MOCKUP */}
-            {/* ================================================================= */}
-            {activePreviewPage === 'alerts' && (
-              <div className="space-y-6">
-                
-                {/* Page Title Header */}
-                <div className="text-center max-w-xl mx-auto space-y-1 pt-1">
-                  <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>Automated Career Alert Engine</span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-white">
-                    Instant Job Alerts & Notifications
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Get customized daily or weekly job digests sent directly to your Email and WhatsApp.
-                  </p>
-                </div>
-
-                {/* AD RENDERED AS CENTERED POPUP OVERLAY */}
-                {placement === 'popup-modal' && renderActualAdComponent('Job Alerts Lightbox')}
-
-                {/* Job Alert Creator Box */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 max-w-2xl mx-auto shadow-lg">
-                  <div className="flex items-center space-x-2 text-xs font-bold text-white">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
-                    <span>Create New Keyword Alert Subscription</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input 
-                      type="text" 
-                      readOnly 
-                      value="Software Engineer, React, Remote" 
-                      className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300"
-                    />
-                    <input 
-                      type="text" 
-                      readOnly 
-                      value="candidate.talent@gmail.com" 
-                      className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1 text-xs">
-                    <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
-                      <span>⚡ Daily Notification</span>
-                      <span>•</span>
-                      <span>📍 Islamabad, Lahore & Remote</span>
-                    </div>
-                    <span className="px-3 py-1 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs">
-                      Subscribe Alert
-                    </span>
-                  </div>
-                </div>
-
-                {/* AD RENDERED INLINE IN ALERT FEED */}
-                {placement === 'feed-inline' && (
-                  <div className="max-w-2xl mx-auto">
-                    {renderActualAdComponent('Job Alerts Feed')}
-                  </div>
-                )}
-
-                {/* Existing Subscribed Alerts List */}
-                <div className="max-w-2xl mx-auto space-y-3">
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                    Your Active Job Alert Subscriptions (3)
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white">Full Stack Node.js</span>
-                        <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Daily Email</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400">USD Contracts • 14 New Matches This Week</div>
-                    </div>
-
-                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white">FPSC Assistant Director</span>
-                        <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Govt Exam</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400">BPS-17 Quota • Federal Public Service</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* AD RENDERED AS SIDEBAR CARD */}
-                {placement === 'sidebar' && (
-                  <div className="max-w-md mx-auto">
-                    {renderActualAdComponent('Job Alerts Sidebar Widget')}
-                  </div>
-                )}
-
-              </div>
-            )}
-
-            {/* ================================================================= */}
-            {/* VIEW B: REALISTIC EXPLORE JOBS FEED MOCKUP */}
-            {/* ================================================================= */}
-            {activePreviewPage === 'jobs' && (
-              <div className="space-y-5">
-                
-                {/* Search Bar */}
-                <div className="bg-slate-900 border border-slate-800 p-3 rounded-2xl flex flex-col sm:flex-row items-center gap-2">
-                  <div className="flex items-center space-x-2 flex-1 px-2 text-slate-400 text-xs w-full">
-                    <Search className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Search 1,450+ verified Pakistani and remote jobs...</span>
-                  </div>
-                  <button className="px-4 py-2 bg-emerald-500 text-slate-950 font-black text-xs rounded-xl w-full sm:w-auto">
-                    Find Jobs
-                  </button>
-                </div>
-
-                {placement === 'popup-modal' && renderActualAdComponent('Jobs Feed Lightbox Modal')}
-
-                {/* Jobs Feed Grid with Inline Ad */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  
-                  {/* Left Column: Job Cards + Inline Ad */}
-                  <div className="lg:col-span-2 space-y-3">
-                    
-                    {/* Simulated Job Card 1 */}
-                    <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-white">Senior React & Next.js Engineer</span>
-                        <span className="text-xs font-mono font-bold text-emerald-400">$3,500 - $5,000 / mo</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 flex items-center space-x-2">
-                        <span>DevsHub Global</span>
-                        <span>•</span>
-                        <span>📍 Remote (Pakistan / US Hours)</span>
-                      </div>
-                    </div>
-
-                    {/* AD DISPLAYED DIRECTLY INLINE BETWEEN JOBS */}
-                    {placement === 'feed-inline' && (
-                      <div className="py-1">
-                        {renderActualAdComponent('Between Job Cards')}
-                      </div>
-                    )}
-
-                    {/* Simulated Job Card 2 */}
-                    <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-white">DevOps & Cloud Architect (AWS)</span>
-                        <span className="text-xs font-mono font-bold text-indigo-300">PKR 350,000 - 500,000</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 flex items-center space-x-2">
-                        <span>TechLogix Lahore</span>
-                        <span>•</span>
-                        <span>📍 On-site Gulberg III, Lahore</span>
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Right Column: Sidebar */}
-                  <div className="space-y-4">
-                    {placement === 'sidebar' ? (
-                      renderActualAdComponent('Jobs Feed Filter Sidebar')
-                    ) : (
-                      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 text-xs">
-                        <div className="font-bold text-white flex items-center space-x-2">
-                          <Filter className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Search Filters</span>
-                        </div>
-                        <div className="space-y-1.5 text-slate-400 text-[11px]">
-                          <label className="flex items-center space-x-2">
-                            <input type="checkbox" checked readOnly className="rounded" />
-                            <span>Remote / Work from Home</span>
-                          </label>
-                          <label className="flex items-center space-x-2">
-                            <input type="checkbox" checked readOnly className="rounded" />
-                            <span>USD / Foreign Currency Contracts</span>
-                          </label>
-                          <label className="flex items-center space-x-2">
-                            <input type="checkbox" readOnly className="rounded" />
-                            <span>Government FPSC / PPSC BPS-17+</span>
-                          </label>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                </div>
-
-              </div>
-            )}
-
-            {/* ================================================================= */}
-            {/* VIEW C: ATS CV BUILDER PAGE MOCKUP */}
-            {/* ================================================================= */}
-            {activePreviewPage === 'cv' && (
-              <div className="space-y-5">
-                <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <h3 className="text-sm font-black text-white">ATS Resume Score: 94 / 100</h3>
-                    <p className="text-xs text-slate-400">Optimized for Pakistani IT & Gulf Relocation hiring ATS.</p>
-                  </div>
-                  <div className="px-3 py-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold">
-                    Export PDF
-                  </div>
-                </div>
-
-                {placement === 'popup-modal' && renderActualAdComponent('CV Builder Popup')}
-                {placement === 'feed-inline' && renderActualAdComponent('CV Builder Template Carousel')}
-                {placement === 'sidebar' && renderActualAdComponent('CV Builder Sidebar')}
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-1">
-                    <div className="font-bold text-white">Executive faang template</div>
-                    <div className="text-[10px] text-slate-500">2-Column Minimalist ATS Format</div>
-                  </div>
-                  <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-1">
-                    <div className="font-bold text-white">Gulf Healthcare & Engineering</div>
-                    <div className="text-[10px] text-slate-500">MOH / DHA UAE Verified Layout</div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ================================================================= */}
-            {/* VIEW D: USER DASHBOARD MOCKUP */}
-            {/* ================================================================= */}
-            {activePreviewPage === 'dashboard' && (
+            {/* Job Alerts Page Context */}
+            {placement !== 'sms-broadcast' && effectiveRenderPage === 'alerts' && (
               <div className="space-y-4">
-                <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-black text-white">Candidate Account Dashboard</div>
-                    <div className="text-xs text-slate-400">3 Submitted Applications • 1 Shortlisted Interview</div>
+                <div className="text-center space-y-1">
+                  <h2 className="text-sm sm:text-base font-bold text-white">Job Alerts &amp; Notifications</h2>
+                  <p className="text-[11px] text-slate-400">Daily and weekly role alerts via Email and WhatsApp.</p>
+                </div>
+
+                {placement === 'popup-modal' && renderActualAdComponent('Job Alerts Page')}
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                  <div className="text-xs font-semibold text-white">Create Keyword Alert</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300">
+                      Software Engineer, Remote
+                    </div>
+                    <div className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300">
+                      candidate@example.com
+                    </div>
                   </div>
-                  <span className="px-2.5 py-1 bg-indigo-500/20 text-indigo-300 rounded-lg text-xs font-bold">
-                    Pro Verified
+                </div>
+
+                {placement === 'feed-inline' && renderActualAdComponent('Job Alerts Page')}
+                {placement === 'sidebar' && <div className="max-w-sm mx-auto">{renderActualAdComponent('Job Alerts Page')}</div>}
+              </div>
+            )}
+
+            {/* Jobs & Home (and All Pages representative view) */}
+            {placement !== 'sms-broadcast' && effectiveRenderPage === 'jobs' && (
+              <div className="space-y-3.5">
+                <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 px-1.5 text-slate-400 text-[11px] truncate">
+                    <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">Search verified jobs across Pakistan &amp; remote...</span>
+                  </div>
+                  <span className="px-3 py-1 bg-emerald-500 text-slate-950 font-bold text-[11px] rounded-lg shrink-0">
+                    Search
                   </span>
                 </div>
 
-                {placement === 'popup-modal' && renderActualAdComponent('Dashboard Lightbox')}
-                {placement === 'feed-inline' && renderActualAdComponent('Dashboard Stream')}
-                {placement === 'sidebar' && renderActualAdComponent('Dashboard Activity Widget')}
-              </div>
-            )}
+                {placement === 'popup-modal' && renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}
 
-            {/* ================================================================= */}
-            {/* VIEW E: ALL PAGES (ENTIRE SITE) MOCKUP */}
-            {placement !== 'sms-broadcast' && activePreviewPage === 'all' && placement !== 'top-header' && placement !== 'top-header-mini-bar' && placement !== 'promo-discount-banner' && placement !== 'dynamic-announcement-card' && (
-              <div className="space-y-4">
-                <div className="text-xs text-slate-400 text-center">
-                  Ad appears across all pages in <strong>{getPlacementDisplayName(placement)}</strong>.
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2 space-y-2.5">
+                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white truncate">Senior React &amp; Next.js Engineer</span>
+                        <span className="text-[11px] font-mono text-emerald-400 shrink-0 tabular-nums">$3,500/mo</span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">DevsHub Global · Remote</div>
+                    </div>
+
+                    {placement === 'feed-inline' && renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}
+
+                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white truncate">DevOps Cloud Architect</span>
+                        <span className="text-[11px] font-mono text-slate-300 shrink-0 tabular-nums">PKR 350k</span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">TechLogix · Lahore</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {placement === 'sidebar' ? (
+                      renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))
+                    ) : (
+                      <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2 text-[11px]">
+                        <div className="font-semibold text-white flex items-center gap-1.5">
+                          <Filter className="w-3 h-3 text-emerald-400" />
+                          <span>Filters</span>
+                        </div>
+                        <div className="space-y-1 text-slate-400">
+                          <div>• Remote Roles</div>
+                          <div>• USD Contracts</div>
+                          <div>• Govt BPS-17+</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {renderActualAdComponent('All Pages')}
               </div>
             )}
 
-            {/* FLOATING TOAST NOTIFICATION RENDER (Bottom-Right corner of canvas) */}
+            {/* CV Builder Page Context */}
+            {placement !== 'sms-broadcast' && effectiveRenderPage === 'cv' && (
+              <div className="space-y-3.5">
+                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-white">ATS Resume Builder</h3>
+                    <p className="text-[11px] text-slate-400">Formatted for local and international ATS screening.</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-lg text-[11px] font-semibold shrink-0">
+                    Export PDF
+                  </span>
+                </div>
+
+                {placement === 'popup-modal' && renderActualAdComponent('CV Builder Page')}
+                {placement === 'feed-inline' && renderActualAdComponent('CV Builder Page')}
+                {placement === 'sidebar' && renderActualAdComponent('CV Builder Page')}
+
+                <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                  <div className="p-2.5 bg-slate-900/70 rounded-xl border border-slate-800">
+                    <div className="font-semibold text-white">Modern Executive</div>
+                    <div className="text-slate-400">2-Column ATS Layout</div>
+                  </div>
+                  <div className="p-2.5 bg-slate-900/70 rounded-xl border border-slate-800">
+                    <div className="font-semibold text-white">Engineering &amp; Gulf</div>
+                    <div className="text-slate-400">Structured Technical CV</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* User Dashboard Context */}
+            {placement !== 'sms-broadcast' && effectiveRenderPage === 'dashboard' && (
+              <div className="space-y-3.5">
+                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between">
+                  <div>
+                    <div className="text-xs sm:text-sm font-bold text-white">Candidate Dashboard</div>
+                    <div className="text-[11px] text-slate-400">Applications · Saved Jobs · Alerts</div>
+                  </div>
+                </div>
+                {placement === 'popup-modal' && renderActualAdComponent('User Dashboard')}
+                {placement === 'feed-inline' && renderActualAdComponent('User Dashboard')}
+                {placement === 'sidebar' && renderActualAdComponent('User Dashboard')}
+              </div>
+            )}
+
+            {/* Job Details Modal Context */}
+            {placement !== 'sms-broadcast' && effectiveRenderPage === 'detail-modal' && (
+              <div className="space-y-3.5">
+                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
+                  <div className="text-xs sm:text-sm font-bold text-white">Job Details Dialog</div>
+                  <div className="text-[11px] text-slate-400">Full-Stack Developer · Islamabad · PKR 250k – 350k</div>
+                </div>
+                {placement === 'popup-modal' && renderActualAdComponent('Job Details Popup')}
+                {placement === 'feed-inline' && renderActualAdComponent('Job Details Popup')}
+                {placement === 'sidebar' && renderActualAdComponent('Job Details Popup')}
+              </div>
+            )}
+
+            {/* Floating Toast Placement */}
             {placement === 'toast-float' && (
-              <div className="pt-4">
-                {renderActualAdComponent(getPageDisplayName(activePreviewPage as any))}
-              </div>
+              <div className="pt-2">{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
             )}
-
           </div>
 
-          {/* Footer Bar inside Mockup */}
-          <div className="bg-slate-900 px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500 flex items-center justify-between">
-            <span>© 2026 HybridJobs Pakistan • Ad Placement Preview</span>
-            <span className="text-emerald-400 font-bold">Live Preview</span>
+          <div className="bg-slate-900 px-3.5 py-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+            <span>{getPlacementDisplayName(placement)}</span>
+            <span className="text-emerald-400 font-semibold">Live Preview</span>
           </div>
-
         </div>
-
       </div>
-
     </div>
   );
 };

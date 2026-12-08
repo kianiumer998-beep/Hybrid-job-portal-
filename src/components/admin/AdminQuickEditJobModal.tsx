@@ -509,6 +509,31 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
                 />
               </div>
 
+              {/* Region */}
+              <div className={`p-4 rounded-xl border transition-all ${bulkFields.applyRegion ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/50 border-slate-800'}`}>
+                <label className="flex items-center space-x-2 cursor-pointer mb-2">
+                  <input
+                    type="checkbox"
+                    checked={bulkFields.applyRegion}
+                    onChange={(e) => setBulkFields(p => ({ ...p, applyRegion: e.target.checked }))}
+                    className="w-4 h-4 rounded text-amber-500"
+                  />
+                  <span className="font-bold text-slate-200">Set Location Region</span>
+                </label>
+                <select
+                  disabled={!bulkFields.applyRegion}
+                  value={bulkFields.region}
+                  onChange={(e) => setBulkFields(p => ({ ...p, region: e.target.value as Region }))}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold disabled:opacity-40"
+                >
+                  <option value="Pakistan">Pakistan</option>
+                  <option value="Gulf / Middle East">Gulf / Middle East</option>
+                  <option value="International Remote">International Remote</option>
+                  <option value="Europe / UK">Europe / UK</option>
+                  <option value="North America">North America</option>
+                </select>
+              </div>
+
               {/* Province / Region */}
               <div className={`p-4 rounded-xl border transition-all ${bulkFields.applyProvince ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/50 border-slate-800'}`}>
                 <label className="flex items-center space-x-2 cursor-pointer mb-2">
@@ -518,7 +543,7 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
                     onChange={(e) => setBulkFields(p => ({ ...p, applyProvince: e.target.checked }))}
                     className="w-4 h-4 rounded text-amber-500"
                   />
-                  <span className="font-bold text-slate-200">Set Province / Region</span>
+                  <span className="font-bold text-slate-200">Set Province / State</span>
                 </label>
                 <select
                   disabled={!bulkFields.applyProvince}
@@ -531,7 +556,43 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
                   ))}
                   <option value="Islamabad Capital Territory">Islamabad Capital Territory</option>
                   <option value="Gulf / Middle East">Gulf / Middle East</option>
+                  <option value="Remote / Global">Remote / Global</option>
                 </select>
+              </div>
+
+              {/* City */}
+              <div className={`p-4 rounded-xl border transition-all ${bulkFields.applyCity ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/50 border-slate-800'}`}>
+                <label className="flex items-center space-x-2 cursor-pointer mb-2">
+                  <input
+                    type="checkbox"
+                    checked={bulkFields.applyCity}
+                    onChange={(e) => setBulkFields(p => ({ ...p, applyCity: e.target.checked }))}
+                    className="w-4 h-4 rounded text-amber-500"
+                  />
+                  <span className="font-bold text-slate-200">Set City / Location</span>
+                </label>
+                <input
+                  type="text"
+                  list="bulk-location-cities-list"
+                  disabled={!bulkFields.applyCity}
+                  value={bulkFields.city}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    const detectedProvince = getProvinceForCity(nextCity.trim(), locationCatalog);
+                    setBulkFields(p => ({
+                      ...p,
+                      city: nextCity,
+                      ...(detectedProvince ? { province: detectedProvince, applyProvince: true } : {})
+                    }));
+                  }}
+                  placeholder="e.g. Lahore, Karachi, Islamabad, Dubai..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold disabled:opacity-40"
+                />
+                <datalist id="bulk-location-cities-list">
+                  {Array.from(new Set(locationCatalog.flatMap((loc) => loc.cities.map((c) => typeof c === 'string' ? c : c.name)))).map((cityName) => (
+                    <option key={cityName} value={cityName} />
+                  ))}
+                </datalist>
               </div>
 
               {/* Featured & Urgent Badges */}

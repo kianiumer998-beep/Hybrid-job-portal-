@@ -204,11 +204,18 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['all']);
   const [isTargetPagesDropdownOpen, setIsTargetPagesDropdownOpen] = useState<boolean>(false);
   const targetPagesDropdownRef = useRef<HTMLDivElement>(null);
+  const [isTimeframeDropdownOpen, setIsTimeframeDropdownOpen] = useState<boolean>(false);
+  const timeframeDropdownRef = useRef<HTMLDivElement>(null);
+  const [formErrorNotice, setFormErrorNotice] = useState<string | null>(null);
+  const [pendingDeleteAd, setPendingDeleteAd] = useState<Advertisement | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (targetPagesDropdownRef.current && !targetPagesDropdownRef.current.contains(event.target as Node)) {
         setIsTargetPagesDropdownOpen(false);
+      }
+      if (timeframeDropdownRef.current && !timeframeDropdownRef.current.contains(event.target as Node)) {
+        setIsTimeframeDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -233,7 +240,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   // Creative Content
   const [formHeadline, setFormHeadline] = useState<string>('');
   const [formBodyText, setFormBodyText] = useState<string>('');
-  const [formImageUrl, setFormImageUrl] = useState<string>('https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=1200&auto=format&fit=crop&q=80');
+  const [formImageUrl, setFormImageUrl] = useState<string>('');
   const [formCtaText, setFormCtaText] = useState<string>('Learn More');
   const [formCtaUrl, setFormCtaUrl] = useState<string>('#jobs');
   const [formBadgeText, setFormBadgeText] = useState<string>('Featured Partner');
@@ -247,9 +254,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formSmsAudience, setFormSmsAudience] = useState<'All Registered Users' | 'Pro Subscribers Only' | 'Job Seekers' | 'Employers'>('All Registered Users');
   const [formSmsRecipientsCount, setFormSmsRecipientsCount] = useState<number>(2500);
 
-  // Live Context Preview mode switcher: 'context' (Full Portal Simulation) | 'card' (Isolated Card)
-  const [previewDisplayMode, setPreviewDisplayMode] = useState<'context' | 'card'>('context');
-  const [selectedContextPage, setSelectedContextPage] = useState<string>('alerts');
   const [isSubmittingCampaign, setIsSubmittingCampaign] = useState<boolean>(false);
   const [useSubscriptionCredit, setUseSubscriptionCredit] = useState<boolean>(false);
   const [campaignDraftSeed, setCampaignDraftSeed] = useState<string>(
@@ -384,20 +388,91 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setFormTheme(preset.theme);
   };
 
+  const fillQuickSampleCreative = () => {
+    setFormErrorNotice(null);
+    const placementSample: Record<AdPlacement, { headline: string; body: string; cta: string; badge: string }> = {
+      'top-header': {
+        headline: 'Hiring Senior Full-Stack & Cloud Engineers | Remote & Islamabad',
+        body: 'Competitive USD & PKR packages with fast 48-hour technical screening.',
+        cta: 'Apply Now',
+        badge: 'Featured Employer'
+      },
+      'top-header-mini-bar': {
+        headline: 'Now Hiring Remote React & Node.js Developers',
+        body: 'Fast-track interviews open this week.',
+        cta: 'View Jobs',
+        badge: 'Hiring'
+      },
+      'feed-inline': {
+        headline: '2026 Tech Fellowship & Direct Career Placement Open',
+        body: 'Verified hiring partners across Lahore, Karachi, Islamabad, and remote Gulf teams.',
+        cta: 'Explore Roles',
+        badge: 'Verified Partner'
+      },
+      'popup-modal': {
+        headline: 'Priority Applications Open — Cloud & AI Engineering Cohort',
+        body: 'Apply directly for verified remote and on-site engineering positions.',
+        cta: 'View Opportunities',
+        badge: 'Priority Notice'
+      },
+      'toast-float': {
+        headline: 'New Remote Roles Posted Today',
+        body: 'Explore verified engineering & product positions open now.',
+        cta: 'Check Jobs',
+        badge: 'Instant Alert'
+      },
+      'sidebar': {
+        headline: 'Stand Out to Top Recruiters',
+        body: 'Get priority visibility with our verified ATS resume review.',
+        cta: 'Learn More',
+        badge: 'Sponsored'
+      },
+      'sms-broadcast': {
+        headline: 'Weekly Career Digest',
+        body: 'HybridJobs Alert: Verified remote & Islamabad roles posted today. Apply at hybridjobs.pk/jobs',
+        cta: 'Apply Now',
+        badge: 'SMS Alert'
+      },
+      'promo-discount-banner': {
+        headline: 'Limited-Time Career & Training Offer',
+        body: 'Save on verified certification tracks and priority hiring referrals.',
+        cta: 'Claim Offer',
+        badge: 'Special Offer'
+      },
+      'dynamic-announcement-card': {
+        headline: 'National Hiring & Recruitment Drive 2026',
+        body: 'Submit your updated profile for upcoming interviews across major cities.',
+        cta: 'Apply Now',
+        badge: 'Announcement'
+      }
+    };
+    const sample = placementSample[formPlacement] || placementSample['top-header'];
+    setFormHeadline(sample.headline.slice(0, headlineMax));
+    setFormBodyText(sample.body.slice(0, descMax));
+    setFormCtaText(sample.cta.slice(0, ctaMax));
+    setFormBadgeText(sample.badge.slice(0, badgeMax));
+    setFormCtaUrl('#jobs');
+  };
+
   // Image Upload helper
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      alert('Campaign image must be a PNG, JPEG, or WebP file.');
+      const msg = 'Campaign image must be a PNG, JPEG, or WebP file.';
+      setFormErrorNotice(msg);
+      setBannerNotice({ type: 'error', text: msg });
       e.target.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      alert('Campaign image must be smaller than 5 MB.');
+      const msg = 'Campaign image must be smaller than 5 MB.';
+      setFormErrorNotice(msg);
+      setBannerNotice({ type: 'error', text: msg });
       e.target.value = '';
       return;
     }
+    setFormErrorNotice(null);
     const reader = new FileReader();
     reader.onload = (event) => {
       if (event.target?.result) {
@@ -437,67 +512,73 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingCampaign) return;
+    setFormErrorNotice(null);
+
+    const failValidation = (msg: string) => {
+      setFormErrorNotice(msg);
+      setBannerNotice({ type: 'error', text: msg });
+    };
 
     if (!formHeadline.trim()) {
-      alert('Please enter a headline or message for your campaign.');
+      failValidation('Please enter a campaign headline before submitting.');
       return;
     }
     if (textLimits.enabled !== false) {
       if (formHeadline.length > headlineMax) {
-        alert(`Campaign headline exceeds maximum allowed length of ${headlineMax} characters (current: ${formHeadline.length}). Please shorten your headline.`);
+        failValidation(`Headline exceeds ${headlineMax} characters (currently ${formHeadline.length}).`);
         return;
       }
       if (formBodyText.length > descMax) {
-        alert(`Body description exceeds maximum allowed length of ${descMax} characters (current: ${formBodyText.length}). Please shorten your description.`);
+        failValidation(`Description exceeds ${descMax} characters (currently ${formBodyText.length}).`);
         return;
       }
       if (formBadgeText.length > badgeMax) {
-        alert(`Badge label exceeds maximum allowed length of ${badgeMax} characters (current: ${formBadgeText.length}). Please shorten your badge text.`);
+        failValidation(`Badge label exceeds ${badgeMax} characters (currently ${formBadgeText.length}).`);
         return;
       }
       if (formCtaText.length > ctaMax) {
-        alert(`CTA button text exceeds maximum allowed length of ${ctaMax} characters (current: ${formCtaText.length}). Please shorten your CTA text.`);
+        failValidation(`CTA button text exceeds ${ctaMax} characters (currently ${formCtaText.length}).`);
         return;
       }
     }
     if (!selectedCampaignPurchase && !selectedPlacementOpt?.isEnabled) {
-      alert('This campaign placement is currently disabled by the administrator. Please select an available placement.');
+      failValidation('This campaign placement is currently disabled. Please select an available placement.');
       return;
     }
     const minimumDurationHours = Math.max(1, Math.floor(Number(selectedPlacementOpt?.minDurationHours) || 1));
     if (!selectedCampaignPurchase && costCalculation.durationHours < minimumDurationHours) {
-      alert(`The minimum campaign duration for this placement is ${minimumDurationHours} hour(s). Please choose a longer duration.`);
+      failValidation(`Minimum campaign duration for this placement is ${minimumDurationHours} hour(s).`);
       return;
     }
     if (selectedDurationId === 'custom' && !customDurationAllowedForPlacement) {
-      alert('Custom Duration is not enabled by the administrator for this placement. Please select an available duration package.');
+      failValidation('Custom duration is not enabled for this placement. Please select a duration package.');
       return;
     }
     if (isAtCapacity) {
-      alert('All slots for this placement are currently reserved. Please try again after a slot becomes available.');
+      failValidation('All slots for this placement are currently reserved. Please try again later.');
       return;
     }
     if (formPlacement === 'promo-discount-banner' && (!Number.isInteger(formDiscountPercent) || formDiscountPercent < 1 || formDiscountPercent > 100)) {
-      alert('Please enter a discount between 1% and 100% for this promotional banner.');
+      failValidation('Please enter a discount between 1% and 100% for this promotional banner.');
       return;
     }
 
     if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
-      alert('Mini Bar destination must be a valid http(s) URL or an internal # route.');
+      failValidation('Mini Bar destination must be a valid http(s) URL or an internal # route.');
       return;
     }
 
     // 1. Mandatory image rule check (Mini Bar is intentionally text-only).
     if (formPlacement !== 'top-header-mini-bar' && campaignConfig.formRules.requireImage && !formImageUrl.trim()) {
-      alert('Admin policy requires an image / banner graphic for all self-serve campaigns.');
+      failValidation('An image or banner graphic is required for this campaign.');
       return;
     }
 
     // 2. Target page schedule and availability validation
     const pageValidation = validateCampaignTargetPages(formTargetPages, campaignConfig.portalPages);
     if (!pageValidation.valid) {
-      const reasonsList = pageValidation.blockedPages.map(p => `• ${p.name}: ${p.reason}`).join('\n');
-      alert(`Cannot submit campaign due to portal page restrictions:\n\n${reasonsList}\n\nPlease uncheck the restricted pages or select active pages.`);
+      const reasonsList = pageValidation.blockedPages.map(p => `${p.name}: ${p.reason}`).join(' · ');
+      failValidation(`Selected page unavailable (${reasonsList}). Please select active pages.`);
       return;
     }
 
@@ -689,92 +770,82 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const userCtr = totalUserImpressions > 0 ? ((totalUserClicks / totalUserImpressions) * 100).toFixed(2) : '0.00';
 
   return (
-    <div className="space-y-4 sm:space-y-6 text-white">
-      
-      {/* Wallet Balance & Financial Header Card */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border border-slate-800 rounded-xl sm:rounded-3xl p-3 sm:p-6 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
-        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-6">
-          <div className="space-y-1 sm:space-y-2">
-            <div className="flex items-center space-x-2">
-              <div className="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] sm:text-xs font-bold flex items-center space-x-1 sm:space-x-1.5">
-                <Megaphone className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                <span>Advertiser & Campaign Portal</span>
-              </div>
-              <span className="text-[10px] sm:text-xs text-slate-400 font-medium">Self-Service Ad Manager</span>
-            </div>
-            
-            <h2 className="text-base sm:text-3xl font-black text-white tracking-tight">
-              Promote Your Jobs, Academy & Services
+    <div className="space-y-5 text-white">
+      {/* Clean Executive Header & Wallet Strip */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight">
+              Campaign Manager
             </h2>
-            <p className="text-[11px] sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
-              Launch targeted banners, job feed cards, modal lightboxes, and SMS text message broadcasts using only the packages and settings enabled by the administrator.
+            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+              Launch banners, feed cards, popups, and SMS broadcasts with transparent live pricing and placement previews.
             </p>
           </div>
 
-          {/* User Wallet Balance Box */}
-          <div className="bg-slate-900/90 border border-slate-700/80 rounded-xl sm:rounded-2xl p-3 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-5 w-full lg:w-auto backdrop-blur-md">
-            <div className="space-y-0.5 sm:space-y-1">
-              <div className="text-[10px] sm:text-[11px] uppercase font-bold tracking-wider text-slate-400 flex items-center space-x-1 sm:space-x-1.5">
-                <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+          {/* Wallet Summary & Primary Actions */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 bg-slate-950/70 border border-slate-800 rounded-xl p-3 sm:px-4 sm:py-3 w-full lg:w-auto">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-emerald-400" />
                 <span>My Wallet Balance</span>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-emerald-400 flex items-baseline space-x-1">
-                <span>PKR</span>
-                <span>{walletBalance.toLocaleString()}</span>
+              <div className="text-xl sm:text-2xl font-bold text-emerald-400 font-mono tabular-nums mt-0.5">
+                PKR {walletBalance.toLocaleString()}
               </div>
-              <div className="text-[10px] sm:text-[11px] text-slate-400">
-                Available wallet balance
-              </div>
-              <div className="text-[11px] font-bold text-amber-300">
-                Held in campaign escrow: PKR {walletEscrowBalance.toLocaleString()}
-              </div>
+              {walletEscrowBalance > 0 && (
+                <div className="text-[11px] font-medium text-amber-300 font-mono tabular-nums">
+                  Escrow held: PKR {walletEscrowBalance.toLocaleString()}
+                </div>
+              )}
             </div>
 
-            <div className="flex sm:flex-col gap-1.5 sm:gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2 shrink-0">
               <button
+                type="button"
                 onClick={() => {
                   setDepositAmountInput(2500);
                   setIsDepositModalOpen(true);
                 }}
-                className="flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs shadow-md sm:shadow-lg shadow-emerald-500/20 flex items-center justify-center space-x-1 sm:space-x-1.5 transition-all cursor-pointer active:scale-95"
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <Plus className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Deposit Funds</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => changeActiveSubTab('create')}
-                className="flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md sm:shadow-lg shadow-indigo-600/20 flex items-center justify-center space-x-1 sm:space-x-1.5 transition-all cursor-pointer active:scale-95"
+                className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-200" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>New Campaign</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Aggregate KPI Strip */}
-        <div className="grid grid-cols-4 gap-1.5 sm:gap-3 pt-3 sm:pt-6 mt-3 sm:mt-6 border-t border-slate-800/80 text-xs">
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
-            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Total Campaigns</div>
-            <div className="text-xs sm:text-lg font-black text-white mt-0.5">{userAds.length}</div>
+        {/* Clean 4-Column Stat Strip (No nested boxes) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3.5 border-t border-slate-800/80 text-xs">
+          <div>
+            <div className="text-slate-400 text-[11px] font-medium">Total Campaigns</div>
+            <div className="text-base sm:text-lg font-bold text-white mt-0.5 font-mono tabular-nums">{userAds.length}</div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
-            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Active Running</div>
-            <div className="text-xs sm:text-lg font-black text-emerald-400 mt-0.5">
+          <div>
+            <div className="text-slate-400 text-[11px] font-medium">Active Running</div>
+            <div className="text-base sm:text-lg font-bold text-emerald-400 mt-0.5 font-mono tabular-nums">
               {userAds.filter((a) => a.status === 'active').length}
             </div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
-            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Impressions</div>
-            <div className="text-xs sm:text-lg font-black text-indigo-300 mt-0.5 truncate">{totalUserImpressions.toLocaleString()}</div>
+          <div>
+            <div className="text-slate-400 text-[11px] font-medium">Total Impressions</div>
+            <div className="text-base sm:text-lg font-bold text-white mt-0.5 font-mono tabular-nums">{totalUserImpressions.toLocaleString()}</div>
           </div>
-          <div className="bg-slate-950/60 rounded-lg sm:rounded-xl p-1.5 sm:p-3 border border-slate-800 text-center sm:text-left">
-            <div className="text-slate-400 text-[9px] sm:text-[11px] font-semibold truncate">Clicks (CTR)</div>
-            <div className="text-xs sm:text-lg font-black text-amber-300 mt-0.5 truncate">{totalUserClicks.toLocaleString()} ({userCtr}%)</div>
+          <div>
+            <div className="text-slate-400 text-[11px] font-medium">Clicks &amp; CTR</div>
+            <div className="text-base sm:text-lg font-bold text-amber-300 mt-0.5 font-mono tabular-nums">
+              {totalUserClicks.toLocaleString()} ({userCtr}%)
+            </div>
           </div>
         </div>
       </div>
@@ -1369,13 +1440,11 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           </button>
 
                           <button
-                            onClick={() => {
-                              if (confirm(`Are you sure you want to delete campaign "${ad.title}"?`)) {
-                                onDeleteCampaign(ad.id);
-                              }
-                            }}
+                            type="button"
+                            onClick={() => setPendingDeleteAd(ad)}
                             className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl transition-all cursor-pointer"
                             title="Delete campaign"
+                            aria-label={`Delete campaign ${ad.title}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1438,788 +1507,892 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       {/* ========================================================================= */}
       {/* SUB-TAB 2: CREATE & SUBMIT CAMPAIGN WIZARD */}
       {/* ========================================================================= */}
-      {activeSubTab === 'create' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
-          {/* Left Form (8 Cols) */}
-          <div className="lg:col-span-7 space-y-4 sm:space-y-6">
-            <form onSubmit={handleCreateSubmit} className="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl space-y-3.5 sm:space-y-6">
-              
-              <div className="border-b border-slate-800 pb-3 sm:pb-4 flex items-center justify-between">
-                <div>
-                  <h3 className="text-base sm:text-lg font-black text-white flex items-center space-x-2">
-                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
-                    <span>Create &amp; Launch Advertisement</span>
-                  </h3>
-                  <p className="text-[11px] sm:text-xs text-slate-400">
-                    Configure your placement, timeframe, and creative assets. Pricing updates dynamically.
-                  </p>
-                </div>
+      {activeSubTab === 'create' && (() => {
+        const selectedPresetObj = availableDurationPresets.find((p) => p.id === selectedDurationId);
+        const selectedTimeframeLabel =
+          selectedDurationId === 'custom'
+            ? `Custom (${customDurationValue} ${customDurationUnit})`
+            : selectedPresetObj?.label || costCalculation.durationDisplay;
 
-                <div className="text-right">
-                  <div className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-bold">Your Wallet Balance</div>
-                  <div className="text-xs sm:text-sm font-black text-emerald-400 font-mono">
-                    PKR {walletBalance.toLocaleString()}
+        const selectedPagesSummary =
+          formPlacement === 'sms-broadcast'
+            ? 'Direct Mobile SMS Recipients'
+            : formTargetPages.includes('all')
+            ? 'All Pages (Entire Site)'
+            : formTargetPages.map((id) => campaignConfig.portalPages.find((p) => p.id === id)?.name || getPageDisplayName(id)).join(', ');
+
+        const computeCostForPages = (candidatePages: AdTargetPage[]) =>
+          calculateCampaignCost(
+            pricingConfig,
+            resolvedDurationUnit,
+            resolvedDurationValue,
+            formPlacement,
+            candidatePages,
+            formType === 'sms' ? formSmsRecipientsCount : 0,
+            {
+              campaignConfig,
+              durationPresetId: selectedDurationId
+            }
+          );
+
+        const computeCostForPreset = (presetId: string) =>
+          calculateCampaignCost(
+            pricingConfig,
+            resolvedDurationUnit,
+            resolvedDurationValue,
+            formPlacement,
+            formTargetPages,
+            formType === 'sms' ? formSmsRecipientsCount : 0,
+            {
+              campaignConfig,
+              durationPresetId: presetId
+            }
+          );
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Form (7 Cols) */}
+            <div className="lg:col-span-7 space-y-4">
+              <form
+                onSubmit={handleCreateSubmit}
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5"
+              >
+                {/* Form Header */}
+                <div className="border-b border-slate-800 pb-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-white">Create Ad Campaign</h3>
+                    <p className="text-xs text-slate-400">
+                      Select placement, pages, timeframe, and copy. Pricing updates automatically.
+                    </p>
                   </div>
-                </div>
-              </div>
 
-              {/* 1. Optional Quick Presets Bar (Admin Controlled) */}
-              {campaignConfig.formRules.showFastTrackPresets === true && (
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                    <span>🚀 Fast-Track with Verified Templates</span>
-                    <span className="text-[10px] text-slate-400">One-click auto-fill</span>
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                    {AD_BANNER_PRESETS.slice(0, 6).map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleApplyPreset(preset)}
-                        className="p-2 sm:p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-all cursor-pointer group"
-                      >
-                        <div className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
-                        <div className="text-[9px] sm:text-[10px] text-slate-400">{preset.category}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 2. Format & Placement Selector */}
-              <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2 sm:gap-4`}>
-                {campaignConfig.formRules.showCampaignFormat !== false && (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300">Ad Format</label>
-                    <select
-                      disabled={Boolean(selectedCampaignPurchase)}
-                      value={formType}
-                      onChange={(e) => {
-                        const t = e.target.value as AdType;
-                        setFormType(t);
-                        if (t === 'popup') setFormPlacement('popup-modal');
-                        else if (t === 'notification') setFormPlacement('toast-float');
-                        else if (t === 'sms') setFormPlacement('sms-broadcast');
-                        else if (t === 'text') setFormPlacement('sidebar');
-                        else setFormPlacement('top-header');
-                      }}
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={fillQuickSampleCreative}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <option value="banner">🖼️ Banner Ad</option>
-                      <option value="popup">📢 Pop-up Window Ad</option>
-                      <option value="notification">🔔 Corner Alert Notification</option>
-                      <option value="text">📝 Sidebar Text Card</option>
-                      <option value="sms">📱 Direct Mobile SMS</option>
-                    </select>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Ad Placement (Where Your Ad Shows)</label>
-                  <select
-                    disabled={Boolean(selectedCampaignPurchase)}
-                    value={formPlacement}
-                    onChange={(e) => {
-                      const nextPlacement = e.target.value as AdPlacement;
-                      const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
-                      setFormPlacement(nextPlacement);
-
-                      // Auto-derive format medium when hidden or changing slots
-                      if (nextPlacement === 'popup-modal') {
-                        setFormType('popup');
-                      } else if (nextPlacement === 'toast-float') {
-                        setFormType('notification');
-                      } else if (nextPlacement === 'sms-broadcast') {
-                        setFormType('sms');
-                      } else if (nextPlacement === 'sidebar') {
-                        setFormType('text');
-                      } else {
-                        setFormType('banner');
-                      }
-
-                      if (nextPlacement === 'promo-discount-banner' || nextPlacement === 'dynamic-announcement-card') {
-                        setFormType('banner');
-                      }
-                      if (nextPlacement === 'top-header-mini-bar') {
-                        setFormImageUrl('');
-                        setFormType('banner');
-                      }
-                      const allowedPageIds = getAllowedPageIdsForPlacement(nextPlacement, nextPlacementOption);
-                      if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
-                        setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {campaignConfig.placementOptions.filter(p => p.isEnabled).map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.name}
-                      </option>
-                    ))}
-                    {campaignConfig.placementOptions.filter(p => p.isEnabled).length === 0 && (
-                      <option value={formPlacement} disabled>No placements available</option>
-                    )}
-                  </select>
-                  {selectedPlacementOpt?.description && (
-                    <p className="text-[11px] text-slate-400 leading-snug">{selectedPlacementOpt.description}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Slot Availability & Real-Time Booking Timeline Card */}
-              {campaignConfig.formRules.showLiveSlotAvailability !== false && (
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex items-center space-x-2">
-                    <Calendar className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-black text-white">Live Slot Schedule & Availability:</span>
-                  </div>
-
-                  <div className="flex items-center space-x-2">
-                    {hasPlacementSlotLimit && (
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${isAtCapacity ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'}`}>
-                        {placementSlotsRemaining} / {placementSlotLimit} slots available
-                      </span>
-                    )}
-                    {isPlacementFree && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 uppercase">
-                        🎉 100% Free Placement!
-                      </span>
-                    )}
-                    {isAtCapacity ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">All slots reserved</span>
-                    ) : isRunningNow ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        Active Campaign Running
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        Open for Booking
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Booked Date Ranges Visualizer */}
-                {occupiedRanges.length > 0 ? (
-                  <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                    <div className="text-[11px] font-semibold text-slate-400">
-                      Reserved / Occupied Booking Windows:
+                      Auto-fill Sample
+                    </button>
+                    <div className="text-right hidden sm:block">
+                      <div className="text-[11px] text-slate-400">Wallet</div>
+                      <div className="text-xs font-bold text-emerald-400 font-mono tabular-nums">
+                        PKR {walletBalance.toLocaleString()}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {occupiedRanges.map((r, i) => (
-                        <div
-                          key={i}
-                          className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono text-slate-300 flex items-center space-x-1.5"
+                  </div>
+                </div>
+
+                {/* 1. Optional Quick Presets Bar (Admin Controlled) */}
+                {campaignConfig.formRules.showFastTrackPresets === true && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-200">Verified Templates</span>
+                      <span className="text-[11px] text-slate-400">One-click auto-fill</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {AD_BANNER_PRESETS.slice(0, 6).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleApplyPreset(preset)}
+                          className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition-colors cursor-pointer group"
                         >
-                          <Clock className="w-3 h-3 text-amber-400" />
-                          <span>{r.startDate} ➔ {r.endDate}</span>
-                          <span className="text-[9px] text-slate-500">({r.title})</span>
-                        </div>
+                          <div className="text-xs font-semibold text-white group-hover:text-emerald-400 line-clamp-1">{preset.name}</div>
+                          <div className="text-[11px] text-slate-400">{preset.category}</div>
+                        </button>
                       ))}
                     </div>
-                    <div className="text-[11px] font-bold text-emerald-400 pt-1">
-                      ✨ Next completely available open date begins on: <strong className="text-white font-mono">{nextOpenDate}</strong>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
-                    ✨ No reservations queued for this placement. Your campaign will launch <strong className="text-emerald-400">immediately</strong> upon submission!
                   </div>
                 )}
-                <p className="text-[10px] text-slate-500">Displayed slot counts are an estimate from visible campaigns. The server rechecks capacity before wallet payment is accepted.</p>
-              </div>
-              )}
 
-              {/* 3. Pages Where Your Ad Appears */}
-              <div className="space-y-2 relative" ref={targetPagesDropdownRef}>
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-300 flex items-center space-x-1.5">
-                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Pages Where Your Ad Appears</span>
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {formTargetPages.includes('all') ? 'All Pages (Entire Site)' : `${formTargetPages.length} Selected`}
-                  </span>
+                {/* 2. Format & Placement Selector */}
+                <div className="space-y-3">
+                  <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
+                    {campaignConfig.formRules.showCampaignFormat !== false && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-slate-300">Ad Format</label>
+                        <select
+                          disabled={Boolean(selectedCampaignPurchase)}
+                          value={formType}
+                          onChange={(e) => {
+                            const t = e.target.value as AdType;
+                            setFormType(t);
+                            const matchingEnabled = campaignConfig.placementOptions.find((p) => p.isEnabled && p.type === t);
+                            if (matchingEnabled) {
+                              setFormPlacement(matchingEnabled.id);
+                            } else if (t === 'popup') setFormPlacement('popup-modal');
+                            else if (t === 'notification') setFormPlacement('toast-float');
+                            else if (t === 'sms') setFormPlacement('sms-broadcast');
+                            else if (t === 'text') setFormPlacement('sidebar');
+                            else setFormPlacement('top-header');
+                          }}
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        >
+                          <option value="banner">Banner Ad</option>
+                          <option value="popup">Pop-up Window Ad</option>
+                          <option value="notification">Corner Notification</option>
+                          <option value="text">Sidebar Card</option>
+                          <option value="sms">Direct Mobile SMS</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-300">Ad Placement</label>
+                      <select
+                        disabled={Boolean(selectedCampaignPurchase)}
+                        value={formPlacement}
+                        onChange={(e) => {
+                          const nextPlacement = e.target.value as AdPlacement;
+                          const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
+                          setFormPlacement(nextPlacement);
+
+                          if (nextPlacement === 'popup-modal') setFormType('popup');
+                          else if (nextPlacement === 'toast-float') setFormType('notification');
+                          else if (nextPlacement === 'sms-broadcast') setFormType('sms');
+                          else if (nextPlacement === 'sidebar') setFormType('text');
+                          else setFormType('banner');
+
+                          if (nextPlacement === 'top-header-mini-bar') {
+                            setFormImageUrl('');
+                          }
+                          const allowedPageIds = getAllowedPageIdsForPlacement(nextPlacement, nextPlacementOption);
+                          if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
+                            setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
+                          }
+                        }}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        {campaignConfig.placementOptions.filter((p) => p.isEnabled).map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.name} {opt.isFreeOverride ? '(Free)' : `(${opt.multiplier}x)`}
+                          </option>
+                        ))}
+                        {campaignConfig.placementOptions.filter((p) => p.isEnabled).length === 0 && (
+                          <option value={formPlacement} disabled>No placements available</option>
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Clean Placement Description & Slot Status */}
+                  {campaignConfig.formRules.showLiveSlotAvailability !== false && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-300">
+                          {selectedPlacementOpt?.description || 'Live placement schedule check'}
+                        </span>
+                        <div className="flex items-center gap-2 font-medium shrink-0">
+                          {hasPlacementSlotLimit && (
+                            <span className={`font-mono tabular-nums ${isAtCapacity ? 'text-rose-300' : 'text-emerald-300'}`}>
+                              {placementSlotsRemaining}/{placementSlotLimit} slots
+                            </span>
+                          )}
+                          {isPlacementFree && <span className="text-emerald-400 font-semibold">Free Placement</span>}
+                          <span className={isAtCapacity ? 'text-rose-400' : isRunningNow ? 'text-amber-300' : 'text-emerald-400'}>
+                            {isAtCapacity ? 'Reserved' : isRunningNow ? 'Active Queue' : 'Available Now'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {occupiedRanges.length > 0 && (
+                        <div className="pt-1.5 border-t border-slate-800/80 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                          <span>Booked:</span>
+                          {occupiedRanges.slice(0, 3).map((r, i) => (
+                            <span key={i} className="font-mono text-slate-300">
+                              {r.startDate} → {r.endDate}
+                            </span>
+                          ))}
+                          <span className="text-emerald-400">Next open: <strong className="font-mono">{nextOpenDate}</strong></span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* SMS Specific Controls */}
+                  {formPlacement === 'sms-broadcast' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-300">Sender ID</label>
+                        <input
+                          type="text"
+                          maxLength={14}
+                          value={formSmsSenderId}
+                          onChange={(e) => setFormSmsSenderId(e.target.value)}
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-300">Audience Segment</label>
+                        <select
+                          value={formSmsAudience}
+                          onChange={(e) => setFormSmsAudience(e.target.value as any)}
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                        >
+                          <option value="All Registered Users">All Registered Users</option>
+                          <option value="Pro Subscribers Only">Pro Subscribers Only</option>
+                          <option value="Job Seekers">Job Seekers</option>
+                          <option value="Employers">Employers</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-300">Recipients Count</label>
+                        <input
+                          type="number"
+                          min={100}
+                          step={100}
+                          max={50000}
+                          disabled={Boolean(selectedCampaignPurchase)}
+                          value={formSmsRecipientsCount}
+                          onChange={(e) => setFormSmsRecipientsCount(Math.max(100, Number(e.target.value) || 100))}
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Dropdown Trigger Button */}
-                <button
-                  type="button"
-                  disabled={Boolean(selectedCampaignPurchase)}
-                  onClick={() => setIsTargetPagesDropdownOpen(prev => !prev)}
-                  className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                    isTargetPagesDropdownOpen
-                      ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-lg'
-                      : 'border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
-                      {formTargetPages.includes('all') ? (
-                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                          <span>All Pages (Entire Site)</span>
-                        </span>
-                      ) : (
-                        formTargetPages.map((pageId) => {
-                          const pageConfig = campaignConfig.portalPages.find(p => p.id === pageId);
-                          return (
-                            <span
-                              key={pageId}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
-                            >
-                              <span>{pageConfig?.name || pageId}</span>
-                            </span>
-                          );
-                        })
+                {/* 3. Pages Where Your Ad Appears (Accordion Dropdown with Live Price & Multiplier) */}
+                {formPlacement !== 'sms-broadcast' && (
+                  <div className="space-y-2" ref={targetPagesDropdownRef}>
+                    <div className="flex items-center justify-between text-xs">
+                      <label className="font-semibold text-slate-200 flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Pages Where Your Ad Appears</span>
+                      </label>
+                      <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                        Multiplier: {costCalculation.pageMultiplier}x
+                      </span>
+                    </div>
+
+                    <div className={`rounded-xl border transition-colors overflow-hidden ${isTargetPagesDropdownOpen ? 'border-emerald-500/70 bg-slate-950' : 'border-slate-800 bg-slate-950/70'}`}>
+                      <button
+                        type="button"
+                        disabled={Boolean(selectedCampaignPurchase)}
+                        onClick={() => {
+                          setIsTargetPagesDropdownOpen((prev) => !prev);
+                          setIsTimeframeDropdownOpen(false);
+                        }}
+                        aria-expanded={isTargetPagesDropdownOpen}
+                        className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/70 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-white truncate">{selectedPagesSummary}</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {formTargetPages.includes('all') ? 'Site-wide coverage' : `${formTargetPages.length} page${formTargetPages.length > 1 ? 's' : ''} selected`}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="text-xs font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                            {costCalculation.pageMultiplier}x · PKR {costCalculation.totalCostPkr.toLocaleString()}
+                          </span>
+                          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isTargetPagesDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                        </div>
+                      </button>
+
+                      {isTargetPagesDropdownOpen && (
+                        <div className="border-t border-slate-800 p-2.5 space-y-2 bg-slate-950">
+                          <div className="flex items-center justify-between gap-2 px-1 pb-1 border-b border-slate-800/80 text-[11px]">
+                            <span className="text-slate-400">Select pages to preview exact multiplier &amp; fee:</span>
+                            <div className="flex items-center gap-1.5">
+                              {(!selectedPlacementAllowedPageIds.length || selectedPlacementAllowedPageIds.includes('all')) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFormTargetPages(['all'])}
+                                  className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-semibold cursor-pointer whitespace-nowrap"
+                                >
+                                  All Pages
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setIsTargetPagesDropdownOpen(false)}
+                                className="px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                            {campaignConfig.portalPages
+                              .filter((page) => !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id))
+                              .map((page) => {
+                                const isSelected = formTargetPages.includes(page.id as AdTargetPage);
+                                const scheduleStatus = isPageScheduledActive(page);
+                                const isAvailable = scheduleStatus.isActive;
+                                const pageMult =
+                                  pricingConfig.pageMultipliers?.[page.id as AdTargetPage] ?? page.multiplier ?? 1.0;
+
+                                // Compute exact cost if this option is selected standalone or toggled on top of current selection
+                                let candidatePages: AdTargetPage[];
+                                if (page.id === 'all') {
+                                  candidatePages = ['all'];
+                                } else {
+                                  const withoutAll = formTargetPages.filter((x) => x !== 'all');
+                                  candidatePages = isSelected
+                                    ? [page.id as AdTargetPage]
+                                    : [...withoutAll, page.id as AdTargetPage];
+                                }
+                                const optionCost = computeCostForPages(candidatePages);
+                                const standaloneCost = computeCostForPages([page.id as AdTargetPage]);
+
+                                return (
+                                  <button
+                                    key={page.id}
+                                    type="button"
+                                    disabled={Boolean(selectedCampaignPurchase)}
+                                    onClick={() => {
+                                      if (!isAvailable) {
+                                        setFormErrorNotice(`"${page.name}" is unavailable: ${scheduleStatus.reason}`);
+                                        return;
+                                      }
+                                      setFormErrorNotice(null);
+                                      if (page.id === 'all') {
+                                        setFormTargetPages(['all']);
+                                      } else {
+                                        const withoutAll = formTargetPages.filter((x) => x !== 'all');
+                                        if (isSelected) {
+                                          const remaining = withoutAll.filter((x) => x !== page.id);
+                                          setFormTargetPages(remaining.length > 0 ? remaining : [page.id as AdTargetPage]);
+                                        } else {
+                                          setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
+                                        }
+                                      }
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-emerald-500/10 border-emerald-500/60'
+                                        : isAvailable
+                                        ? 'bg-slate-900/70 hover:bg-slate-900 border-slate-800'
+                                        : 'bg-slate-950 border-slate-900 opacity-50 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                                        isSelected ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 bg-slate-950'
+                                      }`}>
+                                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className={`text-xs font-semibold truncate ${isSelected ? 'text-emerald-300' : 'text-white'}`}>
+                                          {page.name}
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 truncate">
+                                          {isAvailable ? page.description : scheduleStatus.reason}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="text-right shrink-0 font-mono tabular-nums">
+                                      <div className="text-xs font-bold text-emerald-400">
+                                        {pageMult}x · PKR {standaloneCost.totalCostPkr.toLocaleString()}
+                                      </div>
+                                      {!isSelected && page.id !== 'all' && !formTargetPages.includes('all') && optionCost.totalCostPkr !== standaloneCost.totalCostPkr && (
+                                        <div className="text-[10px] text-slate-400">
+                                          Combined: PKR {optionCost.totalCostPkr.toLocaleString()}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-slate-400">
-                    <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-300">
-                      {formTargetPages.includes('all') ? 'All Pages' : `${formTargetPages.length} selected`}
-                    </span>
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isTargetPagesDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
-                  </div>
-                </button>
+                )}
 
-                {/* Dropdown Panel Menu */}
-                {isTargetPagesDropdownOpen && (
-                  <div className="absolute left-0 right-0 z-40 mt-1 bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
-                    {/* Header with Quick Actions */}
-                    <div className="p-3 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-slate-300">
-                        Choose pages for this ad:
+                {/* 4. Timeframe & Duration (Dropdown Accordion Showing Selected Option & Price at Top) */}
+                {campaignConfig.formRules.showDurationSelector !== false && (
+                  <div className="space-y-2" ref={timeframeDropdownRef}>
+                    <div className="flex items-center justify-between text-xs">
+                      <label className="font-semibold text-slate-200 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Timeframe &amp; Duration</span>
+                      </label>
+                      <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                        {costCalculation.durationDisplay}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {(!selectedPlacementAllowedPageIds.length || selectedPlacementAllowedPageIds.includes('all')) && (
-                          <button
-                            type="button"
-                            onClick={() => setFormTargetPages(['all'])}
-                            className="px-2 py-1 text-[10px] font-bold rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 cursor-pointer"
-                          >
-                            All Pages (Entire Site)
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const allowed = campaignConfig.portalPages.filter(p => (!selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(p.id)) && p.id !== 'all');
-                            if (allowed.length > 0) {
-                              setFormTargetPages([allowed[0].id as AdTargetPage]);
-                            } else if (selectedPlacementAllowedPageIds.length > 0) {
-                              setFormTargetPages([selectedPlacementAllowedPageIds[0] as AdTargetPage]);
-                            }
-                          }}
-                          className="px-2 py-1 text-[10px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      </div>
                     </div>
 
-                    {/* Scrollable list of selectable pages */}
-                    <div className="max-h-64 overflow-y-auto p-2 space-y-1.5">
-                      {campaignConfig.portalPages.filter((page) =>
-                        !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id)
-                      ).map((page) => {
-                        const isSelected = formTargetPages.includes(page.id as AdTargetPage);
-                        const scheduleStatus = isPageScheduledActive(page);
-                        const isAvailable = scheduleStatus.isActive;
-
-                        return (
+                    {availableDurationPresets.length > 0 || customDurationAllowedForPlacement ? (
+                      <div className="space-y-2.5">
+                        <div className={`rounded-xl border transition-colors overflow-hidden ${isTimeframeDropdownOpen ? 'border-emerald-500/70 bg-slate-950' : 'border-slate-800 bg-slate-950/70'}`}>
                           <button
-                            key={page.id}
                             type="button"
                             disabled={Boolean(selectedCampaignPurchase)}
                             onClick={() => {
-                              if (!isAvailable) {
-                                setBannerNotice({
-                                  type: 'error',
-                                  text: `"${page.name}" is currently unavailable: ${scheduleStatus.reason}`
-                                });
-                                return;
-                              }
-
-                              if (page.id === 'all') {
-                                setFormTargetPages(['all']);
-                              } else {
-                                const withoutAll = formTargetPages.filter((x) => x !== 'all');
-                                if (isSelected) {
-                                  const remaining = withoutAll.filter((x) => x !== page.id);
-                                  setFormTargetPages(remaining.length > 0 ? remaining : ['jobs']);
-                                } else {
-                                  setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
-                                }
-                              }
+                              setIsTimeframeDropdownOpen((prev) => !prev);
+                              setIsTargetPagesDropdownOpen(false);
                             }}
-                            className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
-                              isSelected
-                                ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm shadow-emerald-500/10'
-                                : isAvailable
-                                ? 'bg-slate-950/60 hover:bg-slate-800/80 border-slate-800 text-slate-300'
-                                : 'bg-slate-950/40 border-slate-800/50 text-slate-600 cursor-not-allowed opacity-60'
-                            }`}
+                            aria-expanded={isTimeframeDropdownOpen}
+                            className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/70 transition-colors"
                           >
-                            <div className="flex items-center space-x-2.5 min-w-0">
-                              <div className={`w-4 h-4 rounded-md flex items-center justify-center border transition-all shrink-0 ${
-                                isSelected 
-                                  ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-black' 
-                                  : 'border-slate-700 bg-slate-900'
-                              }`}>
-                                {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-semibold text-white truncate">
+                                {selectedTimeframeLabel}
                               </div>
-                              <div className="min-w-0">
-                                <div className={`text-xs font-bold truncate ${isSelected ? 'text-emerald-300' : isAvailable ? 'text-white' : 'text-slate-500'}`}>
-                                  {page.name}
-                                </div>
-                                <div className="text-[10px] text-slate-400 line-clamp-1">
-                                  {page.description}
-                                </div>
+                              <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                {selectedPresetObj?.subLabel || (selectedDurationId === 'custom' ? 'Custom schedule' : 'Active duration package')}
                               </div>
                             </div>
 
-                            {/* Status pill & schedule details */}
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {page.scheduleMode === 'date_range' && page.activeDateStart && page.activeDateEnd && (
-                                <span className="text-[9px] font-mono text-amber-400/90 hidden sm:inline">
-                                  {page.activeDateStart} to {page.activeDateEnd}
-                                </span>
-                              )}
-                              {page.scheduleMode === 'time_window' && page.activeTimeStart && page.activeTimeEnd && (
-                                <span className="text-[9px] font-mono text-amber-400/90 hidden sm:inline">
-                                  {page.activeTimeStart} - {page.activeTimeEnd}
-                                </span>
-                              )}
-                              {isAvailable ? (
-                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                  Active
-                                </span>
-                              ) : (
-                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center space-x-0.5">
-                                  <Lock className="w-2.5 h-2.5 inline mr-0.5" />
-                                  Blocked
-                                </span>
-                              )}
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="text-xs font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                                PKR {costCalculation.totalCostPkr.toLocaleString()}
+                              </span>
+                              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isTimeframeDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
                             </div>
                           </button>
-                        );
-                      })}
-                    </div>
 
-                    {/* Footer */}
-                    <div className="p-2.5 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400">
-                        Selected: <strong className="text-white font-mono">{formTargetPages.includes('all') ? 'All Pages (Site-Wide)' : formTargetPages.join(', ')}</strong>
+                          {isTimeframeDropdownOpen && (
+                            <div className="border-t border-slate-800 p-2.5 bg-slate-950 grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
+                              {availableDurationPresets.map((dur) => {
+                                const isChosen = selectedDurationId === dur.id;
+                                const presetCost = computeCostForPreset(dur.id);
+                                return (
+                                  <button
+                                    key={dur.id}
+                                    type="button"
+                                    disabled={Boolean(selectedCampaignPurchase)}
+                                    onClick={() => {
+                                      setSelectedDurationId(dur.id);
+                                      setIsTimeframeDropdownOpen(false);
+                                    }}
+                                    className={`px-3 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                      isChosen
+                                        ? 'bg-emerald-500/15 border-emerald-500/70 text-white'
+                                        : 'bg-slate-900/70 hover:bg-slate-900 border-slate-800 text-slate-200'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className={`text-xs font-semibold truncate ${isChosen ? 'text-emerald-300' : 'text-white'}`}>
+                                        {dur.label}
+                                      </div>
+                                      <div className="text-[11px] text-slate-400 truncate">
+                                        {[dur.subLabel, dur.badge].filter(Boolean).join(' · ') || `${dur.value} ${dur.unit}`}
+                                      </div>
+                                    </div>
+                                    <span className="text-xs font-bold text-emerald-400 font-mono tabular-nums shrink-0">
+                                      PKR {presetCost.totalCostPkr.toLocaleString()}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+
+                              {customDurationAllowedForPlacement && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(selectedCampaignPurchase)}
+                                  onClick={() => {
+                                    setSelectedDurationId('custom');
+                                    setIsTimeframeDropdownOpen(false);
+                                  }}
+                                  className={`px-3 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer sm:col-span-2 ${
+                                    selectedDurationId === 'custom'
+                                      ? 'bg-emerald-500/15 border-emerald-500/70 text-white'
+                                      : 'bg-slate-900/70 hover:bg-slate-900 border-slate-800 text-slate-200'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="text-xs font-semibold">Custom Duration</div>
+                                    <div className="text-[11px] text-slate-400">Specify hours, days, weeks, or months</div>
+                                  </div>
+                                  <span className="text-xs font-semibold text-emerald-400">Custom</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {customDurationAllowedForPlacement && selectedDurationId === 'custom' && (
+                          <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                            <div>
+                              <label className="text-[11px] text-slate-400 font-semibold block mb-1">Duration Value</label>
+                              <input
+                                type="number"
+                                min="1"
+                                max={campaignConfig.formRules.maxCampaignDays || 365}
+                                value={customDurationValue}
+                                disabled={Boolean(selectedCampaignPurchase)}
+                                onChange={(e) => setCustomDurationValue(Math.max(1, parseInt(e.target.value) || 1))}
+                                className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] text-slate-400 font-semibold block mb-1">Time Unit</label>
+                              <select
+                                value={customDurationUnit}
+                                disabled={Boolean(selectedCampaignPurchase)}
+                                onChange={(e) => setCustomDurationUnit(e.target.value as AdDurationUnit)}
+                                className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                              >
+                                <option value="hours">Hours</option>
+                                <option value="days">Days</option>
+                                <option value="weeks">Weeks</option>
+                                <option value="months">Months</option>
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-xs text-amber-200">
+                        No timeframe packages are enabled for this placement right now.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* 5. Creative Details */}
+                <div className="space-y-3.5 pt-2 border-t border-slate-800/80">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-300">Campaign Headline *</label>
+                      <span className={`text-[11px] font-mono tabular-nums ${formHeadline.length > headlineMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                        {formHeadline.length}/{headlineMax}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      maxLength={headlineMax}
+                      value={formHeadline}
+                      onChange={(e) => {
+                        setFormHeadline(e.target.value);
+                        if (formErrorNotice) setFormErrorNotice(null);
+                      }}
+                      placeholder="e.g. Hiring Remote React & Node.js Engineers"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-300">Description</label>
+                      <span className={`text-[11px] font-mono tabular-nums ${formBodyText.length > descMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                        {formBodyText.length}/{descMax}
+                      </span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      maxLength={descMax}
+                      value={formBodyText}
+                      onChange={(e) => setFormBodyText(e.target.value)}
+                      placeholder="Key details about your role, course, or announcement..."
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  {formPlacement === 'promo-discount-banner' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-300">Discount (%) *</label>
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          max="100"
+                          step="1"
+                          value={formDiscountPercent}
+                          onChange={(e) => setFormDiscountPercent(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-300">Promo Code (Optional)</label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={formPromoCode}
+                          onChange={(e) => setFormPromoCode(e.target.value.slice(0, 40))}
+                          placeholder="e.g. SAVE20"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {formPlacement === 'top-header-mini-bar' ? (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400">
+                      Mini Bar is text-only with an optional destination link.
+                    </div>
+                  ) : formPlacement !== 'sms-broadcast' && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-300">
+                        Banner Image URL {campaignConfig.formRules.requireImage ? '*' : '(Optional)'}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={formImageUrl}
+                          onChange={(e) => setFormImageUrl(e.target.value)}
+                          placeholder="https://... or upload PNG/JPG/WebP"
+                          className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload</span>
+                          <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* CTA & Destination */}
+                  {formPlacement !== 'sms-broadcast' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-slate-300">
+                            {formPlacement === 'top-header-mini-bar' ? 'Button Label' : 'CTA Button'}
+                          </label>
+                          <span className={`text-[11px] font-mono tabular-nums ${formCtaText.length > ctaMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                            {formCtaText.length}/{ctaMax}
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={ctaMax}
+                          value={formCtaText}
+                          onChange={(e) => setFormCtaText(e.target.value)}
+                          placeholder="e.g. Apply Now"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-slate-300">Target URL / Tab</label>
+                          <div className="flex items-center gap-1.5 text-[10px]">
+                            {(['#jobs', '#alerts', '#cv'] as const).map((route) => (
+                              <button
+                                key={route}
+                                type="button"
+                                onClick={() => setFormCtaUrl(route)}
+                                className={`cursor-pointer ${formCtaUrl === route ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'}`}
+                              >
+                                {route}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={formCtaUrl}
+                          onChange={(e) => setFormCtaUrl(e.target.value)}
+                          placeholder="#jobs or https://..."
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Badge & Color Theme */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {campaignConfig.formRules.showBadgeField !== false && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-slate-300">Label Tag</label>
+                          <span className={`text-[11px] font-mono tabular-nums ${formBadgeText.length > badgeMax ? 'text-rose-400' : 'text-slate-400'}`}>
+                            {formBadgeText.length}/{badgeMax}
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={badgeMax}
+                          value={formBadgeText}
+                          onChange={(e) => setFormBadgeText(e.target.value)}
+                          placeholder="e.g. Featured Employer"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                        />
+                      </div>
+                    )}
+
+                    <div className={`space-y-1 ${campaignConfig.formRules.showBadgeField === false ? 'sm:col-span-2' : ''}`}>
+                      <label className="text-xs font-semibold text-slate-300">Color Theme</label>
+                      <select
+                        value={formTheme}
+                        onChange={(e) => setFormTheme(e.target.value as AdTheme)}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                      >
+                        <option value="emerald">Emerald Green</option>
+                        <option value="indigo">Indigo Blue</option>
+                        <option value="amber">Amber Gold</option>
+                        <option value="rose">Rose Red</option>
+                        <option value="slate">Slate Neutral</option>
+                        <option value="gradient-purple">Purple Gradient</option>
+                        <option value="gradient-ocean">Ocean Gradient</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Inline Validation Error */}
+                {formErrorNotice && (
+                  <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{formErrorNotice}</span>
+                  </div>
+                )}
+
+                {/* Submit & Wallet Status */}
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                  {hasMatchingCampaignCredit && (
+                    <label className="flex items-start gap-2.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-100 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useSubscriptionCredit}
+                        onChange={(e) => setUseSubscriptionCredit(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <strong>Use subscription campaign credit</strong>
+                        <span className="block mt-0.5 text-[11px] text-indigo-200/80">
+                          Covers {getPlacementDisplayName(formPlacement)} · {costCalculation.durationDisplay}
+                          {formPlacement === 'sms-broadcast' ? ` · ${formSmsRecipientsCount.toLocaleString()} recipients` : ''}.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
+                  {useSubscriptionCredit && hasMatchingCampaignCredit ? (
+                    <div className="px-3 py-2 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs text-indigo-200 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <span>1 subscription credit will be used — no wallet deduction.</span>
+                    </div>
+                  ) : isReservedCampaignPurchase ? (
+                    <div className="px-3 py-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-200 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>PKR {reservedCampaignAmount.toLocaleString()} is already reserved in escrow for this package.</span>
+                    </div>
+                  ) : isWalletSufficient ? (
+                    <div className="px-3 py-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+                      <span className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Deducting <strong className="font-mono tabular-nums">PKR {costCalculation.totalCostPkr.toLocaleString()}</strong> from wallet</span>
+                      </span>
+                      <span className="font-mono text-emerald-400 tabular-nums">
+                        Remaining: PKR {(walletBalance - costCalculation.totalCostPkr).toLocaleString()}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="px-3 py-2 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+                      <span className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>Shortfall: <strong className="font-mono tabular-nums">PKR {walletDeficit.toLocaleString()}</strong> needed</span>
                       </span>
                       <button
                         type="button"
-                        onClick={() => setIsTargetPagesDropdownOpen(false)}
-                        className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                        onClick={() => {
+                          setDepositAmountInput(Math.max(500, walletDeficit));
+                          setIsDepositModalOpen(true);
+                        }}
+                        className="px-3 py-1 bg-amber-500 text-slate-950 rounded-lg font-bold text-xs hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                       >
-                        Done
+                        + Deposit PKR {walletDeficit.toLocaleString()}
                       </button>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 4. Timeframe & Duration Selection */}
-              {campaignConfig.formRules.showDurationSelector !== false && (
-              <div className="space-y-3 bg-slate-950/70 border border-slate-800 p-4 rounded-2xl">
-                <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                  <span className="flex items-center space-x-1.5">
-                    <Clock className="w-4 h-4 text-emerald-400" />
-                    <span>Select Timeframe & Duration</span>
-                  </span>
-                  <span className="text-xs font-mono font-bold text-emerald-400">
-                    Duration: {costCalculation.durationDisplay}
-                  </span>
-                </label>
-
-                {/* Only administrator-enabled presets for this placement are selectable. */}
-                {availableDurationPresets.length > 0 || customDurationAllowedForPlacement ? (
-                  <>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                      {availableDurationPresets.map((dur) => {
-                        const isChosen = selectedDurationId === dur.id;
-                        return (
-                          <button
-                            key={dur.id}
-                            type="button"
-                            disabled={Boolean(selectedCampaignPurchase)}
-                           onClick={() => setSelectedDurationId(dur.id)}
-                            className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer relative ${
-                              isChosen
-                                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-400 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-                                : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
-                            }`}
-                          >
-                            {dur.badge && (
-                              <span className={`absolute -top-2 right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase tracking-tighter ${
-                                isChosen ? 'bg-slate-950 text-emerald-300' : 'bg-emerald-500 text-slate-950'
-                              }`}>
-                                {dur.badge}
-                              </span>
-                            )}
-                            <div className="text-xs font-bold">{dur.label}</div>
-                            <div className={`text-[10px] ${isChosen ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
-                              {dur.subLabel || `${dur.value} ${dur.unit}`}
-                            </div>
-                          </button>
-                        );
-                      })}
-                      {customDurationAllowedForPlacement && (
-                        <button
-                          type="button"
-                          disabled={Boolean(selectedCampaignPurchase)}
-                           onClick={() => setSelectedDurationId('custom')}
-                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                            selectedDurationId === 'custom'
-                              ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-400 text-slate-950 font-black shadow-md'
-                              : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
-                          }`}
-                        >
-                          <div className="text-xs font-bold">Custom Duration</div>
-                          <div className={`text-[10px] ${selectedDurationId === 'custom' ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
-                            Admin-allowed custom period
-                          </div>
-                        </button>
-                      )}
-                    </div>
-                    {customDurationAllowedForPlacement && selectedDurationId === 'custom' && (
-                      <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
-                        <div>
-                          <label className="text-[11px] text-slate-400 font-bold">Duration Value</label>
-                          <input
-                            type="number"
-                            min="1"
-                            max={campaignConfig.formRules.maxCampaignDays || 365}
-                            value={customDurationValue}
-                            disabled={Boolean(selectedCampaignPurchase)}
-                            onChange={(e) => setCustomDurationValue(Math.max(1, parseInt(e.target.value) || 1))}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] text-slate-400 font-bold">Time Unit</label>
-                          <select
-                            value={customDurationUnit}
-                            disabled={Boolean(selectedCampaignPurchase)}
-                             onChange={(e) => setCustomDurationUnit(e.target.value as AdDurationUnit)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white"
-                          >
-                            <option value="hours">Hours</option>
-                            <option value="days">Days</option>
-                            <option value="weeks">Weeks</option>
-                            <option value="months">Months</option>
-                          </select>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-xs text-amber-200">
-                    No package is currently enabled for this placement. Please contact the administrator or check back later.
-                  </p>
-                )}
-              </div>
-              )}
-
-              {/* 5. Creative Details */}
-              <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-300">Campaign Headline / Title *</label>
-                    <span className={`text-[10px] font-mono font-bold ${formHeadline.length > headlineMax ? 'text-rose-400' : 'text-slate-400'}`}>
-                      {formHeadline.length} / {headlineMax} chars
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    maxLength={headlineMax}
-                    value={formHeadline}
-                    onChange={(e) => setFormHeadline(e.target.value)}
-                    placeholder="e.g. Hiring 15+ Remote React Developers | Direct USD Payroll"
-                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-300">Body Copy / Description</label>
-                    <span className={`text-[10px] font-mono font-bold ${formBodyText.length > descMax ? 'text-rose-400' : 'text-slate-400'}`}>
-                      {formBodyText.length} / {descMax} chars
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    maxLength={descMax}
-                    value={formBodyText}
-                    onChange={(e) => setFormBodyText(e.target.value)}
-                    placeholder="Provide details about the job, course, relocation offer, or special announcement..."
-                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  ></textarea>
-                </div>
-
-                {formPlacement === 'promo-discount-banner' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5 sm:p-3">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-300">Customer Discount (%) *</label>
-                      <input type="number" required min="1" max="100" step="1" value={formDiscountPercent}
-                        onChange={(e) => setFormDiscountPercent(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-                        className="w-full px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-300">Promo Code (Optional)</label>
-                      <input type="text" maxLength={40} value={formPromoCode} onChange={(e) => setFormPromoCode(e.target.value.slice(0, 40))}
-                        placeholder="e.g. SAVE20" className="w-full px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Mini Bar is text-only; image input is unavailable for this placement. */}
-                {formPlacement === 'top-header-mini-bar' ? (
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-200">
-                    Mini Bar supports text and an optional CTA destination only. Images are disabled; the destination URL is never printed in the ticker.
-                  </div>
-                ) : <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-300">Banner Graphic or Logo Image URL</label>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="text"
-                      value={formImageUrl}
-                      onChange={(e) => setFormImageUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="flex-1 px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <label className="px-3 py-2 sm:py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-all">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Upload</span>
-                      <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-                    </label>
-                  </div>
-                </div>}
-
-                {/* CTA text & link */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-300 truncate">{formPlacement === 'top-header-mini-bar' ? 'Heading' : 'CTA Button'}</label>
-                      <span className={`text-[10px] font-mono font-bold ${formCtaText.length > ctaMax ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {formCtaText.length}/{ctaMax}
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      maxLength={ctaMax}
-                      value={formCtaText}
-                      onChange={(e) => setFormCtaText(e.target.value)}
-                      placeholder={formPlacement === 'top-header-mini-bar' ? 'Click Now' : 'e.g. Apply Now'}
-                      className="w-full px-2.5 sm:px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-300 truncate">{formPlacement === 'top-header-mini-bar' ? 'URL' : 'Target URL / Tab'}</label>
-                    <input
-                      type="text"
-                      value={formCtaUrl}
-                      onChange={(e) => setFormCtaUrl(e.target.value)}
-                      placeholder="#jobs or https://..."
-                      className="w-full px-2.5 sm:px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Badge text & Color theme */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {campaignConfig.formRules.showBadgeField !== false && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-300">Badge Label Tag</label>
-                      <span className={`text-[10px] font-mono font-bold ${formBadgeText.length > badgeMax ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {formBadgeText.length} / {badgeMax} chars
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      maxLength={badgeMax}
-                      value={formBadgeText}
-                      onChange={(e) => setFormBadgeText(e.target.value)}
-                      placeholder="e.g. Featured Employer, Special Offer"
-                      className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                    />
-                  </div>
                   )}
 
-                  <div className={`space-y-1.5 ${campaignConfig.formRules.showBadgeField === false ? 'col-span-2' : ''}`}>
-                    <label className="text-xs font-bold text-slate-300">Color Theme & Palette</label>
-                    <select
-                      value={formTheme}
-                      onChange={(e) => setFormTheme(e.target.value as AdTheme)}
-                      className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                    >
-                      <option value="emerald">Emerald Green (Verified Pro)</option>
-                      <option value="indigo">Indigo Tech (High Tech)</option>
-                      <option value="amber">Amber Gold (Urgent / Govt)</option>
-                      <option value="rose">Rose Red (Special Promo)</option>
-                      <option value="slate">Slate Charcoal (Corporate)</option>
-                      <option value="gradient-purple">Purple Gradient (AI & Tech)</option>
-                      <option value="gradient-ocean">Ocean Blue (Gulf & Relocation)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Submit Button & Wallet Deduction Notice */}
-              <div className="pt-4 border-t border-slate-800 space-y-3">
-                {hasMatchingCampaignCredit && <label className="flex items-start gap-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-100 cursor-pointer">
-                  <input type="checkbox" checked={useSubscriptionCredit} onChange={e => setUseSubscriptionCredit(e.target.checked)} className="mt-0.5" />
-                  <span><strong>Use subscription campaign credit</strong><span className="block mt-1 text-[10px] text-indigo-200/80">One matching credit is available for {getPlacementDisplayName(formPlacement)} · {costCalculation.durationDisplay}{formPlacement === 'sms-broadcast' ? ` · ${formSmsRecipientsCount.toLocaleString()} recipients` : ''}. No wallet deduction will be made.</span></span>
-                </label>}
-                {useSubscriptionCredit && hasMatchingCampaignCredit ? (
-                  <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-xs text-indigo-200">
-                    <CheckCircle2 className="inline w-4 h-4 mr-2" />One subscription campaign credit will cover this exact placement and duration. Your wallet will not be charged.
-                  </div>
-                ) : isReservedCampaignPurchase ? (
-                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-200">
-                    <CheckCircle2 className="inline w-4 h-4 mr-2" />Payment already verified. PKR {reservedCampaignAmount.toLocaleString()} is held in escrow for this exact package; no second wallet deduction or deposit is required.
-                  </div>
-                ) : isWalletSufficient ? (
-                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs text-emerald-300">
-                    <span className="flex items-center space-x-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span>Wallet balance sufficient: <strong>PKR {costCalculation.totalCostPkr.toLocaleString()}</strong> will be deducted.</span>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingCampaign || isAtCapacity || (!isReservedCampaignPurchase && (!selectedPlacementOpt?.isEnabled || !hasAvailableDuration)) || !canSubmitCampaign}
+                    className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                      canSubmitCampaign
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    }`}
+                  >
+                    {isSubmittingCampaign ? (
+                      <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4 shrink-0" />
+                    )}
+                    <span aria-live="polite" className="truncate">
+                      {isSubmittingCampaign
+                        ? useSubscriptionCredit
+                          ? 'Redeeming Credit...'
+                          : 'Submitting Campaign...'
+                        : useSubscriptionCredit && hasMatchingCampaignCredit
+                        ? 'Submit Campaign Using 1 Credit'
+                        : isReservedCampaignPurchase
+                        ? `Submit Campaign (PKR ${reservedCampaignAmount.toLocaleString()} Reserved)`
+                        : isWalletSufficient
+                        ? `Submit Campaign (PKR ${costCalculation.totalCostPkr.toLocaleString()})`
+                        : `Deposit PKR ${walletDeficit.toLocaleString()} to Submit`}
                     </span>
-                    <span className="font-mono font-bold text-emerald-400">Balance after: PKR {(walletBalance - costCalculation.totalCostPkr).toLocaleString()}</span>
-                  </div>
-                ) : (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between text-xs text-amber-300">
-                    <span className="flex items-center space-x-2">
-                      <AlertCircle className="w-4 h-4 text-amber-400" />
-                      <span>Deficit: <strong>PKR {walletDeficit.toLocaleString()}</strong> needed to submit this campaign.</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDepositAmountInput(Math.max(500, walletDeficit));
-                        setIsDepositModalOpen(true);
-                      }}
-                      className="px-3 py-1 bg-amber-500 text-slate-950 rounded-lg font-black text-xs hover:bg-amber-400 cursor-pointer"
-                    >
-                      + Deposit PKR {walletDeficit.toLocaleString()}
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingCampaign || isAtCapacity || (!isReservedCampaignPurchase && (!selectedPlacementOpt?.isEnabled || !hasAvailableDuration)) || !canSubmitCampaign}
-                  className={`w-full py-3.5 rounded-2xl font-black text-sm shadow-xl flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
-                    canSubmitCampaign
-                      ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/20'
-                      : 'bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 hover:from-amber-400 hover:to-orange-500'
-                  }`}
-                >
-                  {isSubmittingCampaign
-                    ? <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                    : <Send className="w-4 h-4" />}
-                  <span aria-live="polite">
-                    {isSubmittingCampaign
-                      ? (useSubscriptionCredit ? 'Redeeming Campaign Credit...' : 'Processing Wallet Payment & Submitting Campaign...')
-                      : useSubscriptionCredit && hasMatchingCampaignCredit
-                      ? 'Submit Campaign Using 1 Subscription Credit'
-                      : isReservedCampaignPurchase
-                      ? `Submit Paid Campaign for Admin Approval (PKR ${reservedCampaignAmount.toLocaleString()} already reserved)`
-                      : isWalletSufficient
-                      ? `Submit Campaign for Admin Approval (PKR ${costCalculation.totalCostPkr.toLocaleString()})`
-                      : `Deposit Funds to Submit Campaign (Deficit: PKR ${walletDeficit.toLocaleString()})`
-                    }
-                  </span>
-                </button>
-              </div>
-
-            </form>
-          </div>
-
-          {/* Right Live Summary & Dynamic Pricing Matrix (5 Cols) */}
-          <div className="lg:col-span-5 space-y-6">
-            
-            {/* Dynamic Price Breakdown Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
-              <h3 className="text-sm font-black uppercase tracking-wider text-slate-400 flex items-center justify-between">
-                <span className="flex items-center space-x-1.5">
-                  <Receipt className="w-4 h-4 text-emerald-400" />
-                  <span>Itemized Fee Calculation</span>
-                </span>
-                <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  Live Rate Card
-                </span>
-              </h3>
-
-              <div className="space-y-2.5 text-xs text-slate-300">
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
-                  <span className="text-slate-400">Duration ({costCalculation.durationDisplay}) Base Fee:</span>
-                  <span className="font-mono font-bold text-white">PKR {costCalculation.baseCost.toLocaleString()}</span>
+                  </button>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
-                  <span className="text-slate-400">Placement Multiplier ({getPlacementDisplayName(formPlacement)}):</span>
-                  <span className="font-mono font-bold text-indigo-300">{costCalculation.placementMultiplier}x</span>
-                </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
-                  <span className="text-slate-400">Page Distribution Multiplier ({formTargetPages.length} Pages):</span>
-                  <span className="font-mono font-bold text-amber-300">{costCalculation.pageMultiplier}x</span>
-                </div>
-
-                {formType === 'sms' && (
-                  <div className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
-                    <span className="text-slate-400">SMS Contacts Dispatch Fee ({formSmsRecipientsCount} SMS):</span>
-                    <span className="font-mono font-bold text-purple-300">PKR {costCalculation.smsFee.toLocaleString()}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-2 text-sm font-black text-white">
-                  <span className="text-emerald-400">Total Campaign Fee:</span>
-                  <span className="font-mono text-xl text-emerald-400">PKR {costCalculation.totalCostPkr.toLocaleString()}</span>
-                </div>
-              </div>
+              </form>
             </div>
 
-            {/* Live Context & Placement Simulator */}
-            <CampaignLiveContextPreview
-              campaign={{
-                id: 'preview-draft',
-                title: formTitle || 'My Ad Campaign',
-                type: formType,
-                targetPages: formTargetPages,
-                placement: formPlacement,
-                status: 'active',
-                headline: formHeadline || 'Boost Your Career with Top Verified Recruiters',
-                bodyText: formBodyText || 'Get matched with remote tech and engineering positions across Pakistan & abroad.',
-                imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : formImageUrl,
-                ctaText: formCtaText || 'Explore Now',
-                ctaUrl: formCtaUrl || '#',
-                badgeText: formBadgeText || 'Featured Opportunity',
-                theme: formTheme,
-                dismissable: formDismissable
-              }}
-              portalPages={campaignConfig.portalPages}
-              textLimits={campaignConfig.textLimits}
-            />
+            {/* Right Live Summary & Display Preview (5 Cols) */}
+            <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-4">
+              {/* Compact Estimated Fee Calculation */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <Receipt className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Estimated Fee Calculation</span>
+                  </div>
+                  <div className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                    PKR {costCalculation.totalCostPkr.toLocaleString()}
+                  </div>
+                </div>
 
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 pt-2 border-t border-slate-800/80 font-mono tabular-nums">
+                  <span>Base ({costCalculation.durationDisplay}): PKR {costCalculation.baseCost.toLocaleString()}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Placement: {costCalculation.placementMultiplier}x</span>
+                  {formPlacement !== 'sms-broadcast' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Pages ({formTargetPages.includes('all') ? 'All' : formTargetPages.length}): {costCalculation.pageMultiplier}x
+                      </span>
+                    </>
+                  )}
+                  {formType === 'sms' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>SMS ({formSmsRecipientsCount.toLocaleString()}): PKR {costCalculation.smsFee.toLocaleString()}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Live Display Context Preview */}
+              <CampaignLiveContextPreview
+                campaign={{
+                  id: 'preview-draft',
+                  title: formTitle || formHeadline || 'My Ad Campaign',
+                  type: formType,
+                  targetPages: formTargetPages,
+                  placement: formPlacement,
+                  status: 'active',
+                  headline: formHeadline || 'Boost Your Career with Top Verified Recruiters',
+                  bodyText: formBodyText || 'Get matched with verified remote and on-site positions across Pakistan & abroad.',
+                  imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : formImageUrl,
+                  ctaText: formCtaText || 'Learn More',
+                  ctaUrl: formCtaUrl || '#jobs',
+                  badgeText: formBadgeText || 'Featured Partner',
+                  theme: formTheme,
+                  dismissable: formDismissable,
+                  smsSenderId: formSmsSenderId,
+                  smsAudience: formSmsAudience
+                }}
+                portalPages={campaignConfig.portalPages}
+                textLimits={campaignConfig.textLimits}
+              />
+            </div>
           </div>
-
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* SUB-TAB 3: WALLET OVERVIEW & RATE CARD */}
@@ -2495,6 +2668,57 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-bold cursor-pointer"
               >
                 Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: IN-APP CAMPAIGN DELETE CONFIRMATION */}
+      {/* ========================================================================= */}
+      {pendingDeleteAd && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm campaign deletion"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white">Delete Campaign?</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  This removes <strong className="text-slate-200">{pendingDeleteAd.title}</strong> from your campaigns list.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDeleteAd(null)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Cancel deletion"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteAd(null)}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const adId = pendingDeleteAd.id;
+                  setPendingDeleteAd(null);
+                  onDeleteCampaign(adId);
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+              >
+                Delete Campaign
               </button>
             </div>
           </div>

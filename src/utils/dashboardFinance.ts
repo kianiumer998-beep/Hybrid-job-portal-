@@ -27,6 +27,8 @@ export interface UserDashboardFinancialSummary {
   campaignsSpentCount: number;
   jobsSpent: number;
   jobsSpentCount: number;
+  cvSpent: number;
+  cvSpentCount: number;
   otherSpent: number;
   otherSpentCount: number;
 
@@ -40,6 +42,9 @@ export interface UserDashboardFinancialSummary {
   refundedOtherCount: number;
 
   postedJobsTotal: number;
+  standardJobsCount: number;
+  paidJobsCount: number;
+  paidJobsAmount: number;
   approvedJobsCount: number;
   pendingJobsCount: number;
   otherJobsCount: number;
@@ -136,6 +141,8 @@ export function computeUserDashboardSummary(
   let campaignsSpentCount = 0;
   let jobsSpent = 0;
   let jobsSpentCount = 0;
+  let cvSpent = 0;
+  let cvSpentCount = 0;
   let otherSpent = 0;
   let otherSpentCount = 0;
 
@@ -182,6 +189,9 @@ export function computeUserDashboardSummary(
         } else if (tx.jobPurchaseSnapshot || tx.requestedJobPurchase || tx.jobIdRef) {
           jobsSpent += captured;
           jobsSpentCount += 1;
+        } else if (tx.cvPurchaseSnapshot || tx.cvTemplateId || tx.cvEntitlementGranted) {
+          cvSpent += captured;
+          cvSpentCount += 1;
         } else if (captured > 0) {
           otherSpent += captured;
           otherSpentCount += 1;
@@ -243,6 +253,12 @@ export function computeUserDashboardSummary(
         } else if (type === 'Job Posting' || type === 'Job Posting Fee') {
           jobsSpent += spentAmt;
           jobsSpentCount += 1;
+        } else if (
+          type.toLowerCase().includes('cv') ||
+          Boolean(tx.cvTemplateId || tx.cvPurchaseSnapshot || tx.cvEntitlementGranted)
+        ) {
+          cvSpent += spentAmt;
+          cvSpentCount += 1;
         } else {
           otherSpent += spentAmt;
           otherSpentCount += 1;
@@ -275,8 +291,8 @@ export function computeUserDashboardSummary(
       0
     );
 
-  const totalSpent = subscriptionsSpent + campaignsSpent + jobsSpent + otherSpent;
-  const totalSpentCount = subscriptionsSpentCount + campaignsSpentCount + jobsSpentCount + otherSpentCount;
+  const totalSpent = subscriptionsSpent + campaignsSpent + jobsSpent + cvSpent + otherSpent;
+  const totalSpentCount = subscriptionsSpentCount + campaignsSpentCount + jobsSpentCount + cvSpentCount + otherSpentCount;
 
   const totalRefunded = refundedAdsAmount + refundedJobsAmount + refundedOtherAmount;
   const refundedCount = refundedAdsCount + refundedJobsCount + refundedOtherCount;
@@ -285,12 +301,26 @@ export function computeUserDashboardSummary(
   let approvedJobsCount = 0;
   let pendingJobsCount = 0;
   let otherJobsCount = 0;
+  let standardJobsCount = 0;
+  let paidJobsCount = 0;
+  let explicitJobsFeeSum = 0;
   for (const job of Array.isArray(userJobs) ? userJobs : []) {
     const st = String(job?.status || '').trim().toLowerCase();
     if (st === 'approved') approvedJobsCount += 1;
     else if (st === 'pending' || !st) pendingJobsCount += 1;
     else otherJobsCount += 1;
+
+    const tier = String(job?.priorityTier || 'standard').trim().toLowerCase();
+    const payStatus = String(job?.paymentStatus || '').trim().toLowerCase();
+    const jobFee = toSafePositiveAmount((job as any)?.postingFee ?? (job as any)?.escrowAmount ?? (job as any)?.escrowAmountPkr);
+    explicitJobsFeeSum += jobFee;
+    if (jobFee > 0 || payStatus === 'paid' || payStatus === 'escrow' || (tier !== '' && tier !== 'standard')) {
+      paidJobsCount += 1;
+    } else {
+      standardJobsCount += 1;
+    }
   }
+  const paidJobsAmount = Math.max(jobsSpent + jobsInEscrowAmount, explicitJobsFeeSum);
 
   let activeAdsCount = 0;
   let pendingAdsCount = 0;
@@ -333,6 +363,8 @@ export function computeUserDashboardSummary(
     campaignsSpentCount,
     jobsSpent,
     jobsSpentCount,
+    cvSpent,
+    cvSpentCount,
     otherSpent,
     otherSpentCount,
 
@@ -346,6 +378,9 @@ export function computeUserDashboardSummary(
     refundedOtherCount,
 
     postedJobsTotal: Array.isArray(userJobs) ? userJobs.length : 0,
+    standardJobsCount,
+    paidJobsCount,
+    paidJobsAmount,
     approvedJobsCount,
     pendingJobsCount,
     otherJobsCount,

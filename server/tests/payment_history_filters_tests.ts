@@ -115,6 +115,22 @@ assert.deepEqual(
   filterAndSortPaymentTransactions(sampleTransactions, { ...DEFAULT_PAYMENT_HISTORY_FILTERS, status: 'rejected' }, nowMs).map((t) => t.id),
   ['tx-5']
 );
+assert.deepEqual(
+  filterAndSortPaymentTransactions(
+    sampleTransactions,
+    { ...DEFAULT_PAYMENT_HISTORY_FILTERS, type: 'deposit', status: 'approved' },
+    nowMs
+  ).map((t) => t.id),
+  ['tx-1']
+);
+assert.deepEqual(
+  filterAndSortPaymentTransactions(
+    sampleTransactions,
+    { ...DEFAULT_PAYMENT_HISTORY_FILTERS, type: 'deposit', status: 'pending' },
+    nowMs
+  ).map((t) => t.id),
+  []
+);
 
 // 5. Payment method filter
 assert.deepEqual(

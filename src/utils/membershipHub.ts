@@ -170,6 +170,97 @@ export function computeCycleSelectionEstimate(
   };
 }
 
+export interface DynamicAutoRenewCycleOption {
+  cycles: number | null;
+  label: string;
+  shortLabel: string;
+  subLabel: string;
+  coveredByWallet: boolean;
+}
+
+export function buildDynamicAutoRenewCycleOptions(
+  coverage: WalletAutoRenewCoverage
+): DynamicAutoRenewCycleOption[] {
+  if (coverage.packagePricePkr <= 0) return [];
+
+  const isMonthly = coverage.durationDays % 30 === 0;
+  const isWeekly = !isMonthly && coverage.durationDays % 7 === 0;
+  const monthsPerCycle = isMonthly ? Math.max(1, Math.round(coverage.durationDays / 30)) : 0;
+  const weeksPerCycle = isWeekly ? Math.max(1, Math.round(coverage.durationDays / 7)) : 0;
+
+  const formatDurationLabel = (c: number) => {
+    if (isMonthly) {
+      const m = c * monthsPerCycle;
+      return {
+        label: `${m} ${m === 1 ? 'Month' : 'Months'}`,
+        shortLabel: `${m} mo`
+      };
+    }
+    const d = c * coverage.durationDays;
+    if (isWeekly) {
+      const w = c * weeksPerCycle;
+      return {
+        label: `${w} ${w === 1 ? 'Week' : 'Weeks'} (${d}d)`,
+        shortLabel: `${d}d`
+      };
+    }
+    return {
+      label: `${d} Days`,
+      shortLabel: `${d}d`
+    };
+  };
+
+  const affordable = Math.max(0, coverage.affordableCycles);
+  const maxConsecutive = Math.min(12, Math.max(1, affordable));
+  const options: DynamicAutoRenewCycleOption[] = [];
+
+  for (let c = 1; c <= maxConsecutive; c += 1) {
+    const { label, shortLabel } = formatDurationLabel(c);
+    const est = computeCycleSelectionEstimate(coverage, c);
+    options.push({
+      cycles: c,
+      label,
+      shortLabel,
+      subLabel: `PKR ${(est.estimatedCostPkr ?? 0).toLocaleString()}`,
+      coveredByWallet: est.coveredByWallet
+    });
+  }
+
+  if (affordable > 12) {
+    const maxCap = Math.min(120, affordable);
+    const { label, shortLabel } = formatDurationLabel(maxCap);
+    const est = computeCycleSelectionEstimate(coverage, maxCap);
+    options.push({
+      cycles: maxCap,
+      label: `Max ${label}`,
+      shortLabel: `Max ${shortLabel}`,
+      subLabel: `PKR ${(est.estimatedCostPkr ?? 0).toLocaleString()}`,
+      coveredByWallet: est.coveredByWallet
+    });
+  }
+
+  options.push({
+    cycles: null,
+    label: 'While Balance Lasts',
+    shortLabel: 'While Balance Lasts',
+    subLabel: `PKR ${coverage.packagePricePkr.toLocaleString()}/cycle`,
+    coveredByWallet: coverage.coversAtLeastOneCycle
+  });
+
+  return options;
+}
+
+export interface ActiveMembershipSummary {
+  isPaidMember: boolean;
+  canEnableAutoRenew: boolean;
+  primaryPlanLabel: string;
+  hasEarlyAccess: boolean;
+  hasPremiumMembership: boolean;
+  earlyAccessExpiresText: string | null;
+  premiumMembershipExpiresText: string | null;
+  activeMembershipLabels: string[];
+}
+
 function formatShortDate(rawDate: string | undefined | null): string | null {
   if (!rawDate) return null;
   const trimmed = String(rawDate).trim();
@@ -237,6 +328,125 @@ function hasActiveFeature(
   }
 
   return { active: false, startedText: null, expiresText: null, remainingSlots: 0 };
+}
+
+export function getActiveMembershipSummary(
+  user: UserAccount,
+  isPlanExpired = false,
+  nowMs = Date.now()
+): ActiveMembershipSummary {
+  const earlyAccessState = hasActiveFeature(user, 'early_access', nowMs);
+  const premiumState = hasActiveFeature(user, 'candidate_premium_membership', nowMs);
+  const membershipActive = String(user.membershipStatus || '').trim().toLowerCase() === 'active';
+  const subExpiryMs = Date.parse(String(user.subscriptionExpiresAt || user.expiryDate || ''));
+  const hasFutureExpiry = Number.isFinite(subExpiryMs) && subExpiryMs > nowMs;
+  const mainNotExpired = !isPlanExpired && (!Number.isFinite(subExpiryMs) || subExpiryMs > nowMs);
+
+  const activeMembershipLabels: string[] = [];
+  if (earlyAccessState.active) activeMembershipLabels.push('Early Access');
+  if (premiumState.active) activeMembershipLabels.push('Premium Membership');
+
+  const isPaidMember =
+    (user.plan !== 'Free' && membershipActive && mainNotExpired) ||
+    earlyAccessState.active ||
+    premiumState.active;
+
+  const canEnableAutoRenew =
+    String(user.membershipStatus || '').trim() === 'Active' &&
+    Boolean(user.subscriptionExpiresAt) &&
+    Date.parse(String(user.subscriptionExpiresAt)) > nowMs;
+
+  const customTier = String(user.membershipTier || '').trim();
+  const primaryPlanLabel = !isPaidMember
+    ? 'Free Member'
+    : customTier && customTier.toLowerCase() !== 'free' && customTier.toLowerCase() !== 'free member'
+      ? customTier
+      : activeMembershipLabels.length > 0
+        ? activeMembershipLabels.join(' + ')
+        : 'Premium Member';
+
+  return {
+    isPaidMember,
+    canEnableAutoRenew: canEnableAutoRenew && (isPaidMember || hasFutureExpiry),
+    primaryPlanLabel,
+    hasEarlyAccess: earlyAccessState.active,
+    hasPremiumMembership: premiumState.active,
+    earlyAccessExpiresText: earlyAccessState.expiresText,
+    premiumMembershipExpiresText: premiumState.expiresText,
+    activeMembershipLabels
+  };
+}
+
+/**
+ * Returns only the enabled paid renewal packages that the user currently holds
+ * (Free-tier users receive an empty list so unpurchased catalog plans are never
+ * presented as active auto-renewal choices).
+ */
+export function getPurchasedRenewablePackages<T extends { id?: string; name?: string; enabled?: boolean; pricePkr?: number; featureIds?: string[] }>(
+  user: UserAccount,
+  allPackages: T[],
+  isPlanExpired = false,
+  nowMs = Date.now()
+): T[] {
+  const summary = getActiveMembershipSummary(user, isPlanExpired, nowMs);
+  if (!summary.isPaidMember || !Array.isArray(allPackages) || allPackages.length === 0) {
+    return [];
+  }
+
+  const enabledPaid = allPackages.filter(
+    (pkg) => Boolean(pkg && pkg.id && pkg.enabled !== false && Number(pkg.pricePkr || 0) > 0)
+  );
+  if (enabledPaid.length === 0) return [];
+
+  const activeFeatureSet = new Set<string>();
+  const entitlements = user.subscriptionEntitlements || {};
+  for (const [fid, ent] of Object.entries(entitlements)) {
+    if (!ent || ent.enabled !== true) continue;
+    const expMs = Date.parse(String(ent.expiresAt || ''));
+    if (!Number.isFinite(expMs) || expMs > nowMs) {
+      activeFeatureSet.add(fid);
+    }
+  }
+  const mainExpiryMs = Date.parse(String(user.subscriptionExpiresAt || user.expiryDate || ''));
+  const mainValid = !Number.isFinite(mainExpiryMs) || mainExpiryMs > nowMs;
+  if (mainValid && Array.isArray(user.subscriptionFeatureIds)) {
+    for (const fid of user.subscriptionFeatureIds) {
+      if (fid) activeFeatureSet.add(String(fid));
+    }
+  }
+  if (summary.hasEarlyAccess) activeFeatureSet.add('early_access');
+  if (summary.hasPremiumMembership) activeFeatureSet.add('candidate_premium_membership');
+
+  const boundPackageId = String(user.autoRenewPackageId || '').trim();
+  const tierLower = String(user.membershipTier || '').trim().toLowerCase();
+  const hasExplicitTierName = Boolean(tierLower && tierLower !== 'free' && tierLower !== 'free member');
+
+  const scored: Array<{ pkg: T; score: number }> = [];
+  for (const pkg of enabledPaid) {
+    const pkgId = String(pkg.id || '').trim();
+    const pkgNameLower = String(pkg.name || '').trim().toLowerCase();
+    const pkgFeatures = Array.isArray(pkg.featureIds)
+      ? pkg.featureIds.map((f) => String(f || '').trim()).filter(Boolean)
+      : [];
+
+    const isBound = Boolean(boundPackageId && pkgId === boundPackageId);
+    const isExactTierMatch = Boolean(hasExplicitTierName && pkgNameLower === tierLower);
+    const holdsAllPackageFeatures =
+      pkgFeatures.length > 0 && pkgFeatures.every((fid) => activeFeatureSet.has(fid));
+
+    if (!isBound && !isExactTierMatch && !holdsAllPackageFeatures) {
+      continue;
+    }
+
+    let score = 0;
+    if (isBound) score += 1000;
+    if (isExactTierMatch) score += 500;
+    if (holdsAllPackageFeatures) score += 100 + pkgFeatures.length * 10;
+    scored.push({ pkg, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map((entry) => entry.pkg);
 }
 
 export function isMegaBundlePackage(pkg: any): boolean {

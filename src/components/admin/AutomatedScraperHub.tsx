@@ -759,6 +759,9 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
   const [isRefreshingReview, setIsRefreshingReview] = useState(false);
   const [confirmDeleteReviewJob, setConfirmDeleteReviewJob] = useState<Job | null>(null);
   const [deletingReviewJobId, setDeletingReviewJobId] = useState<string | null>(null);
+  const [isConfirmBulkDeleteReviewOpen, setIsConfirmBulkDeleteReviewOpen] = useState(false);
+  const [isConfirmBulkRejectReviewOpen, setIsConfirmBulkRejectReviewOpen] = useState(false);
+  const [bulkRejectReviewReason, setBulkRejectReviewReason] = useState('Rejected by admin from Duplicates & Review');
 
   // -------------------------------------------------------------
   // Data Fetching: Live MongoDB Scraper APIs
@@ -2111,11 +2114,12 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
     }
   };
 
-  const handleRejectSelected = async () => {
+  const handleRejectSelected = async (customReason?: string) => {
     if (selectedReviewIds.length === 0) return;
+    const finalReason = String(customReason || bulkRejectReviewReason || 'Bulk admin rejection from Duplicates & Review').trim();
     setIsProcessingReview(true);
     try {
-      const res = await api.jobs.bulkReject(selectedReviewIds, 'Bulk admin rejection from Duplicates & Review');
+      const res = await api.jobs.bulkReject(selectedReviewIds, finalReason);
       if (res?.success) {
         if (res.failureCount > 0 && Array.isArray(res.errors) && res.errors.length > 0) {
           const errDetails = res.errors.map((e: any) => `${e.id}: ${e.error}`).join('; ');
@@ -2131,6 +2135,7 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
         }
         setSelectedReviewIds([]);
         setSelectedReviewJobCache([]);
+        setIsConfirmBulkRejectReviewOpen(false);
         await fetchPendingQueue();
         if (onReloadJobs) await onReloadJobs();
       } else {
@@ -4419,7 +4424,9 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
           </div>
 
           {/* Real Multi-Select Bulk Actions Toolbar */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-3">
+          <div className={`bg-slate-900 border rounded-2xl p-4 shadow-lg space-y-3 transition-colors ${
+            selectedReviewIds.length > 0 ? 'sticky top-2 z-20 border-indigo-500/60 shadow-2xl' : 'border-slate-800'
+          }`}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
               <div className="flex items-center space-x-2 flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Multi-Select:</span>
@@ -4516,40 +4523,21 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
               <button
                 type="button"
                 disabled={selectedReviewIds.length === 0 || isProcessingReview}
-                onClick={handleRejectSelected}
-                className="px-3.5 py-2 bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5 border border-slate-700"
-                title="Reject selected jobs in MongoDB"
+                onClick={() => setIsConfirmBulkRejectReviewOpen(true)}
+                className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-600 text-rose-200 hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5 border border-rose-500/40"
+                title="Reject selected jobs with reason"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Reject Selected</span>
+                <span>Reject Selected ({selectedReviewIds.length})</span>
               </button>
 
               {canDeleteScrapedJobs === true && (
                 <button
                   type="button"
                   disabled={selectedReviewIds.length === 0 || isProcessingReview}
-                  onClick={async () => {
-                    if (!confirm(`Permanently delete ${selectedReviewIds.length} selected review jobs? This cannot be undone.`)) return;
-                    setIsProcessingReview(true);
-                    try {
-                      const res = await api.jobs.bulkDelete(selectedReviewIds);
-                      if (res?.success) {
-                        setStatusMessage({ text: `Deleted ${res.deletedCount ?? selectedReviewIds.length} selected jobs.`, type: 'success' });
-                        setSelectedReviewIds([]);
-                        setSelectedReviewJobCache([]);
-                        await fetchPendingQueue();
-                        if (onReloadJobs) await onReloadJobs();
-                      } else {
-                        setStatusMessage({ text: res?.message || 'Bulk delete could not be confirmed.', type: 'error' });
-                      }
-                    } catch (err: any) {
-                      setStatusMessage({ text: `Bulk delete error: ${err.message}`, type: 'error' });
-                    } finally {
-                      setIsProcessingReview(false);
-                    }
-                  }}
+                  onClick={() => setIsConfirmBulkDeleteReviewOpen(true)}
                   className="px-3.5 py-2 bg-rose-700 hover:bg-rose-600 text-white border border-rose-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5"
-                  title="Delete all selected review jobs using the existing permission-checked admin delete route"
+                  title="Delete all selected review jobs permanently"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Bulk Delete Selected ({selectedReviewIds.length})</span>
@@ -4785,9 +4773,11 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
                         checked={isSelected}
                         onChange={(e) => {
                           if (e.target.checked) {
-                            setSelectedReviewIds(prev => [...prev, job.id]);
+                            setSelectedReviewIds(prev => (prev.includes(job.id) ? prev : [...prev, job.id]));
+                            setSelectedReviewJobCache(prev => (prev.some(item => item.id === job.id) ? prev : [...prev, job]));
                           } else {
                             setSelectedReviewIds(prev => prev.filter(id => id !== job.id));
+                            setSelectedReviewJobCache(prev => prev.filter(item => item.id !== job.id));
                           }
                         }}
                         className="mt-1 rounded bg-slate-800 border-slate-700 text-indigo-600 cursor-pointer"
@@ -6260,6 +6250,109 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{deletingReviewJobId === confirmDeleteReviewJob.id ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ============================================================= */}
+      {/* MODAL: CONFIRM BULK DELETE REVIEW JOBS                        */}
+      {/* ============================================================= */}
+      {canDeleteScrapedJobs === true && isConfirmBulkDeleteReviewOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="text-base font-black text-white">Delete {selectedReviewIds.length} Selected Jobs?</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Are you sure you want to permanently delete all {selectedReviewIds.length} selected review job(s)? This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isProcessingReview}
+                onClick={() => setIsConfirmBulkDeleteReviewOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingReview}
+                onClick={async () => {
+                  setIsProcessingReview(true);
+                  try {
+                    const res = await api.jobs.bulkDelete(selectedReviewIds);
+                    if (res?.success) {
+                      setStatusMessage({ text: `Deleted ${res.deletedCount ?? selectedReviewIds.length} selected jobs.`, type: 'success' });
+                      setSelectedReviewIds([]);
+                      setSelectedReviewJobCache([]);
+                      setIsConfirmBulkDeleteReviewOpen(false);
+                      await fetchPendingQueue();
+                      if (onReloadJobs) await onReloadJobs();
+                    } else {
+                      setStatusMessage({ text: res?.message || 'Bulk delete could not be confirmed.', type: 'error' });
+                    }
+                  } catch (err: any) {
+                    setStatusMessage({ text: `Bulk delete error: ${err.message}`, type: 'error' });
+                  } finally {
+                    setIsProcessingReview(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center space-x-1.5 transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isProcessingReview ? 'Deleting...' : `Confirm Delete (${selectedReviewIds.length})`}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================= */}
+      {/* MODAL: CONFIRM BULK REJECT REVIEW JOBS                        */}
+      {/* ============================================================= */}
+      {isConfirmBulkRejectReviewOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-white">Reject {selectedReviewIds.length} Selected Jobs</h3>
+              <p className="text-xs text-slate-400">
+                Provide a reason for rejecting these selected jobs from the review queue.
+              </p>
+            </div>
+
+            <textarea
+              rows={3}
+              value={bulkRejectReviewReason}
+              onChange={(e) => setBulkRejectReviewReason(e.target.value)}
+              placeholder="Enter rejection / correction reason..."
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500"
+            />
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isProcessingReview}
+                onClick={() => setIsConfirmBulkRejectReviewOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingReview}
+                onClick={() => handleRejectSelected(bulkRejectReviewReason)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>{isProcessingReview ? 'Rejecting...' : `Confirm Reject (${selectedReviewIds.length})`}</span>
               </button>
             </div>
           </div>

@@ -18,9 +18,11 @@ import {
 import { Job, PaymentTransaction, UserAccount } from '../../types/job';
 import { Advertisement } from '../../types/ad';
 import {
+  buildDynamicAutoRenewCycleOptions,
   computeCycleSelectionEstimate,
   computeMembershipHubSnapshot,
   computeWalletAutoRenewCoverage,
+  getPurchasedRenewablePackages,
   SubscriptionModalCategory
 } from '../../utils/membershipHub';
 import { api } from '../../services/api';
@@ -52,15 +54,8 @@ export interface MembershipPackagesHubProps {
   onNavigateDashboardTab: (tab: 'campaigns' | 'post-job' | 'my-jobs' | 'wallet') => void;
   onUpdateProfile?: (updated: Partial<UserAccount> | UserAccount) => Promise<boolean> | boolean | void;
   compact?: boolean;
+  showAutoRenewCard?: boolean;
 }
-
-const CYCLE_OPTIONS: Array<{ value: number | null; label: string }> = [
-  { value: 1, label: '1x Cycle' },
-  { value: 2, label: '2x Cycles' },
-  { value: 3, label: '3x Cycles' },
-  { value: 6, label: '6x Cycles' },
-  { value: null, label: 'While Balance Lasts' }
-];
 
 export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
   currentUser,
@@ -82,7 +77,8 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
   onOpenDepositModal,
   onNavigateDashboardTab,
   onUpdateProfile,
-  compact = false
+  compact = false,
+  showAutoRenewCard = true
 }) => {
   const [expandedPillar, setExpandedPillar] = useState<HubPillarKey | null>(null);
   const [autoRenewPanelOpen, setAutoRenewPanelOpen] = useState<boolean>(Boolean(currentUser.autoRenew));
@@ -125,15 +121,20 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
     ]
   );
 
+  const purchasedRenewalPackages = useMemo(
+    () => getPurchasedRenewablePackages(currentUser, renewalPackages || [], isPlanExpired),
+    [currentUser, renewalPackages, isPlanExpired]
+  );
+
   const selectedPackage = useMemo(() => {
-    if (!renewalPackages || renewalPackages.length === 0) return null;
+    if (!hub.isPaidMember || purchasedRenewalPackages.length === 0) return null;
     return (
-      renewalPackages.find((pkg: any) => pkg?.id === renewalPackageId) ||
-      renewalPackages.find((pkg: any) => pkg?.id === currentUser.autoRenewPackageId) ||
-      renewalPackages[0] ||
+      purchasedRenewalPackages.find((pkg: any) => pkg?.id === renewalPackageId) ||
+      purchasedRenewalPackages.find((pkg: any) => pkg?.id === currentUser.autoRenewPackageId) ||
+      purchasedRenewalPackages[0] ||
       null
     );
-  }, [renewalPackages, renewalPackageId, currentUser.autoRenewPackageId]);
+  }, [hub.isPaidMember, purchasedRenewalPackages, renewalPackageId, currentUser.autoRenewPackageId]);
 
   const walletCoverage = useMemo(
     () =>
@@ -143,6 +144,11 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
         selectedPackage?.durationDays ?? 30
       ),
     [hub.walletBalancePkr, selectedPackage?.pricePkr, selectedPackage?.durationDays]
+  );
+
+  const dynamicCycleOptions = useMemo(
+    () => buildDynamicAutoRenewCycleOptions(walletCoverage),
+    [walletCoverage]
   );
 
   const cycleEstimate = useMemo(
@@ -693,7 +699,32 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
       </div>
 
       {/* 3. SMART WALLET AUTO-RENEWAL & CYCLE COVERAGE CALCULATOR */}
-      <div className="border-t border-slate-800 pt-3.5 space-y-3">
+      {showAutoRenewCard !== false && (
+        <div className="border-t border-slate-800 pt-3.5 space-y-3">
+        {!hub.isPaidMember ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-slate-950/70 border border-slate-800 px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-black text-white">
+                  Wallet Auto-Renewal · Unlocks After Purchase
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  You are currently on the Free Plan. Purchase a membership or plan first to schedule automatic renewals.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap self-start sm:self-center shrink-0"
+            >
+              <span>Buy / Upgrade Plan</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <button
             type="button"
@@ -705,8 +736,8 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
             <div>
               <div className="text-xs font-black text-white group-hover:text-emerald-300 transition-colors flex items-center gap-2">
                 <span>Wallet Auto-Renewal &amp; Cycle Planner</span>
-                <span className={`text-[11px] font-bold ${currentUser.autoRenew ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  · {currentUser.autoRenew ? 'Enabled' : 'Manual'}
+                <span className={`text-[11px] font-bold ${currentUser.autoRenew ? 'text-emerald-400' : 'text-amber-300'}`}>
+                  · {currentUser.autoRenew ? 'Auto-Renew ON' : 'Manual'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -714,7 +745,7 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
                   ? walletCoverage.coversAtLeastOneCycle
                     ? `Current wallet balance (PKR ${walletCoverage.walletBalancePkr.toLocaleString()}) covers ${walletCoverage.affordableCycles} renewal cycle${walletCoverage.affordableCycles > 1 ? 's' : ''} (~${walletCoverage.affordableDays} days) for ${selectedPackage.name}.`
                     : `Selected plan is PKR ${walletCoverage.packagePricePkr.toLocaleString()} — add PKR ${walletCoverage.shortfallPkr.toLocaleString()} to wallet to cover auto-renewal.`
-                  : 'Select an admin-enabled package to preview wallet auto-renewal cycles.'}
+                  : 'Your active plan does not have a matching recurring catalog package.'}
               </p>
             </div>
           </button>
@@ -735,7 +766,7 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
               onClick={() => setAutoRenewPanelOpen((prev) => !prev)}
               className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <span>{autoRenewPanelOpen ? 'Hide Settings' : 'Configure Cycles'}</span>
+              <span>{autoRenewPanelOpen ? 'Hide Settings' : 'Configure Auto-Renew'}</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${autoRenewPanelOpen ? 'rotate-180' : ''}`} />
             </button>
           </div>
@@ -743,36 +774,58 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
 
         {autoRenewPanelOpen && (
           <div className="p-3.5 sm:p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3.5">
-            {renewalPackages.length === 0 ? (
-              <div className="text-xs text-slate-400">
-                No renewal packages are currently enabled by the administrator.
+            {purchasedRenewalPackages.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                <span>Your current plan ({hub.memberBadgeLabel}) is active without a matching recurring catalog package.</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer"
+                >
+                  Explore Plans →
+                </button>
               </div>
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* Package Selector */}
+                  {/* Purchased Package Selector */}
                   <div className="space-y-1.5">
-                    <label
-                      htmlFor={`auto-renew-pkg-${currentUser.id}`}
-                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                    >
-                      Renewal Package
-                    </label>
-                    <select
-                      id={`auto-renew-pkg-${currentUser.id}`}
-                      value={selectedPackage?.id || ''}
-                      onChange={(e) => {
-                        onChangeRenewalPackageId(e.target.value);
-                        setAutoRenewFeedback(null);
-                      }}
-                      className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
-                    >
-                      {renewalPackages.map((pkg: any) => (
-                        <option key={pkg.id} value={pkg.id}>
-                          {pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays || 30} days
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`auto-renew-pkg-${currentUser.id}`}
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                      >
+                        Your Active Package
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+                        className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      >
+                        Browse Other Plans
+                      </button>
+                    </div>
+                    {purchasedRenewalPackages.length === 1 && selectedPackage ? (
+                      <div className="w-full min-h-[42px] px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-white">
+                        {selectedPackage.name} — PKR {Number(selectedPackage.pricePkr || 0).toLocaleString()} / {selectedPackage.durationDays || 30} days
+                      </div>
+                    ) : (
+                      <select
+                        id={`auto-renew-pkg-${currentUser.id}`}
+                        value={selectedPackage?.id || ''}
+                        onChange={(e) => {
+                          onChangeRenewalPackageId(e.target.value);
+                          setAutoRenewFeedback(null);
+                        }}
+                        className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
+                      >
+                        {purchasedRenewalPackages.map((pkg: any) => (
+                          <option key={pkg.id} value={pkg.id}>
+                            {pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays || 30} days
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   {/* Wallet Coverage KPI Summary */}
@@ -783,7 +836,7 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
                       </div>
                       <div className="text-sm font-black text-white mt-0.5 font-mono">
                         {walletCoverage.coversAtLeastOneCycle
-                          ? `${walletCoverage.affordableCycles} Cycle${walletCoverage.affordableCycles > 1 ? 's' : ''} (~${walletCoverage.affordableMonthsApprox} mo)`
+                          ? `${walletCoverage.affordableCycles} Cycle${walletCoverage.affordableCycles > 1 ? 's' : ''} (~${walletCoverage.affordableDays} days)`
                           : 'Insufficient Balance'}
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
@@ -807,7 +860,7 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      How many renewal cycles to keep Auto-Renew ON
+                      Choose renewal duration
                     </span>
                     {selectedMaxCycles !== null && cycleEstimate.estimatedCostPkr !== null && (
                       <span className="text-[11px] text-slate-300 font-mono tabular-nums">
@@ -817,15 +870,15 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
                   </div>
 
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label="Auto-renewal cycles limit">
-                    {CYCLE_OPTIONS.map((opt) => {
-                      const active = selectedMaxCycles === opt.value;
+                    {dynamicCycleOptions.map((opt) => {
+                      const active = selectedMaxCycles === opt.cycles;
                       return (
                         <button
-                          key={String(opt.value)}
+                          key={opt.cycles === null ? 'unlimited' : `hub-cycle-${opt.cycles}`}
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
-                            setSelectedMaxCycles(opt.value);
+                            setSelectedMaxCycles(opt.cycles);
                             setAutoRenewFeedback(null);
                           }}
                           className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
@@ -838,24 +891,6 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
                         </button>
                       );
                     })}
-                    {walletCoverage.affordableCycles > 1 &&
-                      ![1, 2, 3, 6].includes(walletCoverage.affordableCycles) && (
-                        <button
-                          type="button"
-                          aria-pressed={selectedMaxCycles === walletCoverage.affordableCycles}
-                          onClick={() => {
-                            setSelectedMaxCycles(walletCoverage.affordableCycles);
-                            setAutoRenewFeedback(null);
-                          }}
-                          className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                            selectedMaxCycles === walletCoverage.affordableCycles
-                              ? 'bg-emerald-500 text-slate-950 font-black'
-                              : 'bg-slate-900 border border-slate-700 text-emerald-300 hover:border-emerald-500/60'
-                          }`}
-                        >
-                          Max Affordable ({walletCoverage.affordableCycles}x)
-                        </button>
-                      )}
                   </div>
 
                   {selectedMaxCycles !== null && !cycleEstimate.coveredByWallet && (
@@ -955,7 +990,10 @@ export const MembershipPackagesHub: React.FC<MembershipPackagesHubProps> = ({
             )}
           </div>
         )}
-      </div>
+        </>
+        )}
+        </div>
+      )}
     </section>
   );
 };

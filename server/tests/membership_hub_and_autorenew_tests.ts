@@ -2,9 +2,12 @@ process.env.IS_TEST = 'true';
 
 import assert from 'node:assert/strict';
 import {
+  buildDynamicAutoRenewCycleOptions,
   computeCycleSelectionEstimate,
   computeMembershipHubSnapshot,
-  computeWalletAutoRenewCoverage
+  computeWalletAutoRenewCoverage,
+  getActiveMembershipSummary,
+  getPurchasedRenewablePackages
 } from '../../src/utils/membershipHub';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { UserRepository } from '../db/repositories/UserRepository';
@@ -35,6 +38,29 @@ async function run() {
   assert.equal(covLow.affordableCycles, 0);
   assert.equal(covLow.shortfallPkr, 60);
   assert.equal(covLow.coversAtLeastOneCycle, false);
+
+  // Dynamic cycle builder: wallet PKR 1,000 vs PKR 200 / 30d -> 1..5 Months + While Balance Lasts
+  const cov1000 = computeWalletAutoRenewCoverage(1000, 200, 30);
+  const dynOpts1000 = buildDynamicAutoRenewCycleOptions(cov1000);
+  assert.equal(dynOpts1000.filter((o) => o.cycles !== null).length, 5, 'Should generate 1..5 month choices');
+  assert.equal(dynOpts1000[4].label, '5 Months');
+  assert.equal(dynOpts1000[4].coveredByWallet, true);
+  assert.equal(dynOpts1000[5].cycles, null, 'Should append While Balance Lasts');
+
+  const dynOptsLow = buildDynamicAutoRenewCycleOptions(covLow);
+  assert.equal(dynOptsLow[0].cycles, 1);
+  assert.equal(dynOptsLow[0].coveredByWallet, false);
+
+  const cov15d = computeWalletAutoRenewCoverage(450, 150, 15);
+  const dynOpts15d = buildDynamicAutoRenewCycleOptions(cov15d);
+  assert.equal(dynOpts15d[0].label, '15 Days');
+  assert.equal(dynOpts15d[1].label, '30 Days');
+  assert.equal(dynOpts15d[2].label, '45 Days');
+
+  const cov7d = computeWalletAutoRenewCoverage(200, 100, 7);
+  const dynOpts7d = buildDynamicAutoRenewCycleOptions(cov7d);
+  assert.equal(dynOpts7d[0].label, '1 Week (7d)');
+  assert.equal(dynOpts7d[1].label, '2 Weeks (14d)');
 
   // 2. Hub snapshot accuracy for Free vs Paid vs Expired users & 4 pillars
   const samplePackages = [
@@ -142,6 +168,50 @@ async function run() {
   assert.equal(paidHub.packages.readyEscrowCount, 1);
   assert.equal(paidHub.megaPackages.holdsMegaPlan, true);
   assert.equal(paidHub.megaPackages.packages[0].isCurrentPlan, true);
+
+  // Membership summary badge checks (Free vs Early Access vs Both)
+  const freeSummary = getActiveMembershipSummary(freeUser, false, nowMs);
+  assert.equal(freeSummary.isPaidMember, false);
+  assert.equal(freeSummary.primaryPlanLabel, 'Free Member');
+  assert.equal(freeSummary.hasEarlyAccess, false);
+  assert.equal(freeSummary.hasPremiumMembership, false);
+
+  const earlyOnlyUser: UserAccount = {
+    ...freeUser,
+    id: 'early-only-1',
+    plan: 'Premium',
+    membershipStatus: 'Active',
+    subscriptionExpiresAt: futureIso,
+    subscriptionFeatureIds: ['early_access'],
+    subscriptionEntitlements: {
+      early_access: { enabled: true, expiresAt: futureIso }
+    }
+  };
+  const earlySummary = getActiveMembershipSummary(earlyOnlyUser, false, nowMs);
+  assert.equal(earlySummary.isPaidMember, true);
+  assert.equal(earlySummary.canEnableAutoRenew, true);
+  assert.equal(earlySummary.hasEarlyAccess, true);
+  assert.equal(earlySummary.hasPremiumMembership, false);
+  assert.equal(earlySummary.primaryPlanLabel, 'Early Access');
+
+  const paidSummary = getActiveMembershipSummary(paidUser, false, nowMs);
+  assert.equal(paidSummary.isPaidMember, true);
+  assert.equal(paidSummary.hasEarlyAccess, true);
+  assert.equal(paidSummary.hasPremiumMembership, true);
+  assert.equal(paidSummary.primaryPlanLabel, 'Career Mega Pro');
+
+  // Strict purchased-only package filtering for Auto-Renew
+  assert.equal(
+    getPurchasedRenewablePackages(freeUser, samplePackages, false, nowMs).length,
+    0,
+    'Free users must never see unpurchased catalog packages in auto-renew selector'
+  );
+  const earlyOnlyPkgs = getPurchasedRenewablePackages(earlyOnlyUser, samplePackages, false, nowMs);
+  assert.equal(earlyOnlyPkgs.length, 1, 'Early Access holder sees only Early Access Pass, not unpurchased Mega bundle');
+  assert.equal(earlyOnlyPkgs[0].id, 'pkg-early');
+
+  const paidPkgs = getPurchasedRenewablePackages(paidUser, samplePackages, false, nowMs);
+  assert.equal(paidPkgs[0].id, 'pkg-mega-pro', 'Mega Pro holder prioritizes their purchased bundle first');
 
   // 3. Backend auto-renewal cycle limit enforcement in processConsentedAutoRenewals
   const origPricingGet = PricingRepository.get;

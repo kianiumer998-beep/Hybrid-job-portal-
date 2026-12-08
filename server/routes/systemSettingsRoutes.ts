@@ -432,7 +432,10 @@ function validateUserDashboardNavigationConfig(raw: any): { valid: boolean; mess
   const validMobileStyles = ['classic_default', 'mobile_app_profile', 'mobile_app_packages', 'mobile_compact_feed', 'responsive', 'showcase_1', 'showcase_2', 'showcase_3', 'showcase_4', 'showcase_3_refined'];
   const overviewStyle = validDesktopStyles.includes(raw.overviewStyle) ? raw.overviewStyle : 'saas_clean';
   const mobileOverviewStyle = validMobileStyles.includes(raw.mobileOverviewStyle) ? raw.mobileOverviewStyle : 'mobile_app_profile';
-  return { valid: true, config: { enabledModes, defaultMode, allowModeSwitching: raw.allowModeSwitching, overviewStyle, mobileOverviewStyle, quickActions } };
+  const showMembershipHub = typeof raw.showMembershipHub === 'boolean' ? raw.showMembershipHub : true;
+  const showAutoRenewCard = typeof raw.showAutoRenewCard === 'boolean' ? raw.showAutoRenewCard : true;
+  const showPromoBannerCard = typeof raw.showPromoBannerCard === 'boolean' ? raw.showPromoBannerCard : true;
+  return { valid: true, config: { enabledModes, defaultMode, allowModeSwitching: raw.allowModeSwitching, overviewStyle, mobileOverviewStyle, quickActions, showMembershipHub, showAutoRenewCard, showPromoBannerCard } };
 }
 
 // Public read exposes presentation settings only. Updates require settings.manage permission.

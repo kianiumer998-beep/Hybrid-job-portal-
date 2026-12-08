@@ -41,7 +41,8 @@ import { computeAuthoritativeJobTierPricePkr } from '../utils/commercialCatalog'
 import { readAndCompressReceiptImage } from '../utils/imageCompression';
 import {
   computeCycleSelectionEstimate,
-  computeWalletAutoRenewCoverage
+  computeWalletAutoRenewCoverage,
+  getPurchasedRenewablePackages
 } from '../utils/membershipHub';
 import {
   AD_PLACEMENT_GROUP_MAP,
@@ -150,7 +151,14 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     initialFeatureId,
     initialPlacement
   });
-  const [stage, setStage] = useState<ModalStage>(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
+  const opensMainCategoriesHub =
+    !initialOpenCheckout &&
+    !initialFeatureId &&
+    !initialPlacement &&
+    (!initialCategory || initialCategory === 'all_enabled');
+  const [stage, setStage] = useState<ModalStage>(
+    initialOpenCheckout ? 'checkout' : opensMainCategoriesHub ? 'categories' : 'plans'
+  );
   const [hubFilterTab, setHubFilterTab] = useState<ModalHubFilterTab>('all');
   const [selectedCategory, setSelectedCategory] = useState<CommercialCategoryId>(initialTarget.category);
   const [adSubOption, setAdSubOption] = useState<AdSubOption>(initialTarget.adSubOption);
@@ -214,6 +222,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   });
   const [autoRenewSaving, setAutoRenewSaving] = useState(false);
   const [autoRenewFeedback, setAutoRenewFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [expandedActiveCardIds, setExpandedActiveCardIds] = useState<string[]>([]);
+
+  const toggleExpandedActiveCard = (cardId: string) => {
+    setExpandedActiveCardIds((prev) =>
+      prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]
+    );
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -222,7 +237,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       initialFeatureId,
       initialPlacement
     });
-    setStage(initialOpenCheckout ? 'checkout' : (initialCategory ? 'plans' : 'categories'));
+    const shouldOpenHub =
+      !initialOpenCheckout &&
+      !initialFeatureId &&
+      !initialPlacement &&
+      (!initialCategory || initialCategory === 'all_enabled');
+    setStage(initialOpenCheckout ? 'checkout' : shouldOpenHub ? 'categories' : 'plans');
     setActiveViewMode('explore');
     setAutoRenewFeedback(null);
     if (currentUser?.autoRenewPackageId) {
@@ -741,9 +761,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   );
 
   const renewalPackageChoices = useMemo(() => {
-    const bundles = eligiblePackages.filter((p) => !p.isIndividualFeature);
-    return bundles.length > 0 ? bundles : eligiblePackages;
-  }, [eligiblePackages]);
+    if (!currentUser?.id) return [];
+    return getPurchasedRenewablePackages(currentUser, eligiblePackages);
+  }, [currentUser, eligiblePackages]);
 
   const selectedAutoRenewPkg = useMemo(() => {
     if (renewalPackageChoices.length === 0) return null;
@@ -1398,53 +1418,38 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     <button
       type="button"
       onClick={() => handleOpenCategory('mega_packages')}
-      className="w-full p-4 rounded-2xl bg-gradient-to-br from-emerald-500/[0.09] via-slate-900/90 to-slate-950 border border-emerald-500/35 hover:border-emerald-400/70 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all cursor-pointer"
+      className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-emerald-950/60 via-slate-900 to-slate-950 border border-emerald-500/35 hover:border-emerald-400/70 text-left flex items-center justify-between gap-2.5 transition-all cursor-pointer group"
     >
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-7 h-7 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-            <Layers className="w-3.5 h-3.5 text-emerald-400" />
-          </div>
-          <h3 className="text-sm font-bold text-white">All-in-One Mega Packages</h3>
-          {megaPackagesSummary.maxDiscountPercent > 0 && (
-            <span className="text-[11px] font-bold text-emerald-300 tabular-nums">
-              · Up to {megaPackagesSummary.maxDiscountPercent}% Off
-            </span>
-          )}
-          {activeSnapshot.activeCountByCategory.mega_packages > 0 && (
-            <span className="text-[11px] font-bold text-emerald-400">· Active Plan Included</span>
-          )}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400 group-hover:scale-105 transition-transform">
+          <Layers className="w-3.5 h-3.5" />
         </div>
-        <p className="text-[11px] text-slate-300 leading-snug">
-          Combined bundles covering Alerts, Early Access, Membership, Job Posting, CV Tools &amp; Ad Credits.
-        </p>
-        {(megaPackagesSummary.maxSavingsPkr > 0 || megaPackagesSummary.topPackages.length > 0) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 tabular-nums pt-0.5">
-            {megaPackagesSummary.maxSavingsPkr > 0 && (
-              <span className="font-semibold text-emerald-300">
-                Save up to PKR {megaPackagesSummary.maxSavingsPkr.toLocaleString()}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-xs sm:text-sm font-bold text-white truncate">All-in-One Mega Packages</h3>
+            {megaPackagesSummary.maxDiscountPercent > 0 && (
+              <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                Up to {megaPackagesSummary.maxDiscountPercent}% Off
               </span>
             )}
-            {megaPackagesSummary.topPackages.map((tp, idx) => (
-              <span key={tp.id} className="truncate">
-                {(megaPackagesSummary.maxSavingsPkr > 0 || idx > 0) && <span className="mr-1.5 text-slate-600">·</span>}
-                {tp.name} (PKR {tp.pricePkr.toLocaleString()})
-              </span>
-            ))}
+            {activeSnapshot.activeCountByCategory.mega_packages > 0 && (
+              <span className="text-[10px] font-bold text-emerald-400 hidden sm:inline">· Active</span>
+            )}
           </div>
-        )}
+          <p className="text-[10px] text-slate-400 truncate">
+            {megaPackagesSummary.maxSavingsPkr > 0
+              ? `Save up to PKR ${megaPackagesSummary.maxSavingsPkr.toLocaleString()} · Combined Alerts, Member, Jobs, CV & Ads`
+              : 'Combined multi-feature subscription packages & bundle savings'}
+          </p>
+        </div>
       </div>
-      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-emerald-500/20">
-        <div className="text-xs font-bold text-emerald-400 font-mono tabular-nums">
-          {megaPackagesSummary.count} {megaPackagesSummary.count === 1 ? 'Bundle' : 'Bundles'}
-        </div>
-        <div className="text-[11px] font-semibold text-slate-200 flex items-center gap-1">
-          <span>Explore Mega Plans</span>
-          <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
-        </div>
+      <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 shrink-0 whitespace-nowrap pl-2">
+        <span className="font-mono tabular-nums">{megaPackagesSummary.count} Bundles</span>
+        <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
       </div>
     </button>
   );
+
 
   const renderPlanCard = (pkg: any) => {
     const price = Number(pkg.pricePkr || 0);
@@ -1466,7 +1471,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       <div
         key={pkg.id}
         onClick={() => setSelectedPackageId(pkg.id)}
-        className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer ${
+        className={`rounded-xl border p-3 sm:p-3.5 flex flex-col justify-between gap-2.5 transition-all cursor-pointer ${
           isSelected || isMatchedByRequest
             ? 'bg-emerald-500/[0.08] border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.12)]'
             : activeMatch.isActive
@@ -1474,41 +1479,41 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               : 'bg-slate-950/85 border-slate-800/90 hover:border-slate-700'
         }`}
       >
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               {isMatchedByRequest && (
-                <span className="inline-block mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                  ★ Recommended for Your Request
+                <span className="inline-block mb-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                  ★ Recommended
                 </span>
               )}
-              <h3 className="text-sm font-bold text-white leading-snug truncate">{pkg.name}</h3>
+              <h3 className="text-xs sm:text-sm font-bold text-white leading-snug truncate">{pkg.name}</h3>
               <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                 {pkg.badge ? (
-                  <span className="text-[10px] font-semibold text-amber-300">{pkg.badge}</span>
+                  <span className="text-[9px] sm:text-[10px] font-semibold text-amber-300">{pkg.badge}</span>
                 ) : pkg.isIndividualFeature ? (
-                  <span className="text-[10px] font-medium text-sky-300">Single Feature Plan</span>
+                  <span className="text-[9px] sm:text-[10px] font-medium text-sky-300">Single Feature</span>
                 ) : (
-                  <span className="text-[10px] font-medium text-emerald-300">Subscription Package</span>
+                  <span className="text-[9px] sm:text-[10px] font-medium text-emerald-300">Subscription</span>
                 )}
                 {pkg.popular === true &&
                   (!pkg.badge || !String(pkg.badge).toLowerCase().includes('popular')) && (
-                    <span className="text-[10px] font-bold text-amber-300">· Popular</span>
+                    <span className="text-[9px] sm:text-[10px] font-bold text-amber-300">· Popular</span>
                   )}
               </div>
             </div>
             <div className="text-right shrink-0 font-mono tabular-nums">
-              <div className="text-base font-black text-emerald-400">PKR {price.toLocaleString()}</div>
-              <div className="text-[10px] text-slate-400">/ {days} days</div>
+              <div className="text-sm sm:text-base font-extrabold text-emerald-400">PKR {price.toLocaleString()}</div>
+              <div className="text-[9px] sm:text-[10px] text-slate-400">/ {days} days</div>
             </div>
           </div>
 
           {String(pkg.description || '').trim() && (
-            <p className="text-[11px] text-slate-400 leading-snug">{String(pkg.description).trim()}</p>
+            <p className="text-[10px] sm:text-[11px] text-slate-400 leading-snug line-clamp-2">{String(pkg.description).trim()}</p>
           )}
 
           {activeMatch.isActive && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[10px] text-emerald-200 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[10px] text-emerald-200 tabular-nums">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span className="font-bold text-emerald-300">Active</span>
               {activeMatch.startedAtText && (
@@ -1521,25 +1526,25 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           )}
 
           {hasSaving && (
-            <div className="text-[11px] text-emerald-300 tabular-nums">
+            <div className="text-[10px] sm:text-[11px] text-emerald-300 tabular-nums font-semibold">
               Save PKR {(Number(pkg.undiscountedPricePkr) - price).toLocaleString()} (
               {Number(pkg.bundleDiscountPercent)}% bundle discount)
             </div>
           )}
 
           {featureLines.length > 0 && (
-            <ul className="space-y-1 pt-2 border-t border-slate-800/80 text-[11px] text-slate-300">
+            <ul className="space-y-0.5 sm:space-y-1 pt-1.5 border-t border-slate-800/80 text-[10px] sm:text-[11px] text-slate-300">
               {featureLines.map((line, idx) => (
                 <li key={idx} className="flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="leading-snug">{line}</span>
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" />
+                  <span className="leading-tight truncate">{line}</span>
                 </li>
               ))}
             </ul>
           )}
 
           {pkg.cvBenefitsEnabled === true && (
-            <div className="pt-2 border-t border-slate-800/80 text-[10px] text-indigo-200 leading-snug">
+            <div className="pt-1.5 border-t border-slate-800/80 text-[9px] sm:text-[10px] text-indigo-200 leading-snug">
               <strong className="text-indigo-300">Included CV Benefits:</strong>{' '}
               {String(pkg.cvBenefitsDescription || '').trim() ||
                 `CVs: ${pkg.cvBenefits?.cvCreateLimit ?? 0} · Edits: ${pkg.cvBenefits?.editLimit ?? 0} · PDF: ${
@@ -1555,7 +1560,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             e.stopPropagation();
             handleChoosePlan(pkg.id);
           }}
-          className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+          className={`w-full py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[34px] ${
             isSelected
               ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
               : activeMatch.isActive
@@ -1580,81 +1585,70 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Membership and Plans"
     >
-      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
-        {/* Compact Modal Header */}
-        <div className="px-4 py-3.5 sm:px-5 sm:py-4 bg-slate-950 border-b border-slate-800 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
-              <Zap className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {modalCustoms.badgeText ||
-                  (whatsappEnabledGlobal ? 'Commercial Services & Plans' : 'Membership & Commercial Plans')}
-              </span>
+      <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col">
+        {/* Compact, Professional Modal Header */}
+        <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0 flex items-center gap-2.5">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
-              {modalCustoms.title ? (
-                modalCustoms.title
-              ) : initialSelectedJobTitle ? (
-                <>
-                  Unlock Access for <span className="text-emerald-400">{initialSelectedJobTitle}</span>
-                </>
-              ) : (
-                'Membership & Commercial Plans'
-              )}
-            </h2>
-            {(stage === 'categories' || stage === 'plans') && (
-              <p className="text-[11px] text-slate-400 leading-snug">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs sm:text-base font-bold text-white truncate">
+                  {modalCustoms.title || (whatsappEnabledGlobal ? 'Commercial Services & Plans' : 'Membership & Commercial Plans')}
+                </h2>
+                <span className="hidden sm:inline-flex items-center px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono tabular-nums">
+                  {eligiblePackages.length} Plans
+                </span>
+              </div>
+              <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                 {stage === 'categories'
-                  ? 'Select a commercial service category or mega package to view available plans.'
-                  : CATEGORY_META[selectedCategory].subtitle}
+                  ? 'Select a commercial service category or mega package to view available plans'
+                  : CATEGORY_META[selectedCategory]?.title ? `${CATEGORY_META[selectedCategory].title} — Choose your plan` : CATEGORY_META[selectedCategory]?.subtitle}
               </p>
-            )}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={handleCloseAll}
             aria-label="Close membership modal"
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
-          {/* Logged-in Account, Active Count & View Mode Switcher */}
+        <div className="p-2.5 sm:p-4 overflow-y-auto flex-1 space-y-2.5 sm:space-y-3">
+          {/* Logged-in Account, Active Count & View Mode Switcher - Single Sleek Strip */}
           {currentUser?.id && stage !== 'activated' && !submittedTx && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-950/90 border border-slate-800/90 text-xs">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0 text-[11px]">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Crown className={`w-3.5 h-3.5 shrink-0 ${activeSnapshot.isPaidMember ? 'text-emerald-400' : 'text-slate-400'}`} />
-                  <span className="font-bold text-white truncate">{activeSnapshot.planName}</span>
-                  <span className={`text-[10px] font-semibold ${activeSnapshot.isPaidMember ? 'text-emerald-400' : 'text-slate-400'}`}>
-                    · {activeSnapshot.statusLabel}
-                  </span>
+                  <Crown className={`w-3.5 h-3.5 shrink-0 ${activeSnapshot.isPaidMember ? 'text-amber-400' : 'text-slate-400'}`} />
+                  <span className="font-bold text-white truncate max-w-[120px] sm:max-w-none">{activeSnapshot.planName}</span>
                 </div>
-                <span className="text-slate-700 hidden sm:inline" aria-hidden="true">|</span>
-                <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-slate-400 text-[11px]">Wallet:</span>
-                  <span className="font-bold text-emerald-400">PKR {safeWalletBalance.toLocaleString()}</span>
+                <span className="text-slate-700" aria-hidden="true">·</span>
+                <div className="flex items-center gap-1 font-mono tabular-nums shrink-0 text-slate-300">
+                  <Wallet className="w-3 h-3 text-emerald-400" />
+                  <span className="text-emerald-400 font-bold">PKR {safeWalletBalance.toLocaleString()}</span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+              <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveViewMode('explore')}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     activeViewMode === 'explore'
                       ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   Explore Plans
@@ -1662,10 +1656,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveViewMode('active')}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                     activeViewMode === 'active'
                       ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   My Active ({activeSnapshot.activeItems.length})
@@ -1947,8 +1941,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 )}
               </div>
 
-              {/* Wallet Auto-Renewal Control Inside Modal */}
-              {renewalPackageChoices.length > 0 && (
+              {/* Wallet Auto-Renewal Control Inside Modal (Only when user holds a purchased/active plan) */}
+              {renewalPackageChoices.length > 0 ? (
                 <div className="p-4 rounded-2xl bg-slate-950/90 border border-slate-800/90 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1967,7 +1961,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Renewal Package
+                        Active Renewal Package
                       </label>
                       <select
                         value={selectedAutoRenewPkg?.id || ''}
@@ -2065,6 +2059,30 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     </div>
                   )}
                 </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <RefreshCw className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-slate-200">Wallet Auto-Renewal</h4>
+                      <p className="text-[11px] text-slate-400 leading-snug">
+                        {activeSnapshot.isPaidMember
+                          ? 'Your active plan does not match a renewable paid subscription package in the catalog.'
+                          : 'Purchase a paid plan first to unlock automatic wallet renewal for your active subscription.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveViewMode('explore');
+                      setStage('categories');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300 shrink-0 cursor-pointer"
+                  >
+                    Browse Plans →
+                  </button>
+                </div>
               )}
             </div>
           ) : stage === 'categories' ? (
@@ -2078,53 +2096,41 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               <div className="space-y-3.5">
                 {/* Inline Active Summary Strip on Categories Home when User Holds Active Plans */}
                 {currentUser?.id && activeSnapshot.isPaidMember && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/25 text-xs">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-bold text-emerald-300">Active: {activeSnapshot.planName}</span>
-                        {activeSnapshot.startedAtText && (
-                          <span className="text-[11px] text-slate-300 font-mono tabular-nums">
-                            · Start {activeSnapshot.startedAtText}
-                          </span>
-                        )}
-                        {activeSnapshot.expiresAtText && (
-                          <span className="text-[11px] text-slate-300 font-mono tabular-nums">
-                            · End {activeSnapshot.expiresAtText}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400 tabular-nums">
-                        {activeSnapshot.activeItems.length} active subscription{activeSnapshot.activeItems.length === 1 ? '' : 's'}
-                        {' · '}
-                        Auto-Renew: {activeSnapshot.autoRenew ? 'ON' : 'OFF'}
-                      </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 text-xs">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="font-bold text-emerald-300 text-xs truncate">Active: {activeSnapshot.planName}</span>
+                      {activeSnapshot.expiresAtText && (
+                        <span className="text-[10px] text-slate-300 font-mono tabular-nums">
+                          · Exp: {activeSnapshot.expiresAtText}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveViewMode('active')}
-                      className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 shrink-0 self-start sm:self-center cursor-pointer whitespace-nowrap"
+                      className="text-[10px] sm:text-[11px] font-bold text-emerald-400 hover:text-emerald-300 shrink-0 cursor-pointer whitespace-nowrap self-end sm:self-center"
                     >
-                      Manage Active &amp; Auto-Renew →
+                      Manage Active ({activeSnapshot.activeItems.length}) →
                     </button>
                   </div>
                 )}
 
-                {/* Compact Single-Row Top Filter Bar with Live Counts */}
+                {/* Sleek Horizontal Filter Bar with Live Counts */}
                 <div
                   role="tablist"
                   aria-label="Service category filter"
-                  className="grid grid-cols-[0.72fr_1.45fr_1.05fr_1.05fr_0.85fr] gap-1 p-1 rounded-2xl bg-slate-950/90 border border-slate-800"
+                  className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto no-scrollbar scroll-smooth"
                 >
                   {(
                     [
                       {
                         id: 'all',
-                        label: `All (${eligiblePackages.length})`,
+                        label: `All Plans (${eligiblePackages.length})`,
                         mobileLabel: `All (${eligiblePackages.length})`
                       },
                       {
                         id: 'subscriptions_alerts',
-                        label: `Alerts (${categoryCounts.alerts_early_access})`,
+                        label: `Job Alerts (${categoryCounts.alerts_early_access})`,
                         mobileLabel: `Alerts (${categoryCounts.alerts_early_access})`
                       },
                       {
@@ -2140,17 +2146,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                           categoryCounts.job_posting +
                           enabledJobTiers.length
                         })`,
-                        mobileLabel: `Ads/Jobs (${
-                          categoryCounts.ads_campaigns +
-                          enabledAdPlacements.length +
-                          categoryCounts.job_posting +
-                          enabledJobTiers.length
-                        })`
+                        mobileLabel: `Ads & Jobs`
                       },
                       {
                         id: 'cv_tools',
                         label: `CV Tools (${categoryCounts.cv_career + paidCvTools.length})`,
-                        mobileLabel: `CV (${categoryCounts.cv_career + paidCvTools.length})`
+                        mobileLabel: `CV Tools`
                       }
                     ] as Array<{ id: ModalHubFilterTab; label: string; mobileLabel: string }>
                   ).map((tab) => {
@@ -2162,9 +2163,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setHubFilterTab(tab.id)}
-                        className={`py-1.5 px-1 sm:px-2 rounded-xl text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer truncate whitespace-nowrap text-center tabular-nums ${
+                        className={`flex-1 sm:flex-initial py-1 px-2.5 rounded-lg text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap text-center shrink-0 tabular-nums ${
                           isActive
-                            ? 'bg-emerald-500 text-slate-950 font-bold'
+                            ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
                             : 'text-slate-300 hover:text-white hover:bg-slate-900'
                         }`}
                       >
@@ -2175,27 +2176,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   })}
                 </div>
 
-                {hubFilterTab === 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenCategory('all_enabled')}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-emerald-500/[0.08] border border-emerald-500/30 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                  >
-                    <div className="min-w-0 flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span className="text-xs sm:text-sm font-bold text-white truncate tabular-nums">
-                        View All Admin-Enabled Plans ({eligiblePackages.length})
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-bold text-emerald-400 shrink-0 whitespace-nowrap">View All →</span>
-                  </button>
-                )}
+
 
                 {/* Highlighted All-in-One Mega Packages Placed Prominently Above Category Cards */}
                 {megaPackagesSummary.count > 0 && renderMegaPackagesHighlight()}
 
                 <div
-                  className={`grid gap-3 ${
+                  className={`grid gap-2 sm:gap-2.5 ${
                     hubFilterTab === 'all' || hubFilterTab === 'ads_jobs'
                       ? 'grid-cols-1 sm:grid-cols-2'
                       : 'grid-cols-1'
@@ -2204,357 +2191,263 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   {/* 1. Subscriptions & Alerts (Only Admin-Enabled Channels) */}
                   {(hubFilterTab === 'all' || hubFilterTab === 'subscriptions_alerts') && (
                     <div
-                      className={`p-4 rounded-2xl bg-slate-950/85 border ${CATEGORY_META.alerts_early_access.accent} flex flex-col justify-between gap-3 transition-colors`}
+                      className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/85 border ${CATEGORY_META.alerts_early_access.accent} flex flex-col justify-between gap-2 transition-all hover:bg-slate-950`}
                     >
                       <div
                         onClick={() => handleOpenCategory('alerts_early_access')}
-                        className="space-y-1.5 cursor-pointer"
+                        className="space-y-1 cursor-pointer group"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center shrink-0">
                               {CATEGORY_META.alerts_early_access.icon}
                             </div>
-                            <h3 className="text-sm font-bold text-white truncate">
+                            <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-emerald-300 transition-colors">
                               {CATEGORY_META.alerts_early_access.title}
                             </h3>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-emerald-400 tabular-nums">
+                              {categoryCounts.alerts_early_access} Plans
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-300 group-hover:translate-x-0.5 transition-all" />
+                          </div>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 leading-snug">
                           {enabledAlertChannels.length > 0
                             ? `${enabledAlertChannels.map((c) => c.label).join(', ')} instant job alert subscriptions.`
                             : 'Instant job alert channels configured by Admin.'}
                         </p>
                       </div>
 
-                      <div className="space-y-2 pt-2.5 border-t border-slate-800/80">
-                        <div
-                          onClick={() => handleOpenCategory('alerts_early_access')}
-                          className="flex items-center justify-between text-[11px] font-mono tabular-nums cursor-pointer"
-                        >
-                          <span className="text-emerald-300 font-semibold">
-                            {categoryCounts.alerts_early_access} Plans
-                            {activeSnapshot.activeCountByCategory.alerts_early_access > 0 && (
-                              <span className="text-emerald-400 font-bold">
-                                {' '}· {activeSnapshot.activeCountByCategory.alerts_early_access} Active
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-slate-400">View Plans →</span>
+                      {enabledAlertChannels.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-800/80">
+                          {enabledAlertChannels.map((ch) => {
+                            const hasActiveChannel = activeSnapshot.activeItems.some(
+                              (item) => item.featureId === ch.featureId
+                            );
+                            return (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                onClick={() =>
+                                  handleOpenCategory('alerts_early_access', { alertSub: ch.id })
+                                }
+                                className={`px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-semibold transition-colors cursor-pointer truncate tabular-nums border ${
+                                  hasActiveChannel
+                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/20'
+                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
+                                }`}
+                              >
+                                {ch.label} ({ch.count})
+                              </button>
+                            );
+                          })}
                         </div>
-
-                        {enabledAlertChannels.length > 0 ? (
-                          <div
-                            className={`grid gap-1.5 ${
-                              enabledAlertChannels.length === 1
-                                ? 'grid-cols-1'
-                                : enabledAlertChannels.length === 2
-                                ? 'grid-cols-2'
-                                : 'grid-cols-3'
-                            }`}
-                          >
-                            {enabledAlertChannels.map((ch) => {
-                              const hasActiveChannel = activeSnapshot.activeItems.some(
-                                (item) => item.featureId === ch.featureId
-                              );
-                              return (
-                                <button
-                                  key={ch.id}
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenCategory('alerts_early_access', { alertSub: ch.id })
-                                  }
-                                  className={`px-2 py-1.5 rounded-xl text-[10px] font-semibold text-center transition-colors cursor-pointer truncate tabular-nums border ${
-                                    hasActiveChannel
-                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/20'
-                                      : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
-                                  }`}
-                                >
-                                  {ch.label} ({ch.count})
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] text-slate-500">
-                            No alert channels are currently enabled by Admin.
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   )}
 
                   {/* 2. Membership Plans (Early Access & Premium Membership) */}
                   {(hubFilterTab === 'all' || hubFilterTab === 'membership') && (
                     <div
-                      className={`p-4 rounded-2xl bg-slate-950/85 border ${CATEGORY_META.membership_plans.accent} flex flex-col justify-between gap-3 transition-colors`}
+                      className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/85 border ${CATEGORY_META.membership_plans.accent} flex flex-col justify-between gap-2 transition-all hover:bg-slate-950`}
                     >
                       <div
                         onClick={() => handleOpenCategory('membership_plans')}
-                        className="space-y-1.5 cursor-pointer"
+                        className="space-y-1 cursor-pointer group"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0">
                               {CATEGORY_META.membership_plans.icon}
                             </div>
-                            <h3 className="text-sm font-bold text-white truncate">
+                            <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-amber-300 transition-colors">
                               {CATEGORY_META.membership_plans.title}
                             </h3>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-amber-300 tabular-nums">
+                              {categoryCounts.membership_plans} Plans
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all" />
+                          </div>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 leading-snug">
                           Unlock Early Access job feeds &amp; Candidate Premium Membership perks.
                         </p>
                       </div>
 
-                      <div className="space-y-2 pt-2.5 border-t border-slate-800/80">
-                        <div
-                          onClick={() => handleOpenCategory('membership_plans')}
-                          className="flex items-center justify-between text-[11px] font-mono tabular-nums cursor-pointer"
-                        >
-                          <span className="text-amber-300 font-semibold">
-                            {categoryCounts.membership_plans} Plans
-                            {activeSnapshot.activeCountByCategory.membership_plans > 0 && (
-                              <span className="text-emerald-400 font-bold">
-                                {' '}· {activeSnapshot.activeCountByCategory.membership_plans} Active
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-slate-400">View Plans →</span>
+                      {enabledMembershipOptions.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-800/80">
+                          {enabledMembershipOptions.map((opt) => {
+                            const hasActiveMembership = activeSnapshot.activeItems.some(
+                              (item) => item.featureId === opt.id
+                            );
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  handleOpenCategory('membership_plans', { membershipSub: opt.id })
+                                }
+                                className={`px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-semibold transition-colors cursor-pointer truncate tabular-nums border ${
+                                  hasActiveMembership
+                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/20'
+                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
+                                }`}
+                              >
+                                {opt.label} ({opt.count})
+                              </button>
+                            );
+                          })}
                         </div>
-
-                        {enabledMembershipOptions.length > 0 ? (
-                          <div
-                            className={`grid gap-1.5 ${
-                              enabledMembershipOptions.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
-                            }`}
-                          >
-                            {enabledMembershipOptions.map((opt) => {
-                              const hasActiveMembership = activeSnapshot.activeItems.some(
-                                (item) => item.featureId === opt.id
-                              );
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenCategory('membership_plans', { membershipSub: opt.id })
-                                  }
-                                  className={`px-2 py-1.5 rounded-xl text-[10px] font-semibold text-center transition-colors cursor-pointer truncate tabular-nums border ${
-                                    hasActiveMembership
-                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/20'
-                                      : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
-                                  }`}
-                                >
-                                  {opt.label} ({opt.count})
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] text-slate-500">
-                            No standalone membership plans currently enabled.
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   )}
 
                   {/* 3. Ads, Banners & Campaigns */}
                   {(hubFilterTab === 'all' || hubFilterTab === 'ads_jobs') && (
                     <div
-                      className={`p-4 rounded-2xl bg-slate-950/85 border ${CATEGORY_META.ads_campaigns.accent} flex flex-col justify-between gap-3 transition-colors`}
+                      className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/85 border ${CATEGORY_META.ads_campaigns.accent} flex flex-col justify-between gap-2 transition-all hover:bg-slate-950`}
                     >
                       <div
                         onClick={() => handleOpenCategory('ads_campaigns', { adSub: 'all' })}
-                        className="space-y-1.5 cursor-pointer"
+                        className="space-y-1 cursor-pointer group"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0">
                               {CATEGORY_META.ads_campaigns.icon}
                             </div>
-                            <h3 className="text-sm font-bold text-white truncate">
+                            <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-amber-300 transition-colors">
                               {CATEGORY_META.ads_campaigns.title}
                             </h3>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-amber-300 tabular-nums">
+                              {enabledAdPlacements.length + categoryCounts.ads_campaigns} Options
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all" />
+                          </div>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 leading-snug">
                           Promote jobs or brands across portal placements &amp; broadcasts.
                         </p>
                       </div>
 
-                      <div className="space-y-2 pt-2.5 border-t border-slate-800/80">
-                        <div
-                          onClick={() => handleOpenCategory('ads_campaigns', { adSub: 'all' })}
-                          className="flex items-center justify-between text-[11px] font-mono tabular-nums cursor-pointer"
-                        >
-                          <span className="text-amber-300 font-semibold">
-                            {enabledAdPlacements.length + categoryCounts.ads_campaigns} Options
-                            <span className="text-slate-400 font-normal">
-                              {' '}({enabledAdPlacements.length} Placements · {categoryCounts.ads_campaigns} Plans)
-                            </span>
-                            {activeSnapshot.activeCountByCategory.ads_campaigns > 0 && (
-                              <span className="text-emerald-400 font-bold">
-                                {' '}· {activeSnapshot.activeCountByCategory.ads_campaigns} Active
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-slate-400 shrink-0">Explore →</span>
+                      {enabledAdPlacements.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-800/80">
+                          {enabledAdPlacements.map((pl) => (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              onClick={() => handleOpenCategory('ads_campaigns', { placementId: pl.id })}
+                              className={`px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-semibold transition-colors cursor-pointer truncate tabular-nums border ${
+                                selectedPlacementId === pl.id
+                                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
+                              }`}
+                              title={pl.name}
+                            >
+                              {getPlacementShortLabel(pl.id, pl.name)} ({adPlacementCounts[pl.id] ?? pl.durationOptions.length})
+                            </button>
+                          ))}
                         </div>
-                        {enabledAdPlacements.length > 0 ? (
-                          <div
-                            className={`grid gap-1.5 ${
-                              enabledAdPlacements.length === 1
-                                ? 'grid-cols-1'
-                                : enabledAdPlacements.length === 2
-                                ? 'grid-cols-2'
-                                : 'grid-cols-2 sm:grid-cols-3'
-                            }`}
-                          >
-                            {enabledAdPlacements.map((pl) => (
-                              <button
-                                key={pl.id}
-                                type="button"
-                                onClick={() => handleOpenCategory('ads_campaigns', { placementId: pl.id })}
-                                className={`px-1.5 py-1.5 rounded-xl border text-[10px] font-semibold text-center transition-colors cursor-pointer truncate tabular-nums ${
-                                  selectedPlacementId === pl.id
-                                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
-                                }`}
-                                title={pl.name}
-                              >
-                                {getPlacementShortLabel(pl.id, pl.name)} ({adPlacementCounts[pl.id] ?? pl.durationOptions.length})
-                              </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] text-slate-500">
-                            No ad placements are currently enabled by Admin.
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   )}
 
-                  {/* 4. Job Posting Plans (with Dynamic Admin-Enabled Tier Sub-Tabs) */}
+                  {/* 4. Job Posting Plans */}
                   {(hubFilterTab === 'all' || hubFilterTab === 'ads_jobs') && (
                     <div
-                      className={`p-4 rounded-2xl bg-slate-950/85 border ${CATEGORY_META.job_posting.accent} flex flex-col justify-between gap-3 transition-colors`}
+                      className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/85 border ${CATEGORY_META.job_posting.accent} flex flex-col justify-between gap-2 transition-all hover:bg-slate-950`}
                     >
                       <div
                         onClick={() => handleOpenCategory('job_posting', { jobTier: 'all' })}
-                        className="space-y-1.5 cursor-pointer"
+                        className="space-y-1 cursor-pointer group"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center justify-center shrink-0">
                               {CATEGORY_META.job_posting.icon}
                             </div>
-                            <h3 className="text-sm font-bold text-white truncate">
+                            <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-sky-300 transition-colors">
                               {CATEGORY_META.job_posting.title}
                             </h3>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-sky-300 tabular-nums">
+                              {enabledJobTiers.length + categoryCounts.job_posting} Options
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-300 group-hover:translate-x-0.5 transition-all" />
+                          </div>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 leading-snug">
                           Reach active candidates with admin-enabled priority &amp; bundle tiers.
                         </p>
                       </div>
 
-                      <div className="space-y-2 pt-2.5 border-t border-slate-800/80">
-                        <div
-                          onClick={() => handleOpenCategory('job_posting', { jobTier: 'all' })}
-                          className="flex items-center justify-between text-[11px] font-mono tabular-nums cursor-pointer"
-                        >
-                          <span className="text-sky-300 font-semibold">
-                            {enabledJobTiers.length + categoryCounts.job_posting} Options
-                            <span className="text-slate-400 font-normal">
-                              {' '}({enabledJobTiers.length} Tiers · {categoryCounts.job_posting} Plans)
-                            </span>
-                            {activeSnapshot.activeCountByCategory.job_posting > 0 && (
-                              <span className="text-emerald-400 font-bold">
-                                {' '}· {activeSnapshot.activeCountByCategory.job_posting} Active
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-slate-400 shrink-0">View →</span>
+                      {enabledJobTiers.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-800/80">
+                          {enabledJobTiers.map((tier) => (
+                            <button
+                              key={tier.id}
+                              type="button"
+                              onClick={() =>
+                                handleOpenCategory('job_posting', { jobTier: tier.priorityTier })
+                              }
+                              className="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[9px] sm:text-[10px] font-semibold text-slate-300 transition-colors cursor-pointer truncate tabular-nums"
+                              title={`${tier.name} — ${tier.feePkr > 0 ? `PKR ${tier.feePkr.toLocaleString()}` : 'Free'}`}
+                            >
+                              {JOB_TIER_MAP[tier.id]?.shortLabel || tier.name} ({jobTierOptionCounts[tier.priorityTier] ?? 1})
+                            </button>
+                          ))}
                         </div>
-
-                        {enabledJobTiers.length > 0 && (
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {enabledJobTiers.map((tier) => (
-                              <button
-                                key={tier.id}
-                                type="button"
-                                onClick={() =>
-                                  handleOpenCategory('job_posting', { jobTier: tier.priorityTier })
-                                }
-                                className="px-1.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-semibold text-slate-200 text-center transition-colors cursor-pointer truncate tabular-nums"
-                                title={`${tier.name} — ${tier.feePkr > 0 ? `PKR ${tier.feePkr.toLocaleString()}` : 'Free'}`}
-                              >
-                                {JOB_TIER_MAP[tier.id]?.shortLabel || tier.name} ({jobTierOptionCounts[tier.priorityTier] ?? 1})
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   )}
 
                   {/* 5. CV Builder & Career Tools */}
                   {(hubFilterTab === 'all' || hubFilterTab === 'cv_tools') && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCategory('cv_career')}
-                      className={`p-4 rounded-2xl bg-slate-950/85 border ${CATEGORY_META.cv_career.accent} text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer ${
+                    <div
+                      className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/85 border ${CATEGORY_META.cv_career.accent} flex flex-col justify-between gap-2 transition-all hover:bg-slate-950 cursor-pointer ${
                         hubFilterTab === 'all' ? 'sm:col-span-2' : ''
                       }`}
+                      onClick={() => handleOpenCategory('cv_career')}
                     >
-                      <div className="space-y-1.5">
+                      <div className="space-y-1 group">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center shrink-0">
                               {CATEGORY_META.cv_career.icon}
                             </div>
-                            <h3 className="text-sm font-bold text-white truncate">
+                            <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-indigo-300 transition-colors">
                               {CATEGORY_META.cv_career.title}
                             </h3>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-indigo-300 tabular-nums">
+                              {categoryCounts.cv_career + paidCvTools.length > 0
+                                ? `${categoryCounts.cv_career + paidCvTools.length} Options`
+                                : 'Free Builder'}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-300 group-hover:translate-x-0.5 transition-all" />
+                          </div>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className="text-[10px] sm:text-[11px] text-slate-400 line-clamp-1 leading-snug">
                           ATS resume export quotas, premium CV templates &amp; watermark-free access.
                         </p>
                       </div>
-                      <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono tabular-nums">
-                        <span className="text-indigo-300 font-semibold">
-                          {categoryCounts.cv_career + paidCvTools.length > 0
-                            ? `${categoryCounts.cv_career + paidCvTools.length} Options`
-                            : 'Free CV Builder'}
-                          {(categoryCounts.cv_career > 0 || paidCvTools.length > 0) && (
-                            <span className="text-slate-400 font-normal">
-                              {' '}({[
-                                categoryCounts.cv_career > 0 ? `${categoryCounts.cv_career} Plans` : null,
-                                paidCvTools.length > 0 ? `${paidCvTools.length} Tools` : null
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')})
-                            </span>
-                          )}
-                          {activeSnapshot.activeCountByCategory.cv_career > 0 && (
-                            <span className="text-emerald-400 font-bold">
-                              {' '}· {activeSnapshot.activeCountByCategory.cv_career} Active
-                            </span>
-                          )}
-                        </span>
-                        <span className="text-slate-400">Explore →</span>
+
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/80 text-[10px] font-mono tabular-nums text-slate-400">
+                        <span>{[
+                          categoryCounts.cv_career > 0 ? `${categoryCounts.cv_career} Plans` : null,
+                          paidCvTools.length > 0 ? `${paidCvTools.length} Tools` : null
+                        ].filter(Boolean).join(' · ') || 'Free CV Tools'}</span>
+                        <span className="text-indigo-400 font-bold">Explore CV Plans →</span>
                       </div>
-                    </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -2681,178 +2574,239 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               )}
 
-              {/* Sub-Option Filter & Live Channel Status inside Subscriptions & Alerts */}
-              {selectedCategory === 'alerts_early_access' && enabledAlertChannels.length > 0 && (
-                <div className="space-y-2.5">
-                  <div
-                    className={`grid gap-2 ${
-                      enabledAlertChannels.length === 1
-                        ? 'grid-cols-1'
-                        : enabledAlertChannels.length === 2
-                        ? 'grid-cols-1 sm:grid-cols-2'
-                        : 'grid-cols-1 sm:grid-cols-3'
-                    }`}
-                  >
-                    {enabledAlertChannels.map((ch) => {
-                      const activeChannelItem = activeSnapshot.activeItems.find(
-                        (item) => item.featureId === ch.featureId
-                      );
-                      const isSelectedChannel = alertSubOption === ch.id;
-                      const statusRightText = activeChannelItem
-                        ? 'Active'
-                        : ch.count > 0
-                        ? `${ch.count} Plan${ch.count === 1 ? '' : 's'}`
-                        : ch.catalogEnabled && ch.pricePkr === 0
-                        ? 'Included / Free'
-                        : `${ch.count} Plans`;
-                      const adminMetaLine = [
-                        ch.unlimitedMessages
-                          ? 'Unlimited alerts/mo'
-                          : ch.monthlyMessageQuota
-                          ? `${ch.monthlyMessageQuota} msgs/mo`
-                          : `Instant ${ch.label} alerts`,
-                        ch.catalogEnabled ? `${ch.durationDays}d validity` : null,
-                        ch.reminderEnabled ? `Reminder ${ch.reminderDaysBefore}d before` : null
-                      ]
-                        .filter(Boolean)
-                        .join(' · ');
+              {/* Active Alert Subscriptions Only (2-per-row compact cards with detail dropdowns; never render non-active summary rows) */}
+              {selectedCategory === 'alerts_early_access' && enabledAlertChannels.length > 0 && (() => {
+                const activeAlertItems = enabledAlertChannels
+                  .map((ch) => {
+                    const activeItem = activeSnapshot.activeItems.find((item) => item.featureId === ch.featureId);
+                    return activeItem ? { ch, activeItem } : null;
+                  })
+                  .filter(Boolean) as Array<{
+                    ch: (typeof enabledAlertChannels)[number];
+                    activeItem: (typeof activeSnapshot.activeItems)[number];
+                  }>;
 
-                      return (
-                        <button
-                          key={ch.id}
-                          type="button"
-                          onClick={() => setAlertSubOption(isSelectedChannel ? 'all' : ch.id)}
-                          className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer space-y-1 ${
-                            isSelectedChannel
-                              ? 'bg-emerald-500/12 border-emerald-400/60'
-                              : activeChannelItem
-                                ? 'bg-emerald-500/[0.06] border-emerald-500/30 hover:border-emerald-400/50'
-                                : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-white truncate">
-                              {ch.catalogLabel || `${ch.label} Alerts`}
-                            </span>
-                            <span
-                              className={`text-[10px] font-bold font-mono tabular-nums shrink-0 ${
-                                activeChannelItem
-                                  ? 'text-emerald-400'
-                                  : ch.count === 0 && ch.catalogEnabled && ch.pricePkr === 0
-                                  ? 'text-sky-300'
-                                  : 'text-slate-300'
-                              }`}
+                return (
+                  <div className="space-y-2.5">
+                    {activeAlertItems.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {activeAlertItems.map(({ ch, activeItem }) => {
+                          const cardKey = `alert:${ch.featureId}`;
+                          const isExpanded = expandedActiveCardIds.includes(cardKey);
+                          const rawEnt = currentUser?.subscriptionEntitlements?.[ch.featureId];
+                          const startMs = Date.parse(String(rawEnt?.grantedAt || currentUser?.activationDate || ''));
+                          const endMs = Date.parse(String(rawEnt?.expiresAt || currentUser?.subscriptionExpiresAt || currentUser?.expiryDate || ''));
+                          const totalSpan = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? endMs - startMs : null;
+                          const remainingMs = Number.isFinite(endMs) ? Math.max(0, endMs - Date.now()) : null;
+                          const progressPct =
+                            totalSpan && remainingMs !== null
+                              ? Math.min(100, Math.max(5, Math.round((remainingMs / totalSpan) * 100)))
+                              : activeItem.daysRemaining !== null
+                              ? Math.min(100, Math.max(8, Math.round((activeItem.daysRemaining / 30) * 100)))
+                              : 100;
+                          const tierTitle =
+                            activeSnapshot.planName && activeSnapshot.planName !== 'Free Member'
+                              ? `${ch.catalogLabel || `${ch.label} Alerts`} (${activeSnapshot.planName})`
+                              : ch.catalogLabel || `${ch.label} Alerts`;
+
+                          return (
+                            <div
+                              key={cardKey}
+                              className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] overflow-hidden"
                             >
-                              {statusRightText}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 leading-snug tabular-nums">
-                            {activeChannelItem
-                              ? `${activeChannelItem.startedAtText ? `Start ${activeChannelItem.startedAtText}` : 'Active'}${
-                                  activeChannelItem.expiresAtText ? ` · End ${activeChannelItem.expiresAtText}` : ''
-                                }${activeChannelItem.quotaText ? ` · ${activeChannelItem.quotaText}` : ''}`
-                              : adminMetaLine}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleExpandedActiveCard(cardKey)}
+                                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-emerald-500/[0.08] transition-colors"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-white truncate">{tierTitle}</div>
+                                  <div className="text-[10px] font-mono text-emerald-300 tabular-nums mt-0.5">
+                                    Active · {activeItem.daysRemaining !== null ? `${activeItem.daysRemaining}d left` : 'Ongoing'}
+                                  </div>
+                                </div>
+                                <ChevronDown
+                                  className={`w-4 h-4 text-emerald-300 shrink-0 transition-transform duration-200 ${
+                                    isExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
 
-                  <div
-                    className={`grid gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800 ${
-                      enabledAlertChannels.length === 1
-                        ? 'grid-cols-2'
-                        : enabledAlertChannels.length === 2
-                        ? 'grid-cols-3'
-                        : 'grid-cols-4'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setAlertSubOption('all')}
-                      className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer truncate tabular-nums ${
-                        alertSubOption === 'all'
-                          ? 'bg-emerald-500 text-slate-950 font-bold'
-                          : 'text-slate-300 hover:text-white'
+                              {isExpanded && (
+                                <div className="px-3 pb-3 pt-2 border-t border-emerald-500/20 space-y-2 text-[11px] bg-slate-950/60">
+                                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono tabular-nums">
+                                    <div>
+                                      <span className="text-[10px] text-slate-400 block">Start Date</span>
+                                      <span className="text-slate-100 font-semibold">{activeItem.startedAtText || 'Active'}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-slate-400 block">End Date</span>
+                                      <span className="text-slate-100 font-semibold">{activeItem.expiresAtText || 'Ongoing'}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-slate-400 block">Remaining</span>
+                                      <span className="text-emerald-300 font-bold">
+                                        {activeItem.daysRemaining !== null ? `${activeItem.daysRemaining} days left` : 'Ongoing'}
+                                      </span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-slate-400 block">Status / Quota</span>
+                                      <span className="text-sky-300 font-semibold">{activeItem.quotaText || 'Active & Running'}</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
+                                      <span>Cycle Remaining</span>
+                                      <span className="text-emerald-300 font-bold">{progressPct}%</span>
+                                    </div>
+                                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-emerald-400 transition-all"
+                                        style={{ width: `${progressPct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div
+                      className={`grid gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800 ${
+                        enabledAlertChannels.length === 1
+                          ? 'grid-cols-2'
+                          : enabledAlertChannels.length === 2
+                          ? 'grid-cols-3'
+                          : 'grid-cols-4'
                       }`}
                     >
-                      All ({categoryCounts.alerts_early_access})
-                    </button>
-                    {enabledAlertChannels.map((ch) => (
                       <button
-                        key={ch.id}
                         type="button"
-                        onClick={() => setAlertSubOption(ch.id)}
+                        onClick={() => setAlertSubOption('all')}
                         className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer truncate tabular-nums ${
-                          alertSubOption === ch.id
+                          alertSubOption === 'all'
                             ? 'bg-emerald-500 text-slate-950 font-bold'
                             : 'text-slate-300 hover:text-white'
                         }`}
                       >
-                        {ch.label} ({ch.count})
+                        All ({categoryCounts.alerts_early_access})
                       </button>
-                    ))}
+                      {enabledAlertChannels.map((ch) => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => setAlertSubOption(ch.id)}
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer truncate tabular-nums ${
+                            alertSubOption === ch.id
+                              ? 'bg-emerald-500 text-slate-950 font-bold'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {ch.label} ({ch.count})
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
-              {/* Early Access & Premium Membership Side-by-Side Status Comparison + Sub-Tabs */}
+              {/* Active Membership Plans Only (2-per-row compact cards with detail dropdowns; never render Not Active cards) */}
               {selectedCategory === 'membership_plans' && (() => {
-                const earlyItem = activeSnapshot.activeItems.find((i) => i.featureId === 'early_access');
-                const premiumItem = activeSnapshot.activeItems.find((i) => i.featureId === 'candidate_premium_membership');
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setMembershipSubOption(membershipSubOption === 'early_access' ? 'all' : 'early_access')}
-                      className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer space-y-1 ${
-                        membershipSubOption === 'early_access'
-                          ? 'bg-amber-500/10 border-amber-400/60'
-                          : earlyItem
-                            ? 'bg-emerald-500/[0.06] border-emerald-500/30 hover:border-emerald-400/50'
-                            : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white">Early Access Jobs</span>
-                        <span className={`text-[10px] font-bold font-mono tabular-nums ${earlyItem ? 'text-emerald-400' : 'text-amber-300'}`}>
-                          {earlyItem ? 'Active' : 'Not Active'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-snug">
-                        {earlyItem
-                          ? `${earlyItem.startedAtText ? `Start ${earlyItem.startedAtText}` : 'Active'}${earlyItem.expiresAtText ? ` · End ${earlyItem.expiresAtText}` : ''}`
-                          : 'View upcoming & newly added jobs before general release.'}
-                      </p>
-                    </button>
+                const activeMembershipItems = activeSnapshot.activeItems.filter(
+                  (i) => i.featureId === 'early_access' || i.featureId === 'candidate_premium_membership'
+                );
+                if (activeMembershipItems.length === 0) return null;
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMembershipSubOption(
-                          membershipSubOption === 'candidate_premium_membership' ? 'all' : 'candidate_premium_membership'
-                        )
-                      }
-                      className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer space-y-1 ${
-                        membershipSubOption === 'candidate_premium_membership'
-                          ? 'bg-amber-500/10 border-amber-400/60'
-                          : premiumItem
-                            ? 'bg-emerald-500/[0.06] border-emerald-500/30 hover:border-emerald-400/50'
-                            : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white">Candidate Premium Membership</span>
-                        <span className={`text-[10px] font-bold font-mono tabular-nums ${premiumItem ? 'text-emerald-400' : 'text-amber-300'}`}>
-                          {premiumItem ? 'Active' : 'Not Active'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-snug">
-                        {premiumItem
-                          ? `${premiumItem.startedAtText ? `Start ${premiumItem.startedAtText}` : 'Active'}${premiumItem.expiresAtText ? ` · End ${premiumItem.expiresAtText}` : ''}`
-                          : 'Unlock admin-locked apply buttons, contacts & premium job fields.'}
-                      </p>
-                    </button>
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeMembershipItems.map((item) => {
+                      const cardKey = `membership:${item.featureId}`;
+                      const isExpanded = expandedActiveCardIds.includes(cardKey);
+                      const rawEnt = currentUser?.subscriptionEntitlements?.[item.featureId];
+                      const startMs = Date.parse(String(rawEnt?.grantedAt || currentUser?.activationDate || ''));
+                      const endMs = Date.parse(String(rawEnt?.expiresAt || currentUser?.subscriptionExpiresAt || currentUser?.expiryDate || ''));
+                      const totalSpan = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? endMs - startMs : null;
+                      const remainingMs = Number.isFinite(endMs) ? Math.max(0, endMs - Date.now()) : null;
+                      const progressPct =
+                        totalSpan && remainingMs !== null
+                          ? Math.min(100, Math.max(5, Math.round((remainingMs / totalSpan) * 100)))
+                          : item.daysRemaining !== null
+                          ? Math.min(100, Math.max(8, Math.round((item.daysRemaining / 30) * 100)))
+                          : 100;
+
+                      return (
+                        <div
+                          key={cardKey}
+                          className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleExpandedActiveCard(cardKey)}
+                            className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-emerald-500/[0.08] transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">{item.label}</div>
+                              <div className="text-[10px] font-mono text-emerald-300 tabular-nums mt-0.5">
+                                Active · {item.daysRemaining !== null ? `${item.daysRemaining}d left` : 'Ongoing'}
+                              </div>
+                            </div>
+                            <ChevronDown
+                              className={`w-4 h-4 text-emerald-300 shrink-0 transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {isExpanded && (
+                            <div className="px-3 pb-3 pt-2 border-t border-emerald-500/20 space-y-2 text-[11px] bg-slate-950/60">
+                              <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono tabular-nums">
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Start Date</span>
+                                  <span className="text-slate-100 font-semibold">{item.startedAtText || 'Active'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">End Date</span>
+                                  <span className="text-slate-100 font-semibold">{item.expiresAtText || 'Ongoing'}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Remaining</span>
+                                  <span className="text-emerald-300 font-bold">
+                                    {item.daysRemaining !== null ? `${item.daysRemaining} days left` : 'Ongoing'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Plan Status</span>
+                                  <span className="text-emerald-300 font-semibold">
+                                    {activeSnapshot.planName && activeSnapshot.planName !== 'Free Member'
+                                      ? activeSnapshot.planName
+                                      : 'Active'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
+                                  <span>Cycle Remaining</span>
+                                  <span className="text-emerald-300 font-bold">{progressPct}%</span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-emerald-400 transition-all"
+                                    style={{ width: `${progressPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })()}

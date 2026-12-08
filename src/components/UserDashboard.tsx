@@ -6,7 +6,7 @@ import { UserCampaignHub } from './ads/UserCampaignHub';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { PAKISTAN_LOCATIONS } from '../data/pakistanLocations';
 import { api } from '../services/api';
-import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
+import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, MapPin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
 import { PublicPaymentSettings, PublicPaymentMethodConfig } from '../types/adminPayment';
 import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
 
@@ -16,6 +16,7 @@ import { DashboardShowcaseOverview, isDashboardShowcaseDesign } from './dashboar
 import { MembershipPackagesHub } from './dashboard/MembershipPackagesHub';
 import { PaymentHistoryPanel } from './dashboard/PaymentHistoryPanel';
 import { computeUserDashboardSummary } from '../utils/dashboardFinance';
+import { PaymentStatusFilter, PaymentTypeFilter } from '../utils/paymentHistoryFilters';
 import { SubscriptionModalCategory } from '../utils/membershipHub';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 import { getUserDashboardPath, getUserDashboardRouteId, getUserDashboardRouteIdForState, USER_DASHBOARD_ROUTES } from '../utils/userDashboardRouting';
@@ -252,6 +253,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [openStandaloneDepositModal, setOpenStandaloneDepositModal] = useState<boolean>(false);
   const [standaloneDepositAmount, setStandaloneDepositAmount] = useState<number>(2500);
   const [standaloneDepositPlan, setStandaloneDepositPlan] = useState<AttachedDepositPlan | null>(null);
+  const [paymentHistoryInitialFilter, setPaymentHistoryInitialFilter] = useState<PaymentTypeFilter>('all');
+  const [paymentHistoryInitialStatusFilter, setPaymentHistoryInitialStatusFilter] = useState<PaymentStatusFilter>('all');
+  const [paymentHistoryFilterNonce, setPaymentHistoryFilterNonce] = useState<number>(0);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
   const [renewalPackageId, setRenewalPackageId] = useState<string>(String((currentUser as any).autoRenewPackageId || ''));
   const [renewalPreferenceBusy, setRenewalPreferenceBusy] = useState(false);
@@ -262,6 +266,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [resubmissionLimit, setResubmissionLimit] = useState(3);
   const [resubmittingJobId, setResubmittingJobId] = useState<string | null>(null);
   const [resubmissionDraft, setResubmissionDraft] = useState<Job | null>(null);
+  const [recSearchQuery, setRecSearchQuery] = useState('');
+  const [recModeFilter, setRecModeFilter] = useState<'all' | 'Remote' | 'Hybrid' | 'On-site'>('all');
+  const [recSortBy, setRecSortBy] = useState<'fit' | 'newest'>('fit');
 
   useEffect(() => {
     let active = true;
@@ -309,6 +316,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     allowModeSwitching: true,
     overviewStyle: 'saas_clean',
     mobileOverviewStyle: 'mobile_app_profile',
+    showMembershipHub: true,
+    showAutoRenewCard: true,
+    showPromoBannerCard: true,
     quickActions: [
       { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
       { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -325,6 +335,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         ...result.config,
         overviewStyle: result.config.overviewStyle || 'saas_clean',
         mobileOverviewStyle: result.config.mobileOverviewStyle || 'mobile_app_profile',
+        showMembershipHub: result.config.showMembershipHub !== false,
+        showAutoRenewCard: result.config.showAutoRenewCard !== false,
+        showPromoBannerCard: result.config.showPromoBannerCard !== false
       };
       setDashboardNavConfig(next);
       setNavigationMode((current) => {
@@ -1899,7 +1912,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
 
     if (params.tab) setActiveTab(params.tab);
-    if (params.subView) setOverviewSubView(params.subView);
+    if (params.subView) {
+      if (params.subView === 'history') {
+        setPaymentHistoryInitialFilter('all');
+        setPaymentHistoryInitialStatusFilter('all');
+        setPaymentHistoryFilterNonce((n) => n + 1);
+      }
+      setOverviewSubView(params.subView);
+    }
     if (params.accountSubTab) setAccountSubTab(params.accountSubTab);
     if (params.subTab) {
       if (params.tab === 'applications') setAppSubTab(params.subTab);
@@ -2010,7 +2030,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         };
       })
       .sort((a, b) => b.fitPercent - a.fitPercent)
-      .slice(0, 6);
+      .slice(0, 15);
   }, [allJobs, currentUser, userApplications, savedJobIds]);
 
   // Derived Billing Dates & Times
@@ -2188,6 +2208,42 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     [currentUser.subscriptionFeatureIds]
   );
 
+  const showcaseCvMetrics = useMemo(() => {
+    const cvDocumentsCount = Array.isArray(currentUser.cvDocuments)
+      ? currentUser.cvDocuments.length
+      : currentUser.cvData
+      ? 1
+      : 0;
+    const userDocumentsCount = Array.isArray(userDocuments) ? userDocuments.length : 0;
+    const nowMs = Date.now();
+    const activeCvPacks = (
+      Array.isArray(currentUser.cvPackageEntitlements) ? currentUser.cvPackageEntitlements : []
+    ).filter((entry: any) => {
+      if (!entry || entry.status === 'Revoked') return false;
+      const expMs = Date.parse(String(entry.expiresAt || ''));
+      return !Number.isFinite(expMs) || expMs > nowMs;
+    });
+    const remainingCvCreates = activeCvPacks.reduce(
+      (sum: number, entry: any) =>
+        sum + Math.max(0, Number(entry?.limits?.cvCreateLimit || 0) - Number(entry?.usage?.cvCreateLimit || 0)),
+      0
+    );
+    const remainingCvExports = activeCvPacks.reduce(
+      (sum: number, entry: any) =>
+        sum +
+        Math.max(0, Number(entry?.limits?.pdfExportLimit || 0) - Number(entry?.usage?.pdfExportLimit || 0)) +
+        Math.max(0, Number(entry?.limits?.atsExportLimit || 0) - Number(entry?.usage?.atsExportLimit || 0)),
+      0
+    );
+    return {
+      cvDocumentsCount,
+      userDocumentsCount,
+      activeCvPackagesCount: activeCvPacks.length,
+      remainingCvCreates,
+      remainingCvExports
+    };
+  }, [currentUser.cvDocuments, currentUser.cvData, currentUser.cvPackageEntitlements, userDocuments]);
+
   const renderSummaryCards = (variant: 'overview' | 'wallet' = 'overview') => (
     <DashboardSummaryCards
       variant={variant}
@@ -2212,6 +2268,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         setShowEscrowDetailsModal(true);
       }}
       onViewHistory={() => {
+        setPaymentHistoryInitialFilter('all');
+        setPaymentHistoryInitialStatusFilter('all');
+        setPaymentHistoryFilterNonce((n) => n + 1);
         setActiveTab('overview');
         setOverviewSubView('history');
         setActiveNavId('mem-history');
@@ -2240,40 +2299,65 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     />
   );
 
-  const renderMembershipPackagesHub = (compact = false) => (
-    <MembershipPackagesHub
-      currentUser={currentUser}
-      renewalPackages={renewalPackages}
-      renewalPackageId={renewalPackageId}
-      onChangeRenewalPackageId={setRenewalPackageId}
-      userAds={userAds}
-      userJobs={displayUserJobs}
-      readyCampaignPurchases={readyCampaignPurchases}
-      readyJobPurchases={readyJobPurchases}
-      daysRemaining={daysRemaining}
-      isPlanExpired={isPlanExpired}
-      membershipStatusLabel={membershipStatusLabel}
-      expiryTimeStr={expiryTimeStr}
-      activationTimeStr={activationTimeStr}
-      channelAvailability={channelAvailability}
-      onRenewSubscription={onRenewSubscription}
-      onOpenSubscriptionModal={onOpenSubscriptionModal}
-      onOpenDepositModal={(suggestedAmount) => {
-        setStandaloneDepositPlan(null);
-        setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
-        setOpenStandaloneDepositModal(true);
-      }}
-      onNavigateDashboardTab={(tab) => {
-        setActiveTab(tab);
-        if (tab === 'campaigns') setActiveNavId('ads-list');
-        else if (tab === 'post-job') setActiveNavId('emp-post');
-        else if (tab === 'my-jobs') setActiveNavId('emp-jobs');
-        else if (tab === 'wallet') setActiveNavId('mem-wallet');
-      }}
-      onUpdateProfile={onUpdateProfile}
-      compact={compact}
-    />
-  );
+  const renderMembershipPackagesHub = (compact = false) => {
+    if (dashboardNavConfig?.showMembershipHub === false) return null;
+    return (
+      <MembershipPackagesHub
+        currentUser={currentUser}
+        renewalPackages={renewalPackages}
+        renewalPackageId={renewalPackageId}
+        onChangeRenewalPackageId={setRenewalPackageId}
+        userAds={userAds}
+        userJobs={displayUserJobs}
+        readyCampaignPurchases={readyCampaignPurchases}
+        readyJobPurchases={readyJobPurchases}
+        daysRemaining={daysRemaining}
+        isPlanExpired={isPlanExpired}
+        membershipStatusLabel={membershipStatusLabel}
+        expiryTimeStr={expiryTimeStr}
+        activationTimeStr={activationTimeStr}
+        channelAvailability={channelAvailability}
+        onRenewSubscription={onRenewSubscription}
+        onOpenSubscriptionModal={onOpenSubscriptionModal}
+        onOpenDepositModal={(suggestedAmount) => {
+          setStandaloneDepositPlan(null);
+          setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
+          setOpenStandaloneDepositModal(true);
+        }}
+        onNavigateDashboardTab={(tab) => {
+          setActiveTab(tab);
+          if (tab === 'campaigns') setActiveNavId('ads-list');
+          else if (tab === 'post-job') setActiveNavId('emp-post');
+          else if (tab === 'my-jobs') setActiveNavId('emp-jobs');
+          else if (tab === 'wallet') setActiveNavId('mem-wallet');
+        }}
+        onUpdateProfile={onUpdateProfile}
+        compact={compact}
+        showAutoRenewCard={dashboardNavConfig?.showAutoRenewCard !== false}
+      />
+    );
+  };
+
+  const ovDesktopStyle = dashboardNavConfig?.overviewStyle || 'saas_clean';
+  const ovMobileStyle = dashboardNavConfig?.mobileOverviewStyle || 'mobile_app_profile';
+  const effMobileStyle =
+    ovMobileStyle === 'responsive' && isDashboardShowcaseDesign(ovDesktopStyle)
+      ? ovDesktopStyle
+      : ovMobileStyle;
+  const isOverviewShowcaseView = activeTab === 'overview' && overviewSubView === 'metrics';
+  const hideTopDesktop = isOverviewShowcaseView && isDashboardShowcaseDesign(ovDesktopStyle);
+  const hideTopMobile = isOverviewShowcaseView && isDashboardShowcaseDesign(effMobileStyle);
+  const hideTopCompletely = hideTopDesktop && hideTopMobile;
+  const topBarResponsiveVisibility =
+    hideTopCompletely
+      ? 'hidden'
+      : hideTopDesktop
+      ? 'md:hidden'
+      : hideTopMobile
+      ? 'hidden md:block'
+      : '';
+  const hideStickyContainerCompletely =
+    navigationMode !== 'classic' && hideTopCompletely;
 
   return (
     <div className={`min-h-screen bg-slate-950 transition-all duration-300 ${navigationMode !== 'classic' ? 'lg:pl-64 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>
@@ -2315,10 +2399,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         onClose={() => { setIsProMenuOpen(false); onDashboardMenuClose?.(); }}
       />
 
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-5 space-y-2.5 sm:space-y-4">
-        
+      <div
+        className={`max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 ${
+          hideTopMobile ? 'pt-0 pb-2' : 'py-2'
+        } ${hideTopDesktop ? 'md:pt-0 md:pb-3' : 'sm:py-4'} ${
+          hideStickyContainerCompletely ? 'space-y-0' : hideTopCompletely ? 'space-y-1.5 sm:space-y-2' : 'space-y-2 sm:space-y-3'
+        }`}
+      >
         {/* Compact Profile Header */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl px-3 py-2 sm:px-5 sm:py-3 text-white shadow-lg flex flex-wrap items-center justify-between gap-2">
+        {!hideTopCompletely && (
+              <div className={`${topBarResponsiveVisibility} bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl px-3 py-2 sm:px-5 sm:py-3 text-white shadow-lg`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1">
             {navigationMode === 'professional' && (
               <button 
@@ -2382,12 +2473,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </button>
             )}
           </div>
-        </div>
+                </div>
+              </div>
+            )}
 
         {/* STICKY TOP WALLET, QUICK ACTIONS & CLASSIC NAVIGATION BAR */}
+        {!hideStickyContainerCompletely && (
         <div className="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/90 -mx-2.5 sm:mx-0 px-2.5 sm:px-0 py-1.5 sm:py-2 space-y-1.5">
           {/* Compact Wallet + Primary Quick Actions Strip */}
-          <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div className={`${topBarResponsiveVisibility} bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5`}>
+            <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 text-emerald-400 tabular-nums shrink-0">
                 <Wallet className="w-3.5 h-3.5 shrink-0" />
@@ -2451,6 +2546,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 <span>Packages</span>
               </button>
             </div>
+            </div>
           </div>
 
           {/* Permanently Visible Classic Grid (3 Columns on Mobile, Single Compact Row on Desktop) */}
@@ -2505,10 +2601,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </nav>
           )}
         </div>
+        )}
 
       {/* TAB 1: OVERVIEW, RECOMMENDED JOBS & PAYMENT HISTORY */}
       {activeTab === 'overview' && (
-        <div className="space-y-3 sm:space-y-5">
+        <div className="space-y-1.5 sm:space-y-2">
 
           {/* COMPACT SUBSCRIPTION & PLAN HERO CARD (Only shown on Dashboard Overview / Plan & Summary) */}
           {overviewSubView === 'metrics' && (() => {
@@ -2518,7 +2615,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             const isShowcaseMobileStyle = isDashboardShowcaseDesign(mobileStyle);
 
             // Reusable Promotional Ad / Campaign Banner Slot
-            const renderPromoAdSlot = () => (
+            const renderPromoAdSlot = () => {
+              if (dashboardNavConfig?.showPromoBannerCard === false) return null;
+              return (
               <div className="rounded-xl sm:rounded-2xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 text-white">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3 min-w-0">
@@ -2557,182 +2656,189 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
                 </div>
               </div>
-            );
+              );
+            };
 
-            // Reusable Escrow / Holding Notice & Prominent Protection Banner
+            // Clean, Conditional Escrow Highlight Card (shown only when actionable setup, top-up, or under-review items exist)
             const renderEscrowNotice = () => {
               const totalReadyCount = readyCampaignPurchases.length + readyJobPurchases.length;
               const totalTopUpCount = campaignPurchasesNeedingTopUp.length + jobPurchasesNeedingTopUp.length;
               const totalUnderReviewCount = pendingEscrowAds.length + pendingEscrowJobs.length;
-              const hasEscrowNotice = totalReadyCount > 0 || totalTopUpCount > 0 || totalUnderReviewCount > 0 || displayedEscrowHeld > 0;
-              if (!hasEscrowNotice) return null;
+              if (totalReadyCount === 0 && totalTopUpCount === 0 && totalUnderReviewCount === 0) {
+                return null;
+              }
 
               return (
-                <div className="rounded-2xl border border-emerald-500/35 bg-slate-900 p-3.5 sm:p-4 text-white space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <section
+                  aria-label="Escrow Protection Active"
+                  className="rounded-2xl border border-emerald-500/35 bg-slate-900 text-white overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 border-b border-slate-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
                         <ShieldCheck className="w-4 h-4" />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-xs sm:text-sm font-black text-white">
-                            Escrow Protection Active
-                          </h4>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm font-black text-white">
+                          <span>Escrow Protection Active</span>
                           <span className="text-slate-600" aria-hidden="true">·</span>
-                          <span className="text-[11px] font-bold text-emerald-400">
-                            100% Protected
+                          <span className="text-emerald-400 font-mono tabular-nums">
+                            PKR {displayedEscrowHeld.toLocaleString()} held
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-tight mt-0.5">
-                          Funds reserved from wallet for your ads and jobs · Only charged when published live
-                        </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEscrowModalFilter('all');
-                          setShowEscrowDetailsModal(true);
-                        }}
-                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Escrow Details</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEscrowModalFilter('all');
+                        setShowEscrowDetailsModal(true);
+                      }}
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-emerald-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <span>Details</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
 
-                  {/* 3 Compact Metric Chips */}
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-emerald-500/30">
-                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Held in Escrow</div>
-                      <div className="text-xs sm:text-base font-black text-emerald-400 font-mono tabular-nums truncate mt-0.5">
-                        PKR {displayedEscrowHeld.toLocaleString()}
-                      </div>
-                    </div>
-                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Ad Campaigns</div>
-                      <div className="text-xs sm:text-base font-black text-white font-mono tabular-nums truncate mt-0.5">
-                        {readyCampaignPurchases.length + pendingEscrowAds.length} <span className="text-[10px] text-slate-400 font-normal">({readyCampaignPurchases.length} to set up)</span>
-                      </div>
-                    </div>
-                    <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                      <div className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 truncate">Job Posts</div>
-                      <div className="text-xs sm:text-base font-black text-white font-mono tabular-nums truncate mt-0.5">
-                        {readyJobPurchases.length + pendingEscrowJobs.length} <span className="text-[10px] text-slate-400 font-normal">({readyJobPurchases.length} to post)</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Contextual Action Notification Rows */}
-                  {readyCampaignPurchases.length > 0 && (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-bold text-emerald-300">
-                          {readyCampaignPurchases.length} paid ad campaign ready to complete creative details!
-                        </span>
-                        <div className="text-[11px] text-slate-300">
-                          Placement &amp; duration are locked in escrow. Complete the title and graphic to submit for approval.
+                  <div className="divide-y divide-slate-800/80">
+                    {readyCampaignPurchases.length > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-300">
+                            {readyCampaignPurchases.length} Ad Campaign Slot{readyCampaignPurchases.length === 1 ? '' : 's'} Ready to Configure
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Placement &amp; duration locked in escrow — complete details to launch.
+                          </div>
                         </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstTx = readyCampaignPurchases[0];
-                          if (firstTx) {
-                            setPendingTopUpPurchaseTxId(null);
-                            setPendingCampaignPurchaseTxId(String(firstTx.id));
-                            setCampaignActionNonce((n) => n + 1);
-                            setCampaignSubTab('create');
-                            setActiveTab('campaigns');
-                            setActiveNavId('ads-create');
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
-                      >
-                        Complete Campaign Now →
-                      </button>
-                    </div>
-                  )}
-
-                  {readyJobPurchases.length > 0 && (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-bold text-sky-300">
-                          {readyJobPurchases.length} paid job package ready to post!
-                        </span>
-                        <div className="text-[11px] text-slate-300">
-                          Posting fee is locked in escrow. Enter the job vacancy details to publish.
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstTx = readyJobPurchases[0];
-                          if (firstTx) {
-                            setLockedJobPurchase(firstTx);
-                            if (firstTx.jobPurchaseSnapshot?.priorityTier) {
-                              setPriorityTier(firstTx.jobPurchaseSnapshot.priorityTier);
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (readyCampaignPurchases.length === 1) {
+                              const firstTx = readyCampaignPurchases[0];
+                              setPendingTopUpPurchaseTxId(null);
+                              setPendingCampaignPurchaseTxId(String(firstTx.id));
+                              setCampaignActionNonce((n) => n + 1);
+                              setCampaignSubTab('create');
+                              setActiveTab('campaigns');
+                              setActiveNavId('ads-create');
+                            } else {
+                              setEscrowModalFilter('campaigns');
+                              setShowEscrowDetailsModal(true);
                             }
-                            restorePaidJobDraft(firstTx.jobPurchaseSnapshot?.jobDraftSnapshot);
-                            setActiveTab('post-job');
-                            setActiveNavId('emp-post');
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
-                      >
-                        Complete Job Post →
-                      </button>
-                    </div>
-                  )}
-
-                  {campaignPurchasesNeedingTopUp.length > 0 && (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-bold text-amber-300">
-                          {campaignPurchasesNeedingTopUp.length} ad package needs remaining deposit.
-                        </span>
-                        <div className="text-[11px] text-slate-300">
-                          Top up remaining wallet balance to reserve your campaign slot in escrow.
-                        </div>
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                        >
+                          <span>
+                            {readyCampaignPurchases.length === 1 ? 'Complete Campaign' : `Configure (${readyCampaignPurchases.length})`}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
-                      >
-                        Top Up Wallet →
-                      </button>
-                    </div>
-                  )}
+                    )}
 
-                  {jobPurchasesNeedingTopUp.length > 0 && (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-bold text-amber-300">
-                          {jobPurchasesNeedingTopUp.length} job package needs remaining deposit.
-                        </span>
-                        <div className="text-[11px] text-slate-300">
-                          Top up the remaining wallet balance to complete this job posting purchase.
+                    {readyJobPurchases.length > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sky-300">
+                            {readyJobPurchases.length} Job Post Slot{readyJobPurchases.length === 1 ? '' : 's'} Ready to Publish
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Posting fee locked in escrow — enter job details to submit.
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (readyJobPurchases.length === 1) {
+                              const firstTx = readyJobPurchases[0];
+                              setLockedJobPurchase(firstTx);
+                              if (firstTx.jobPurchaseSnapshot?.priorityTier) {
+                                setPriorityTier(firstTx.jobPurchaseSnapshot.priorityTier);
+                              }
+                              restorePaidJobDraft(firstTx.jobPurchaseSnapshot?.jobDraftSnapshot);
+                              setActiveTab('post-job');
+                              setActiveNavId('emp-post');
+                            } else {
+                              setEscrowModalFilter('jobs');
+                              setShowEscrowDetailsModal(true);
+                            }
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                        >
+                          <span>
+                            {readyJobPurchases.length === 1 ? 'Complete Job Post' : `Post Jobs (${readyJobPurchases.length})`}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => { setActiveTab('wallet'); setActiveNavId('mem-wallet'); }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
-                      >
-                        Top Up Wallet →
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    )}
+
+                    {totalTopUpCount > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-amber-300">
+                            {totalTopUpCount} Partial Package{totalTopUpCount === 1 ? '' : 's'} Waiting for Top-Up
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Add remaining wallet balance to lock this slot in escrow.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEscrowModalFilter('all');
+                            setShowEscrowDetailsModal(true);
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                        >
+                          <span>Top Up Now</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    {totalUnderReviewCount > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-white">
+                            {totalUnderReviewCount} Escrow Submission{totalUnderReviewCount === 1 ? '' : 's'} Under Review
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {[
+                              pendingEscrowAds.length > 0
+                                ? `${pendingEscrowAds.length} ad campaign${pendingEscrowAds.length === 1 ? '' : 's'}`
+                                : null,
+                              pendingEscrowJobs.length > 0
+                                ? `${pendingEscrowJobs.length} job post${pendingEscrowJobs.length === 1 ? '' : 's'}`
+                                : null
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}{' '}
+                            awaiting approval
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEscrowModalFilter(pendingEscrowAds.length > 0 && pendingEscrowJobs.length === 0 ? 'campaigns' : pendingEscrowJobs.length > 0 && pendingEscrowAds.length === 0 ? 'jobs' : 'all');
+                            setShowEscrowDetailsModal(true);
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
+                        >
+                          <span>View Status</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </section>
               );
             };
 
             return (
-              <div className="space-y-4 sm:space-y-6 text-white">
+              <div className="space-y-2.5 sm:space-y-3 text-white">
                 {/* MOBILE APP VIEWS (Active on small screens when mobileStyle is not responsive) */}
                 {mobileStyle !== 'responsive' && !isShowcaseMobileStyle && (
                   <div className="block md:hidden space-y-3 text-white">
@@ -2947,46 +3053,253 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 <DashboardShowcaseOverview
                   desktopDesign={desktopStyle}
                   mobileDesign={mobileStyle}
+                  currentUser={currentUser}
+                  isPlanExpired={isPlanExpired}
+                  renewalPackages={renewalPackages}
+                  renewalPackageId={renewalPackageId}
+                  onChangeRenewalPackageId={setRenewalPackageId}
                   userName={currentUser.name || 'User'}
                   userEmail={currentUser.email || ''}
-                  planName={planDisplayName}
+                  avatarUrl={safeProfileAvatarUrl}
+                  planName={currentUser.membershipTier || planDisplayName}
                   walletBalance={Number(currentUser.walletBalance || 0)}
                   escrowBalance={Number(displayedEscrowHeld || 0)}
                   jobsCount={displayUserJobs.length}
                   campaignsCount={userAds.length}
+                  financialSummary={dashboardSummary}
+                  activeFeatureCount={activeFeatureCount}
+                  cvMetrics={showcaseCvMetrics}
                   summaryContent={renderSummaryCards('overview')}
                   membershipContent={renderMembershipPackagesHub()}
                   escrowContent={renderEscrowNotice()}
                   promoContent={renderPromoAdSlot()}
+                  showMembershipHub={dashboardNavConfig?.showMembershipHub !== false}
+                  showAutoRenewCard={dashboardNavConfig?.showAutoRenewCard !== false}
+                  showPromoBannerCard={dashboardNavConfig?.showPromoBannerCard !== false}
                   recommendationsContent={
-                    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3 sm:p-4 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-black text-white">Recommended Jobs</h3>
-                        <button type="button" onClick={() => setOverviewSubView('recommendations')} className="text-xs font-bold text-emerald-400">View all</button>
-                      </div>
-                      {recommendedJobs.length ? recommendedJobs.slice(0, 4).map(({ job, fitPercent }) => (
-                        <div key={`showcase-rec-${job.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
-                          <div className="min-w-0"><div className="truncate text-xs font-bold text-white">{job.title}</div><div className="truncate text-[11px] text-slate-400">{job.company} · {job.city || job.region}</div></div>
-                          <div className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-black text-emerald-300">{fitPercent}%</span><button type="button" onClick={() => onSelectJob && onSelectJob(job)} className="rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[10px] font-black text-slate-950">View</button></div>
+                    <section
+                      aria-label="Recommended Jobs"
+                      className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-5 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                        <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-black text-emerald-300">
+                            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                            <span>Recommended Jobs</span>
+                            {recommendedJobs.length > 0 && (
+                              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-emerald-500/25 text-[10px] font-mono tabular-nums text-emerald-200">
+                                {recommendedJobs.length}
+                              </span>
+                            )}
+                          </span>
                         </div>
-                      )) : <p className="text-xs text-slate-400">New job matches will appear here when available.</p>}
+                        <button
+                          type="button"
+                          onClick={() => setOverviewSubView('recommendations')}
+                          className="text-xs font-bold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>View All</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {recommendedJobs.length ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {recommendedJobs.slice(0, 4).map(({ job, fitPercent, reasons }) => (
+                            <div
+                              key={`showcase-rec-${job.id}`}
+                              className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-2.5 min-w-0"
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="truncate text-xs sm:text-sm font-extrabold text-white">
+                                    {job.title}
+                                  </div>
+                                  <span className="text-[10px] font-bold text-emerald-400 font-mono tabular-nums shrink-0">
+                                    {fitPercent}% Fit
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-300 min-w-0">
+                                  <span className="font-semibold truncate max-w-[130px] sm:max-w-[160px]">
+                                    {job.company}
+                                  </span>
+                                  <span className="text-slate-600" aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 text-slate-300 truncate">
+                                    <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
+                                    <span className="truncate">{job.city || job.region || 'Pakistan'}</span>
+                                  </span>
+                                </div>
+
+                                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                                  {[
+                                    job.jobType,
+                                    job.salary,
+                                    job.department || reasons?.[0]
+                                  ]
+                                    .filter(Boolean)
+                                    .slice(0, 2)
+                                    .join(' · ') || 'Matched to your profile'}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => onSelectJob && onSelectJob(job)}
+                                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                View
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-3 text-xs">
+                          <span className="text-slate-400">New matched openings will appear here automatically.</span>
+                          <button
+                            type="button"
+                            onClick={() => onNavigateGlobalTab && onNavigateGlobalTab('jobs', { scrollToId: 'jobs-section' })}
+                            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold whitespace-nowrap cursor-pointer shrink-0"
+                          >
+                            Browse Jobs
+                          </button>
+                        </div>
+                      )}
                     </section>
                   }
                   historyContent={
-                    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3 sm:p-4 space-y-3">
-                      <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white">Recent Billing Transactions</h3><button type="button" onClick={() => setOverviewSubView('history')} className="text-xs font-bold text-emerald-400">View all</button></div>
-                      {userTransactions.length ? userTransactions.slice(0, 5).map((tx) => (
-                        <div key={`showcase-tx-${tx.id}`} className="flex items-center justify-between gap-3 border-b border-slate-800 py-2 last:border-0">
-                          <div className="min-w-0"><div className="truncate text-xs font-bold text-white">{tx.type}</div><div className="text-[10px] text-slate-400">{tx.dateTime}</div></div>
-                          <div className="shrink-0 text-right"><div className="text-xs font-black text-white tabular-nums">{tx.currency || 'PKR'} {Number(tx.amount || 0).toLocaleString()}</div><div className="text-[10px] text-slate-400">{tx.status}</div></div>
+                    <section
+                      aria-label="Recent Transactions"
+                      className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                        <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-black text-emerald-300">
+                            <History className="w-3.5 h-3.5 shrink-0" />
+                            <span>Recent Transactions</span>
+                            {userTransactions.length > 0 && (
+                              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-emerald-500/25 text-[10px] font-mono tabular-nums text-emerald-200">
+                                {userTransactions.length}
+                              </span>
+                            )}
+                          </span>
                         </div>
-                      )) : <p className="text-xs text-slate-400">No billing transactions to display yet.</p>}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaymentHistoryInitialFilter('all');
+                            setPaymentHistoryInitialStatusFilter('all');
+                            setPaymentHistoryFilterNonce((n) => n + 1);
+                            setOverviewSubView('history');
+                            setActiveNavId('mem-history');
+                          }}
+                          className="text-xs font-bold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>View All</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {userTransactions.length ? (
+                        <div className="divide-y divide-slate-800/80">
+                          {userTransactions.slice(0, 5).map((tx) => {
+                            const statusLower = String(tx.status || '').toLowerCase();
+                            const statusTone =
+                              statusLower === 'success' || statusLower === 'approved' || statusLower === 'completed'
+                                ? 'text-emerald-400'
+                                : statusLower === 'rejected' || statusLower === 'failed'
+                                ? 'text-rose-400'
+                                : 'text-amber-300';
+                            return (
+                              <div
+                                key={`showcase-tx-${tx.id}`}
+                                className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0 min-w-0"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-xs font-bold text-white">
+                                    {tx.jobTitleRef || tx.type}
+                                  </div>
+                                  <div className="text-[10px] sm:text-[11px] text-slate-400 truncate tabular-nums">
+                                    {tx.dateTime}
+                                    {tx.paymentMethod ? ` · ${tx.paymentMethod}` : ''}
+                                  </div>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                  <div className="text-xs font-black text-white font-mono tabular-nums">
+                                    {tx.currency || 'PKR'} {Number(tx.amount || 0).toLocaleString()}
+                                  </div>
+                                  <div className={`text-[10px] font-bold ${statusTone}`}>{tx.status}</div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-400 py-1">No billing transactions to display yet.</p>
+                      )}
                     </section>
                   }
                   onAddFunds={() => { setStandaloneDepositPlan(null); setStandaloneDepositAmount(2500); setOpenStandaloneDepositModal(true); }}
+                  onOpenDepositModal={(suggestedAmount) => {
+                    setStandaloneDepositPlan(null);
+                    setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
+                    setOpenStandaloneDepositModal(true);
+                  }}
                   onPostJob={() => { setActiveTab('post-job'); setActiveNavId('emp-post'); }}
                   onLaunchCampaign={() => { setCampaignSubTab('create'); setActiveTab('campaigns'); setActiveNavId('ads-create'); }}
                   onMyAds={() => { setCampaignSubTab('my-campaigns'); setActiveTab('campaigns'); setActiveNavId('ads-list'); }}
+                  onViewJobs={() => { setActiveTab('my-jobs'); setActiveNavId('emp-listings'); }}
+                  onOpenEscrowDetails={() => { setEscrowModalFilter('all'); setShowEscrowDetailsModal(true); }}
+                  onOpenEscrowFiltered={(filter) => { setEscrowModalFilter(filter); setShowEscrowDetailsModal(true); }}
+                  onViewDepositHistory={() => { setPaymentHistoryInitialFilter('deposit'); setPaymentHistoryInitialStatusFilter('all'); setPaymentHistoryFilterNonce((n) => n + 1); setActiveTab('overview'); setOverviewSubView('history'); setActiveNavId('mem-history'); }}
+                  onViewPaymentHistory={() => { setPaymentHistoryInitialFilter('all'); setPaymentHistoryInitialStatusFilter('all'); setPaymentHistoryFilterNonce((n) => n + 1); setActiveTab('overview'); setOverviewSubView('history'); setActiveNavId('mem-history'); }}
+                  onViewFilteredHistory={(type, status = 'all') => { setPaymentHistoryInitialFilter(type); setPaymentHistoryInitialStatusFilter(status); setPaymentHistoryFilterNonce((n) => n + 1); setActiveTab('overview'); setOverviewSubView('history'); setActiveNavId('mem-history'); }}
+                  onOpenCvBuilder={() => { if (onNavigateGlobalTab) onNavigateGlobalTab('cv'); else onOpenSubscriptionModal({ category: 'cv_career' }); }}
+                  onOpenCvPackages={() => onOpenSubscriptionModal({ category: 'cv_career' })}
+                  onViewDocuments={() => { setActiveTab('applications'); setAppSubTab('documents'); setActiveNavId('career-docs'); }}
+                  onOpenPackages={() => onOpenSubscriptionModal({ category: 'all_enabled' })}
+                  onOpenCategory={(category) => onOpenSubscriptionModal({ category })}
+                  onUpgradePlan={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
+                  onRenewSubscription={onRenewSubscription}
+                  onViewPackages={() => { setActiveTab('overview'); setOverviewSubView('packages'); setActiveNavId('mem-packages'); }}
+                  onOpenMenu={
+                    navigationMode === 'professional'
+                      ? () => {
+                          if (onDashboardMenuOpen) onDashboardMenuOpen();
+                          else setIsProMenuOpen(true);
+                        }
+                      : undefined
+                  }
+                  onCompleteReadyJobPurchase={() => {
+                    if (readyJobPurchases.length === 1) {
+                      const firstTx = readyJobPurchases[0];
+                      setLockedJobPurchase(firstTx);
+                      if (firstTx.jobPurchaseSnapshot?.priorityTier) {
+                        setPriorityTier(firstTx.jobPurchaseSnapshot.priorityTier);
+                      }
+                      restorePaidJobDraft(firstTx.jobPurchaseSnapshot?.jobDraftSnapshot);
+                      setActiveTab('post-job');
+                      setActiveNavId('emp-post');
+                    } else {
+                      setEscrowModalFilter('jobs');
+                      setShowEscrowDetailsModal(true);
+                    }
+                  }}
+                  onCompleteReadyCampaignPurchase={() => {
+                    if (readyCampaignPurchases.length === 1) {
+                      const firstTx = readyCampaignPurchases[0];
+                      setPendingTopUpPurchaseTxId(null);
+                      setPendingCampaignPurchaseTxId(String(firstTx.id));
+                      setCampaignActionNonce((n) => n + 1);
+                      setCampaignSubTab('create');
+                      setActiveTab('campaigns');
+                      setActiveNavId('ads-create');
+                    } else {
+                      setEscrowModalFilter('campaigns');
+                      setShowEscrowDetailsModal(true);
+                    }
+                  }}
+                  onUpdateProfile={onUpdateProfile}
                 />
 
                 {/* DESKTOP VIEWS (Screens >= 768px, or on all screens if mobileStyle is responsive) */}
@@ -3396,113 +3709,241 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           })()}
 
           {/* SUB-VIEW 2: DEDICATED RECOMMENDED JOBS PAGE */}
-          {overviewSubView === 'recommendations' && (
-            <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="text-base sm:text-lg font-black flex items-center space-x-2 text-white">
-                    <Sparkles className="w-5 h-5 text-amber-400" />
-                    <span>Recommended Jobs For You</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Jobs picked based on your profile skills, past applications, and saved jobs.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-amber-400 font-bold bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20">
-                    {recommendedJobs.length} Matches
-                  </span>
-                  {onNavigateGlobalTab && (
+          {overviewSubView === 'recommendations' && (() => {
+            const appliedJobIds = new Set(userApplications.map((a) => a.jobId));
+            const q = recSearchQuery.trim().toLowerCase();
+            const filteredRecommendations = recommendedJobs
+              .filter(({ job }) => {
+                if (recModeFilter !== 'all' && job.jobType !== recModeFilter) return false;
+                if (q) {
+                  const hay = `${job.title || ''} ${job.company || ''} ${job.city || ''} ${job.region || ''} ${(job.tags || []).join(' ')}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                return true;
+              })
+              .sort((a, b) => {
+                if (recSortBy === 'newest') {
+                  const da = Date.parse(String(a.job.postedAt || '')) || 0;
+                  const db = Date.parse(String(b.job.postedAt || '')) || 0;
+                  return db - da;
+                }
+                return b.fitPercent - a.fitPercent;
+              });
+
+            const modeCounts = {
+              all: recommendedJobs.length,
+              Remote: recommendedJobs.filter((r) => r.job.jobType === 'Remote').length,
+              Hybrid: recommendedJobs.filter((r) => r.job.jobType === 'Hybrid').length,
+              'On-site': recommendedJobs.filter((r) => r.job.jobType === 'On-site').length
+            };
+            const topFit = recommendedJobs.length > 0 ? Math.max(...recommendedJobs.map((r) => r.fitPercent)) : 0;
+
+            return (
+              <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-4 sm:p-5 text-white space-y-4">
+                {/* Compact Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-base sm:text-lg font-bold tracking-tight text-white">
+                        Recommended Jobs
+                      </h3>
+                      <span className="text-xs font-mono tabular-nums text-emerald-400 font-semibold">
+                        {recommendedJobs.length} Matches{topFit > 0 ? ` · Top ${topFit}%` : ''}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Ranked from your skills, applications, and saved opportunities.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {onNavigateGlobalTab && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateGlobalTab('jobs', { scrollToId: 'jobs-section' })}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Browse All Jobs</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onNavigateGlobalTab('jobs', { scrollToId: 'jobs-section' })}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1 cursor-pointer"
+                      onClick={() => changeOverviewSubView('metrics')}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs cursor-pointer whitespace-nowrap"
                     >
-                      <Search className="w-3.5 h-3.5" />
-                      <span>Explore All Jobs</span>
+                      Overview
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => changeOverviewSubView('metrics')}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
-                  >
-                    Back to Overview
-                  </button>
+                  </div>
                 </div>
-              </div>
 
-              {recommendedJobs.length === 0 ? (
-                <div className="p-8 text-center bg-slate-950 rounded-xl border border-slate-800 text-slate-400 text-xs">
-                  No personalized jobs calculated yet. Add skills to your profile or save jobs from the main feed to train recommendations!
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {recommendedJobs.map(({ job, fitPercent, reasons }) => (
-                    <div
-                      key={`rec-full-${job.id}`}
-                      className="p-4 bg-slate-950/80 border border-slate-800 hover:border-emerald-500/50 rounded-xl flex flex-col justify-between space-y-3 transition-all hover:shadow-lg group"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            {fitPercent}% Match
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {job.jobType} • {job.region}
-                          </span>
-                        </div>
-
-                        <div>
-                          <h4 className="font-bold text-sm text-white group-hover:text-emerald-400 transition-colors line-clamp-1">
-                            {job.title}
-                          </h4>
-                          <p className="text-xs text-slate-400 font-medium">
-                            {job.company} • <span className="text-slate-300">{job.city || job.region}</span>
-                          </p>
-                        </div>
-
-                        <p className="text-xs font-semibold text-emerald-400 font-mono">
-                          {job.salary}
-                        </p>
-
-                        <div className="text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2 flex items-center space-x-1.5">
-                          <ThumbsUp className="w-3 h-3 shrink-0 text-amber-400" />
-                          <span className="truncate">{reasons[0]}</span>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-900 flex items-center justify-between gap-2">
-                        {onToggleSaveJob && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSaveJob(job.id)}
-                            className={`p-2 rounded-lg border text-xs font-medium transition-all ${
-                              savedJobIds.includes(job.id)
-                                ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                            }`}
-                            title="Save Job"
-                          >
-                            <Bookmark className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
+                {/* Search, Work Mode & Sort Toolbar */}
+                {recommendedJobs.length > 0 && (
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={recSearchQuery}
+                        onChange={(e) => setRecSearchQuery(e.target.value)}
+                        placeholder="Filter matches by title, company, city, or skill..."
+                        className="w-full pl-8 pr-7 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                      />
+                      {recSearchQuery && (
                         <button
                           type="button"
-                          onClick={() => onSelectJob && onSelectJob(job)}
-                          className="flex-1 py-2 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-extrabold flex items-center justify-center space-x-1 transition-all shadow-md"
+                          onClick={() => setRecSearchQuery('')}
+                          aria-label="Clear filter"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
                         >
-                          <span>View Details</span>
-                          <ArrowRight className="w-3 h-3" />
+                          ×
                         </button>
-                      </div>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1 p-0.5 bg-slate-900 border border-slate-800 rounded-lg">
+                        {(['all', 'Remote', 'Hybrid', 'On-site'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setRecModeFilter(mode)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                              recModeFilter === mode
+                                ? 'bg-emerald-500 text-slate-950 font-bold'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {mode === 'all' ? 'All' : mode} ({modeCounts[mode]})
+                          </button>
+                        ))}
+                      </div>
+
+                      <select
+                        value={recSortBy}
+                        onChange={(e) => setRecSortBy(e.target.value as 'fit' | 'newest')}
+                        aria-label="Sort recommended jobs"
+                        className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 font-semibold cursor-pointer focus:outline-none focus:border-emerald-500"
+                      >
+                        <option value="fit">Sort: Best Match</option>
+                        <option value="newest">Sort: Newest</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Results Grid / Empty States */}
+                {recommendedJobs.length === 0 ? (
+                  <div className="p-8 text-center bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+                    <p className="text-xs text-slate-300 font-semibold">
+                      No personalized recommendations available yet.
+                    </p>
+                    <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                      Add skills to your profile, save jobs, or apply to positions to tailor your feed.
+                    </p>
+                  </div>
+                ) : filteredRecommendations.length === 0 ? (
+                  <div className="p-6 text-center bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
+                    <p className="text-xs text-slate-400">
+                      No recommended jobs match your current filter.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecSearchQuery('');
+                        setRecModeFilter('all');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {filteredRecommendations.map(({ job, fitPercent, reasons }) => {
+                      const isSaved = savedJobIds.includes(job.id);
+                      const isApplied = appliedJobIds.has(job.id);
+                      return (
+                        <div
+                          key={`rec-full-${job.id}`}
+                          className="p-3.5 bg-slate-950/85 border border-slate-800 hover:border-emerald-500/45 rounded-xl flex flex-col justify-between gap-2.5 transition-colors group"
+                        >
+                          <div className="space-y-1.5">
+                            {/* Unboxed Metadata Line */}
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                              <span className="font-bold text-emerald-400">
+                                {fitPercent}% Match
+                              </span>
+                              <span className="text-slate-400 truncate">
+                                {job.jobType} · {job.city || job.region}
+                              </span>
+                            </div>
+
+                            {/* Title & Company */}
+                            <div>
+                              <h4
+                                onClick={() => onSelectJob && onSelectJob(job)}
+                                className="font-bold text-sm text-white group-hover:text-emerald-400 transition-colors line-clamp-1 cursor-pointer"
+                              >
+                                {job.title}
+                              </h4>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">
+                                {job.company}
+                              </p>
+                            </div>
+
+                            {/* Salary & Deadline */}
+                            <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                              <span className="font-semibold text-emerald-400 truncate">
+                                {job.salary || 'Market Competitive'}
+                              </span>
+                              {job.deadlineDate && (
+                                <span className="text-[10px] text-slate-500 shrink-0">
+                                  Due {job.deadlineDate}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Match Basis */}
+                            <p className="text-[11px] text-slate-400 line-clamp-1 pt-1 border-t border-slate-900">
+                              {reasons[0]}
+                            </p>
+                          </div>
+
+                          <div className="pt-1 flex items-center justify-between gap-2">
+                            {onToggleSaveJob && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleSaveJob(job.id)}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
+                                  isSaved
+                                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                }`}
+                                title={isSaved ? 'Saved' : 'Save Job'}
+                              >
+                                <Bookmark className="w-3.5 h-3.5" />
+                                <span>{isSaved ? 'Saved' : 'Save'}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => onSelectJob && onSelectJob(job)}
+                              className="flex-1 py-1.5 px-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <span>{isApplied ? 'Applied · View' : 'View & Apply'}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* SUB-VIEW 3: DEDICATED PAYMENT HISTORY PAGE */}
           {overviewSubView === 'history' && (
@@ -3561,6 +4002,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
               <PaymentHistoryPanel
                 transactions={userTransactions}
+                initialTypeFilter={paymentHistoryInitialFilter}
+                initialStatusFilter={paymentHistoryInitialStatusFilter}
+                filterNonce={paymentHistoryFilterNonce}
                 getStatusPresentation={getPaymentStatusPresentation}
                 onSelectTransaction={(tx) => {
                   setSelectedPaymentTransaction(tx);

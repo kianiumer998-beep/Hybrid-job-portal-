@@ -395,6 +395,9 @@ export class SystemSettingsRepository {
       allowModeSwitching: true,
       overviewStyle: 'saas_clean',
       mobileOverviewStyle: 'mobile_app_profile',
+      showMembershipHub: true,
+      showAutoRenewCard: true,
+      showPromoBannerCard: true,
       quickActions: [
         { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
         { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
@@ -408,7 +411,10 @@ export class SystemSettingsRepository {
       ...defaultData,
       ...stored,
       overviewStyle: stored?.overviewStyle || 'saas_clean',
-      mobileOverviewStyle: stored?.mobileOverviewStyle || 'mobile_app_profile'
+      mobileOverviewStyle: stored?.mobileOverviewStyle || 'mobile_app_profile',
+      showMembershipHub: stored?.showMembershipHub !== false,
+      showAutoRenewCard: stored?.showAutoRenewCard !== false,
+      showPromoBannerCard: stored?.showPromoBannerCard !== false
     };
   }
 
@@ -418,7 +424,10 @@ export class SystemSettingsRepository {
     const sanitized = {
       ...config,
       overviewStyle: validDesktopStyles.includes(config?.overviewStyle) ? config.overviewStyle : 'saas_clean',
-      mobileOverviewStyle: validMobileStyles.includes(config?.mobileOverviewStyle) ? config.mobileOverviewStyle : 'mobile_app_profile'
+      mobileOverviewStyle: validMobileStyles.includes(config?.mobileOverviewStyle) ? config.mobileOverviewStyle : 'mobile_app_profile',
+      showMembershipHub: config?.showMembershipHub !== false,
+      showAutoRenewCard: config?.showAutoRenewCard !== false,
+      showPromoBannerCard: config?.showPromoBannerCard !== false
     };
     await this.saveSetting('user_dashboard_navigation_config', sanitized);
     const verified = await this.getSetting<any>('user_dashboard_navigation_config', null);

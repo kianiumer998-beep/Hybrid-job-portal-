@@ -5178,7 +5178,7 @@ export default function App() {
   const belowNavbarSlot = (isBelowNavbarInlineSynced || renderedBelowNavbarMiniBar || shouldRenderBelowNavbarCtaRow) ? (
     <div className="w-full m-0 p-0 border-t border-slate-800/80 bg-slate-950/95">
       {isBelowNavbarInlineSynced ? (
-        <div className="max-w-7xl mx-auto w-full px-2 sm:px-6 flex items-center justify-between gap-2 py-0.5 text-white">
+        <div className="max-w-7xl mx-auto w-full px-2 sm:px-6 flex items-center justify-between gap-2 py-0 text-white">
           {miniBarSyncSide === 'left' ? (
             <>
               {belowNavbarCtaButton}
@@ -6209,6 +6209,8 @@ export default function App() {
         isOpen={subscriptionModalOpen}
         onClose={() => {
           setSubscriptionModalOpen(false);
+          setSubscriptionInitialCategory(undefined);
+          setSubscriptionInitialFeatureId(undefined);
           setSubscriptionInitialPlacement(undefined);
           setSubscriptionInitialPackageId(undefined);
           setSubscriptionInitialDurationPresetId(undefined);

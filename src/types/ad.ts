@@ -458,14 +458,17 @@ export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig =
 };
 export type PlacementContentMode = 'image-only' | 'text-only' | 'image-text';
 
+export type PlacementImageFrameMode = 'inset' | 'full-bleed';
+
 export interface PlacementCardSettings {
   contentMode?: PlacementContentMode;
+  imageFrameMode?: PlacementImageFrameMode;
   desktopMinHeightPx?: number | null;
   mobileMinHeightPx?: number | null;
 }
 
 export const DEFAULT_PLACEMENT_CARD_SETTINGS: Record<PlacementImageLayoutKey, Required<PlacementCardSettings>> = {
-  'top-header': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'top-header': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
   'feed-inline': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
   'popup-modal': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
   'toast-float': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
@@ -487,6 +490,7 @@ export function resolvePlacementCardSettings(
   const mode = saved?.contentMode;
   return {
     contentMode: mode === 'image-only' || mode === 'text-only' || mode === 'image-text' ? mode : 'image-text',
+    imageFrameMode: saved?.imageFrameMode === 'full-bleed' ? 'full-bleed' : 'inset',
     desktopMinHeightPx: normalizeHeight(saved?.desktopMinHeightPx),
     mobileMinHeightPx: normalizeHeight(saved?.mobileMinHeightPx)
   };

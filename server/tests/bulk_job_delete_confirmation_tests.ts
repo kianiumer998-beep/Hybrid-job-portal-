@@ -8,13 +8,14 @@ function run() {
   );
 
   const partial = evaluateBulkJobDeleteOutcome(
-    { success: true, deletedCount: 2 },
+    { success: false, deletedCount: 2, remainingIds: ['c'], message: 'Some selected jobs could not be deleted.' },
     ['a', 'b', 'c']
   );
   assert.equal(partial.success, false, 'Partial server success must not be treated as complete');
   assert.equal(partial.deletedCount, 2);
   assert.equal(partial.requestedCount, 3);
-  assert.match(partial.message || '', /2 of 3/);
+  assert.deepEqual(partial.remainingIds, ['c']);
+  assert.equal(partial.message, 'Some selected jobs could not be deleted.');
 
   assert.equal(
     evaluateBulkJobDeleteOutcome({ success: true }, ['a']).success,
@@ -26,7 +27,7 @@ function run() {
     'Denied'
   );
   assert.equal(
-    evaluateBulkJobDeleteOutcome({ success: true, deletedCount: 2 }, ['a', 'a', 'b']).success,
+    evaluateBulkJobDeleteOutcome({ success: true, deletedCount: 2, remainingIds: [] }, ['a', 'a', 'b']).success,
     true,
     'Duplicate requested IDs are counted once'
   );

@@ -5839,6 +5839,7 @@ export default function App() {
                             bannerDimensions={campaignConfig.bannerDimensions}
                             feedCardAppearance={campaignConfig.feedCardAppearance}
                             feedImageLayout={campaignConfig.placementImageLayouts?.['feed-inline']}
+                            feedCardSettings={campaignConfig.placementCardSettings?.['feed-inline']}
                             jobCardDesign={landingConfig.jobCardDesign}
                             feedRotationSettings={feedOpt?.rotationSettings}
                             homepagePrioritySlotConfig={jobPostingPricing.homepagePrioritySlotConfig}

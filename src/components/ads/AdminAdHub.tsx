@@ -4321,6 +4321,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
                     targetPages={formTargetPages}
                     dismissable={formDismissable}
                     portalPages={campaignConfig?.portalPages}
+                    placementImageLayouts={editableCampaignConfig.placementImageLayouts}
+                    placementCardSettings={editableCampaignConfig.placementCardSettings}
                   />
                 </div>
               </div>

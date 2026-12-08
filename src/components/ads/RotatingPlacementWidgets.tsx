@@ -936,7 +936,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                 </button>
               </div>
             )}
-          </div>
+          </div>}
             </div>}
         </div>
         );

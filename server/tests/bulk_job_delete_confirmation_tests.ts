@@ -4,7 +4,7 @@ import { evaluateBulkJobDeleteOutcome } from '../../src/utils/bulkJobDelete';
 function run() {
   assert.deepEqual(
     evaluateBulkJobDeleteOutcome({ success: true, deletedCount: 3 }, ['a', 'b', 'c']),
-    { success: true, deletedCount: 3, requestedCount: 3 }
+    { success: true, deletedCount: 3, requestedCount: 3, remainingIds: [] }
   );
 
   const partial = evaluateBulkJobDeleteOutcome(

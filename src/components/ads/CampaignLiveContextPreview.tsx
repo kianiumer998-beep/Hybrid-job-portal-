@@ -8,8 +8,12 @@ import {
   CampaignCustomizationConfig,
   getPlacementDisplayName,
   getPageDisplayName,
-  truncateDisplayWords
+  truncateDisplayWords,
+  PlacementImageLayoutConfig,
+  PlacementImageLayoutKey,
+  resolvePlacementImageLayout
 } from '../../types/ad';
+import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
 import {
   Smartphone,
   Monitor,
@@ -48,6 +52,7 @@ export interface CampaignLiveContextPreviewProps {
   onSelectPreviewPage?: (page: string) => void;
   portalPages?: PortalPageConfig[];
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  placementImageLayouts?: CampaignCustomizationConfig['placementImageLayouts'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -66,7 +71,8 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   smsAudience: propSmsAudience,
   selectedPreviewPage: externalPreviewPage,
   onSelectPreviewPage,
-  textLimits
+  textLimits,
+  placementImageLayouts
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -246,6 +252,64 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     }
 
     const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
+
+    // Use the exact Admin-saved image layout resolver and shared media frame
+    // for every image-based paid placement. Mini-bar and SMS remain text-only.
+    const imagePlacementKeys: PlacementImageLayoutKey[] = [
+      'top-header', 'feed-inline', 'popup-modal', 'toast-float',
+      'sidebar', 'promo-discount-banner', 'dynamic-announcement-card'
+    ];
+    if (imagePlacementKeys.includes(placement as PlacementImageLayoutKey)) {
+      const imagePlacement = placement as PlacementImageLayoutKey;
+      const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
+      const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden';
+      const isSideLayout = imageLayout.layoutMode === 'left' || imageLayout.layoutMode === 'right';
+      const isBackgroundLayout = imageLayout.layoutMode === 'background';
+      const content = (
+        <div className="relative z-10 flex-1 min-w-0 space-y-2 text-left">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className={`text-[10px] font-bold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Campaign'}</span>
+            <span className="text-[10px] text-slate-400">Sponsored · {contextLabel}</span>
+          </div>
+          <h4 className="text-sm sm:text-base font-bold text-white leading-snug">{headline || 'Enter your campaign headline'}</h4>
+          <p className="text-xs text-slate-300 leading-relaxed">{bodyText || 'Your campaign description appears here.'}</p>
+          <button type="button" onClick={handleSimulateClick}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeStyle.btnBg}`}>
+            <span>{ctaText || 'Learn More'}</span><ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      );
+
+      return (
+        <div
+          id={`ad-live-preview-${placement}`}
+          className={`group relative isolate overflow-hidden rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          style={getSplitContainerVars(imageLayout.imagePercent)}
+        >
+          {isBackgroundLayout && showImage && (
+            <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={imageLayout} />
+          )}
+          {isBackgroundLayout || imageLayout.layoutMode === 'hidden' ? (
+            content
+          ) : imageLayout.layoutMode === 'top' ? (
+            <div className="relative z-10 flex flex-col gap-3">
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {content}
+            </div>
+          ) : (
+            <div className={`relative z-10 ${getPlacementContentRowClass(imageLayout.layoutMode, 'gap-3', 'items-center')}`}>
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {content}
+            </div>
+          )}
+          {dismissable && (
+            <button type="button" onClick={() => setIsDismissedInPreview(true)}
+              className="absolute right-2 top-2 z-20 p-1 rounded-md bg-black/30 text-slate-300 hover:text-white"
+              aria-label="Dismiss campaign preview"><X className="w-3.5 h-3.5" /></button>
+          )}
+        </div>
+      );
+    }
 
     // 1. TOP HEADER BANNER
     if (placement === 'top-header') {

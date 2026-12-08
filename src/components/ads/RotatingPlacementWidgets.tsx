@@ -243,6 +243,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                       alt={ad.title || ad.headline}
                       placement="promo-discount-banner"
                       layout={effectivePromoImageLayout}
+                      frameMode={promoCardSettings.imageFrameMode}
                       roundedClass="rounded-xl"
                     />
                   )}
@@ -561,6 +562,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                     alt={ad.title || ad.headline}
                     placement="dynamic-announcement-card"
                     layout={effectiveAnnouncementLayout}
+                    frameMode={announcementCardSettings.imageFrameMode}
                     roundedClass="rounded-lg"
                   />
                 )}
@@ -880,6 +882,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                     alt={ad.title}
                     placement="sidebar"
                     layout={effectiveSidebarImageLayout}
+                    frameMode={sidebarCardSettings.imageFrameMode}
                     roundedClass="rounded-xl"
                   />
                 )}

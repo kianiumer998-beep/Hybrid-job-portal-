@@ -4204,21 +4204,37 @@ export default function App() {
 
   const handleBulkDeleteJobs = async (jobIds: string[]) => {
     try {
-      await api.jobs.bulkDelete(jobIds);
+      const result = await api.jobs.bulkDelete(jobIds);
       await loadBackendJobs();
-    } catch (err) {
+      if (!result?.success) {
+        return { success: false, message: result?.message || 'Bulk deletion was not confirmed by the server.' };
+      }
+      return result;
+    } catch (err: any) {
       console.error('Error bulk deleting jobs on backend:', err);
       await loadBackendJobs();
+      return { success: false, message: err?.message || 'Error deleting selected jobs.' };
     }
   };
 
   const handleBulkUpdateJobs = async (updatedList: Job[]) => {
     try {
-      await api.jobs.bulkUpdate(updatedList);
+      const result = await api.jobs.bulkUpdate(updatedList);
       await loadBackendJobs();
-    } catch (err) {
+      const updatedCount = Number(result?.updatedCount || 0);
+      const success = Boolean(result?.success) && updatedCount === updatedList.length;
+      return {
+        success,
+        updatedCount,
+        failureCount: Math.max(0, updatedList.length - updatedCount),
+        message: success
+          ? undefined
+          : result?.message || `Only ${updatedCount} of ${updatedList.length} selected jobs were updated.`
+      };
+    } catch (err: any) {
       console.error('Error bulk updating jobs on backend:', err);
       await loadBackendJobs();
+      return { success: false, updatedCount: 0, failureCount: updatedList.length, message: err?.message || 'Error updating selected jobs.' };
     }
   };
 

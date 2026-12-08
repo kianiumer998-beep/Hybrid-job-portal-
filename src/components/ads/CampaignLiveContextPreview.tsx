@@ -9,7 +9,6 @@ import {
   getPlacementDisplayName,
   getPageDisplayName,
   truncateDisplayWords,
-  PlacementImageLayoutConfig,
   PlacementImageLayoutKey,
   resolvePlacementImageLayout
 } from '../../types/ad';
@@ -263,7 +262,6 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       const imagePlacement = placement as PlacementImageLayoutKey;
       const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
       const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden';
-      const isSideLayout = imageLayout.layoutMode === 'left' || imageLayout.layoutMode === 'right';
       const isBackgroundLayout = imageLayout.layoutMode === 'background';
       const content = (
         <div className="relative z-10 flex-1 min-w-0 space-y-2 text-left">

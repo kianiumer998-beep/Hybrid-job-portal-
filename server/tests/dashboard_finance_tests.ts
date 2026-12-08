@@ -143,14 +143,16 @@ function run() {
     userJobs: [
       { id: 'job-1', status: 'Approved', priorityTier: 'standard', paymentStatus: 'Exempt' } as any,
       { id: 'job-2', status: 'Pending', priorityTier: 'featured', paymentStatus: 'Paid', postingFee: 800 } as any,
-      { id: 'job-3', status: 'Rejected', priorityTier: 'standard' } as any
+      { id: 'job-3', status: 'Rejected', priorityTier: 'standard' } as any,
+      { id: 'job-4', status: 'Pending', priorityTier: 'featured', paymentStatus: 'Unpaid', postingFee: 1200 } as any,
+      { id: 'job-5', status: 'Pending', priorityTier: 'featured', paymentStatus: 'Escrow', escrowStatus: 'HELD', postingFee: 300 } as any
     ],
     readyCampaignPurchases: [],
     campaignPurchasesNeedingTopUp: [],
     pendingEscrowAds: [{ id: 'ad-2', escrowAmount: 1000, campaignCostPkr: 1000 } as any],
-    readyJobPurchases: [],
+    readyJobPurchases: [{ id: 'ready-job-tx', escrowAmount: 200, jobPurchaseSnapshot: { totalCostPkr: 200 } } as any],
     jobPurchasesNeedingTopUp: [],
-    pendingEscrowJobs: []
+    pendingEscrowJobs: [{ id: 'job-5', status: 'Pending', paymentStatus: 'Escrow', escrowStatus: 'HELD', postingFee: 300 } as any]
   });
 
   // Total Deposited = 5000 + 2500 + 1500 = 9000 (strictly excludes Pending 3000+1200 and Rejected/Failed 4500+2000)
@@ -180,9 +182,10 @@ function run() {
 
   // Activity counts & Standard vs Paid jobs
   assert.equal(summary.postedJobsTotal, 3);
-  assert.equal(summary.standardJobsCount, 2);
-  assert.equal(summary.paidJobsCount, 1);
-  assert.equal(summary.paidJobsAmount, 800);
+  assert.equal(summary.standardJobsCount, 3, 'Unpaid jobs with a priority tier or posting fee remain standard/unpaid');
+  assert.equal(summary.paidJobsCount, 2, 'Only paid or escrow-backed job records count as paid');
+  assert.equal(summary.jobsInEscrowAmount, 500, 'Ready job purchases and posted escrow jobs are tracked separately');
+  assert.equal(summary.paidJobsAmount, 1300, 'Paid jobs total combines captured payments and real escrow, excluding unpaid fee fields');
   assert.equal(summary.approvedJobsCount, 1);
   assert.equal(summary.pendingJobsCount, 1);
   assert.equal(summary.otherJobsCount, 1);

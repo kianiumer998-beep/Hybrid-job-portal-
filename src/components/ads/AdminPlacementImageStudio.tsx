@@ -608,7 +608,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
             </div>
             <div
               style={{ ...getSplitContainerVars(currentConfig.imagePercent), maxWidth: previewViewport === 'mobile' ? 360 : '100%', marginInline: 'auto' }}
-              className="group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 p-0 shadow-xl"
+              className="group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 p-4 shadow-xl"
             >
               {showPreviewMedia && (
                 <PlacementBackgroundLayer

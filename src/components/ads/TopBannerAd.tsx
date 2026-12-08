@@ -312,27 +312,28 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
 
   const numericHeight = rawHeight ? parseInt(rawHeight, 10) : NaN;
   const isExplicitHeight = !isNaN(numericHeight) && numericHeight > 0;
+  const configuredCardMinHeight = isMobile ? topCardSettings.mobileMinHeightPx : topCardSettings.desktopMinHeightPx;
+  const effectiveBannerMinHeight = Math.max(isExplicitHeight ? numericHeight : 0, configuredCardMinHeight || 0);
+  const hasResponsiveHeight = effectiveBannerMinHeight > 0;
 
-  // Height presets are treated as a minimum target, not a hard clipping box.
-  // This keeps the existing 36px preset intact while allowing 44px+ and custom
-  // heights to grow naturally when two-line copy or wrapped controls need space.
-  const isMicro = isExplicitHeight && numericHeight <= 42;
-  const isCompact = isExplicitHeight && numericHeight > 42 && numericHeight <= 54;
-  const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 68;
-  const isSpacious = isExplicitHeight && numericHeight > 68;
-  const titleFontSize = isExplicitHeight
-    ? Math.max(10, Math.min(16, Math.round(numericHeight * 0.22)))
+  // Both legacy banner dimensions and the new placement minimum-height control
+  // share the same responsive sizing scale. Height remains a minimum to avoid
+  // clipping long copy or wrapped buttons on narrow screens.
+  const isMicro = hasResponsiveHeight && effectiveBannerMinHeight <= 42;
+  const isCompact = hasResponsiveHeight && effectiveBannerMinHeight > 42 && effectiveBannerMinHeight <= 54;
+  const isStandardSlim = hasResponsiveHeight && effectiveBannerMinHeight > 54 && effectiveBannerMinHeight <= 68;
+  const isSpacious = hasResponsiveHeight && effectiveBannerMinHeight > 68;
+  const titleFontSize = hasResponsiveHeight
+    ? Math.max(10, Math.min(22, Math.round(effectiveBannerMinHeight * 0.22)))
     : 14;
-  const descriptionFontSize = isExplicitHeight
-    ? Math.max(10, Math.min(12, Math.round(numericHeight * 0.16)))
+  const descriptionFontSize = hasResponsiveHeight
+    ? Math.max(10, Math.min(14, Math.round(effectiveBannerMinHeight * 0.16)))
     : 12;
 
   const rootContainerStyle: React.CSSProperties = {
     maxWidth: targetWidth
   };
-  const configuredCardMinHeight = isMobile ? topCardSettings.mobileMinHeightPx : topCardSettings.desktopMinHeightPx;
-  const effectiveBannerMinHeight = Math.max(isExplicitHeight ? numericHeight : 0, configuredCardMinHeight || 0);
-  const bannerContentStyle: React.CSSProperties = isExplicitHeight || configuredCardMinHeight
+  const bannerContentStyle: React.CSSProperties = hasResponsiveHeight
     ? {
         minHeight: effectiveBannerMinHeight ? `${effectiveBannerMinHeight}px` : undefined,
         '--top-banner-title-size': `${titleFontSize}px`,
@@ -380,13 +381,13 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const imgRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, isMicro ? 'gap-1.5' : isCompact ? 'gap-2' : 'gap-2.5');
 
   const scaledImageHeight = isMicro
-    ? Math.max(18, numericHeight - 8)
+    ? Math.max(18, effectiveBannerMinHeight - 8)
     : isCompact
-    ? Math.max(24, numericHeight - 12)
+    ? Math.max(24, effectiveBannerMinHeight - 12)
     : isStandardSlim
-    ? Math.max(32, numericHeight - 16)
+    ? Math.max(32, effectiveBannerMinHeight - 16)
     : isSpacious
-    ? Math.max(44, numericHeight - 20)
+    ? Math.max(44, effectiveBannerMinHeight - 20)
     : undefined;
 
   const hasMorePages = activeCount > visibleSlotsCount;

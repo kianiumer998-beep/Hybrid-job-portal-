@@ -537,7 +537,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       setBannerNotice({ type: 'error', text: msg });
     };
 
-    if (!formHeadline.trim()) {
+    if (allowsCampaignText && !formHeadline.trim()) {
       failValidation('Please enter a campaign headline before submitting.');
       return;
     }
@@ -649,8 +649,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         targetPages: resolvedTargetPages,
         smsRecipientsCount: smsCount
       },
-      headline: formHeadline.trim(),
-      bodyText: formBodyText.trim(),
+      headline: allowsCampaignText ? formHeadline.trim() : getPlacementDisplayName(formPlacement),
+      bodyText: allowsCampaignText ? formBodyText.trim() : '',
       imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : (formImageUrl.trim() || undefined),
       ctaText: formPlacement === 'top-header-mini-bar'
         ? (formCtaUrl.trim() ? (formCtaText.trim() || 'Click Now') : undefined)

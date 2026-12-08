@@ -189,7 +189,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onClick={handleAction}
-      className="fixed bottom-6 right-6 z-40 max-w-sm w-full bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 hover:border-emerald-400 rounded-2xl p-4 shadow-2xl transition-all duration-300 cursor-pointer group hover:scale-[1.02] animate-slideInRight overflow-hidden"
+      className="fixed bottom-6 right-6 z-40 max-w-sm w-full bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 hover:border-emerald-400 rounded-2xl ${toastCardSettings.contentMode === 'image-only' && toastCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-2xl transition-all duration-300 cursor-pointer group hover:scale-[1.02] animate-slideInRight overflow-hidden"
     >
       {showToastImage && (
         <PlacementBackgroundLayer
@@ -211,6 +211,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
             placement="toast-float"
             layout={effectiveImageLayout}
             frameMode={toastCardSettings.imageFrameMode}
+            bleedInsetPx={toastCardSettings.contentMode === 'image-only' ? 0 : 16}
             roundedClass="rounded-xl"
           />
         ) : !hasToastMedia && showToastText ? (

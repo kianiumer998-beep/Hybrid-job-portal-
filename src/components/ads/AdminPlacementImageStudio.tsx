@@ -336,10 +336,15 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                 <h5 className="text-xs font-black text-emerald-200">Placement Content &amp; Card Height</h5>
                 <p className="text-[10px] text-slate-400 mt-0.5">Per-placement controls. Auto preserves the current layout; minimum height expands naturally when content needs more room.</p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Content Requirement</span>
                   <select value={currentCardSettings.contentMode} onChange={(e) => onChangeCardSettings(selectedPlacement, { contentMode: e.target.value as PlacementContentMode })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
                     <option value="image-only">Image Only</option><option value="text-only">Text Only</option><option value="image-text">Image + Text</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Image Frame / Spacing</span>
+                  <select value={currentCardSettings.imageFrameMode} onChange={(e) => onChangeCardSettings(selectedPlacement, { imageFrameMode: e.target.value as 'inset' | 'full-bleed' })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
+                    <option value="inset">Card Inside Card (Padding)</option><option value="full-bleed">Full Card Width (No Image Padding)</option>
                   </select>
                 </label>
                 <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Desktop Min Height</span>
@@ -353,7 +358,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                   </select>
                 </label>
               </div>
-              <p className="text-[10px] text-slate-400">Existing placements default to Image + Text. Text Only disables image use; Image Only removes written creative content from the preview and campaign form.</p>
+              <p className="text-[10px] text-slate-400">Existing placements default to Image + Text. Text Only disables image use. Image Frame / Spacing independently controls inset (padded) or full-bleed image display for Image Only and Image + Text.</p>
             </div>
 
             {/* 1. Layout Mode */}

@@ -50,18 +50,18 @@ const CAMPAIGN_IMAGE_SPECS: Partial<Record<AdPlacement, CampaignImageSpec>> = {
     guidance: 'Landscape or near-square artwork; avoid placing small text close to the edges.'
   },
   sidebar: {
-    width: 800,
-    height: 1000,
-    aspectRatio: '4:5',
+    width: 1000,
+    height: 700,
+    aspectRatio: '10:7',
     label: 'Sidebar Campaign',
-    guidance: 'Portrait artwork designed for a narrow column.'
+    guidance: 'Balanced landscape artwork that can adapt to the narrow sidebar card.'
   },
   'toast-float': {
-    width: 900,
-    height: 600,
-    aspectRatio: '3:2',
+    width: 800,
+    height: 800,
+    aspectRatio: '1:1',
     label: 'Floating Toast',
-    guidance: 'Compact landscape artwork with one clear focal point.'
+    guidance: 'Square artwork that remains clear in the compact floating card.'
   }
 };
 

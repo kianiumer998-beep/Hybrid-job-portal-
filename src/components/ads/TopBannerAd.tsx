@@ -470,7 +470,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
             key={`${activeBanner.id}-${slotIdx}`}
             onClick={() => handleAction(activeBanner)}
             style={bannerContentStyle}
-            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex flex-col items-stretch justify-center`}
+            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${topCardSettings.contentMode === 'image-only' && topCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex flex-col items-stretch justify-center`}
           >
             {showCreativeImage && (
               <PlacementBackgroundLayer
@@ -498,6 +498,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                       placement="top-header"
                       layout={effectiveImageLayout}
                       frameMode={topCardSettings.imageFrameMode}
+                      bleedInsetPx={topCardSettings.contentMode === 'image-only' ? 0 : 16}
                       maxHeight={scaledImageHeight}
                       roundedClass={isMicro ? 'rounded-md' : 'rounded-lg'}
                     />

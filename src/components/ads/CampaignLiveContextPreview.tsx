@@ -252,7 +252,6 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           >
             Restore
           </button>
-          </>}
         </div>
       );
     }
@@ -284,6 +283,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeStyle.btnBg}`}>
             <span>{ctaText || 'Learn More'}</span><ArrowRight className="w-3.5 h-3.5" />
           </button>
+          </>}
         </div>
       );
 
@@ -291,7 +291,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         <div
           id={`ad-live-preview-${placement}`}
           className={`group relative isolate overflow-hidden rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-          style={getSplitContainerVars(imageLayout.imagePercent)}
+          style={{ ...getSplitContainerVars(imageLayout.imagePercent), minHeight: previewMinHeight || undefined }}
         >
           {isBackgroundLayout && showImage && (
             <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={imageLayout} />

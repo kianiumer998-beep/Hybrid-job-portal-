@@ -48,6 +48,12 @@ jobs:
         run: bun run test:ad-reliability
       - name: Portal resilience regression tests
         run: bun run test:portal-regression
+      - name: Dashboard finance accounting regression tests
+        run: bunx tsx server/tests/dashboard_finance_tests.ts
+      - name: Bulk job delete confirmation regression tests
+        run: bunx tsx server/tests/bulk_job_delete_confirmation_tests.ts
+      - name: Membership hub and Auto-Renew status regression tests
+        run: bunx tsx server/tests/membership_hub_and_autorenew_tests.ts
       - name: Durable notification regression tests
         run: bunx tsx server/tests/notification_durable_tests.ts
       - name: Admin crash-safety regression tests

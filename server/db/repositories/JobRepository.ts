@@ -3171,6 +3171,7 @@ export class JobRepository {
    */
   static async bulkDeleteWithClassification(ids: string[]): Promise<{
     deletedCount: number;
+    remainingIds: string[];
     scrapedCount: number;
     userPostedCount: number;
     adminCreatedCount: number;
@@ -3178,7 +3179,7 @@ export class JobRepository {
     userPostedJobs: any[];
   }> {
     if (!Array.isArray(ids) || ids.length === 0) {
-      return { deletedCount: 0, scrapedCount: 0, userPostedCount: 0, adminCreatedCount: 0, unknownCount: 0, userPostedJobs: [] };
+      return { deletedCount: 0, remainingIds: [], scrapedCount: 0, userPostedCount: 0, adminCreatedCount: 0, unknownCount: 0, userPostedJobs: [] };
     }
 
     const matchedJobs = await this.getJobsByIds(ids);
@@ -3210,9 +3211,14 @@ export class JobRepository {
     }
 
     const deletedCount = await this.bulkDelete(ids);
+    // Verify the requested IDs that still exist in either live or pending storage.
+    // This lets the admin UI retain only genuinely failed items after a partial delete.
+    const remainingJobs = await this.getJobsByIds(ids);
+    const remainingIds = remainingJobs.map((job) => String(job.id));
 
     return {
       deletedCount,
+      remainingIds,
       scrapedCount,
       userPostedCount,
       adminCreatedCount,

@@ -196,10 +196,10 @@ interface AdminDashboardProps {
   onImportBulkJobs?: (jobs: Job[]) => Promise<BulkJobImportResult>;
   onDeleteJob: (jobId: string) => void;
   onUpdateJob?: (job: Job) => Promise<JobUpdateOutcome> | JobUpdateOutcome;
-  onBulkDeleteJobs?: (jobIds: string[]) => void;
-  onBulkUpdateJobs?: (jobs: Job[]) => void;
+  onBulkDeleteJobs?: (jobIds: string[]) => Promise<any> | any;
+  onBulkUpdateJobs?: (jobs: Job[]) => Promise<any> | any;
   onBulkApprovePendingJobs?: (jobIds: string[]) => void;
-  onBulkRejectPendingJobs?: (jobIds: string[], reason: string) => void;
+  onBulkRejectPendingJobs?: (jobIds: string[], reason: string) => Promise<any> | any;
   onAddSubscriber?: (subscriber: Subscriber) => void;
   onUpdateSubscriber?: (subscriber: Subscriber) => void;
   onDeleteSubscriber?: (subscriberId: string) => void;
@@ -1919,7 +1919,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   // 1-Click Purge all duplicate scraped/pending jobs
-  const handleBulkPurgeDuplicates = () => {
+  const handleBulkPurgeDuplicates = async () => {
     const allPendingOrScraped = pendingJobs.filter(j => 
       j.sourceUrl || j.scraperSourceId || j.scrapedSourceDomain || j.id.includes('scraped') || j.id.includes('sc')
     );
@@ -1930,14 +1930,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
-    if (confirm(`Are you sure you want to permanently remove ${duplicateCount} duplicate scraped jobs? (کیا آپ تمام ${duplicateCount} ڈپلیکیٹ جابز ڈیلیٹ کرنا چاہتے ہیں؟)`)) {
-      if (onBulkDeleteJobs) {
-        onBulkDeleteJobs(duplicateIds);
-      } else {
-        duplicateIds.forEach(id => onDeleteJob(id));
+    if (!confirm(`Are you sure you want to permanently remove ${duplicateCount} duplicate scraped jobs? (کیا آپ تمام ${duplicateCount} ڈپلیکیٹ جابز ڈیلیٹ کرنا چاہتے ہیں؟)`)) return;
+
+    if (onBulkDeleteJobs) {
+      const result = await onBulkDeleteJobs(duplicateIds);
+      if (!result?.success) {
+        alert(result?.message || 'Duplicate deletion was not fully confirmed. Refresh the queue and retry remaining jobs.');
+        return;
       }
-      alert(`Successfully deleted ${duplicateCount} duplicate jobs in 1 click!`);
+    } else {
+      for (const id of duplicateIds) await onDeleteJob(id);
     }
+    alert(`Successfully deleted ${duplicateCount} duplicate jobs in 1 click!`);
   };
 
   // 1-Click Approve all unique scraped/pending jobs to Live
@@ -2139,6 +2143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     mode: 'delete' | 'reject';
   } | null>(null);
   const [bulkJobRejectReason, setBulkJobRejectReason] = useState('Rejected by admin during moderation review');
+  const [bulkJobActionError, setBulkJobActionError] = useState<string | null>(null);
   const [isExecutingBulkJobAction, setIsExecutingBulkJobAction] = useState(false);
 
   // 3. SUBSCRIBERS TAB SEARCH, FILTERS, BULK SELECTION & MODALS
@@ -4961,11 +4966,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const handleBulkReject = () => {
           if (selectedPendingIds.length === 0) return;
           setBulkJobRejectReason('Rejected by admin during moderation review');
+          setBulkJobActionError(null);
           setBulkJobActionModal({ target: 'pending', mode: 'reject' });
         };
 
         const handleBulkDelete = () => {
           if (selectedPendingIds.length === 0) return;
+          setBulkJobActionError(null);
           setBulkJobActionModal({ target: 'pending', mode: 'delete' });
         };
 
@@ -7164,12 +7171,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         const handleBulkDeleteSelectedLiveJobs = () => {
           if (selectedJobIds.length === 0) return;
+          setBulkJobActionError(null);
           setBulkJobActionModal({ target: 'live', mode: 'delete' });
         };
 
         const handleBulkRejectSelectedLiveJobs = () => {
           if (selectedJobIds.length === 0) return;
           setBulkJobRejectReason('Rejected / removed from live portal by admin');
+          setBulkJobActionError(null);
           setBulkJobActionModal({ target: 'live', mode: 'reject' });
         };
 
@@ -8515,13 +8524,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onClose={() => setIsJobDuplicateModalOpen(false)}
         entityType="jobs"
         jobClusters={computeJobDuplicateClusters([...jobs, ...pendingJobs])}
-        onResolveJobDuplicates={(keepId, deleteIds) => {
+        onResolveJobDuplicates={async (keepId, deleteIds) => {
           const liveIdsSet = new Set(jobs.map(j => j.id));
           const validDeleteIds = deleteIds.filter(id => liveIdsSet.has(id));
           if (onBulkDeleteJobs) {
-            onBulkDeleteJobs(validDeleteIds);
+            const result = await onBulkDeleteJobs(validDeleteIds);
+            if (!result?.success) {
+              alert(result?.message || 'Duplicate deletion was not fully confirmed. The duplicate checker remains open; refresh and retry remaining jobs.');
+              return;
+            }
           } else {
-            validDeleteIds.forEach(id => onDeleteJob(id));
+            for (const id of validDeleteIds) await onDeleteJob(id);
           }
           setIsJobDuplicateModalOpen(false);
         }}
@@ -8675,28 +8688,93 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         const executeBulkJobAction = async () => {
           if (targetIds.length === 0 || isExecutingBulkJobAction) return;
+          setBulkJobActionError(null);
           setIsExecutingBulkJobAction(true);
           try {
-            if (isRejectMode) {
+            if (isRejectMode && isPendingTarget) {
               const finalReason = bulkJobRejectReason.trim() || 'Rejected by admin during moderation review';
+              let result: any;
               if (onBulkRejectPendingJobs) {
-                await onBulkRejectPendingJobs(targetIds, finalReason);
+                result = await onBulkRejectPendingJobs(targetIds, finalReason);
               } else {
                 for (const id of targetIds) {
                   await handleAdminRejectJob(id, finalReason);
                 }
+                result = { success: true };
+              }
+
+              const failedIds = Array.isArray(result?.errors)
+                ? result.errors.map((entry: any) => String(entry?.id || '')).filter((id: string) => targetIds.includes(id))
+                : [];
+              if (!result?.success || Number(result?.failureCount || 0) > 0) {
+                if (failedIds.length > 0) {
+                  setSelectedPendingIds(failedIds);
+                  setSelectedPendingJobCache(cache => cache.filter(job => failedIds.includes(job.id)));
+                }
+                const failureCount = Number(result?.failureCount || failedIds.length || targetIds.length);
+                const successCount = Number(result?.successCount || 0);
+                setBulkJobActionError(
+                  result?.message ||
+                  `Bulk rejection partially completed: ${successCount} succeeded, ${failureCount} failed. Failed selections remain available for retry.`
+                );
+                return;
+              }
+            } else if (isRejectMode && !isPendingTarget) {
+              // Live jobs must be suspended through the live-job update path.
+              // The /bulk-reject endpoint is intentionally pending-queue-only.
+              if (!onBulkUpdateJobs) {
+                setBulkJobActionError('Live-job suspension is unavailable. No changes were made.');
+                return;
+              }
+              const selectedLiveJobs = jobs.filter(job => targetIds.includes(job.id));
+              if (selectedLiveJobs.length !== targetIds.length) {
+                setBulkJobActionError('Some selected live jobs are no longer loaded. Refresh the live list and retry.');
+                return;
+              }
+              const finalReason = bulkJobRejectReason.trim() || 'Rejected / removed from live portal by admin';
+              const result = await onBulkUpdateJobs(selectedLiveJobs.map(job => ({
+                ...job,
+                status: 'Suspended' as JobStatus,
+                isSuspended: true,
+                rejectionReason: finalReason
+              })));
+              if (!result?.success || Number(result?.updatedCount) !== targetIds.length) {
+                setBulkJobActionError(
+                  result?.message ||
+                  `Live-job suspension was not fully confirmed (${Number(result?.updatedCount || 0)} of ${targetIds.length}). Selection was kept; refresh and retry after checking the live list.`
+                );
+                return;
               }
             } else {
               if (onBulkDeleteJobs) {
-                await onBulkDeleteJobs(targetIds);
+                const result = await onBulkDeleteJobs(targetIds);
+                if (result?.success === false) {
+                  const reportedRemainingIds = Array.isArray(result?.remainingIds)
+                    ? result.remainingIds.map((id: unknown) => String(id)).filter((id: string) => targetIds.includes(id))
+                    : [];
+                  const retryIds = reportedRemainingIds.length > 0 ? reportedRemainingIds : targetIds;
+                  if (isPendingTarget) {
+                    setSelectedPendingIds(retryIds);
+                    setSelectedPendingJobCache(cache => cache.filter(job => retryIds.includes(job.id)));
+                  } else {
+                    setSelectedJobIds(retryIds);
+                  }
+                  setBulkJobActionError(result?.message || 'Bulk deletion was not fully confirmed. Only remaining jobs are kept selected for retry.');
+                  return;
+                }
               } else if (isPendingTarget && onBulkRejectPendingJobs) {
-                await onBulkRejectPendingJobs(targetIds, 'Admin deleted from queue');
+                const result = await onBulkRejectPendingJobs(targetIds, 'Admin deleted from queue');
+                if (!result?.success || Number(result?.failureCount || 0) > 0) {
+                  setBulkJobActionError(result?.message || 'Some pending jobs could not be removed. Selection was kept.');
+                  return;
+                }
               } else {
                 for (const id of targetIds) {
                   if (onDeleteJob) await onDeleteJob(id);
                 }
               }
             }
+
             if (isPendingTarget) {
               setSelectedPendingIds([]);
               setSelectedPendingJobCache([]);
@@ -8704,6 +8782,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               setSelectedJobIds([]);
             }
             setBulkJobActionModal(null);
+            setBulkJobActionError(null);
+          } catch (err: any) {
+            setBulkJobActionError(err?.message || 'Bulk action failed. Selected jobs were kept; please retry.');
           } finally {
             setIsExecutingBulkJobAction(false);
           }
@@ -8719,16 +8800,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="text-base font-black text-white">
                     {isRejectMode
-                      ? `Reject ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)`
+                      ? `${isPendingTarget ? 'Reject' : 'Suspend'} ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)`
                       : `Permanently Delete ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)?`}
                   </h3>
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {isRejectMode
-                      ? 'Provide a clear correction / rejection reason for the selected listings.'
+                      ? isPendingTarget
+                        ? 'Provide a clear correction / rejection reason for the selected pending submissions.'
+                        : 'Selected live jobs will be suspended and removed from the public portal. Their records will remain available in admin.'
                       : 'This will permanently remove all selected job listings from the database.'}
                   </p>
                 </div>
               </div>
+
+              {bulkJobActionError && (
+                <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                  {bulkJobActionError}
+                </p>
+              )}
 
               {isRejectMode && (
                 <textarea
@@ -8744,7 +8833,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   disabled={isExecutingBulkJobAction}
-                  onClick={() => setBulkJobActionModal(null)}
+                  onClick={() => { setBulkJobActionModal(null); setBulkJobActionError(null); }}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   Cancel

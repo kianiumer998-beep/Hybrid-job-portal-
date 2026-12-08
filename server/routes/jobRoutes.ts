@@ -920,18 +920,27 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, message: 'Array of job IDs is required.' });
     }
-    // Limit batch size to 500
-    const safeIds = ids.slice(0, 500).map(String);
+    // Reject oversized batches rather than silently truncating IDs and
+    // reporting a misleading successful deletion for the first 500 only.
+    if (ids.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bulk deletion is limited to 500 jobs per request. Please split the selection into smaller batches.'
+      });
+    }
+    const safeIds = Array.from(new Set(ids.map((id: unknown) => String(id).trim()).filter(Boolean)));
 
     const result = await JobRepository.bulkDeleteWithClassification(safeIds);
 
     let notificationsSent = 0;
     let notificationsSkipped = result.scrapedCount + result.adminCreatedCount + result.unknownCount;
+    const remainingIdSet = new Set(result.remainingIds);
+    const deletedUserPostedJobs = result.userPostedJobs.filter((job) => !remainingIdSet.has(String(job.id)));
 
-    // Send notifications ONLY to authentic user_posted jobs with verified submittedByUserId
-    if (result.userPostedJobs.length > 0) {
+    // Send notifications ONLY for user-posted jobs confirmed absent after deletion.
+    if (deletedUserPostedJobs.length > 0) {
       const userJobMap = new Map<string, any[]>();
-      for (const job of result.userPostedJobs) {
+      for (const job of deletedUserPostedJobs) {
         if (job.submittedByUserId) {
           const uId = String(job.submittedByUserId);
           if (!userJobMap.has(uId)) userJobMap.set(uId, []);
@@ -983,10 +992,11 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
       role: 'Admin',
       action: 'Bulk Jobs Deleted',
       target: `${result.deletedCount} of ${safeIds.length} jobs deleted (${result.scrapedCount} scraped, ${result.userPostedCount} user-posted, ${result.adminCreatedCount} admin-created)`,
-      status: 'Success',
+      status: result.remainingIds.length === 0 ? 'Success' : 'Warning',
       metadata: {
         totalRequested: safeIds.length,
         deletedCount: result.deletedCount,
+        remainingCount: result.remainingIds.length,
         scrapedDeletedCount: result.scrapedCount,
         userPostedDeletedCount: result.userPostedCount,
         adminCreatedDeletedCount: result.adminCreatedCount,
@@ -997,8 +1007,12 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
     }, 'POST /api/jobs/bulk-delete');
 
     res.json({
-      success: true,
+      success: result.remainingIds.length === 0,
       deletedCount: result.deletedCount,
+      remainingIds: result.remainingIds,
+      ...(result.remainingIds.length > 0
+        ? { message: `Some selected jobs could not be deleted. ${result.remainingIds.length} job(s) remain; retry those IDs.` }
+        : {}),
       scrapedDeletedCount: result.scrapedCount,
       userPostedDeletedCount: result.userPostedCount,
       notificationsSent,

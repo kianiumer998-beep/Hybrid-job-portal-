@@ -352,7 +352,7 @@ export function getActiveMembershipSummary(
     premiumState.active;
 
   const canEnableAutoRenew =
-    String(user.membershipStatus || '').trim() === 'Active' &&
+    membershipActive &&
     Boolean(user.subscriptionExpiresAt) &&
     Date.parse(String(user.subscriptionExpiresAt)) > nowMs;
 

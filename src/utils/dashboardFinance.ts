@@ -303,24 +303,26 @@ export function computeUserDashboardSummary(
   let otherJobsCount = 0;
   let standardJobsCount = 0;
   let paidJobsCount = 0;
-  let explicitJobsFeeSum = 0;
   for (const job of Array.isArray(userJobs) ? userJobs : []) {
     const st = String(job?.status || '').trim().toLowerCase();
     if (st === 'approved') approvedJobsCount += 1;
     else if (st === 'pending' || !st) pendingJobsCount += 1;
     else otherJobsCount += 1;
 
-    const tier = String(job?.priorityTier || 'standard').trim().toLowerCase();
     const payStatus = String(job?.paymentStatus || '').trim().toLowerCase();
-    const jobFee = toSafePositiveAmount((job as any)?.postingFee ?? (job as any)?.escrowAmount ?? (job as any)?.escrowAmountPkr);
-    explicitJobsFeeSum += jobFee;
-    if (jobFee > 0 || payStatus === 'paid' || payStatus === 'escrow' || (tier !== '' && tier !== 'standard')) {
+    const escrowStatus = String((job as any)?.escrowStatus || '').trim().toUpperCase();
+    const isPaidOrEscrowBacked =
+      ['paid', 'escrow', 'captured'].includes(payStatus) ||
+      ['HELD', 'CAPTURED'].includes(escrowStatus);
+    if (isPaidOrEscrowBacked) {
       paidJobsCount += 1;
     } else {
       standardJobsCount += 1;
     }
   }
-  const paidJobsAmount = Math.max(jobsSpent + jobsInEscrowAmount, explicitJobsFeeSum);
+  // Captured transaction totals and active escrow records are separate ledger states.
+  // Never infer paid value from postingFee/priorityTier fields on unpaid job documents.
+  const paidJobsAmount = jobsSpent + jobsInEscrowAmount;
 
   let activeAdsCount = 0;
   let pendingAdsCount = 0;

@@ -198,12 +198,12 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
     ...style
   };
 
-  const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);
+  const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);\n  const effectiveFrameClass = isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
 
   return (
     <div
       style={sideSplitStyle}
-      className={`relative overflow-hidden ${roundedClass} ${frameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${className}`}
+      className={`relative overflow-hidden ${roundedClass} ${effectiveFrameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${className}`}
     >
       <img
         src={imageUrl}

@@ -456,6 +456,42 @@ export const DEFAULT_AD_OPPORTUNITY_DISPLAY_CONFIG: AdOpportunityDisplayConfig =
   'dynamic-announcement-card': { enabled: true, displayMode: 'whole_category', showOnCategory: true, showOnPlacement: false, showOnEachCard: false, ctaPosition: 'top', withinCardCtaPosition: 'inline_heading' },
  }
 };
+export type PlacementContentMode = 'image-only' | 'text-only' | 'image-text';
+
+export interface PlacementCardSettings {
+  contentMode?: PlacementContentMode;
+  desktopMinHeightPx?: number | null;
+  mobileMinHeightPx?: number | null;
+}
+
+export const DEFAULT_PLACEMENT_CARD_SETTINGS: Record<PlacementImageLayoutKey, Required<PlacementCardSettings>> = {
+  'top-header': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'feed-inline': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'popup-modal': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'toast-float': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  sidebar: { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'promo-discount-banner': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'dynamic-announcement-card': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null }
+};
+
+export function resolvePlacementCardSettings(
+  settings: Partial<Record<PlacementImageLayoutKey, PlacementCardSettings>> | undefined,
+  placement: PlacementImageLayoutKey
+): Required<PlacementCardSettings> {
+  const saved = settings?.[placement];
+  const normalizeHeight = (value: number | null | undefined) => {
+    if (value === null || value === undefined || value === 0) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(720, Math.max(80, Math.round(parsed))) : null;
+  };
+  const mode = saved?.contentMode;
+  return {
+    contentMode: mode === 'image-only' || mode === 'text-only' || mode === 'image-text' ? mode : 'image-text',
+    desktopMinHeightPx: normalizeHeight(saved?.desktopMinHeightPx),
+    mobileMinHeightPx: normalizeHeight(saved?.mobileMinHeightPx)
+  };
+}
+
 export interface CampaignCustomizationConfig {
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
   portalPages: PortalPageConfig[];
@@ -471,6 +507,7 @@ export interface CampaignCustomizationConfig {
   popupAppearance?: PopupAppearanceSettings;
   feedCardAppearance?: FeedCardAppearanceSettings;
   placementImageLayouts?: Partial<Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>>;
+  placementCardSettings?: Partial<Record<PlacementImageLayoutKey, PlacementCardSettings>>;
   promoBanners: PromoDiscountBanner[];
   jobPostingFeeSettings?: JobPostingFeeSettings;
   formRules: {

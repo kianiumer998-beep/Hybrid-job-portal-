@@ -465,7 +465,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+        style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
         className={`relative w-full ${widthClass} bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
           isSideSplit
             ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`

@@ -141,6 +141,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
   const displayBody = truncateDisplayWords(ad.bodyText, textLimits?.displayDescriptionMaxWords, wordLimitEnabled);
+  if (resolvedCardSettings.contentMode === 'image-only' && !effectiveShowImage) return null;
   const renderEachCardCtaButton = (className = '') => (
     onPaidAdCta && showEachCardCta ? (
       <button

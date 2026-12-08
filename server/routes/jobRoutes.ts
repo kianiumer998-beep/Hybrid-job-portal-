@@ -983,10 +983,11 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
       role: 'Admin',
       action: 'Bulk Jobs Deleted',
       target: `${result.deletedCount} of ${safeIds.length} jobs deleted (${result.scrapedCount} scraped, ${result.userPostedCount} user-posted, ${result.adminCreatedCount} admin-created)`,
-      status: 'Success',
+      status: result.remainingIds.length === 0 ? 'Success' : 'Warning',
       metadata: {
         totalRequested: safeIds.length,
         deletedCount: result.deletedCount,
+        remainingCount: result.remainingIds.length,
         scrapedDeletedCount: result.scrapedCount,
         userPostedDeletedCount: result.userPostedCount,
         adminCreatedDeletedCount: result.adminCreatedCount,
@@ -997,8 +998,12 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
     }, 'POST /api/jobs/bulk-delete');
 
     res.json({
-      success: true,
+      success: result.remainingIds.length === 0,
       deletedCount: result.deletedCount,
+      remainingIds: result.remainingIds,
+      ...(result.remainingIds.length > 0
+        ? { message: `Some selected jobs could not be deleted. ${result.remainingIds.length} job(s) remain; retry those IDs.` }
+        : {}),
       scrapedDeletedCount: result.scrapedCount,
       userPostedDeletedCount: result.userPostedCount,
       notificationsSent,

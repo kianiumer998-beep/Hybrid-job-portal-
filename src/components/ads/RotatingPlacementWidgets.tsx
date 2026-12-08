@@ -855,8 +855,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
             )}
             {sidebarWithinCardPosition === 'top' && renderSidebarEachCta('absolute top-2 right-2.5 z-20')}
             {sidebarWithinCardPosition === 'bottom' && renderSidebarEachCta('absolute bottom-2 right-2.5 z-20')}
-            {showSidebarText && <div className="relative z-10 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
+            {(showSidebarText || hasImage) && <div className="relative z-10 space-y-2.5">
+              {showSidebarText && <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
                   <span>{ad.badgeText || 'Sponsored'}</span>
@@ -869,7 +869,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
+              </div>}
 
               <div
                 className={
@@ -890,7 +890,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                   />
                 )}
 
-                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
+                {showSidebarText && <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
                   <h4 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors leading-snug">
                     {displayHeadline}
                   </h4>
@@ -900,10 +900,10 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                       {displayBody}
                     </p>
                   )}
-                </div>
+                </div>}
               </div>
 
-          <div className="pt-1 flex items-center justify-between gap-2">
+          {showSidebarText && <div className="pt-1 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={(e) => {

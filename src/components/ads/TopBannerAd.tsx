@@ -497,6 +497,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                       alt={activeBanner.title}
                       placement="top-header"
                       layout={effectiveImageLayout}
+                      frameMode={topCardSettings.imageFrameMode}
                       maxHeight={scaledImageHeight}
                       roundedClass={isMicro ? 'rounded-md' : 'rounded-lg'}
                     />

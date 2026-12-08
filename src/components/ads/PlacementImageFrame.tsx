@@ -198,7 +198,8 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
     ...style
   };
 
-  const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);\n  const effectiveFrameClass = isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
+  const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);
+  const effectiveFrameClass = isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
 
   return (
     <div

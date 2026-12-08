@@ -920,8 +920,15 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, message: 'Array of job IDs is required.' });
     }
-    // Limit batch size to 500
-    const safeIds = ids.slice(0, 500).map(String);
+    // Reject oversized batches rather than silently truncating IDs and
+    // reporting a misleading successful deletion for the first 500 only.
+    if (ids.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bulk deletion is limited to 500 jobs per request. Please split the selection into smaller batches.'
+      });
+    }
+    const safeIds = Array.from(new Set(ids.map((id: unknown) => String(id).trim()).filter(Boolean)));
 
     const result = await JobRepository.bulkDeleteWithClassification(safeIds);
 

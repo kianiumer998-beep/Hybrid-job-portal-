@@ -669,6 +669,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
 
                 <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2 text-left`}>
                   {currentCardSettings.contentMode !== 'image-only' && (
+                  <>
                   <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
                     <Sparkles className="w-2.5 h-2.5" />
                     <span>{liveSampleAd?.badgeText || 'Sponsored Campaign'}</span>
@@ -685,6 +686,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                       {liveSampleAd?.ctaText || 'Apply / Explore'} →
                     </span>
                   </div>
+                  </>
                   )}
                 </div>
               </div>

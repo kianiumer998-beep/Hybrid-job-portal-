@@ -107,6 +107,13 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     ? (bannerDimensions?.mobileHeight && bannerDimensions.mobileHeight !== 'auto' ? bannerDimensions.mobileHeight : undefined)
     : (bannerDimensions?.desktopHeight && bannerDimensions.desktopHeight !== 'auto' ? bannerDimensions.desktopHeight : undefined);
 
+  // Resolve card settings before container styles so the saved height and image mode are applied consistently.
+  const resolvedCardSettings = resolvePlacementCardSettings({ 'feed-inline': cardSettings }, 'feed-inline');
+  const cardMinHeight = isMobile ? resolvedCardSettings.mobileMinHeightPx : resolvedCardSettings.desktopMinHeightPx;
+  const showImage = imageLayout?.enabled !== false && imageLayout?.layoutMode !== 'hidden' && resolvedCardSettings.contentMode !== 'text-only';
+  const showText = resolvedCardSettings.contentMode !== 'image-only';
+  const isFullBleed = resolvedCardSettings.imageFrameMode === 'full-bleed';
+  const isImageOnlyFullBleed = resolvedCardSettings.contentMode === 'image-only' && isFullBleed;
   const containerStyle: React.CSSProperties = {
     maxWidth: targetWidth,
     minHeight: cardMinHeight ? `${cardMinHeight}px` : targetHeight,
@@ -127,10 +134,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     imageFocalPosition: imageLayout?.imageFocalPosition || feedDefaults.imageFocalPosition || 'center',
     frameStyle: imageLayout?.frameStyle || feedDefaults.frameStyle || 'glass'
   };
-  const resolvedCardSettings = resolvePlacementCardSettings({ 'feed-inline': cardSettings }, 'feed-inline');
-  const showImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && resolvedCardSettings.contentMode !== 'text-only';
-  const showText = resolvedCardSettings.contentMode !== 'image-only';
-  const cardMinHeight = isMobile ? resolvedCardSettings.mobileMinHeightPx : resolvedCardSettings.desktopMinHeightPx;
+  const effectiveShowImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && showImage;
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-4 sm:gap-6', 'items-center');
 
@@ -168,9 +172,9 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     <div
       onClick={handleAction}
       style={containerStyle}
-      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
+      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${isImageOnlyFullBleed ? 'p-0' : paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
     >
-      {showImage && (
+      {effectiveShowImage && (
         <PlacementBackgroundLayer
           imageUrl={ad.imageUrl}
           alt={ad.title}
@@ -182,21 +186,22 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
       {withinCardCtaPosition === 'bottom' && renderEachCardCtaButton('absolute bottom-2.5 right-3 z-20')}
 
       {/* Background Glow */}
-      <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      {!isImageOnlyFullBleed && <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />}
 
       <div
         style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
-        className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-6"
+        className={`relative z-10 flex flex-col lg:flex-row items-center justify-between ${isImageOnlyFullBleed ? 'gap-0 w-full' : 'gap-5 sm:gap-6'}`}
       >
-        <div className={`${mediaRowClass} w-full lg:flex-1 min-w-0`}>
+        <div className={`${isImageOnlyFullBleed ? 'w-full' : `${mediaRowClass} w-full lg:flex-1 min-w-0`}`}>
           {/* Banner Image / Graphic (if present & enabled) */}
-          {showImage && ad.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
+          {effectiveShowImage && ad.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
             <PlacementImageBox
               imageUrl={ad.imageUrl}
               alt={ad.title}
               placement="feed-inline"
               layout={effectiveImageLayout}
-              roundedClass="rounded-2xl"
+              roundedClass={isFullBleed ? 'rounded-none' : 'rounded-2xl'}
+              className={isImageOnlyFullBleed ? 'w-full h-auto min-h-0' : isFullBleed ? 'rounded-none' : ''}
             />
           )}
 

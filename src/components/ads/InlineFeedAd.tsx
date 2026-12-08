@@ -136,7 +136,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   };
   const effectiveShowImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && showImage;
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
-  const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-4 sm:gap-6', 'items-center');
+  const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, isFullBleed ? 'gap-0' : 'gap-4 sm:gap-6', 'items-center');
 
   const wordLimitEnabled = textLimits?.enableDisplayWordLimits === true;
   const displayHeadline = truncateDisplayWords(ad.headline, textLimits?.displayHeadingMaxWords, wordLimitEnabled);
@@ -186,7 +186,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
       {withinCardCtaPosition === 'bottom' && renderEachCardCtaButton('absolute bottom-2.5 right-3 z-20')}
 
       {/* Background Glow */}
-      {!isImageOnlyFullBleed && <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />}
+      {!isFullBleed && <div className="absolute -right-20 -top-20 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />}
 
       <div
         style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
@@ -199,7 +199,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               imageUrl={ad.imageUrl}
               alt={ad.title}
               placement="feed-inline"
-              layout={effectiveImageLayout}
+              layout={isImageOnlyFullBleed ? { ...effectiveImageLayout, layoutMode: 'top' } : effectiveImageLayout}
               roundedClass={isFullBleed ? 'rounded-none' : 'rounded-2xl'}
               className={isImageOnlyFullBleed ? 'w-full h-auto min-h-0' : isFullBleed ? 'rounded-none' : ''}
             />

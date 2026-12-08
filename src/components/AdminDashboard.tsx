@@ -83,6 +83,7 @@ import { UserDetailModal } from './UserDetailModal';
 import { AdminNotificationDrawer, AdminNotificationItem, resolveCanonicalAdminNotificationTab } from './admin/AdminNotificationDrawer';
 import { AdminJobDetailModal } from './AdminJobDetailModal';
 import { safeLocalStorageSet, safeLocalStorageGet, safeAlert, clearBulkyStorageCaches } from '../utils/safeStorage';
+import { evaluateBulkJobDeleteOutcome } from '../utils/bulkJobDelete';
 import { AdminAdHub } from './ads/AdminAdHub';
 import { PdfConsolidatedScraperModal } from './PdfConsolidatedScraperModal';
 import { AdminQuickEditJobModal } from './admin/AdminQuickEditJobModal';
@@ -1919,7 +1920,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   // 1-Click Purge all duplicate scraped/pending jobs
-  const handleBulkPurgeDuplicates = () => {
+  const handleBulkPurgeDuplicates = async () => {
     const allPendingOrScraped = pendingJobs.filter(j => 
       j.sourceUrl || j.scraperSourceId || j.scrapedSourceDomain || j.id.includes('scraped') || j.id.includes('sc')
     );
@@ -1930,14 +1931,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
-    if (confirm(`Are you sure you want to permanently remove ${duplicateCount} duplicate scraped jobs? (کیا آپ تمام ${duplicateCount} ڈپلیکیٹ جابز ڈیلیٹ کرنا چاہتے ہیں؟)`)) {
-      if (onBulkDeleteJobs) {
-        onBulkDeleteJobs(duplicateIds);
-      } else {
-        duplicateIds.forEach(id => onDeleteJob(id));
+    if (!confirm(`Are you sure you want to permanently remove ${duplicateCount} duplicate scraped jobs? (کیا آپ تمام ${duplicateCount} ڈپلیکیٹ جابز ڈیلیٹ کرنا چاہتے ہیں؟)`)) return;
+
+    if (onBulkDeleteJobs) {
+      const result = await onBulkDeleteJobs(duplicateIds);
+      if (!result?.success) {
+        alert(result?.message || 'Duplicate deletion was not fully confirmed. Refresh the queue and retry remaining jobs.');
+        return;
       }
-      alert(`Successfully deleted ${duplicateCount} duplicate jobs in 1 click!`);
+    } else {
+      for (const id of duplicateIds) await onDeleteJob(id);
     }
+    alert(`Successfully deleted ${duplicateCount} duplicate jobs in 1 click!`);
   };
 
   // 1-Click Approve all unique scraped/pending jobs to Live
@@ -8520,13 +8525,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onClose={() => setIsJobDuplicateModalOpen(false)}
         entityType="jobs"
         jobClusters={computeJobDuplicateClusters([...jobs, ...pendingJobs])}
-        onResolveJobDuplicates={(keepId, deleteIds) => {
+        onResolveJobDuplicates={async (keepId, deleteIds) => {
           const liveIdsSet = new Set(jobs.map(j => j.id));
           const validDeleteIds = deleteIds.filter(id => liveIdsSet.has(id));
           if (onBulkDeleteJobs) {
-            onBulkDeleteJobs(validDeleteIds);
+            const result = await onBulkDeleteJobs(validDeleteIds);
+            if (!result?.success) {
+              alert(result?.message || 'Duplicate deletion was not fully confirmed. The duplicate checker remains open; refresh and retry remaining jobs.');
+              return;
+            }
           } else {
-            validDeleteIds.forEach(id => onDeleteJob(id));
+            for (const id of validDeleteIds) await onDeleteJob(id);
           }
           setIsJobDuplicateModalOpen(false);
         }}

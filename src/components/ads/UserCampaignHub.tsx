@@ -541,7 +541,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       failValidation('Please enter a campaign headline before submitting.');
       return;
     }
-    if (textLimits.enabled !== false) {
+    if (allowsCampaignText && textLimits.enabled !== false) {
       if (formHeadline.length > headlineMax) {
         failValidation(`Headline exceeds ${headlineMax} characters (currently ${formHeadline.length}).`);
         return;
@@ -651,12 +651,12 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       },
       headline: allowsCampaignText ? formHeadline.trim() : getPlacementDisplayName(formPlacement),
       bodyText: allowsCampaignText ? formBodyText.trim() : '',
-      imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : (formImageUrl.trim() || undefined),
-      ctaText: formPlacement === 'top-header-mini-bar'
+      imageUrl: formPlacement === 'top-header-mini-bar' || placementContentMode === 'text-only' ? undefined : (formImageUrl.trim() || undefined),
+      ctaText: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : formPlacement === 'top-header-mini-bar'
         ? (formCtaUrl.trim() ? (formCtaText.trim() || 'Click Now') : undefined)
         : (formCtaText.trim() || undefined),
-      ctaUrl: formCtaUrl.trim() || undefined,
-      badgeText: formBadgeText.trim() || undefined,
+      ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
+      badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
       discountPercent: formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
       promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
@@ -2122,7 +2122,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     />
                   </div>}
 
-                  {formPlacement === 'promo-discount-banner' && (
+                  {allowsCampaignText && formPlacement === 'promo-discount-banner' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-slate-300">Discount (%) *</label>
@@ -2194,7 +2194,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   )}
 
                   {/* CTA & Destination */}
-                  {formPlacement !== 'sms-broadcast' && (
+                  {(allowsCampaignText || formPlacement === 'top-header-mini-bar') && formPlacement !== 'sms-broadcast' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
@@ -2243,7 +2243,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   )}
 
                   {/* Badge & Color Theme */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {allowsCampaignText && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {campaignConfig.formRules.showBadgeField !== false && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
@@ -2279,7 +2279,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                         <option value="gradient-ocean">Ocean Gradient</option>
                       </select>
                     </div>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Inline Validation Error */}

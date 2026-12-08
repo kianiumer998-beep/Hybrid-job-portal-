@@ -203,17 +203,15 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   return (
     <div
       style={sideSplitStyle}
-      className={`relative overflow-hidden ${roundedClass} ${frameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${
-        isContained ? 'p-0.5 sm:p-1 flex items-center justify-center' : ''
-      } ${className}`}
+      className={`relative overflow-hidden ${roundedClass} ${frameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${className}`}
     >
       <img
         src={imageUrl}
         alt={alt}
         loading="lazy"
         referrerPolicy="no-referrer"
-        className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.02] ${
-          isContained ? 'object-contain rounded-md' : 'object-cover'
+        className={`block w-full h-full transition-transform duration-300 ${
+          isContained ? 'object-contain' : 'object-cover group-hover:scale-[1.02]'
         } ${getObjectPositionClass(layout.imageFocalPosition)}`}
       />
       {children}

@@ -8782,12 +8782,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="text-base font-black text-white">
                     {isRejectMode
-                      ? `Reject ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)`
+                      ? `${isPendingTarget ? 'Reject' : 'Suspend'} ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)`
                       : `Permanently Delete ${targetIds.length} Selected ${isPendingTarget ? 'Pending' : 'Live'} Job(s)?`}
                   </h3>
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {isRejectMode
-                      ? 'Provide a clear correction / rejection reason for the selected listings.'
+                      ? isPendingTarget
+                        ? 'Provide a clear correction / rejection reason for the selected pending submissions.'
+                        : 'Selected live jobs will be suspended and removed from the public portal. Their records will remain available in admin.'
                       : 'This will permanently remove all selected job listings from the database.'}
                   </p>
                 </div>

@@ -563,6 +563,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                     placement="dynamic-announcement-card"
                     layout={effectiveAnnouncementLayout}
                     frameMode={announcementCardSettings.imageFrameMode}
+                    bleedInsetPx={12}
                     roundedClass="rounded-lg"
                   />
                 )}

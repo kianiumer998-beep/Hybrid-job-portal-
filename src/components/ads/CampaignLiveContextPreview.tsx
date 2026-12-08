@@ -300,7 +300,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             content
           ) : imageLayout.layoutMode === 'top' ? (
             <div className="relative z-10 flex flex-col gap-3">
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} roundedClass="rounded-lg" />}
               {content}
             </div>
           ) : (

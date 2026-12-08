@@ -10,7 +10,8 @@ import {
   getPageDisplayName,
   truncateDisplayWords,
   PlacementImageLayoutKey,
-  resolvePlacementImageLayout
+  resolvePlacementImageLayout,
+  resolvePlacementCardSettings
 } from '../../types/ad';
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
 import {
@@ -52,6 +53,7 @@ export interface CampaignLiveContextPreviewProps {
   portalPages?: PortalPageConfig[];
   textLimits?: CampaignCustomizationConfig['textLimits'];
   placementImageLayouts?: CampaignCustomizationConfig['placementImageLayouts'];
+  placementCardSettings?: CampaignCustomizationConfig['placementCardSettings'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -71,7 +73,8 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   selectedPreviewPage: externalPreviewPage,
   onSelectPreviewPage,
   textLimits,
-  placementImageLayouts
+  placementImageLayouts,
+  placementCardSettings
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -157,6 +160,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const hasRenderableImage = Boolean(imageUrl && imageUrl.trim() && failedImageUrl !== imageUrl);
+  const isVisualPlacement = ['top-header','feed-inline','popup-modal','toast-float','sidebar','promo-discount-banner','dynamic-announcement-card'].includes(placement);
+  const cardSettings = isVisualPlacement ? resolvePlacementCardSettings(placementCardSettings, placement as PlacementImageLayoutKey) : null;
+  const previewMinHeight = cardSettings ? (deviceViewport === 'mobile' ? cardSettings.mobileMinHeightPx : cardSettings.desktopMinHeightPx) : null;
 
   const getThemeClasses = () => {
     switch (theme) {
@@ -246,6 +252,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           >
             Restore
           </button>
+          </>}
         </div>
       );
     }
@@ -261,10 +268,12 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     if (imagePlacementKeys.includes(placement as PlacementImageLayoutKey)) {
       const imagePlacement = placement as PlacementImageLayoutKey;
       const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
-      const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden';
+      const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden' && cardSettings?.contentMode !== 'text-only';
+      const showText = cardSettings?.contentMode !== 'image-only';
       const isBackgroundLayout = imageLayout.layoutMode === 'background';
       const content = (
         <div className="relative z-10 flex-1 min-w-0 space-y-2 text-left">
+          {showText && <>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className={`text-[10px] font-bold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Campaign'}</span>
             <span className="text-[10px] text-slate-400">Sponsored · {contextLabel}</span>

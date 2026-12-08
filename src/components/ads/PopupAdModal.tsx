@@ -384,6 +384,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       placement="popup-modal"
                       layout={effectiveImageLayout}
                       frameMode={popupCardSettings.imageFrameMode}
+                      bleedInsetPx={0}
                       roundedClass={isSideSplit ? 'rounded-none sm:rounded-none' : 'rounded-none'}
                       className={isSideSplit ? 'sm:h-auto sm:min-h-[240px]' : ''}
                     >
@@ -515,6 +516,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
             placement="popup-modal"
             layout={effectiveImageLayout}
             frameMode={popupCardSettings.imageFrameMode}
+            bleedInsetPx={0}
             roundedClass="rounded-none"
             className={isSideSplit ? 'sm:h-auto sm:min-h-[300px]' : ''}
           >

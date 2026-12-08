@@ -8,6 +8,7 @@ import {
   PlacementImageLayoutKey,
   resolvePlacementImageLayout
 } from '../../types/ad';
+import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   PlacementBackgroundLayer,
   PlacementImageBox,
@@ -136,11 +137,13 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
   isSaved = false
 }) => {
   const [selectedPlacement, setSelectedPlacement] = useState<PlacementImageLayoutKey>('feed-inline');
-  const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');\n  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');\n  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
 
   const currentMeta = PLACEMENTS.find((p) => p.id === selectedPlacement) || PLACEMENTS[0];
   const currentConfig = resolvePlacementImageLayout(layouts, selectedPlacement);
-  const textPercent = 100 - currentConfig.imagePercent;\n  const imageSpec = getCampaignImageSpec(selectedPlacement);
+  const textPercent = 100 - currentConfig.imagePercent;
+  const imageSpec = getCampaignImageSpec(selectedPlacement);\n  const imageSpec = getCampaignImageSpec(selectedPlacement);
 
   const liveSampleAd = useMemo(
     () =>

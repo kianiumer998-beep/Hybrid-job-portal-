@@ -156,6 +156,7 @@ export interface PlacementImageBoxProps {
   style?: React.CSSProperties;
   children?: React.ReactNode;
   frameMode?: 'inset' | 'full-bleed';
+  bleedInsetPx?: number;
 }
 
 export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
@@ -168,7 +169,8 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   maxHeight,
   style,
   children,
-  frameMode = 'inset'
+  frameMode = 'inset',
+  bleedInsetPx = 16
 }) => {
   if (!imageUrl || !layout.enabled || layout.layoutMode === 'hidden' || layout.layoutMode === 'background') {
     return null;
@@ -203,8 +205,9 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);
   const isFullBleed = frameMode === 'full-bleed';
   const effectiveFrameClass = isFullBleed || isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
-  const fullBleedStyle: React.CSSProperties = isFullBleed && layout.layoutMode === 'top'
-    ? { width: 'calc(100% + 32px)', maxWidth: 'none', marginLeft: '-16px', marginRight: '-16px', marginTop: '-16px', borderRadius: 0 }
+  const bleed = Math.max(0, Math.min(40, Number(bleedInsetPx) || 0));
+  const fullBleedStyle: React.CSSProperties = isFullBleed && layout.layoutMode === 'top' && bleed > 0
+    ? { width: `calc(100% + ${bleed * 2}px)`, maxWidth: 'none', marginLeft: `-${bleed}px`, marginRight: `-${bleed}px`, marginTop: `-${bleed}px`, borderRadius: 0 }
     : isFullBleed ? { borderRadius: 0 } : {};
 
   return (

@@ -305,7 +305,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             </div>
           ) : (
             <div className={`relative z-10 ${getPlacementContentRowClass(imageLayout.layoutMode, 'gap-3', 'items-center')}`}>
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
               {content}
             </div>
           )}

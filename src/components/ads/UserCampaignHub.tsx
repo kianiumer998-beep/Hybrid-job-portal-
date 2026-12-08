@@ -28,6 +28,7 @@ import {
 } from '../../types/ad';
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
+import { getCampaignImageSpec } from './campaignImageSpecs';
 import { WalletDepositModal, AttachedDepositPlan } from './WalletDepositModal';
 import { 
   Megaphone, 
@@ -241,6 +242,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formHeadline, setFormHeadline] = useState<string>('');
   const [formBodyText, setFormBodyText] = useState<string>('');
   const [formImageUrl, setFormImageUrl] = useState<string>('');
+  const [formImageDimensions, setFormImageDimensions] = useState<{ width: number; height: number } | null>(null);
   const [formCtaText, setFormCtaText] = useState<string>('Learn More');
   const [formCtaUrl, setFormCtaUrl] = useState<string>('#jobs');
   const [formBadgeText, setFormBadgeText] = useState<string>('Featured Partner');
@@ -453,6 +455,20 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setFormBadgeText(sample.badge.slice(0, badgeMax));
     setFormCtaUrl('#jobs');
   };
+
+  const campaignImageSpec = getCampaignImageSpec(formPlacement);
+  const imageRatioMismatch = Boolean(campaignImageSpec && formImageDimensions && Math.abs((formImageDimensions.width / formImageDimensions.height) - (campaignImageSpec.width / campaignImageSpec.height)) / (campaignImageSpec.width / campaignImageSpec.height) > 0.15);
+
+  // Read image dimensions for guidance only; never reject a valid image for its dimensions.
+  useEffect(() => {
+    if (!formImageUrl.trim()) { setFormImageDimensions(null); return; }
+    let active = true;
+    const image = new Image();
+    image.onload = () => { if (active && image.naturalWidth > 0 && image.naturalHeight > 0) setFormImageDimensions({ width: image.naturalWidth, height: image.naturalHeight }); };
+    image.onerror = () => { if (active) setFormImageDimensions(null); };
+    image.src = formImageUrl;
+    return () => { active = false; };
+  }, [formImageUrl]);
 
   // Image Upload helper
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2137,9 +2153,25 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                         <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0">
                           <Upload className="w-3.5 h-3.5" />
                           <span>Upload</span>
-                          <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
                         </label>
                       </div>
+                      {campaignImageSpec && (
+                        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-3 py-2.5 space-y-1">
+                          <p className="text-[11px] font-bold text-indigo-200">
+                            Recommended: {campaignImageSpec.width} × {campaignImageSpec.height} px ({campaignImageSpec.aspectRatio}) · {campaignImageSpec.label}
+                          </p>
+                          <p className="text-[10px] leading-relaxed text-slate-400">
+                            Aap kisi bhi dimensions ki clear PNG, JPG ya WebP image upload kar sakte hain. System usay card ke andar automatically scale karega aur preview mein poori image dikhayega; recommended size se best result milega.
+                          </p>
+                          {formImageDimensions && (
+                            <p className={"text-[10px] font-semibold " + (imageRatioMismatch ? "text-amber-300" : "text-emerald-300")}>
+                              Uploaded image: {formImageDimensions.width} × {formImageDimensions.height} px
+                              {imageRatioMismatch ? " · Aspect ratio different hai; full image preview mein fit hogi, blank space aa sakti hai." : " · Aspect ratio recommended size ke qareeb hai."}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 

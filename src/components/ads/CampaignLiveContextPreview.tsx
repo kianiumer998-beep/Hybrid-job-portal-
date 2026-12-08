@@ -290,7 +290,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       return (
         <div
           id={`ad-live-preview-${placement}`}
-          className={`group relative isolate overflow-hidden rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          className={`group relative isolate overflow-hidden rounded-xl border ${cardSettings?.contentMode === 'image-only' && cardSettings?.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
           style={{ ...getSplitContainerVars(imageLayout.imagePercent), minHeight: previewMinHeight || undefined }}
         >
           {isBackgroundLayout && showImage && (
@@ -300,7 +300,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             content
           ) : imageLayout.layoutMode === 'top' ? (
             <div className="relative z-10 flex flex-col gap-3">
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} roundedClass="rounded-lg" />}
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
               {content}
             </div>
           ) : (

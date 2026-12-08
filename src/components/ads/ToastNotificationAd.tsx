@@ -210,6 +210,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
             alt={visibleAd.title}
             placement="toast-float"
             layout={effectiveImageLayout}
+            frameMode={toastCardSettings.imageFrameMode}
             roundedClass="rounded-xl"
           />
         ) : !hasToastMedia && showToastText ? (

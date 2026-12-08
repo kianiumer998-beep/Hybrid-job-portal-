@@ -86,6 +86,7 @@ import {
 import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
 import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff, readPricingLkgSnapshot, writePricingLkgSnapshot } from './utils/portalResilience';
+import { evaluateBulkJobDeleteOutcome } from './utils/bulkJobDelete';
 
 const ADMIN_ROLES = [
   'Super Admin',
@@ -4203,13 +4204,17 @@ export default function App() {
   };
 
   const handleBulkDeleteJobs = async (jobIds: string[]) => {
+    const uniqueJobIds = Array.from(new Set(
+      jobIds.map((id) => String(id).trim()).filter(Boolean)
+    ));
+    if (uniqueJobIds.length === 0) {
+      return { success: false, message: 'No valid jobs were selected for deletion.' };
+    }
+
     try {
-      const result = await api.jobs.bulkDelete(jobIds);
+      const result = await api.jobs.bulkDelete(uniqueJobIds);
       await loadBackendJobs();
-      if (!result?.success) {
-        return { success: false, message: result?.message || 'Bulk deletion was not confirmed by the server.' };
-      }
-      return result;
+      return evaluateBulkJobDeleteOutcome(result, uniqueJobIds);
     } catch (err: any) {
       console.error('Error bulk deleting jobs on backend:', err);
       await loadBackendJobs();

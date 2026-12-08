@@ -256,7 +256,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         >
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              {renderAdGraphic('w-11 h-11 rounded-lg object-cover border border-white/10 shrink-0')}
+              {renderAdGraphic('w-11 h-11 rounded-lg object-contain bg-slate-950/30 border border-white/10 shrink-0')}
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-2 text-[11px] text-slate-300">
                   <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored'}</span>
@@ -306,7 +306,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         >
           <div className="flex flex-col sm:flex-row gap-3.5 items-start">
             {hasRenderableImage &&
-              renderAdGraphic('w-full sm:w-32 h-24 rounded-lg object-cover border border-white/10 shrink-0')}
+              renderAdGraphic('w-full sm:w-32 h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10 shrink-0')}
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
                 <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Employer'}</span>
@@ -404,7 +404,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           </div>
 
           {hasRenderableImage &&
-            renderAdGraphic('w-full h-32 rounded-xl object-cover border border-white/10 mb-3.5')}
+            renderAdGraphic('w-full h-32 rounded-xl object-contain bg-slate-950/30 border border-white/10 mb-3.5')}
 
           <div className="space-y-1.5 text-center">
             <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
@@ -451,7 +451,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
               <span className="text-slate-400">Sidebar</span>
             </div>
             {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
             <h5 className="text-xs font-bold text-white leading-snug">
               {headline || 'Career Acceleration Service'}
             </h5>
@@ -531,7 +531,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         >
           <div className="space-y-2">
             {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
             <div className="text-[11px] text-slate-300">
               <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Notice'}</span>
               <span className="text-slate-400"> · Announcement Card</span>

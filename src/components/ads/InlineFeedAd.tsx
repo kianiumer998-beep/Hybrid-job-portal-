@@ -172,7 +172,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     <div
       onClick={handleAction}
       style={containerStyle}
-      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${isImageOnlyFullBleed ? 'p-0' : paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
+      className={`group relative col-span-1 md:col-span-2 lg:col-span-3 bg-gradient-to-r ${gradient} border ${radiusClass} ${isFullBleed ? 'p-0' : paddingClass} shadow-2xl transition-all duration-300 cursor-pointer overflow-hidden my-2 mx-auto w-full`}
     >
       {effectiveShowImage && (
         <PlacementBackgroundLayer
@@ -190,9 +190,9 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
 
       <div
         style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
-        className={`relative z-10 flex flex-col lg:flex-row items-center justify-between ${isImageOnlyFullBleed ? 'gap-0 w-full' : 'gap-5 sm:gap-6'}`}
+        className={`relative z-10 flex flex-col lg:flex-row items-center justify-between ${isFullBleed ? 'gap-0 w-full' : 'gap-5 sm:gap-6'}`}
       >
-        <div className={`${isImageOnlyFullBleed ? 'w-full' : `${mediaRowClass} w-full lg:flex-1 min-w-0`}`}>
+        <div className={`${isImageOnlyFullBleed ? 'w-full' : `${mediaRowClass} w-full lg:flex-1 min-w-0`} ${isFullBleed && !isImageOnlyFullBleed ? 'gap-0' : ''}`}>
           {/* Banner Image / Graphic (if present & enabled) */}
           {effectiveShowImage && ad.imageUrl && effectiveImageLayout.layoutMode !== 'background' && (
             <PlacementImageBox
@@ -206,7 +206,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
           )}
 
           {/* Text & Content Block */}
-          {showText && <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left`}>
+          {showText && <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left ${isFullBleed ? 'p-6 sm:p-7' : ''}`}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center space-x-2 flex-wrap gap-y-1">
               <span className="text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
@@ -240,7 +240,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
         </div>
 
         {/* Call to Action Button */}
-        {showText && <div className={`flex-shrink-0 w-full lg:w-auto flex ${ctaAlignClass}`}>
+        {showText && <div className={`flex-shrink-0 w-full lg:w-auto flex ${ctaAlignClass} ${isFullBleed ? 'p-6 sm:p-7 pt-0' : ''}`}>
           <button
             onClick={handleAction}
             className={`w-full sm:w-auto px-7 py-3.5 rounded-2xl font-black text-sm shadow-xl transition-all flex items-center justify-center space-x-2 active:scale-95 cursor-pointer ${btnStyle}`}

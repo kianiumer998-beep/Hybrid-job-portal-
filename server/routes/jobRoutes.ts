@@ -927,11 +927,13 @@ jobRouter.post('/bulk-delete', requireAdminPermission('jobs.manage'), async (req
 
     let notificationsSent = 0;
     let notificationsSkipped = result.scrapedCount + result.adminCreatedCount + result.unknownCount;
+    const remainingIdSet = new Set(result.remainingIds);
+    const deletedUserPostedJobs = result.userPostedJobs.filter((job) => !remainingIdSet.has(String(job.id)));
 
-    // Send notifications ONLY to authentic user_posted jobs with verified submittedByUserId
-    if (result.userPostedJobs.length > 0) {
+    // Send notifications ONLY for user-posted jobs confirmed absent after deletion.
+    if (deletedUserPostedJobs.length > 0) {
       const userJobMap = new Map<string, any[]>();
-      for (const job of result.userPostedJobs) {
+      for (const job of deletedUserPostedJobs) {
         if (job.submittedByUserId) {
           const uId = String(job.submittedByUserId);
           if (!userJobMap.has(uId)) userJobMap.set(uId, []);

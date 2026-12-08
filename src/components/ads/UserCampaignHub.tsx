@@ -576,7 +576,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       failValidation('All slots for this placement are currently reserved. Please try again later.');
       return;
     }
-    if (formPlacement === 'promo-discount-banner' && (!Number.isInteger(formDiscountPercent) || formDiscountPercent < 1 || formDiscountPercent > 100)) {
+    if (allowsCampaignText && formPlacement === 'promo-discount-banner' && (!Number.isInteger(formDiscountPercent) || formDiscountPercent < 1 || formDiscountPercent > 100)) {
       failValidation('Please enter a discount between 1% and 100% for this promotional banner.');
       return;
     }
@@ -657,7 +657,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         : (formCtaText.trim() || undefined),
       ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
       badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
-      discountPercent: formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
+      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
       promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
       dismissable: formDismissable,

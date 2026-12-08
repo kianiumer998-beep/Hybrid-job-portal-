@@ -1015,6 +1015,29 @@ export class PricingRepository {
       }
     }
 
+    if (updates.campaignCustomizationConfig?.placementCardSettings !== undefined) {
+      const settings = updates.campaignCustomizationConfig.placementCardSettings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+        throw new Error('campaignCustomizationConfig.placementCardSettings must be an object');
+      }
+      const allowedPlacementKeys = new Set(Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS));
+      for (const [key, cfg] of Object.entries(settings) as Array<[string, any]>) {
+        if (!allowedPlacementKeys.has(key)) throw new Error(`Invalid placementCardSettings key: ${key}`);
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error(`placementCardSettings.${key} must be an object`);
+        if (cfg.contentMode !== undefined && !['image-only', 'text-only', 'image-text'].includes(String(cfg.contentMode))) {
+          throw new Error(`placementCardSettings.${key}.contentMode must be image-only, text-only, or image-text`);
+        }
+        for (const field of ['desktopMinHeightPx', 'mobileMinHeightPx'] as const) {
+          if (cfg[field] !== undefined && cfg[field] !== null) {
+            const height = Number(cfg[field]);
+            if (!Number.isInteger(height) || height < 80 || height > 720) {
+              throw new Error(`placementCardSettings.${key}.${field} must be null or an integer between 80 and 720`);
+            }
+          }
+        }
+      }
+    }
+
     if (updates.campaignCustomizationConfig?.placementImageLayouts !== undefined) {
       const layouts = updates.campaignCustomizationConfig.placementImageLayouts;
       if (!layouts || typeof layouts !== 'object' || Array.isArray(layouts)) {

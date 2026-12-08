@@ -200,6 +200,14 @@ async function run() {
   assert.equal(paidSummary.hasPremiumMembership, true);
   assert.equal(paidSummary.primaryPlanLabel, 'Career Mega Pro');
 
+  const lowercaseActiveUser: UserAccount = {
+    ...paidUser,
+    membershipStatus: 'active'
+  };
+  const lowercaseActiveSummary = getActiveMembershipSummary(lowercaseActiveUser, false, nowMs);
+  assert.equal(lowercaseActiveSummary.isPaidMember, true);
+  assert.equal(lowercaseActiveSummary.canEnableAutoRenew, true, 'Auto-Renew must accept case-normalized active membership status');
+
   // Strict purchased-only package filtering for Auto-Renew
   assert.equal(
     getPurchasedRenewablePackages(freeUser, samplePackages, false, nowMs).length,

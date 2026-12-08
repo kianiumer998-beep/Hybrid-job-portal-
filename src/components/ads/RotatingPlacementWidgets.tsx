@@ -217,7 +217,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
               <div
                 key={ad.id}
                 style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
-                className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all"
+                className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
                   <PlacementBackgroundLayer
@@ -244,6 +244,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                       placement="promo-discount-banner"
                       layout={effectivePromoImageLayout}
                       frameMode={promoCardSettings.imageFrameMode}
+                      bleedInsetPx={promoCardSettings.contentMode === 'image-only' ? 0 : 16}
                       roundedClass="rounded-xl"
                     />
                   )}
@@ -538,7 +539,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
             <div
               key={`${ad.id}-${idx}`}
               style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
-              className={`relative overflow-hidden min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
+              className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
             >
               {showAnnouncementImage && (
                 <PlacementBackgroundLayer
@@ -563,7 +564,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                     placement="dynamic-announcement-card"
                     layout={effectiveAnnouncementLayout}
                     frameMode={announcementCardSettings.imageFrameMode}
-                    bleedInsetPx={12}
+                    bleedInsetPx={announcementCardSettings.contentMode === 'image-only' ? 0 : 12}
                     roundedClass="rounded-lg"
                   />
                 )}
@@ -843,7 +844,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
             key={`${ad.id}-${idx}`}
             onClick={() => handleAction(ad)}
             style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
-            className="relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-4 shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5"
+            className={`relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 ${sidebarCardSettings.contentMode === 'image-only' && sidebarCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5`}
           >
             {showSidebarImage && (
               <PlacementBackgroundLayer
@@ -884,6 +885,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                     placement="sidebar"
                     layout={effectiveSidebarImageLayout}
                     frameMode={sidebarCardSettings.imageFrameMode}
+                    bleedInsetPx={sidebarCardSettings.contentMode === 'image-only' ? 0 : 16}
                     roundedClass="rounded-xl"
                   />
                 )}

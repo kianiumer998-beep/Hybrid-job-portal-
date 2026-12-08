@@ -136,11 +136,11 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
   isSaved = false
 }) => {
   const [selectedPlacement, setSelectedPlacement] = useState<PlacementImageLayoutKey>('feed-inline');
-  const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');
+  const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');\n  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
 
   const currentMeta = PLACEMENTS.find((p) => p.id === selectedPlacement) || PLACEMENTS[0];
   const currentConfig = resolvePlacementImageLayout(layouts, selectedPlacement);
-  const textPercent = 100 - currentConfig.imagePercent;
+  const textPercent = 100 - currentConfig.imagePercent;\n  const imageSpec = getCampaignImageSpec(selectedPlacement);
 
   const liveSampleAd = useMemo(
     () =>
@@ -589,9 +589,23 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
             </div>
 
             {/* Simulated Card Preview matching real component layout */}
+            {imageSpec && (
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[11px] text-indigo-100">
+                <strong>{imageSpec.label} recommended upload:</strong> {imageSpec.width} × {imageSpec.height} px ({imageSpec.aspectRatio}).
+                <span className="block text-indigo-200/80 mt-0.5">{imageSpec.guidance} The same artwork scales for desktop and mobile.</span>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-1">
+              {(['desktop', 'mobile'] as const).map((viewport) => (
+                <button key={viewport} type="button" onClick={() => setPreviewViewport(viewport)}
+                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold ${previewViewport === viewport ? 'bg-indigo-500 text-white border-indigo-400' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+                  {viewport === 'desktop' ? 'Desktop Preview' : 'Mobile Preview'}
+                </button>
+              ))}
+            </div>
             <div
-              style={getSplitContainerVars(currentConfig.imagePercent)}
-              className="group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 p-4 shadow-xl"
+              style={{ ...getSplitContainerVars(currentConfig.imagePercent), maxWidth: previewViewport === 'mobile' ? 360 : '100%', marginInline: 'auto' }}
+              className="group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 p-0 shadow-xl"
             >
               {showPreviewMedia && (
                 <PlacementBackgroundLayer

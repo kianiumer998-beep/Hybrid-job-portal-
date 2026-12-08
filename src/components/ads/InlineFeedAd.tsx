@@ -10,6 +10,8 @@ import {
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
+  PlacementCardSettings,
+  resolvePlacementCardSettings,
   truncateDisplayWords
 } from '../../types/ad';
 import {
@@ -32,6 +34,7 @@ interface InlineFeedAdProps {
   showEachCardCta?: boolean;
   withinCardCtaPosition?: AdOpportunityWithinCardPosition;
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  cardSettings?: PlacementCardSettings;
 }
 
 export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
@@ -44,7 +47,8 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   onPaidAdCta,
   showEachCardCta = false,
   withinCardCtaPosition = 'inline_heading',
-  textLimits
+  textLimits,
+  cardSettings
 }) => {
   const handleAction = () => {
     onAdClick(ad);
@@ -105,7 +109,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
 
   const containerStyle: React.CSSProperties = {
     maxWidth: targetWidth,
-    minHeight: targetHeight,
+    minHeight: cardMinHeight ? `${cardMinHeight}px` : targetHeight,
   };
 
   const radiusClass = feedCardAppearance?.borderRadiusPreset === 'none' ? 'rounded-none' : feedCardAppearance?.borderRadiusPreset === 'md' ? 'rounded-md' : feedCardAppearance?.borderRadiusPreset === 'xl' ? 'rounded-xl' : 'rounded-3xl';
@@ -123,7 +127,10 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
     imageFocalPosition: imageLayout?.imageFocalPosition || feedDefaults.imageFocalPosition || 'center',
     frameStyle: imageLayout?.frameStyle || feedDefaults.frameStyle || 'glass'
   };
-  const showImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const resolvedCardSettings = resolvePlacementCardSettings({ 'feed-inline': cardSettings }, 'feed-inline');
+  const showImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && resolvedCardSettings.contentMode !== 'text-only';
+  const showText = resolvedCardSettings.contentMode !== 'image-only';
+  const cardMinHeight = isMobile ? resolvedCardSettings.mobileMinHeightPx : resolvedCardSettings.desktopMinHeightPx;
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const mediaRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, 'gap-4 sm:gap-6', 'items-center');
 
@@ -194,7 +201,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
           )}
 
           {/* Text & Content Block */}
-          <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left`}>
+          {showText && <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} space-y-3 text-left`}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center space-x-2 flex-wrap gap-y-1">
               <span className="text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
@@ -224,11 +231,11 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               <span>Direct Fast-Track Contact</span>
             </div>
           </div>
-          </div>
+          </div>}
         </div>
 
         {/* Call to Action Button */}
-        <div className={`flex-shrink-0 w-full lg:w-auto flex ${ctaAlignClass}`}>
+        {showText && <div className={`flex-shrink-0 w-full lg:w-auto flex ${ctaAlignClass}`}>
           <button
             onClick={handleAction}
             className={`w-full sm:w-auto px-7 py-3.5 rounded-2xl font-black text-sm shadow-xl transition-all flex items-center justify-center space-x-2 active:scale-95 cursor-pointer ${btnStyle}`}
@@ -240,7 +247,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             )}
           </button>
-        </div>
+        </div>}
 
       </div>
     </div>

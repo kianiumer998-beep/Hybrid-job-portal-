@@ -458,6 +458,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setFormCtaUrl('#jobs');
   };
 
+  const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
+  const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
+  const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
+  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
+  const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
+  const allowsCampaignText = placementContentMode !== 'image-only';
+
   const campaignImageSpec = requiresCampaignImage ? getCampaignImageSpec(formPlacement) : null;
   const imageRatioMismatch = Boolean(campaignImageSpec && formImageDimensions && Math.abs((formImageDimensions.width / formImageDimensions.height) - (campaignImageSpec.width / campaignImageSpec.height)) / (campaignImageSpec.width / campaignImageSpec.height) > 0.15);
 
@@ -743,12 +750,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const occupiedRanges = getOccupiedSlotRangesForPlacement(adsPool, formPlacement);
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
-  const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
-  const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
-  const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
-  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
-  const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
-  const allowsCampaignText = placementContentMode !== 'image-only';
   const selectedPlacementAllowedPageIds = getAllowedPageIdsForPlacement(formPlacement, selectedPlacementOpt) || [];
 
   useEffect(() => {

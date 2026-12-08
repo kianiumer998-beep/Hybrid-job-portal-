@@ -181,13 +181,13 @@ function run() {
   assert.equal(summary.refundedJobsAmount, 1500);
 
   // Activity counts & Standard vs Paid jobs
-  assert.equal(summary.postedJobsTotal, 3);
+  assert.equal(summary.postedJobsTotal, 5);
   assert.equal(summary.standardJobsCount, 3, 'Unpaid jobs with a priority tier or posting fee remain standard/unpaid');
   assert.equal(summary.paidJobsCount, 2, 'Only paid or escrow-backed job records count as paid');
   assert.equal(summary.jobsInEscrowAmount, 500, 'Ready job purchases and posted escrow jobs are tracked separately');
   assert.equal(summary.paidJobsAmount, 1300, 'Paid jobs total combines captured payments and real escrow, excluding unpaid fee fields');
   assert.equal(summary.approvedJobsCount, 1);
-  assert.equal(summary.pendingJobsCount, 1);
+  assert.equal(summary.pendingJobsCount, 3);
   assert.equal(summary.otherJobsCount, 1);
 
   assert.equal(summary.campaignsTotal, 3);

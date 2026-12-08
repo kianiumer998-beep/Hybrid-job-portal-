@@ -2,6 +2,7 @@ export interface BulkJobDeleteOutcome {
   success: boolean;
   deletedCount: number;
   requestedCount: number;
+  remainingIds: string[];
   message?: string;
 }
 
@@ -22,8 +23,17 @@ export function evaluateBulkJobDeleteOutcome(
     ? Math.floor(rawDeletedCount)
     : 0;
 
-  if (result?.success === true && requestedCount > 0 && deletedCount === requestedCount) {
-    return { success: true, deletedCount, requestedCount };
+  const hasRemainingIds = Array.isArray(result?.remainingIds);
+  const remainingIds = hasRemainingIds
+    ? result.remainingIds.map((id: unknown) => String(id)).filter((id: string) => id.length > 0)
+    : [];
+
+  if (
+    result?.success === true &&
+    requestedCount > 0 &&
+    (hasRemainingIds ? remainingIds.length === 0 : deletedCount === requestedCount)
+  ) {
+    return { success: true, deletedCount, requestedCount, remainingIds: [] };
   }
 
   const serverMessage = typeof result?.message === 'string' ? result.message.trim() : '';
@@ -31,6 +41,7 @@ export function evaluateBulkJobDeleteOutcome(
     success: false,
     deletedCount,
     requestedCount,
+    remainingIds: hasRemainingIds ? remainingIds : requestedIds.map((id) => String(id)),
     message: serverMessage || (
       requestedCount === 0
         ? 'No valid jobs were selected for deletion.'

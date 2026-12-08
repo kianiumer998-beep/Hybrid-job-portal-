@@ -31,6 +31,8 @@ import {
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
   PlacementImageLayoutConfig,
   PlacementImageLayoutKey,
+  PlacementCardSettings,
+  DEFAULT_PLACEMENT_CARD_SETTINGS,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   calculateCampaignCost,
@@ -634,6 +636,21 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     });
   };
 
+  const handleUpdatePlacementCardSettings = (placement: PlacementImageLayoutKey, updates: Partial<PlacementCardSettings>) => {
+    setEditableCampaignConfig((previous) => ({
+      ...previous,
+      placementCardSettings: {
+        ...DEFAULT_PLACEMENT_CARD_SETTINGS,
+        ...(previous.placementCardSettings || {}),
+        [placement]: {
+          ...DEFAULT_PLACEMENT_CARD_SETTINGS[placement],
+          ...(previous.placementCardSettings?.[placement] || {}),
+          ...updates
+        }
+      }
+    }));
+  };
+
   const handleReplaceAllPlacementImageLayouts = (
     nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>
   ) => {
@@ -1117,6 +1134,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
       {showImageStudioTab && mode === 'full' && canManageAdConfiguration && isPricingReady && (
         <AdminPlacementImageStudio
           layouts={editableCampaignConfig.placementImageLayouts}
+          cardSettings={editableCampaignConfig.placementCardSettings}
+          onChangeCardSettings={handleUpdatePlacementCardSettings}
           ads={ads}
           onChangeLayout={handleUpdatePlacementImageLayout}
           onReplaceAllLayouts={handleReplaceAllPlacementImageLayouts}
@@ -1602,6 +1621,8 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
           {pricingSubTab === 'image-layouts' ? (
             <AdminPlacementImageStudio
               layouts={editableCampaignConfig.placementImageLayouts}
+              cardSettings={editableCampaignConfig.placementCardSettings}
+              onChangeCardSettings={handleUpdatePlacementCardSettings}
               ads={ads}
               onChangeLayout={handleUpdatePlacementImageLayout}
               onReplaceAllLayouts={handleReplaceAllPlacementImageLayouts}

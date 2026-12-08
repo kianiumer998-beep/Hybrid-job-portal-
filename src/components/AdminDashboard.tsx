@@ -83,7 +83,6 @@ import { UserDetailModal } from './UserDetailModal';
 import { AdminNotificationDrawer, AdminNotificationItem, resolveCanonicalAdminNotificationTab } from './admin/AdminNotificationDrawer';
 import { AdminJobDetailModal } from './AdminJobDetailModal';
 import { safeLocalStorageSet, safeLocalStorageGet, safeAlert, clearBulkyStorageCaches } from '../utils/safeStorage';
-import { evaluateBulkJobDeleteOutcome } from '../utils/bulkJobDelete';
 import { AdminAdHub } from './ads/AdminAdHub';
 import { PdfConsolidatedScraperModal } from './PdfConsolidatedScraperModal';
 import { AdminQuickEditJobModal } from './admin/AdminQuickEditJobModal';

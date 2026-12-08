@@ -469,12 +469,12 @@ export interface PlacementCardSettings {
 
 export const DEFAULT_PLACEMENT_CARD_SETTINGS: Record<PlacementImageLayoutKey, Required<PlacementCardSettings>> = {
   'top-header': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'feed-inline': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'popup-modal': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'toast-float': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  sidebar: { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'promo-discount-banner': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'dynamic-announcement-card': { contentMode: 'image-text', desktopMinHeightPx: null, mobileMinHeightPx: null }
+  'feed-inline': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'popup-modal': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'toast-float': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  sidebar: { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'promo-discount-banner': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
+  'dynamic-announcement-card': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null }
 };
 
 export function resolvePlacementCardSettings(

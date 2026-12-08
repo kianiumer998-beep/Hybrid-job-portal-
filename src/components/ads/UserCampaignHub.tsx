@@ -24,7 +24,9 @@ import {
   getOccupiedSlotRangesForPlacement,
   checkSlotDateAvailability,
   getNextAvailableDateForPlacement,
-  AD_BANNER_PRESETS
+  AD_BANNER_PRESETS,
+  PlacementImageLayoutKey,
+  resolvePlacementCardSettings
 } from '../../types/ad';
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
@@ -456,7 +458,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setFormCtaUrl('#jobs');
   };
 
-  const campaignImageSpec = getCampaignImageSpec(formPlacement);
+  const campaignImageSpec = requiresCampaignImage ? getCampaignImageSpec(formPlacement) : null;
   const imageRatioMismatch = Boolean(campaignImageSpec && formImageDimensions && Math.abs((formImageDimensions.width / formImageDimensions.height) - (campaignImageSpec.width / campaignImageSpec.height)) / (campaignImageSpec.width / campaignImageSpec.height) > 0.15);
 
   // Read image dimensions for guidance only; never reject a valid image for its dimensions.
@@ -585,8 +587,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     }
 
     // 1. Mandatory image rule check (Mini Bar is intentionally text-only).
-    if (formPlacement !== 'top-header-mini-bar' && campaignConfig.formRules.requireImage && !formImageUrl.trim()) {
-      failValidation('An image or banner graphic is required for this campaign.');
+    if (requiresCampaignImage && (placementContentMode === 'image-only' || campaignConfig.formRules.requireImage) && !formImageUrl.trim()) {
+      failValidation(placementContentMode === 'image-only' ? 'This placement is configured as Image Only. Please upload an image.' : 'An image or banner graphic is required for this campaign.');
       return;
     }
 
@@ -742,6 +744,11 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
   const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
+  const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
+  const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
+  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
+  const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
+  const allowsCampaignText = placementContentMode !== 'image-only';
   const selectedPlacementAllowedPageIds = getAllowedPageIdsForPlacement(formPlacement, selectedPlacementOpt) || [];
 
   useEffect(() => {
@@ -1692,6 +1699,17 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     </div>
                   </div>
 
+                  {visualPlacement && placementCardSettings && (
+                    <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-3.5 py-3 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-indigo-200">{getPlacementDisplayName(formPlacement)}</span>
+                        <span className="text-[10px] font-bold rounded-full px-2 py-1 bg-indigo-500/15 text-indigo-200 border border-indigo-400/25">{placementContentMode === 'image-only' ? 'Image Only' : placementContentMode === 'text-only' ? 'Text Only' : 'Image + Text'}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300">{placementContentMode === 'image-only' ? 'Upload one campaign image. Headline and description are not required.' : placementContentMode === 'text-only' ? 'This placement accepts written content only; image upload is disabled.' : 'Provide written content and an image for this placement.'}</p>
+                      <p className="text-[10px] text-slate-400">Card minimum height — Desktop: {placementCardSettings.desktopMinHeightPx ? placementCardSettings.desktopMinHeightPx + 'px' : 'Auto'} · Mobile: {placementCardSettings.mobileMinHeightPx ? placementCardSettings.mobileMinHeightPx + 'px' : 'Auto'}</p>
+                    </div>
+                  )}
+
                   {/* Clean Placement Description & Slot Status */}
                   {campaignConfig.formRules.showLiveSlotAvailability !== false && (
                     <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
@@ -2066,16 +2084,16 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
                 {/* 5. Creative Details */}
                 <div className="space-y-3.5 pt-2 border-t border-slate-800/80">
-                  <div className="space-y-1.5">
+                  {allowsCampaignText && <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-slate-300">Campaign Headline *</label>
+                      <label className="text-xs font-semibold text-slate-300">Campaign Headline {placementContentMode === 'image-only' ? '' : '*'}</label>
                       <span className={`text-[11px] font-mono tabular-nums ${formHeadline.length > headlineMax ? 'text-rose-400' : 'text-slate-400'}`}>
                         {formHeadline.length}/{headlineMax}
                       </span>
                     </div>
                     <input
                       type="text"
-                      required
+                      required={placementContentMode !== 'image-only'}
                       maxLength={headlineMax}
                       value={formHeadline}
                       onChange={(e) => {
@@ -2085,9 +2103,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       placeholder="e.g. Hiring Remote React & Node.js Engineers"
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5">
+                  {allowsCampaignText && <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-slate-300">Description</label>
                       <span className={`text-[11px] font-mono tabular-nums ${formBodyText.length > descMax ? 'text-rose-400' : 'text-slate-400'}`}>
@@ -2102,7 +2120,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       placeholder="Key details about your role, course, or announcement..."
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                  </div>
+                  </div>}
 
                   {formPlacement === 'promo-discount-banner' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
@@ -2137,10 +2155,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400">
                       Mini Bar is text-only with an optional destination link.
                     </div>
-                  ) : formPlacement !== 'sms-broadcast' && (
+                  ) : formPlacement !== 'sms-broadcast' && placementContentMode !== 'text-only' && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-slate-300">
-                        Banner Image URL {campaignConfig.formRules.requireImage ? '*' : '(Optional)'}
+                        Banner Image URL {placementContentMode === 'image-only' || campaignConfig.formRules.requireImage ? '*' : '(Optional)'}
                       </label>
                       <div className="flex items-center gap-2">
                         <input

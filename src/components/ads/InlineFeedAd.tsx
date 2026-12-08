@@ -202,6 +202,7 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
               placement="feed-inline"
               layout={isImageOnlyFullBleed ? { ...effectiveImageLayout, layoutMode: 'top' } : effectiveImageLayout}
               frameMode={resolvedCardSettings.imageFrameMode}
+              bleedInsetPx={0}
               roundedClass={isFullBleed ? 'rounded-none' : 'rounded-2xl'}
               className={isImageOnlyFullBleed ? 'w-full h-auto min-h-0' : isFullBleed ? 'rounded-none' : ''}
             />

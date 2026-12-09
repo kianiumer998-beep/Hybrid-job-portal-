@@ -91,7 +91,7 @@ export async function persistCampaignCreative(
         !result.secure_url.startsWith('https://') || result.public_id !== publicId) {
       // Keep the advertiser-facing message generic, but retain the provider's
       // non-secret rejection reason in server logs so Render failures are actionable.
-      const providerMessage = String(result?.error?.message || '').replace(/[\\r\\n]+/g, ' ').slice(0, 240);
+      const providerMessage = String(result?.error?.message || '').replace(/[\r\n]+/g, ' ').slice(0, 240);
       console.error('[CampaignCreativeStorage] Cloudinary rejected campaign image upload:', {
         httpStatus: response.status,
         cloudName: config.cloudName,
@@ -111,7 +111,7 @@ export async function persistCampaignCreative(
       cloudName: config.cloudName,
       errorName: String(uploadError?.name || 'Error').slice(0, 80),
       errorCode: String(uploadError?.code || '').slice(0, 80) || undefined,
-      errorMessage: String(uploadError?.message || 'Unknown upload error').replace(/[\\r\\n]+/g, ' ').slice(0, 200)
+      errorMessage: String(uploadError?.message || 'Unknown upload error').replace(/[\r\n]+/g, ' ').slice(0, 200)
     });
     const error: any = new Error('Campaign image upload failed. Please try again.');
     error.statusCode = 503;

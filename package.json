@@ -21,7 +21,8 @@
     "test:ad-storage-guard": "tsx server/tests/ad_repository_production_storage_guard_tests.ts",
     "test:ad-creative-storage": "tsx server/tests/ad_creative_storage_tests.ts",
     "test:ad-reliability": "tsx server/tests/ad_campaign_reliability_tests.ts",
-    "test:portal-regression": "tsx server/tests/portal_regression_audit_tests.ts"
+    "test:portal-regression": "tsx server/tests/portal_regression_audit_tests.ts",
+    "test:ad-reconciliation": "tsx server/tests/ad_campaign_reconciliation_safety_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

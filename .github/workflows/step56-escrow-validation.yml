@@ -38,6 +38,8 @@ jobs:
         run: bun run test:ad-pricing
       - name: Production storage guard regression tests
         run: bun run test:ad-storage-guard
+      - name: Campaign reconciliation safety tests
+        run: bun run test:ad-reconciliation
       - name: Campaign escrow regression tests
         run: bun run test:ad-purchase-escrow
       - name: Campaign slot scheduling regression tests

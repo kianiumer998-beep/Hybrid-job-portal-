@@ -20,6 +20,7 @@ import { seoRouter } from './server/routes/seoRoutes';
 import { transactionRouter } from './server/routes/transactionRoutes';
 import { userRouter } from './server/routes/userRoutes';
 import { adRouter } from './server/routes/adRoutes';
+import { adCampaignReconciliationRouter } from './server/routes/adCampaignReconciliationRoutes';
 import { auditRouter } from './server/routes/auditRoutes';
 import { paymentSettingsRouter } from './server/routes/paymentSettingsRoutes';
 import { locationRouter } from './server/routes/locationRoutes';
@@ -237,6 +238,7 @@ async function startServer() {
     next();
   });
   app.use('/api/ads', adRouter);
+  app.use('/api/admin/campaign-reconciliation', adCampaignReconciliationRouter);
   app.use('/api/audit-logs', auditRouter);
   app.use('/api/payment-settings', paymentSettingsRouter);
   app.use('/api/locations', locationRouter);

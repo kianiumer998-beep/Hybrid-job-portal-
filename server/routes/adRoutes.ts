@@ -150,7 +150,10 @@ adRouter.get('/:id/creative', authMiddleware, async (req: any, res) => {
 
     const user = req.user;
     const authUserId = user?.userId || user?.id ? String(user.userId || user.id).trim() : '';
-    const isPublicVisible = ad.status === 'active' && ad.approvalStatus === 'Approved' && isCampaignWithinSchedule(ad);
+    const hasValidUnverifiedOverride = ad.paymentStatus !== 'Admin Approved - Payment Unverified' ||
+      Boolean(ad.adminPaymentOverride?.approvedBy && ad.adminPaymentOverride?.approvedAt && ad.adminPaymentOverride?.reason);
+    const isPublicVisible = ad.status === 'active' && ad.approvalStatus === 'Approved' &&
+      hasValidUnverifiedOverride && isCampaignWithinSchedule(ad);
     const isAdminOrFinance = Boolean(
       user &&
       (user.role === 'Admin' ||

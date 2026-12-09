@@ -26,8 +26,12 @@ async function run() {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, body: init?.body, headers: init?.headers });
+      if (url.includes('/v1_1/invalid-cloud/')) {
+        return { ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API credentials' } }) } as Response;
+      }
       return {
         ok: true,
+        status: 200,
         json: async () => url.endsWith('/image/upload')
           ? {
               secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg',
@@ -72,6 +76,25 @@ async function run() {
     const urlPriorityHeaders = new Headers(calls[2].headers);
     assert.equal(urlPriorityHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
     await urlPriorityCleanup?.();
+
+    // A stale CLOUDINARY_URL can fall back to the complete individual tuple
+    // after an explicit authentication rejection, without retrying ambiguous errors.
+    process.env.CLOUDINARY_URL = 'cloudinary://bad-key:bad-secret@invalid-cloud';
+    process.env.CLOUDINARY_CLOUD_NAME = 'demo-cloud';
+    process.env.CLOUDINARY_API_KEY = 'test-key';
+    process.env.CLOUDINARY_API_SECRET = 'test/secret';
+    const fallbackStart = calls.length;
+    const fallbackCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const fallbackCleanup = await persistCampaignCreative(fallbackCreative);
+    assert.equal(calls.length, fallbackStart + 2);
+    assert.equal(calls[fallbackStart].url.includes('/v1_1/invalid-cloud/image/upload'), true);
+    assert.equal(calls[fallbackStart + 1].url.includes('/v1_1/demo-cloud/image/upload'), true);
+    const fallbackHeaders = new Headers(calls[fallbackStart + 1].headers);
+    assert.equal(fallbackHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
+    await fallbackCleanup?.();
+    assert.equal(calls[calls.length - 1].url.includes('/v1_1/demo-cloud/image/destroy'), true);
+    const cleanupHeaders = new Headers(calls[calls.length - 1].headers);
+    assert.equal(cleanupHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
 
     // Invalid inline content is rejected before any network call.
     const beforeInvalid = calls.length;

@@ -134,6 +134,18 @@ function sanitizeCategoryList(list: any[]): any[] {
 function buildAuthoritativeDefaults(): any {
   return {
     currency: 'PKR',
+    paidServiceDiscounts: {
+      enabled: false,
+      bulkPercent: 0,
+      services: {
+        jobPosting: { enabled: false, percent: 0 },
+        advertisement: { enabled: false, percent: 0 },
+        subscriptions: { enabled: false, percent: 0 },
+        cvBuilder: { enabled: false, percent: 0 },
+        earlyAccess: { enabled: false, percent: 0 },
+        addons: { enabled: false, percent: 0 }
+      }
+    },
     jobPosting: {
       ...DEFAULT_JOB_POSTING_PRICING_CONFIG,
       homepagePrioritySlotConfig: {
@@ -982,6 +994,37 @@ export class PricingRepository {
     }
 
     const current = await this.get();
+
+    if (updates.paidServiceDiscounts !== undefined) {
+      const config = updates.paidServiceDiscounts;
+      if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        throw new Error('paidServiceDiscounts must be an object');
+      }
+      if (config.enabled !== undefined && typeof config.enabled !== 'boolean') {
+        throw new Error('paidServiceDiscounts.enabled must be a boolean');
+      }
+      if (config.bulkPercent !== undefined) {
+        const bulk = Number(config.bulkPercent);
+        if (!Number.isFinite(bulk) || bulk < 0 || bulk > 100) throw new Error('paidServiceDiscounts.bulkPercent must be between 0 and 100');
+      }
+      if (config.services !== undefined) {
+        if (!config.services || typeof config.services !== 'object' || Array.isArray(config.services)) throw new Error('paidServiceDiscounts.services must be an object');
+        const allowedServices = ['jobPosting', 'advertisement', 'subscriptions', 'cvBuilder', 'earlyAccess', 'addons'];
+        for (const service of allowedServices) {
+          const entry = config.services[service];
+          if (entry === undefined) continue;
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`paidServiceDiscounts.services.${service} must be an object`);
+          if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') throw new Error(`paidServiceDiscounts.services.${service}.enabled must be a boolean`);
+          if (entry.percent !== undefined) {
+            const percent = Number(entry.percent);
+            if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error(`paidServiceDiscounts.services.${service}.percent must be between 0 and 100`);
+          }
+        }
+        for (const key of Object.keys(config.services)) {
+          if (!allowedServices.includes(key)) throw new Error(`Unsupported paid service discount category: ${key}`);
+        }
+      }
+    }
 
     if (updates.campaignCustomizationConfig?.feedInlineSettings) {
       const feed = updates.campaignCustomizationConfig.feedInlineSettings;

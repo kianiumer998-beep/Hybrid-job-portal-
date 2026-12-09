@@ -2159,9 +2159,8 @@ export class PricingRepository {
             }
           }
         );
-        if (typeof (cursor as any).allowDiskUse === 'function') {
-          cursor = (cursor as any).allowDiskUse(true);
-        }
+        // This is an unsorted find cursor; MongoDB only permits allowDiskUse for sorted finds.
+        // No disk-spilling sort is needed for this bounded placement-capacity projection.
         candidateAds = await withMongoTimeout(
           cursor.toArray(),
           15000,

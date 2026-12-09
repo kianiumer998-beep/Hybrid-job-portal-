@@ -250,6 +250,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formBadgeText, setFormBadgeText] = useState<string>('Featured Partner');
   const [formTheme, setFormTheme] = useState<AdTheme>('indigo');
   const [formDismissable, setFormDismissable] = useState<boolean>(true);
+  // These values are populated only from admin-published promotional offers.
   const [formDiscountPercent, setFormDiscountPercent] = useState<number>(10);
   const [formPromoCode, setFormPromoCode] = useState<string>('');
   
@@ -458,6 +459,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     setFormCtaUrl('#jobs');
   };
 
+  const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
+  const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
+  const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
+  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
+  const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
+  const allowsCampaignText = placementContentMode !== 'image-only';
+
   const campaignImageSpec = requiresCampaignImage ? getCampaignImageSpec(formPlacement) : null;
   const imageRatioMismatch = Boolean(campaignImageSpec && formImageDimensions && Math.abs((formImageDimensions.width / formImageDimensions.height) - (campaignImageSpec.width / campaignImageSpec.height)) / (campaignImageSpec.width / campaignImageSpec.height) > 0.15);
 
@@ -576,19 +584,16 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       failValidation('All slots for this placement are currently reserved. Please try again later.');
       return;
     }
-    if (allowsCampaignText && formPlacement === 'promo-discount-banner' && (!Number.isInteger(formDiscountPercent) || formDiscountPercent < 1 || formDiscountPercent > 100)) {
-      failValidation('Please enter a discount between 1% and 100% for this promotional banner.');
-      return;
-    }
-
     if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
       failValidation('Mini Bar destination must be a valid http(s) URL or an internal # route.');
       return;
     }
 
     // 1. Mandatory image rule check (Mini Bar is intentionally text-only).
-    if (requiresCampaignImage && (placementContentMode === 'image-only' || campaignConfig.formRules.requireImage) && !formImageUrl.trim()) {
-      failValidation(placementContentMode === 'image-only' ? 'This placement is configured as Image Only. Please upload an image.' : 'An image or banner graphic is required for this campaign.');
+    if (requiresCampaignImage && !formImageUrl.trim()) {
+      failValidation(placementContentMode === 'image-only'
+        ? 'This placement is configured as Image Only. Please upload an image.'
+        : 'This placement is configured as Image + Text. Please upload an image.');
       return;
     }
 
@@ -657,7 +662,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         : (formCtaText.trim() || undefined),
       ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
       badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
-      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
+      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' && formPromoCode ? formDiscountPercent : undefined,
       promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
       dismissable: formDismissable,
@@ -743,12 +748,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const occupiedRanges = getOccupiedSlotRangesForPlacement(adsPool, formPlacement);
   const nextOpenDate = getNextAvailableDateForPlacement(adsPool, formPlacement);
   const isRunningNow = adsPool.some(a => a.placement === formPlacement && isAdCurrentlyRunning(a));
-  const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
-  const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
-  const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
-  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
-  const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
-  const allowsCampaignText = placementContentMode !== 'image-only';
   const selectedPlacementAllowedPageIds = getAllowedPageIdsForPlacement(formPlacement, selectedPlacementOpt) || [];
 
   useEffect(() => {
@@ -2122,35 +2121,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     />
                   </div>}
 
-                  {allowsCampaignText && formPlacement === 'promo-discount-banner' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-300">Discount (%) *</label>
-                        <input
-                          type="number"
-                          required
-                          min="1"
-                          max="100"
-                          step="1"
-                          value={formDiscountPercent}
-                          onChange={(e) => setFormDiscountPercent(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-300">Promo Code (Optional)</label>
-                        <input
-                          type="text"
-                          maxLength={40}
-                          value={formPromoCode}
-                          onChange={(e) => setFormPromoCode(e.target.value.slice(0, 40))}
-                          placeholder="e.g. SAVE20"
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                  )}
-
                   {formPlacement === 'top-header-mini-bar' ? (
                     <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400">
                       Mini Bar is text-only with an optional destination link.
@@ -2158,7 +2128,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   ) : formPlacement !== 'sms-broadcast' && placementContentMode !== 'text-only' && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-slate-300">
-                        Banner Image URL {placementContentMode === 'image-only' || campaignConfig.formRules.requireImage ? '*' : '(Optional)'}
+                        Banner Image URL {requiresCampaignImage ? '*' : '(Disabled for Text Only)'}
                       </label>
                       <div className="flex items-center gap-2">
                         <input

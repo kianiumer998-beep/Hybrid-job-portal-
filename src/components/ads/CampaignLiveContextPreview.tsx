@@ -290,7 +290,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       return (
         <div
           id={`ad-live-preview-${placement}`}
-          className={`group relative isolate overflow-hidden rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          className={`group relative isolate overflow-hidden rounded-xl border ${cardSettings?.contentMode === 'image-only' && cardSettings?.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
           style={{ ...getSplitContainerVars(imageLayout.imagePercent), minHeight: previewMinHeight || undefined }}
         >
           {isBackgroundLayout && showImage && (
@@ -300,12 +300,12 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             content
           ) : imageLayout.layoutMode === 'top' ? (
             <div className="relative z-10 flex flex-col gap-3">
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
               {content}
             </div>
           ) : (
             <div className={`relative z-10 ${getPlacementContentRowClass(imageLayout.layoutMode, 'gap-3', 'items-center')}`}>
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} roundedClass="rounded-lg" />}
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
               {content}
             </div>
           )}
@@ -370,15 +370,28 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
     // 2. INLINE FEED CARD
     if (placement === 'feed-inline') {
+      const feedCard = resolvePlacementCardSettings(placementCardSettings, 'feed-inline');
+      const feedImageLayout = resolvePlacementImageLayout(placementImageLayouts, 'feed-inline');
+      const previewImageEnabled = hasRenderableImage && feedImageLayout.enabled && feedImageLayout.layoutMode !== 'hidden' && feedCard.contentMode !== 'text-only';
+      const previewImageOnly = feedCard.contentMode === 'image-only';
+      const previewFullBleed = feedCard.imageFrameMode === 'full-bleed';
+      if (previewImageOnly && !previewImageEnabled) return null;
+      if (previewImageOnly) {
+        return (
+          <div id="ad-live-preview-feed-inline" className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}>
+            {renderAdGraphic(`block w-full ${previewFullBleed ? 'h-auto rounded-none' : 'h-48 rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'}`)}
+          </div>
+        );
+      }
       return (
         <div
           id="ad-live-preview-feed-inline"
-          className={`rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}
         >
-          <div className="flex flex-col sm:flex-row gap-3.5 items-start">
-            {hasRenderableImage &&
-              renderAdGraphic('w-full sm:w-32 h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10 shrink-0')}
-            <div className="flex-1 min-w-0 space-y-1.5">
+          <div className={`flex flex-col sm:flex-row ${previewFullBleed ? 'gap-0' : 'gap-3.5'} items-start`}>
+            {previewImageEnabled &&
+              renderAdGraphic(`w-full sm:w-32 h-24 ${previewFullBleed ? 'rounded-none' : 'rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'} shrink-0`)}
+            <div className={`flex-1 min-w-0 space-y-1.5 ${previewFullBleed ? 'p-4' : ''}`}>
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
                 <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Employer'}</span>
                 <span className="text-slate-400">Sponsored · {contextLabel}</span>

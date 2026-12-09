@@ -155,6 +155,8 @@ export interface PlacementImageBoxProps {
   maxHeight?: number | string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
+  frameMode?: 'inset' | 'full-bleed';
+  bleedInsetPx?: number;
 }
 
 export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
@@ -166,7 +168,9 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   className = '',
   maxHeight,
   style,
-  children
+  children,
+  frameMode = 'inset',
+  bleedInsetPx = 16
 }) => {
   if (!imageUrl || !layout.enabled || layout.layoutMode === 'hidden' || layout.layoutMode === 'background') {
     return null;
@@ -199,12 +203,17 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   };
 
   const isContained = layout.imageFit === 'contain' || Boolean(formattedMaxHeight);
-  const effectiveFrameClass = isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
+  const isFullBleed = frameMode === 'full-bleed';
+  const effectiveFrameClass = isFullBleed || isContained ? 'bg-transparent border-0 shadow-none backdrop-blur-0' : frameClass;
+  const bleed = Math.max(0, Math.min(40, Number(bleedInsetPx) || 0));
+  const fullBleedStyle: React.CSSProperties = isFullBleed && layout.layoutMode === 'top' && bleed > 0
+    ? { width: `calc(100% + ${bleed * 2}px)`, maxWidth: 'none', marginLeft: `-${bleed}px`, marginRight: `-${bleed}px`, marginTop: `-${bleed}px`, borderRadius: 0 }
+    : isFullBleed ? { borderRadius: 0 } : {};
 
   return (
     <div
-      style={sideSplitStyle}
-      className={`relative overflow-hidden ${roundedClass} ${effectiveFrameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${className}`}
+      style={{ ...sideSplitStyle, ...fullBleedStyle }}
+      className={`relative overflow-hidden ${isFullBleed ? 'rounded-none' : roundedClass} ${effectiveFrameClass} ${isSideSplit ? 'shrink-0' : 'w-full'} ${heightClass} ${className}`}
     >
       <img
         src={imageUrl}

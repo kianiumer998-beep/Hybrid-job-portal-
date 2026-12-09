@@ -1046,6 +1046,8 @@ transactionRouter.post('/', async (req, res) => {
         if (!Number.isFinite(Number(campaignCalc.finalPrice)) || Number(campaignCalc.finalPrice) <= 0) {
           return res.status(400).json({ success: false, message: 'This campaign package does not have a valid paid price.' });
         }
+        enforcedAmount = Number(campaignCalc.finalPrice);
+        pricingBreakdown = Array.isArray(campaignCalc.breakdown) ? campaignCalc.breakdown : [];
         (req as any).requestedCampaignPurchase = {
           requestedPlanId: requestedAdPlanId,
           placement: campaignCalc.placement,
@@ -1142,6 +1144,20 @@ transactionRouter.post('/', async (req, res) => {
           safeJobDraftSnapshot.priorityTier = tierId;
           safeJobDraftSnapshot.submittedByUserId = String(effectiveUserId || '');
         }
+        enforcedAmount = Number(jobCalc.finalPrice);
+        pricingBreakdown = Array.isArray(jobCalc.breakdown) ? jobCalc.breakdown : [];
+        resolvedJobPricingSnapshot = {
+          plan: tierId,
+          basePrice: jobCalc.basePrice,
+          addonsTotal: jobCalc.addonsTotal,
+          originalPrice: jobCalc.originalPrice,
+          discountPercent: jobCalc.discountPercent,
+          discountAmount: jobCalc.discountAmount,
+          finalPrice: jobCalc.finalPrice,
+          currency: jobCalc.currency || 'PKR',
+          breakdown: jobCalc.breakdown,
+          timestamp: new Date().toISOString()
+        };
         (req as any).requestedJobPurchase = {
           requestedPlanId: requestedJobPlanId,
           priorityTier: tierId,

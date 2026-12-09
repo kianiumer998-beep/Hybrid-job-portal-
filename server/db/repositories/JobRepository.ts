@@ -548,6 +548,25 @@ export class JobRepository {
 
     const jobsColl = await getJobsCollection();
 
+    // Optional production diagnostics: enable JOBS_QUERY_EXPLAIN=true temporarily
+    // to capture the real MongoDB winning plan and scan counts without changing
+    // normal request behavior or running explain on every deployment.
+    if (process.env.JOBS_QUERY_EXPLAIN === 'true') {
+      try {
+        const explainResult: any = await jobsColl.find(query).sort(sort).explain('executionStats');
+        const execution = explainResult?.executionStats || {};
+        console.info('[JobsQueryExplain]', JSON.stringify({
+          executionTimeMillis: execution.executionTimeMillis,
+          nReturned: execution.nReturned,
+          totalKeysExamined: execution.totalKeysExamined,
+          totalDocsExamined: execution.totalDocsExamined,
+          winningPlan: explainResult?.queryPlanner?.winningPlan
+        }));
+      } catch (explainError: any) {
+        console.warn('[JobsQueryExplain] Explain unavailable:', explainError?.message || explainError);
+      }
+    }
+
     let total = 0;
     const pageDocumentIds: any[] = [];
 

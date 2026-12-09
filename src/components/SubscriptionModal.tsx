@@ -633,6 +633,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       name: string;
       enabled: boolean;
       feePkr: number;
+      originalFeePkr: number;
       days: number;
       desc: string;
       badgeText?: string;

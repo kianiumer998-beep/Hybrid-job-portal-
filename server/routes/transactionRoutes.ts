@@ -891,7 +891,7 @@ transactionRouter.post('/', async (req, res) => {
         }
 
         pricingBreakdown = [{ name: `${safeSubscriptionPlan} Subscription`, amount: subscriptionOriginalPrice }];
-        if (subscriptionDiscount.discountAmount > 0) pricingBreakdown.push({ name: `Paid-Service Discount (${subscriptionDiscount.discountPercent}% Off)`, amount: -subscriptionDiscount.discountAmount });
+        if (subscriptionDiscount.discountAmount > 0) pricingBreakdown.push({ name: `${subscriptionDiscount.centralApplied ? 'Admin Paid-Service Discount' : 'Existing Package Bundle Discount'} (${subscriptionDiscount.discountPercent}% Off)`, amount: -subscriptionDiscount.discountAmount });
 
         (req as any).packageSnapshot = {
           id: targetPackage.id,

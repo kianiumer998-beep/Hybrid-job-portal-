@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { persistCampaignCreative } from '../services/adCreativeStorage';
 
 async function run() {
@@ -12,7 +11,7 @@ async function run() {
     'VITE_CLOUDINARY_UPLOAD_PRESET'
   ];
   const originalEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
-  const calls: Array<{ url: string; body: BodyInit | null | undefined }> = [];
+  const calls: Array<{ url: string; body: BodyInit | null | undefined; headers?: HeadersInit }> = [];
 
   try {
     for (const name of envNames) delete process.env[name];
@@ -26,7 +25,7 @@ async function run() {
     process.env.CLOUDINARY_URL = 'cloudinary://test-key:test%2Fsecret@demo-cloud';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, body: init?.body });
+      calls.push({ url, body: init?.body, headers: init?.headers });
       return {
         ok: true,
         json: async () => url.endsWith('/image/upload')
@@ -50,12 +49,10 @@ async function run() {
     assert.equal(calls[0].url.endsWith('/image/upload'), true);
     assert.equal(calls[0].body instanceof FormData, true);
     const uploadForm = calls[0].body as FormData;
-    const publicId = String(uploadForm.get('public_id'));
-    const timestamp = String(uploadForm.get('timestamp'));
-    const expectedSignature = createHash('sha1')
-      .update(`public_id=${publicId}&timestamp=${timestamp}test/secret`)
-      .digest('hex');
-    assert.equal(uploadForm.get('signature'), expectedSignature, 'URL-encoded Cloudinary API secret must be decoded before signing');
+    assert.equal(uploadForm.get('public_id') !== null, true);
+    assert.equal(uploadForm.get('timestamp'), null, 'Basic Auth upload does not require a manually signed timestamp');
+    const uploadHeaders = new Headers(calls[0].headers);
+    assert.equal(uploadHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
     assert.equal(typeof cleanup, 'function');
 
     // Cleanup deletes only the newly uploaded asset using the signed destroy API.
@@ -72,14 +69,8 @@ async function run() {
     const urlPriorityCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
     const urlPriorityCleanup = await persistCampaignCreative(urlPriorityCreative);
     assert.equal(calls[2].url.includes('/v1_1/demo-cloud/image/upload'), true);
-    const urlPriorityForm = calls[2].body as FormData;
-    const urlPriorityPublicId = String(urlPriorityForm.get('public_id'));
-    const urlPriorityTimestamp = String(urlPriorityForm.get('timestamp'));
-    const urlPrioritySignature = createHash('sha1')
-      .update(`public_id=${urlPriorityPublicId}&timestamp=${urlPriorityTimestamp}test/secret`)
-      .digest('hex');
-    assert.equal(urlPriorityForm.get('api_key'), 'test-key');
-    assert.equal(urlPriorityForm.get('signature'), urlPrioritySignature);
+    const urlPriorityHeaders = new Headers(calls[2].headers);
+    assert.equal(urlPriorityHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
     await urlPriorityCleanup?.();
 
     // Invalid inline content is rejected before any network call.

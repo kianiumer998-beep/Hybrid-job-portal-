@@ -609,6 +609,16 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const enabledJobTiers = useMemo(() => {
     const jp = pricingData?.jobPosting;
     if (!jp) return [];
+    const resolveJobTierPrice = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
+      const baseFee = computeAuthoritativeJobTierPricePkr({ ...jp, globalDiscount: 0 }, tier, currentUser?.email);
+      const legacyFee = computeAuthoritativeJobTierPricePkr(jp, tier, currentUser?.email);
+      const legacyDiscount = Math.max(0, baseFee - legacyFee);
+      const cfg = pricingData?.paidServiceDiscounts;
+      const service = cfg?.services?.jobPosting;
+      const percent = cfg?.enabled === true && service?.enabled === true ? Math.min(100, Math.max(0, Number(service.percent) || 0)) : 0;
+      const centralDiscount = Math.round(baseFee * percent / 100);
+      return Math.max(0, baseFee - Math.max(legacyDiscount, centralDiscount));
+    };
     const tiers: Array<{
       id: string;
       priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
@@ -624,7 +634,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'standard',
         name: 'Standard Job Post',
         enabled: jp.enableStandard !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'standard', currentUser?.email),
+        feePkr: resolveJobTierPrice('standard'),
         days: Number(jp.standardDurationDays || 30),
         desc: jp.standardDescription || 'Listed in main job feed'
       },
@@ -633,7 +643,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'urgent',
         name: 'Urgent Job Post',
         enabled: jp.enableUrgent !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'urgent', currentUser?.email),
+        feePkr: resolveJobTierPrice('urgent'),
         days: Number(jp.urgentDurationDays || 15),
         desc: jp.urgentDescription || 'Priority urgent hiring highlight',
         badgeText: jp.urgentBadgeText
@@ -643,7 +653,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured',
         name: 'Featured Job Post',
         enabled: jp.enableFeatured !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured', currentUser?.email),
+        feePkr: resolveJobTierPrice('featured'),
         days: Number(jp.featuredDurationDays || 30),
         desc: jp.featuredDescription || 'Highlighted Featured placement on homepage & board',
         badgeText: jp.featuredBadgeText
@@ -653,7 +663,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured_top',
         name: 'Pinned Top #1 Job Post',
         enabled: jp.enableFeaturedTop !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured_top', currentUser?.email),
+        feePkr: resolveJobTierPrice('featured_top'),
         days: Number(jp.featuredTopDurationDays || 30),
         desc: jp.featuredTopDescription || 'Locks position at the top of search results and homepage cards',
         badgeText: jp.pinnedBadgeText
@@ -663,7 +673,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'future_job',
         name: 'Future Job (Advance Intake)',
         enabled: jp.enableFutureJob !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'future_job', currentUser?.email),
+        feePkr: resolveJobTierPrice('future_job'),
         days: Number(jp.futureJobDurationDays || 60),
         desc: jp.futureJobDescription || 'Upcoming hiring pipeline slot with pre-registration',
         badgeText: jp.futureBadgeText
@@ -673,7 +683,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'vip_bundle',
         name: 'VIP Ultimate Job Bundle',
         enabled: jp.enableVipBundle !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'vip_bundle', currentUser?.email),
+        feePkr: resolveJobTierPrice('vip_bundle'),
         days: Number(jp.vipBundleDurationDays || 45),
         desc: jp.vipBundleDescription || 'Maximum visibility: Top Pinned + Urgent + Featured Highlight',
         badgeText: jp.vipBadgeText

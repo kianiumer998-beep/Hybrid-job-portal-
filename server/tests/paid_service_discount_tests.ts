@@ -70,7 +70,7 @@ async function run() {
     targetPages: ['jobs']
   });
   assert.ok(ad.originalPrice > 0);
-  assert.equal(ad.totalCostPkr, ad.originalPrice, 'ad totalCostPkr remains the undiscounted catalogue amount');
+  assert.equal(ad.totalCostPkr, ad.finalPrice, 'ad totalCostPkr retains its established final-payable semantics');
   assert.equal(ad.discountAmount, Math.round(ad.originalPrice * 0.15));
   assert.equal(ad.finalPrice, ad.originalPrice - ad.discountAmount, 'ad final price reflects the central discount');
 

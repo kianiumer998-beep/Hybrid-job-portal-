@@ -1327,13 +1327,27 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     }
 
     if (settlementRequired) {
-      settlement = await PaymentRepository.resolveAdvertisementEscrow(
-        linkedPaymentId,
-        action as 'approve' | 'refund',
-        req.user?.name || role || 'Administrator',
-        role || 'Admin',
-        typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : undefined
-      );
+      try {
+        settlement = await PaymentRepository.resolveAdvertisementEscrow(
+          linkedPaymentId,
+          action as 'approve' | 'refund',
+          req.user?.name || role || 'Administrator',
+          role || 'Admin',
+          typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : undefined
+        );
+      } catch (settlementError: any) {
+        console.error('[Campaign Review] Escrow settlement result requires same-action reconciliation:', {
+          campaignId: String(req.params.id),
+          action,
+          paymentId: linkedPaymentId,
+          errorName: String(settlementError?.name || 'Error')
+        });
+        return res.status(503).json({
+          success: false,
+          reviewSettlementPending: true,
+          message: 'The campaign payment settlement could not be confirmed. Do not make another payment or choose a different review action. Retry this same action or contact finance with the campaign ID.'
+        });
+      }
     } else if (action === 'refund' && existingAd.paymentStatus === 'Paid' && amount > 0) {
       return res.status(409).json({
         success: false,

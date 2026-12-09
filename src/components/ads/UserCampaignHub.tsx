@@ -2109,14 +2109,14 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 <div className="space-y-3.5 pt-2 border-t border-slate-800/80">
                   {allowsCampaignText && <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-slate-300">Campaign Headline {placementContentMode === 'image-only' ? '' : '*'}</label>
+                      <label className="text-xs font-semibold text-slate-300">Campaign Headline *</label>
                       <span className={`text-[11px] font-mono tabular-nums ${formHeadline.length > headlineMax ? 'text-rose-400' : 'text-slate-400'}`}>
                         {formHeadline.length}/{headlineMax}
                       </span>
                     </div>
                     <input
                       type="text"
-                      required={placementContentMode !== 'image-only'}
+                      required
                       maxLength={headlineMax}
                       value={formHeadline}
                       onChange={(e) => {

@@ -4633,7 +4633,18 @@ export default function App() {
         ]);
         const errMsg = res?.message || 'Failed to submit advertisement campaign.';
         alert(errMsg);
-        return { success: false, message: errMsg };
+        // Preserve the backend's verified compensation result so the campaign
+        // form can rotate its draft/idempotency key after a confirmed wallet refund.
+        return {
+          success: false,
+          message: errMsg,
+          ...(res?.transaction ? { transaction: res.transaction } : {}),
+          ...(typeof res?.compensated === 'boolean' ? { compensated: res.compensated } : {}),
+          ...(typeof res?.alreadyCompensated === 'boolean' ? { alreadyCompensated: res.alreadyCompensated } : {}),
+          ...(typeof res?.compensationPending === 'boolean' ? { compensationPending: res.compensationPending } : {}),
+          ...(typeof res?.persistencePending === 'boolean' ? { persistencePending: res.persistencePending } : {}),
+          ...(res?.transactionId ? { transactionId: res.transactionId } : {})
+        };
       }
     } catch (err: any) {
       console.error('Error submitting advertisement campaign:', err);

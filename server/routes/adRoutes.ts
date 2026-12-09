@@ -1316,12 +1316,12 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     // settlement but before the final campaign update, the pending marker remains visible
     // to administrators and the same action can be retried idempotently.
     if (reviewOperation) {
-      const marked = await AdRepository.updateAsync(String(req.params.id), { reviewSettlement: reviewOperation });
+      const marked = await AdRepository.claimReviewSettlementAsync(String(req.params.id), reviewOperation);
       if (!marked) {
-        return res.status(503).json({
+        return res.status(409).json({
           success: false,
-          reviewSettlementPending: false,
-          message: 'Campaign review intent could not be saved. No payment settlement was attempted.'
+          reviewSettlementPending: true,
+          message: 'Another campaign review settlement is already being processed. Do not repeat the action yet; retry after the current settlement finishes or its recovery window expires.'
         });
       }
     }

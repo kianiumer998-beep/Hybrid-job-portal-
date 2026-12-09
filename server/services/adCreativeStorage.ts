@@ -215,3 +215,59 @@ export async function persistCampaignCreative(
     }
   };
 }
+
+
+/**
+ * Delete only campaign creatives created by this service. Legacy/external URLs and
+ * Cloudinary assets outside our dedicated campaign folder are deliberately ignored.
+ * Call only after the corresponding Mongo update/delete has been confirmed.
+ */
+export async function deleteManagedCampaignCreative(creativeUrl?: string | null): Promise<boolean> {
+  if (typeof creativeUrl !== 'string' || !creativeUrl.trim()) return false;
+
+  let parsed: URL;
+  try { parsed = new URL(creativeUrl.trim()); } catch { return false; }
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return false;
+
+  const credentialCandidates = getCampaignCloudinaryCredentialCandidates();
+  for (const config of credentialCandidates) {
+    const uploadPrefix = `/${config.cloudName}/image/upload/`;
+    if (!parsed.pathname.startsWith(uploadPrefix)) continue;
+
+    const segments = parsed.pathname.slice(uploadPrefix.length).split('/').filter(Boolean);
+    const managedFolderIndex = segments.findIndex((segment) => segment === 'hybrid_job_portal');
+    if (managedFolderIndex < 0) return false;
+
+    const managedSegments = segments.slice(managedFolderIndex);
+    if (managedSegments.length < 3 || managedSegments[1] !== 'campaigns') return false;
+    const filename = managedSegments[managedSegments.length - 1];
+    managedSegments[managedSegments.length - 1] = filename.replace(/\.[a-z0-9]+$/i, '');
+    const publicId = managedSegments.join('/');
+    if (!/^hybrid_job_portal\/campaigns\/[a-z0-9-]+$/i.test(publicId)) return false;
+
+    const form = new FormData();
+    form.append('public_id', publicId);
+    form.append('invalidate', 'true');
+    try {
+      const response = await fetch(
+        `https://api.cloudinary.com/v1_1/${config.cloudName}/image/destroy`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` },
+          body: form,
+          signal: AbortSignal.timeout(15000)
+        }
+      );
+      const result: any = await response.json().catch(() => null);
+      if ((response.status === 401 || response.status === 403)) continue;
+      return response.ok && ['ok', 'not found'].includes(String(result?.result || '').toLowerCase());
+    } catch (error: any) {
+      console.warn('[CampaignCreativeStorage] Managed creative cleanup could not be confirmed:', {
+        cloudName: config.cloudName,
+        errorName: String(error?.name || 'Error').slice(0, 80)
+      });
+      return false;
+    }
+  }
+  return false;
+}

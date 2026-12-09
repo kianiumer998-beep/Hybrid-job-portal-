@@ -356,7 +356,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const adDiscountPercent = paidServiceDiscounts?.enabled === true && adDiscountConfig?.enabled === true && !rawCostCalculation.isFreeOverride
     ? Math.min(100, Math.max(0, Number(adDiscountConfig.percent) || 0))
     : 0;
-  const adDiscountAmount = Math.min(rawCostCalculation.totalCostPkr, Math.round(rawCostCalculation.totalCostPkr * adDiscountPercent / 100));
+  const adDiscountAmount = Math.min(Math.max(0, rawCostCalculation.totalCostPkr - 1), Math.round(rawCostCalculation.totalCostPkr * adDiscountPercent / 100));
   const costCalculation = {
     ...rawCostCalculation,
     originalPrice: rawCostCalculation.totalCostPkr,

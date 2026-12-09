@@ -3170,7 +3170,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
           <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
             <div className="text-sm font-bold text-indigo-200">Bulk Discount</div>
             <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-              <label className="flex-1 text-xs text-slate-400">Discount percentage (0–100%)
+              <label className="flex-1 text-xs text-slate-400">Discount percentage (0–99%)
                 <input type="number" min="0" max="99" step="0.5" value={pricing.paidServiceDiscounts?.bulkPercent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), bulkPercent: Math.max(0, Math.min(99, Number(e.target.value) || 0)) } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
               </label>
               <button type="button" onClick={() => setPricing((prev: any) => {
@@ -3189,7 +3189,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
               { key: 'subscriptions', label: 'Subscriptions', note: 'Premium and feature/package subscriptions.' },
               { key: 'cvBuilder', label: 'CV Builder', note: 'Paid CV designs and CV packages.' },
               { key: 'earlyAccess', label: 'Early Access', note: 'Paid Early Access passes or plans.' },
-              { key: 'addons', label: 'Paid Add-ons', note: 'Other paid extras and add-on services.' }
+              { key: 'addons', label: 'Paid Add-ons', note: 'Job-post add-ons such as highlight, WhatsApp broadcast, social share and extended duration.' }
             ].map((item) => {
               const service = pricing.paidServiceDiscounts?.services?.[item.key] || { enabled: false, percent: 0 };
               return (

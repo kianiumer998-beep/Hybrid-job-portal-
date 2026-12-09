@@ -2126,7 +2126,6 @@ export class PricingRepository {
       breakdown.push({ name: `Site-Wide Promotional Markdown (${globalDiscount}% Off)`, amount: -globalDiscountAmt });
     }
 
-    const legacyFinalPrice = Math.max(0, subtotal - discountAmount);
     const jobCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'jobPosting', subtotal);
     const addonCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'addons', addonsTotal);
     const bestCentralDiscount = Math.max(jobCentralDiscount.discountAmount, addonCentralDiscount.discountAmount);

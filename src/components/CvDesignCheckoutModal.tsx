@@ -67,9 +67,9 @@ export const CvDesignCheckoutModal: React.FC<CvDesignCheckoutModalProps> = ({
       const latestPrice = Number(selected.pricePkr || 0);
       const discountConfig = res?.pricing?.paidServiceDiscounts;
       const serviceDiscount = discountConfig?.enabled === true && discountConfig?.services?.cvBuilder?.enabled === true
-        ? Math.min(100, Math.max(0, Number(discountConfig.services.cvBuilder.percent) || 0))
+        ? Math.min(99, Math.max(0, Number(discountConfig.services.cvBuilder.percent) || 0))
         : 0;
-      const discountAmount = Math.min(latestPrice, Math.round(latestPrice * serviceDiscount / 100));
+      const discountAmount = Math.min(Math.max(0, latestPrice - 1), Math.round(latestPrice * serviceDiscount / 100));
       const payablePrice = Math.max(0, latestPrice - discountAmount);
       setDisplayName(String(selected.name || templateName));
       if (!Number.isFinite(latestPrice) || latestPrice <= 0 || payablePrice <= 0) { setError('The administrator has not configured a valid payable price for this item.'); return; }

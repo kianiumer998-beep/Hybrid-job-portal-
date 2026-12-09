@@ -386,7 +386,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
             const legacyDiscount = originalPrice - legacyFinalPrice;
             const percent = discountConfig?.enabled === true && serviceConfig?.enabled === true
-              ? Math.min(100, Math.max(0, Number(serviceConfig.percent) || 0))
+              ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))
               : 0;
             const centralDiscount = Math.round(originalPrice * percent / 100);
             const adminDiscountApplied = centralDiscount > legacyDiscount;

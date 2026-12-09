@@ -383,6 +383,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
     // Ownership markers are response-only and must never be accepted from clients
     // or persisted as part of a campaign document.
     delete adData.isOwnedByCurrentUser;
+    delete adData.reviewSettlement;
     if (String(adData.placement || '') === 'top-header-mini-bar') {
       const submittedImage = [adData.imageUrl, adData.image, adData.imageData, adData.imageBase64, adData.creativeImage]
         .some((value) => typeof value === 'string' && value.trim().length > 0);
@@ -1521,6 +1522,8 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       delete rawBody.imageUrl;
     }
     const updates = rawBody;
+    // Review settlement state is server-owned and may only be changed by the review workflow.
+    delete updates.reviewSettlement;
     // Compare only actual changes. Admin campaign records can legitimately carry a
     // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
     // (for example, correcting the title) must not be blocked by finance validation.

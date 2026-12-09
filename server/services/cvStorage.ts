@@ -20,31 +20,46 @@ export interface CloudinaryConfig {
 }
 
 export function getCloudinaryConfig(): CloudinaryConfig | null {
-  const cloudinaryUrl = process.env.CLOUDINARY_URL;
-  if (cloudinaryUrl && cloudinaryUrl.startsWith('cloudinary://')) {
+  // Prefer a complete, explicit server-side credential set. In deployments it is
+  // common for CLOUDINARY_URL to remain from an older account while the three
+  // CLOUDINARY_* values have been rotated together. Mixing those sources causes
+  // signed campaign uploads to fail with Cloudinary "Invalid Signature".
+  const explicitCloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const explicitApiKey = (process.env.CLOUDINARY_API_KEY || '').trim();
+  const explicitApiSecret = (process.env.CLOUDINARY_API_SECRET || '').trim();
+  if (explicitCloudName && explicitApiKey && explicitApiSecret) {
+    return {
+      cloudName: explicitCloudName,
+      apiKey: explicitApiKey,
+      apiSecret: explicitApiSecret
+    };
+  }
+
+  // CLOUDINARY_URL is a complete credential tuple and is used only when the
+  // explicit server-side tuple is not fully configured. Never combine values
+  // from CLOUDINARY_URL with individual variables.
+  const cloudinaryUrl = (process.env.CLOUDINARY_URL || '').trim();
+  if (cloudinaryUrl.startsWith('cloudinary://')) {
     try {
-      // Format: cloudinary://api_key:api_secret@cloud_name
       const parsed = new URL(cloudinaryUrl);
-      const cloudName = parsed.hostname;
-      // URL credentials are percent-encoded by URL parsing. Decode them before
-      // signing Cloudinary requests (API keys/secrets may contain reserved chars).
+      const cloudName = parsed.hostname.trim();
       const decodeCredential = (value: string): string => {
         try { return decodeURIComponent(value); } catch { return value; }
       };
-      const apiKey = decodeCredential(parsed.username);
-      const apiSecret = decodeCredential(parsed.password);
+      const apiKey = decodeCredential(parsed.username).trim();
+      const apiSecret = decodeCredential(parsed.password).trim();
       if (cloudName && apiKey && apiSecret) {
         return { cloudName, apiKey, apiSecret };
       }
     } catch {
-      // Fall through to individual env vars
+      // Fall through to the individual-variable fallback below.
     }
   }
 
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-  const uploadPreset = process.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+  const cloudName = explicitCloudName || (process.env.VITE_CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = explicitApiKey;
+  const apiSecret = explicitApiSecret;
+  const uploadPreset = (process.env.VITE_CLOUDINARY_UPLOAD_PRESET || '').trim();
 
   if (cloudName && ((apiKey && apiSecret) || uploadPreset)) {
     return { cloudName, apiKey, apiSecret, uploadPreset };

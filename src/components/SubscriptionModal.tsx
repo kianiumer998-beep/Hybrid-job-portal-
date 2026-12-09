@@ -580,6 +580,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               durationPresetId: preset.id
             }
           );
+          const adDiscountSettings = pricingData?.paidServiceDiscounts;
+          const adDiscountService = adDiscountSettings?.services?.advertisement;
+          const adDiscountRate = adDiscountSettings?.enabled === true && adDiscountService?.enabled === true && !calc.isFreeOverride
+            ? Math.min(99, Math.max(0, Number(adDiscountService.percent) || 0))
+            : 0;
+          const adDiscountAmount = Math.min(Math.max(0, Number(calc.totalCostPkr || 0) - 1), Math.round(Number(calc.totalCostPkr || 0) * adDiscountRate / 100));
 
           return {
             id: String(preset.id),
@@ -588,10 +594,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             badge: String(preset.badge || ''),
             unit: String(preset.unit),
             value: Number(preset.value || 1),
-            pricePkr: calc.finalPrice,
+            pricePkr: Math.max(0, Number(calc.totalCostPkr || 0) - adDiscountAmount),
             originalPricePkr: calc.totalCostPkr,
-            discountAmountPkr: calc.discountAmount || 0,
-            discountPercent: calc.discountPercent || 0,
+            discountAmountPkr: adDiscountAmount,
+            discountPercent: adDiscountAmount > 0 ? adDiscountRate : 0,
             isFreeOverride: Boolean(calc.isFreeOverride)
           };
         });

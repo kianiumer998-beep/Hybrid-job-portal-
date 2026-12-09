@@ -50,7 +50,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<
-    'pricing' | 'early-access' | 'subscriptions' | 'category' | 'posting-fee' | 'employer-waiver' | 'quick-job-waiver' | 'cv-builder'
+    'pricing' | 'paid-discounts' | 'early-access' | 'subscriptions' | 'category' | 'posting-fee' | 'employer-waiver' | 'quick-job-waiver' | 'cv-builder'
   >('pricing');
   const [jobsList, setJobsList] = useState<any[]>([]);
   const [pendingJobsList, setPendingJobsList] = useState<any[]>([]);

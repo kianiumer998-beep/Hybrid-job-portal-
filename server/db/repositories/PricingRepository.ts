@@ -2440,7 +2440,7 @@ export class PricingRepository {
       isFreeOverride: calc.isFreeOverride,
       fixedPriceOverridePkr: calc.fixedPriceOverridePkr,
       percentageUpliftPercent: calc.percentageUpliftPercent,
-      totalCostPkr: calc.totalCostPkr,
+      totalCostPkr: adDiscount.finalPrice,
       originalPrice: calc.totalCostPkr,
       discountPercent: adDiscount.discountPercent,
       discountAmount: adDiscount.discountAmount,

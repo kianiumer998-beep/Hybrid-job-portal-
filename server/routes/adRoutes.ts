@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { AdRepository, AuditRepository, NotificationRepository, PaymentRepository, PricingRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, authMiddleware, hasAdminPermission, createScopedMediaToken, verifyScopedMediaToken } from '../auth/authManager';
 import { resolveCampaignSchedule } from '../services/adCampaignScheduling';
-import { persistCampaignCreative } from '../services/adCreativeStorage';
+import { deleteManagedCampaignCreative, persistCampaignCreative } from '../services/adCreativeStorage';
 import { isCampaignWalletCompensationConfirmed } from '../services/adCampaignCompensation';
 
 export const adRouter = Router();
@@ -1662,6 +1662,15 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     }
     campaignUpdated = true;
 
+    const previousCreativeUrl = String(existingAd.imageUrl || '').trim();
+    const currentCreativeUrl = String(updated.imageUrl || '').trim();
+    if (previousCreativeUrl && previousCreativeUrl !== currentCreativeUrl) {
+      const removed = await deleteManagedCampaignCreative(previousCreativeUrl).catch(() => false);
+      if (!removed) {
+        console.warn('[Ad Campaign] Previous managed creative cleanup was not confirmed after update:', String(existingAd.id));
+      }
+    }
+
     res.json({ success: true, advertisement: updated });
   } catch (err: any) {
     res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Error updating advertisement' });
@@ -1758,6 +1767,10 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
     const deleted = await AdRepository.deleteAsync(req.params.id);
     if (!deleted) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
+    }
+    const deletedCreative = await deleteManagedCampaignCreative(String(existingAd.imageUrl || '')).catch(() => false);
+    if (!deletedCreative && existingAd.imageUrl) {
+      console.warn('[Ad Campaign] Managed creative cleanup was not confirmed after campaign deletion:', String(existingAd.id));
     }
     res.json({ success: true, message: 'Advertisement deleted.' });
   } catch (err: any) {

@@ -590,8 +590,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     }
 
     // 1. Mandatory image rule check (Mini Bar is intentionally text-only).
-    if (requiresCampaignImage && (placementContentMode === 'image-only' || campaignConfig.formRules.requireImage) && !formImageUrl.trim()) {
-      failValidation(placementContentMode === 'image-only' ? 'This placement is configured as Image Only. Please upload an image.' : 'An image or banner graphic is required for this campaign.');
+    if (requiresCampaignImage && !formImageUrl.trim()) {
+      failValidation(placementContentMode === 'image-only'
+        ? 'This placement is configured as Image Only. Please upload an image.'
+        : 'This placement is configured as Image + Text. Please upload an image.');
       return;
     }
 
@@ -2126,7 +2128,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   ) : formPlacement !== 'sms-broadcast' && placementContentMode !== 'text-only' && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-slate-300">
-                        Banner Image URL {placementContentMode === 'image-only' || campaignConfig.formRules.requireImage ? '*' : '(Optional)'}
+                        Banner Image URL {requiresCampaignImage ? '*' : '(Disabled for Text Only)'}
                       </label>
                       <div className="flex items-center gap-2">
                         <input

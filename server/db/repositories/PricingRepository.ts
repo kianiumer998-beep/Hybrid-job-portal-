@@ -2130,7 +2130,9 @@ export class PricingRepository {
     const addonCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'addons', addonsTotal);
     const bestCentralDiscount = Math.max(jobCentralDiscount.discountAmount, addonCentralDiscount.discountAmount);
     const centralApplied = bestCentralDiscount > discountAmount;
-    const effectiveDiscountAmount = subtotal > 0 ? Math.min(subtotal - 1, Math.max(discountAmount, bestCentralDiscount)) : 0;
+    const effectiveDiscountAmount = bestCentralDiscount > discountAmount && subtotal > 0
+      ? Math.min(subtotal - 1, bestCentralDiscount)
+      : discountAmount;
     const effectiveDiscountPercent = subtotal > 0 ? Math.round((effectiveDiscountAmount / subtotal) * 10000) / 100 : 0;
     if (centralApplied) {
       for (let i = breakdown.length - 1; i >= 0; i--) {

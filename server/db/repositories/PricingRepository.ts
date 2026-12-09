@@ -1005,7 +1005,7 @@ export class PricingRepository {
       }
       if (config.bulkPercent !== undefined) {
         const bulk = Number(config.bulkPercent);
-        if (!Number.isFinite(bulk) || bulk < 0 || bulk > 100) throw new Error('paidServiceDiscounts.bulkPercent must be between 0 and 100');
+        if (!Number.isFinite(bulk) || bulk < 0 || bulk > 99) throw new Error('paidServiceDiscounts.bulkPercent must be between 0 and 99');
       }
       if (config.services !== undefined) {
         if (!config.services || typeof config.services !== 'object' || Array.isArray(config.services)) throw new Error('paidServiceDiscounts.services must be an object');
@@ -1017,7 +1017,7 @@ export class PricingRepository {
           if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') throw new Error(`paidServiceDiscounts.services.${service}.enabled must be a boolean`);
           if (entry.percent !== undefined) {
             const percent = Number(entry.percent);
-            if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error(`paidServiceDiscounts.services.${service}.percent must be between 0 and 100`);
+            if (!Number.isFinite(percent) || percent < 0 || percent > 99) throw new Error(`paidServiceDiscounts.services.${service}.percent must be between 0 and 99`);
           }
         }
         for (const key of Object.keys(config.services)) {
@@ -1823,11 +1823,11 @@ export class PricingRepository {
     const config = pricing?.paidServiceDiscounts;
     const serviceConfig = config?.services?.[service];
     const percent = config?.enabled === true && serviceConfig?.enabled === true
-      ? Math.min(100, Math.max(0, Number(serviceConfig.percent) || 0))
+      ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))
       : 0;
     const centralDiscount = Math.round(base * percent / 100);
     const centralApplied = centralDiscount > existingDiscount;
-    const discountAmount = Math.min(base, Math.max(existingDiscount, centralDiscount));
+    const discountAmount = base > 0 ? Math.min(base - 1, Math.max(existingDiscount, centralDiscount)) : 0;
     return {
       originalPrice: base,
       discountAmount,

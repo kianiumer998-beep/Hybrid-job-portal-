@@ -686,7 +686,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         : (formCtaText.trim() || undefined),
       ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
       badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
-      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' && formPromoCode ? formDiscountPercent : undefined,
+      discountPercent: formPlacement === 'promo-discount-banner' && Number.isFinite(Number(formDiscountPercent)) ? Math.min(100, Math.max(1, Math.round(Number(formDiscountPercent)))) : undefined,
       promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
       dismissable: formDismissable,
@@ -731,6 +731,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       setFormTitle('');
       setFormHeadline('');
       setFormBodyText('');
+      setFormImageUrl('');
       setFormDiscountPercent(10);
       setFormPromoCode('');
       setUseSubscriptionCredit(false);

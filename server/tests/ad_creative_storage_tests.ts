@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { persistCampaignCreative } from '../services/adCreativeStorage';
 
 async function run() {
@@ -12,7 +11,7 @@ async function run() {
     'VITE_CLOUDINARY_UPLOAD_PRESET'
   ];
   const originalEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
-  const calls: Array<{ url: string; body: BodyInit | null | undefined }> = [];
+  const calls: Array<{ url: string; body: BodyInit | null | undefined; headers?: HeadersInit }> = [];
 
   try {
     for (const name of envNames) delete process.env[name];
@@ -26,9 +25,13 @@ async function run() {
     process.env.CLOUDINARY_URL = 'cloudinary://test-key:test%2Fsecret@demo-cloud';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, body: init?.body });
+      calls.push({ url, body: init?.body, headers: init?.headers });
+      if (url.includes('/v1_1/invalid-cloud/')) {
+        return { ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API credentials' } }) } as Response;
+      }
       return {
         ok: true,
+        status: 200,
         json: async () => url.endsWith('/image/upload')
           ? {
               secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/campaign.jpg',
@@ -50,12 +53,10 @@ async function run() {
     assert.equal(calls[0].url.endsWith('/image/upload'), true);
     assert.equal(calls[0].body instanceof FormData, true);
     const uploadForm = calls[0].body as FormData;
-    const publicId = String(uploadForm.get('public_id'));
-    const timestamp = String(uploadForm.get('timestamp'));
-    const expectedSignature = createHash('sha1')
-      .update(`public_id=${publicId}&timestamp=${timestamp}test/secret`)
-      .digest('hex');
-    assert.equal(uploadForm.get('signature'), expectedSignature, 'URL-encoded Cloudinary API secret must be decoded before signing');
+    assert.equal(uploadForm.get('public_id') !== null, true);
+    assert.equal(uploadForm.get('timestamp'), null, 'Basic Auth upload does not require a manually signed timestamp');
+    const uploadHeaders = new Headers(calls[0].headers);
+    assert.equal(uploadHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
     assert.equal(typeof cleanup, 'function');
 
     // Cleanup deletes only the newly uploaded asset using the signed destroy API.
@@ -63,6 +64,37 @@ async function run() {
     assert.equal(calls.length, 2);
     assert.equal(calls[1].url.endsWith('/image/destroy'), true);
     assert.equal(calls[1].body instanceof FormData, true);
+
+    // Match the previously working reference: CLOUDINARY_URL is the complete
+    // credential tuple and takes precedence over any individual variables.
+    process.env.CLOUDINARY_CLOUD_NAME = 'other-cloud';
+    process.env.CLOUDINARY_API_KEY = 'other-key';
+    process.env.CLOUDINARY_API_SECRET = 'other-secret';
+    const urlPriorityCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const urlPriorityCleanup = await persistCampaignCreative(urlPriorityCreative);
+    assert.equal(calls[2].url.includes('/v1_1/demo-cloud/image/upload'), true);
+    const urlPriorityHeaders = new Headers(calls[2].headers);
+    assert.equal(urlPriorityHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
+    await urlPriorityCleanup?.();
+
+    // A stale CLOUDINARY_URL can fall back to the complete individual tuple
+    // after an explicit authentication rejection, without retrying ambiguous errors.
+    process.env.CLOUDINARY_URL = 'cloudinary://bad-key:bad-secret@invalid-cloud';
+    process.env.CLOUDINARY_CLOUD_NAME = 'demo-cloud';
+    process.env.CLOUDINARY_API_KEY = 'test-key';
+    process.env.CLOUDINARY_API_SECRET = 'test/secret';
+    const fallbackStart = calls.length;
+    const fallbackCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const fallbackCleanup = await persistCampaignCreative(fallbackCreative);
+    assert.equal(calls.length, fallbackStart + 2);
+    assert.equal(calls[fallbackStart].url.includes('/v1_1/invalid-cloud/image/upload'), true);
+    assert.equal(calls[fallbackStart + 1].url.includes('/v1_1/demo-cloud/image/upload'), true);
+    const fallbackHeaders = new Headers(calls[fallbackStart + 1].headers);
+    assert.equal(fallbackHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
+    await fallbackCleanup?.();
+    assert.equal(calls[calls.length - 1].url.includes('/v1_1/demo-cloud/image/destroy'), true);
+    const cleanupHeaders = new Headers(calls[calls.length - 1].headers);
+    assert.equal(cleanupHeaders.get('authorization'), `Basic ${Buffer.from('test-key:test/secret').toString('base64')}`);
 
     // Invalid inline content is rejected before any network call.
     const beforeInvalid = calls.length;
@@ -72,6 +104,9 @@ async function run() {
 
     // Missing Cloudinary configuration fails safely; base64 is not silently persisted.
     delete process.env.CLOUDINARY_URL;
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+    delete process.env.CLOUDINARY_API_KEY;
+    delete process.env.CLOUDINARY_API_SECRET;
     const noConfig = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
     await assert.rejects(() => persistCampaignCreative(noConfig), (error: any) => error.statusCode === 503);
 

@@ -1,12 +1,69 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { validateAttachmentMagicBytes } from './attachmentStorage';
-import { getCloudinaryConfig } from './cvStorage';
 
 const MAX_CAMPAIGN_IMAGE_BYTES = 5 * 1024 * 1024;
 const CAMPAIGN_IMAGE_FIELDS = ['imageUrl', 'image', 'imageData', 'imageBase64', 'creativeImage'] as const;
 
-function signedCloudinaryParams(publicId: string, timestamp: number, apiSecret: string): string {
-  return createHash('sha1').update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`).digest('hex');
+type CampaignCloudinaryCredentials = {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  source: 'CLOUDINARY_URL' | 'individual environment variables';
+};
+
+function cleanCloudinaryEnvValue(value?: string): string {
+  let normalized = String(value || '').trim();
+  if (
+    (normalized.startsWith('"') && normalized.endsWith('"')) ||
+    (normalized.startsWith("'") && normalized.endsWith("'"))
+  ) normalized = normalized.slice(1, -1).trim();
+  return normalized;
+}
+
+function decodeCloudinaryUrlCredential(value: string): string {
+  try { return decodeURIComponent(value).trim(); }
+  catch { return value.trim(); }
+}
+
+/**
+ * Prefer the complete CLOUDINARY_URL tuple, but keep a complete individual
+ * variable tuple as fallback. Retry is permitted only after explicit 401/403.
+ */
+function getCampaignCloudinaryCredentialCandidates(): CampaignCloudinaryCredentials[] {
+  const candidates: CampaignCloudinaryCredentials[] = [];
+  const add = (candidate: CampaignCloudinaryCredentials) => {
+    if (!candidate.cloudName || !candidate.apiKey || !candidate.apiSecret) return;
+    if (!candidates.some((item) =>
+      item.cloudName === candidate.cloudName &&
+      item.apiKey === candidate.apiKey &&
+      item.apiSecret === candidate.apiSecret
+    )) candidates.push(candidate);
+  };
+
+  const cloudinaryUrl = cleanCloudinaryEnvValue(process.env.CLOUDINARY_URL);
+  if (cloudinaryUrl.startsWith('cloudinary://')) {
+    try {
+      const parsed = new URL(cloudinaryUrl);
+      add({
+        cloudName: parsed.hostname.trim(),
+        apiKey: cleanCloudinaryEnvValue(decodeCloudinaryUrlCredential(parsed.username)),
+        apiSecret: cleanCloudinaryEnvValue(decodeCloudinaryUrlCredential(parsed.password)),
+        source: 'CLOUDINARY_URL'
+      });
+    } catch {
+      // Continue to the individual-variable tuple if the URL cannot be parsed.
+    }
+  }
+
+  add({
+    cloudName: cleanCloudinaryEnvValue(process.env.CLOUDINARY_CLOUD_NAME) ||
+      cleanCloudinaryEnvValue(process.env.VITE_CLOUDINARY_CLOUD_NAME),
+    apiKey: cleanCloudinaryEnvValue(process.env.CLOUDINARY_API_KEY),
+    apiSecret: cleanCloudinaryEnvValue(process.env.CLOUDINARY_API_SECRET),
+    source: 'individual environment variables'
+  });
+
+  return candidates;
 }
 
 /**
@@ -56,64 +113,84 @@ export async function persistCampaignCreative(
     throw error;
   }
 
-  const config = getCloudinaryConfig();
-  if (!config?.cloudName) {
-    const error: any = new Error('Campaign image storage is temporarily unavailable. Please try again later.');
+  const credentialCandidates = getCampaignCloudinaryCredentialCandidates();
+  if (!credentialCandidates.length) {
+    const error: any = new Error('Campaign image storage requires complete Cloudinary API credentials.');
     error.statusCode = 503;
     throw error;
   }
 
   const publicId = `hybrid_job_portal/campaigns/${randomUUID()}`;
-  const timestamp = Math.floor(Date.now() / 1000);
-  const form = new FormData();
-  form.append('file', new Blob([imageBuffer], { type: mimeType }), `campaign${extension}`);
-  form.append('public_id', publicId);
-  form.append('timestamp', String(timestamp));
-
-  // Campaign creatives require signed uploads so failed, confirmed campaign saves
-  // can remove their exact Cloudinary asset. Unsigned presets cannot authorize destroy.
-  if (!config.apiKey || !config.apiSecret) {
-    const error: any = new Error('Campaign image storage requires signed Cloudinary credentials.');
-    error.statusCode = 503;
-    throw error;
-  }
-  form.append('api_key', config.apiKey);
-  form.append('signature', signedCloudinaryParams(publicId, timestamp, config.apiSecret));
-
   let secureUrl = '';
+  let uploadConfig: CampaignCloudinaryCredentials | null = null;
   try {
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
-      { method: 'POST', body: form, signal: AbortSignal.timeout(20000) }
-    );
-    const result: any = await response.json().catch(() => null);
-    if (!response.ok || typeof result?.secure_url !== 'string' ||
-        !result.secure_url.startsWith('https://') || result.public_id !== publicId) {
-      // Keep the advertiser-facing message generic, but retain the provider's
-      // non-secret rejection reason in server logs so Render failures are actionable.
-      const providerMessage = String(result?.error?.message || '').replace(/[\\r\\n]+/g, ' ').slice(0, 240);
-      console.error('[CampaignCreativeStorage] Cloudinary rejected campaign image upload:', {
-        httpStatus: response.status,
-        cloudName: config.cloudName,
-        providerCode: result?.error?.http_code || result?.error?.code || undefined,
-        providerMessage: providerMessage || 'No provider error message returned',
-        responseHadSecureUrl: typeof result?.secure_url === 'string',
-        returnedPublicIdMatched: result?.public_id === publicId
-      });
-      const error: any = new Error('Campaign image could not be stored securely. Please try again.');
-      error.statusCode = 503;
-      throw error;
+    for (let index = 0; index < credentialCandidates.length; index += 1) {
+      const config = credentialCandidates[index];
+      const form = new FormData();
+      form.append('file', new Blob([imageBuffer], { type: mimeType }), `campaign${extension}`);
+      form.append('public_id', publicId);
+
+      // Cloudinary officially supports Basic Auth for server-side Upload API calls.
+      const response = await fetch(
+        `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` },
+          body: form,
+          signal: AbortSignal.timeout(20000)
+        }
+      );
+      const result: any = await response.json().catch(() => null);
+
+      // A 401/403 confirms authentication/authorization rejection. It is safe to
+      // try another configured tuple; never retry a timeout or ambiguous response.
+      if ((response.status === 401 || response.status === 403) && index < credentialCandidates.length - 1) {
+        console.warn('[CampaignCreativeStorage] Cloudinary rejected one credential source; trying configured fallback:', {
+          httpStatus: response.status,
+          credentialSource: config.source,
+          fallbackSource: credentialCandidates[index + 1].source,
+          cloudName: config.cloudName
+        });
+        continue;
+      }
+
+      if (!response.ok || typeof result?.secure_url !== 'string' ||
+          !result.secure_url.startsWith('https://') || result.public_id !== publicId) {
+        const providerMessage = String(result?.error?.message || '').replace(/[\\r\\n]+/g, ' ').slice(0, 240);
+        console.error('[CampaignCreativeStorage] Cloudinary rejected campaign image upload:', {
+          httpStatus: response.status,
+          credentialSource: config.source,
+          cloudName: config.cloudName,
+          providerCode: result?.error?.http_code || result?.error?.code || undefined,
+          providerMessage: providerMessage || 'No provider error message returned',
+          responseHadSecureUrl: typeof result?.secure_url === 'string',
+          returnedPublicIdMatched: result?.public_id === publicId
+        });
+        const error: any = new Error('Campaign image could not be stored securely. Please try again.');
+        error.statusCode = 503;
+        throw error;
+      }
+
+      secureUrl = result.secure_url;
+      uploadConfig = config;
+      break;
     }
-    secureUrl = result.secure_url;
   } catch (uploadError: any) {
     if (uploadError?.statusCode) throw uploadError;
     console.error('[CampaignCreativeStorage] Cloudinary campaign image upload request failed:', {
-      cloudName: config.cloudName,
+      credentialSource: credentialCandidates[0]?.source,
+      cloudName: credentialCandidates[0]?.cloudName,
       errorName: String(uploadError?.name || 'Error').slice(0, 80),
       errorCode: String(uploadError?.code || '').slice(0, 80) || undefined,
       errorMessage: String(uploadError?.message || 'Unknown upload error').replace(/[\\r\\n]+/g, ' ').slice(0, 200)
     });
     const error: any = new Error('Campaign image upload failed. Please try again.');
+    error.statusCode = 503;
+    throw error;
+  }
+
+  if (!uploadConfig || !secureUrl) {
+    const error: any = new Error('Campaign image could not be stored securely. Please try again.');
     error.statusCode = 503;
     throw error;
   }
@@ -126,15 +203,11 @@ export async function persistCampaignCreative(
   // Unsigned upload presets cannot securely destroy assets. In that configuration,
   // leave cleanup unavailable rather than exposing credentials or using an unsafe call.
   return async () => {
-    const deleteTimestamp = Math.floor(Date.now() / 1000);
     const deleteForm = new FormData();
     deleteForm.append('public_id', publicId);
-    deleteForm.append('timestamp', String(deleteTimestamp));
-    deleteForm.append('api_key', config.apiKey!);
-    deleteForm.append('signature', signedCloudinaryParams(publicId, deleteTimestamp, config.apiSecret!));
     const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${config.cloudName}/image/destroy`,
-      { method: 'POST', body: deleteForm, signal: AbortSignal.timeout(15000) }
+      `https://api.cloudinary.com/v1_1/${uploadConfig.cloudName}/image/destroy`,
+      { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${uploadConfig.apiKey}:${uploadConfig.apiSecret}`).toString('base64')}` }, body: deleteForm, signal: AbortSignal.timeout(15000) }
     );
     const result: any = await response.json().catch(() => null);
     if (!response.ok || !['ok', 'not found'].includes(String(result?.result || '').toLowerCase())) {

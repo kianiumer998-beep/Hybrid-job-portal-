@@ -20,14 +20,14 @@ export interface CloudinaryConfig {
 }
 
 export function getCloudinaryConfig(): CloudinaryConfig | null {
+  // Match the previously working Google AI Studio configuration resolution:
+  // a complete CLOUDINARY_URL tuple takes precedence over individual variables.
+  // This keeps the cloud name, API key and API secret from the same credential source.
   const cloudinaryUrl = process.env.CLOUDINARY_URL;
   if (cloudinaryUrl && cloudinaryUrl.startsWith('cloudinary://')) {
     try {
-      // Format: cloudinary://api_key:api_secret@cloud_name
       const parsed = new URL(cloudinaryUrl);
       const cloudName = parsed.hostname;
-      // URL credentials are percent-encoded by URL parsing. Decode them before
-      // signing Cloudinary requests (API keys/secrets may contain reserved chars).
       const decodeCredential = (value: string): string => {
         try { return decodeURIComponent(value); } catch { return value; }
       };
@@ -37,7 +37,7 @@ export function getCloudinaryConfig(): CloudinaryConfig | null {
         return { cloudName, apiKey, apiSecret };
       }
     } catch {
-      // Fall through to individual env vars
+      // Fall through to individual environment variables.
     }
   }
 

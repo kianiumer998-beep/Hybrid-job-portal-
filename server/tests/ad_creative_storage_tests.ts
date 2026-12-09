@@ -118,7 +118,7 @@ async function run() {
     await assert.rejects(() => persistCampaignCreative(unsignedOnly), (error: any) => error.statusCode === 503);
     assert.equal(calls.length, beforeUnsigned);
 
-    // Managed campaign assets can be deleted after a confirmed replacement/removal.
+    // Only server-recorded managed public IDs can authorize Cloudinary deletion.
     process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
     const cleanupCalls: Array<{ url: string; body: FormData }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -126,7 +126,8 @@ async function run() {
       return { ok: true, status: 200, json: async () => ({ result: 'ok' }) } as Response;
     }) as typeof fetch;
     const removedManagedAsset = await deleteManagedCampaignCreative(
-      'https://res.cloudinary.com/demo-cloud/image/upload/v123456/hybrid_job_portal/campaigns/abc-123.webp'
+      'hybrid_job_portal/campaigns/abc-123',
+      'demo-cloud'
     );
     assert.equal(removedManagedAsset, true);
     assert.equal(cleanupCalls.length, 1);
@@ -134,12 +135,10 @@ async function run() {
     assert.equal(cleanupCalls[0].body.get('public_id'), 'hybrid_job_portal/campaigns/abc-123');
     assert.equal(cleanupCalls[0].body.get('invalidate'), 'true');
 
-    const beforeIgnoredUrls = cleanupCalls.length;
-    assert.equal(await deleteManagedCampaignCreative('https://cdn.example.com/legacy.jpg'), false);
-    assert.equal(await deleteManagedCampaignCreative(
-      'https://res.cloudinary.com/demo-cloud/image/upload/v123456/other_folder/keep.webp'
-    ), false);
-    assert.equal(cleanupCalls.length, beforeIgnoredUrls, 'external and non-campaign Cloudinary assets are never deleted');
+    const beforeIgnoredAssets = cleanupCalls.length;
+    assert.equal(await deleteManagedCampaignCreative('other_folder/keep', 'demo-cloud'), false);
+    assert.equal(await deleteManagedCampaignCreative('hybrid_job_portal/campaigns/abc-123', 'other-cloud'), false);
+    assert.equal(cleanupCalls.length, beforeIgnoredAssets, 'untrusted IDs and mismatched cloud accounts are never deleted');
 
     console.log('PASS: campaign creative storage tests');
   } finally {

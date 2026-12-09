@@ -1840,6 +1840,8 @@ export class PricingRepository {
   static async calculateJobPostingPrice(req: JobPriceCalculationRequest): Promise<{
     basePrice: number;
     addonsTotal: number;
+    originalPrice: number;
+    discountPercent: number;
     discountAmount: number;
     finalPrice: number;
     currency: string;
@@ -2171,6 +2173,9 @@ export class PricingRepository {
     fixedPriceOverridePkr?: number;
     percentageUpliftPercent?: number;
     totalCostPkr: number;
+    originalPrice: number;
+    discountPercent: number;
+    discountAmount: number;
     finalPrice: number;
     currency: string;
     breakdown: Array<{ name: string; amount: number }>;

@@ -64,6 +64,23 @@ async function run() {
     assert.equal(calls[1].url.endsWith('/image/destroy'), true);
     assert.equal(calls[1].body instanceof FormData, true);
 
+    // A complete explicit server credential tuple must win over a stale CLOUDINARY_URL.
+    process.env.CLOUDINARY_CLOUD_NAME = 'explicit-cloud';
+    process.env.CLOUDINARY_API_KEY = 'explicit-key';
+    process.env.CLOUDINARY_API_SECRET = 'explicit-secret';
+    const explicitCredentialsCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const explicitCleanup = await persistCampaignCreative(explicitCredentialsCreative);
+    assert.equal(calls[2].url.includes('/v1_1/explicit-cloud/image/upload'), true);
+    const explicitForm = calls[2].body as FormData;
+    const explicitPublicId = String(explicitForm.get('public_id'));
+    const explicitTimestamp = String(explicitForm.get('timestamp'));
+    const explicitSignature = createHash('sha1')
+      .update(`public_id=${explicitPublicId}&timestamp=${explicitTimestamp}explicit-secret`)
+      .digest('hex');
+    assert.equal(explicitForm.get('api_key'), 'explicit-key');
+    assert.equal(explicitForm.get('signature'), explicitSignature);
+    await explicitCleanup?.();
+
     // Invalid inline content is rejected before any network call.
     const beforeInvalid = calls.length;
     const invalid = { imageUrl: 'data:text/html;base64,PGh0bWw+' };

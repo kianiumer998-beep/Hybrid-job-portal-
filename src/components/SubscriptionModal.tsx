@@ -615,6 +615,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const enabledJobTiers = useMemo(() => {
     const jp = pricingData?.jobPosting;
     if (!jp) return [];
+    const resolveJobTierOriginalPrice = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') =>
+      computeAuthoritativeJobTierPricePkr({ ...jp, globalDiscount: 0 }, tier, currentUser?.email);
     const resolveJobTierPrice = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
       const baseFee = computeAuthoritativeJobTierPricePkr({ ...jp, globalDiscount: 0 }, tier, currentUser?.email);
       const legacyFee = computeAuthoritativeJobTierPricePkr(jp, tier, currentUser?.email);
@@ -641,6 +643,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'Standard Job Post',
         enabled: jp.enableStandard !== false,
         feePkr: resolveJobTierPrice('standard'),
+        originalFeePkr: resolveJobTierOriginalPrice('standard'),
         days: Number(jp.standardDurationDays || 30),
         desc: jp.standardDescription || 'Listed in main job feed'
       },
@@ -650,6 +653,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'Urgent Job Post',
         enabled: jp.enableUrgent !== false,
         feePkr: resolveJobTierPrice('urgent'),
+        originalFeePkr: resolveJobTierOriginalPrice('urgent'),
         days: Number(jp.urgentDurationDays || 15),
         desc: jp.urgentDescription || 'Priority urgent hiring highlight',
         badgeText: jp.urgentBadgeText
@@ -660,6 +664,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'Featured Job Post',
         enabled: jp.enableFeatured !== false,
         feePkr: resolveJobTierPrice('featured'),
+        originalFeePkr: resolveJobTierOriginalPrice('featured'),
         days: Number(jp.featuredDurationDays || 30),
         desc: jp.featuredDescription || 'Highlighted Featured placement on homepage & board',
         badgeText: jp.featuredBadgeText
@@ -670,6 +675,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'Pinned Top #1 Job Post',
         enabled: jp.enableFeaturedTop !== false,
         feePkr: resolveJobTierPrice('featured_top'),
+        originalFeePkr: resolveJobTierOriginalPrice('featured_top'),
         days: Number(jp.featuredTopDurationDays || 30),
         desc: jp.featuredTopDescription || 'Locks position at the top of search results and homepage cards',
         badgeText: jp.pinnedBadgeText
@@ -680,6 +686,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'Future Job (Advance Intake)',
         enabled: jp.enableFutureJob !== false,
         feePkr: resolveJobTierPrice('future_job'),
+        originalFeePkr: resolveJobTierOriginalPrice('future_job'),
         days: Number(jp.futureJobDurationDays || 60),
         desc: jp.futureJobDescription || 'Upcoming hiring pipeline slot with pre-registration',
         badgeText: jp.futureBadgeText
@@ -690,6 +697,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         name: 'VIP Ultimate Job Bundle',
         enabled: jp.enableVipBundle !== false,
         feePkr: resolveJobTierPrice('vip_bundle'),
+        originalFeePkr: resolveJobTierOriginalPrice('vip_bundle'),
         days: Number(jp.vipBundleDurationDays || 45),
         desc: jp.vipBundleDescription || 'Maximum visibility: Top Pinned + Urgent + Featured Highlight',
         badgeText: jp.vipBadgeText
@@ -3267,9 +3275,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               <div className="text-[10px] text-slate-400 leading-snug mt-1">{tier.desc}</div>
                             </div>
                             <div className="text-right shrink-0 font-mono tabular-nums">
+                              {Number(tier.originalFeePkr || 0) > Number(tier.feePkr || 0) && <div className="text-[9px] text-slate-500 line-through">PKR {Number(tier.originalFeePkr).toLocaleString()}</div>}
                               <div className="font-black text-emerald-400 text-xs">
                                 {tier.feePkr > 0 ? `PKR ${tier.feePkr.toLocaleString()}` : 'Free'}
                               </div>
+                              {Number(tier.originalFeePkr || 0) > Number(tier.feePkr || 0) && <div className="text-[9px] text-emerald-300">Save PKR {(Number(tier.originalFeePkr) - Number(tier.feePkr)).toLocaleString()}</div>}
                               <div className="text-[10px] text-slate-400">{tier.days} days</div>
                             </div>
                           </div>

@@ -731,6 +731,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       setFormTitle('');
       setFormHeadline('');
       setFormBodyText('');
+      setFormImageUrl('');
       setFormDiscountPercent(10);
       setFormPromoCode('');
       setUseSubscriptionCredit(false);

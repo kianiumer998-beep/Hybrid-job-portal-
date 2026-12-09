@@ -250,6 +250,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formBadgeText, setFormBadgeText] = useState<string>('Featured Partner');
   const [formTheme, setFormTheme] = useState<AdTheme>('indigo');
   const [formDismissable, setFormDismissable] = useState<boolean>(true);
+  // These values are populated only from admin-published promotional offers.
+  const [formDiscountPercent, setFormDiscountPercent] = useState<number>(10);
+  const [formPromoCode, setFormPromoCode] = useState<string>('');
   
   // SMS specific
   const [formSmsSenderId, setFormSmsSenderId] = useState<string>('HybridJobs');
@@ -657,6 +660,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         : (formCtaText.trim() || undefined),
       ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
       badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
+      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' && formPromoCode ? formDiscountPercent : undefined,
+      promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
       dismissable: formDismissable,
       smsSenderId: formType === 'sms' ? formSmsSenderId : undefined,

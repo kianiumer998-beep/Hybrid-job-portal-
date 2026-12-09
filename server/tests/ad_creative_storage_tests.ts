@@ -64,22 +64,23 @@ async function run() {
     assert.equal(calls[1].url.endsWith('/image/destroy'), true);
     assert.equal(calls[1].body instanceof FormData, true);
 
-    // A complete explicit server credential tuple must win over a stale CLOUDINARY_URL.
-    process.env.CLOUDINARY_CLOUD_NAME = 'explicit-cloud';
-    process.env.CLOUDINARY_API_KEY = 'explicit-key';
-    process.env.CLOUDINARY_API_SECRET = 'explicit-secret';
-    const explicitCredentialsCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
-    const explicitCleanup = await persistCampaignCreative(explicitCredentialsCreative);
-    assert.equal(calls[2].url.includes('/v1_1/explicit-cloud/image/upload'), true);
-    const explicitForm = calls[2].body as FormData;
-    const explicitPublicId = String(explicitForm.get('public_id'));
-    const explicitTimestamp = String(explicitForm.get('timestamp'));
-    const explicitSignature = createHash('sha1')
-      .update(`public_id=${explicitPublicId}&timestamp=${explicitTimestamp}explicit-secret`)
+    // Match the previously working reference: CLOUDINARY_URL is the complete
+    // credential tuple and takes precedence over any individual variables.
+    process.env.CLOUDINARY_CLOUD_NAME = 'other-cloud';
+    process.env.CLOUDINARY_API_KEY = 'other-key';
+    process.env.CLOUDINARY_API_SECRET = 'other-secret';
+    const urlPriorityCreative = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const urlPriorityCleanup = await persistCampaignCreative(urlPriorityCreative);
+    assert.equal(calls[2].url.includes('/v1_1/demo-cloud/image/upload'), true);
+    const urlPriorityForm = calls[2].body as FormData;
+    const urlPriorityPublicId = String(urlPriorityForm.get('public_id'));
+    const urlPriorityTimestamp = String(urlPriorityForm.get('timestamp'));
+    const urlPrioritySignature = createHash('sha1')
+      .update(`public_id=${urlPriorityPublicId}&timestamp=${urlPriorityTimestamp}test/secret`)
       .digest('hex');
-    assert.equal(explicitForm.get('api_key'), 'explicit-key');
-    assert.equal(explicitForm.get('signature'), explicitSignature);
-    await explicitCleanup?.();
+    assert.equal(urlPriorityForm.get('api_key'), 'test-key');
+    assert.equal(urlPriorityForm.get('signature'), urlPrioritySignature);
+    await urlPriorityCleanup?.();
 
     // Invalid inline content is rejected before any network call.
     const beforeInvalid = calls.length;

@@ -377,7 +377,29 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             .filter((feature: any) => Number.isSafeInteger(feature.pricePkr) && feature.pricePkr > 0)
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 
-          const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]);
+          const applyCentralPackageDiscount = (pkg: any) => {
+            const featureIds = Array.isArray(pkg.featureIds) ? pkg.featureIds : [];
+            const discountService = featureIds.length === 1 && featureIds[0] === 'early_access' ? 'earlyAccess' : 'subscriptions';
+            const discountConfig = res.pricing.paidServiceDiscounts;
+            const serviceConfig = discountConfig?.services?.[discountService];
+            const originalPrice = Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0);
+            const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
+            const legacyDiscount = originalPrice - legacyFinalPrice;
+            const percent = discountConfig?.enabled === true && serviceConfig?.enabled === true
+              ? Math.min(100, Math.max(0, Number(serviceConfig.percent) || 0))
+              : 0;
+            const centralDiscount = Math.round(originalPrice * percent / 100);
+            const adminDiscountApplied = centralDiscount > legacyDiscount;
+            const discountAmount = Math.min(originalPrice, Math.max(legacyDiscount, centralDiscount));
+            return {
+              ...pkg,
+              pricePkr: Math.max(0, originalPrice - discountAmount),
+              undiscountedPricePkr: originalPrice,
+              adminDiscountPercent: adminDiscountApplied ? percent : 0,
+              adminDiscountAmountPkr: adminDiscountApplied ? centralDiscount : 0
+            };
+          };
+          const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]).map(applyCentralPackageDiscount);
           setPackages(availablePackages);
           const resolvedAvailability = resolveModalChannelAvailability(res.pricing, channelAvailability);
           const targetPool = filterAdminEligiblePackages(availablePackages, res.pricing, resolvedAvailability);
@@ -566,7 +588,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             badge: String(preset.badge || ''),
             unit: String(preset.unit),
             value: Number(preset.value || 1),
-            pricePkr: calc.totalCostPkr,
+            pricePkr: calc.finalPrice,
+            originalPricePkr: calc.totalCostPkr,
+            discountAmountPkr: calc.discountAmount || 0,
+            discountPercent: calc.discountPercent || 0,
             isFreeOverride: Boolean(calc.isFreeOverride)
           };
         });
@@ -1463,7 +1488,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     );
     const activeMatch = findActiveMatchForPackage(pkg, activeSnapshot);
     const hasSaving =
-      Number(pkg.bundleDiscountPercent || 0) > 0 && Number(pkg.undiscountedPricePkr || 0) > price;
+      (Number(pkg.bundleDiscountPercent || 0) > 0 || Number(pkg.adminDiscountPercent || 0) > 0) && Number(pkg.undiscountedPricePkr || 0) > price;
     const featureLines: string[] = getResolvedPackageFeatureLines(pkg, pricingData);
     const coversWithWallet = Boolean(currentUser?.id && safeWalletBalance >= price);
 
@@ -1528,7 +1553,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           {hasSaving && (
             <div className="text-[10px] sm:text-[11px] text-emerald-300 tabular-nums font-semibold">
               Save PKR {(Number(pkg.undiscountedPricePkr) - price).toLocaleString()} (
-              {Number(pkg.bundleDiscountPercent)}% bundle discount)
+              {Number(pkg.adminDiscountPercent || pkg.bundleDiscountPercent || 0)}% discount)
             </div>
           )}
 

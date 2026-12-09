@@ -60,7 +60,6 @@ export async function persistCampaignCreative(
   }
 
   const publicId = `hybrid_job_portal/campaigns/${randomUUID()}`;
-  const timestamp = Math.floor(Date.now() / 1000);
   const form = new FormData();
   form.append('file', new Blob([imageBuffer], { type: mimeType }), `campaign${extension}`);
   form.append('public_id', publicId);

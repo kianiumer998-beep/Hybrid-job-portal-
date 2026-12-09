@@ -1227,6 +1227,15 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     const existingAd = await AdRepository.getByIdAsync(String(req.params.id));
     if (!existingAd) return res.status(404).json({ success: false, message: 'Campaign not found.' });
 
+    const pendingSettlement = existingAd.reviewSettlement;
+    if (pendingSettlement?.state === 'PROCESSING' && pendingSettlement.action !== action) {
+      return res.status(409).json({
+        success: false,
+        reviewSettlementPending: true,
+        message: 'A previous campaign review action has an unresolved payment settlement. Retry the same action or complete finance reconciliation before choosing a different action.'
+      });
+    }
+
     // Repeated approval must never restart or extend an already-approved campaign's paid duration.
     if (action === 'approve' && existingAd.status === 'active' && existingAd.approvalStatus === 'Approved') {
       return res.json({
@@ -1289,7 +1298,31 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
     }
 
     let settlement: any = null;
-    if (hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0) {
+    const settlementRequired = Boolean(hasLinkedPayment && existingAd.paymentStatus !== 'Exempt' && amount > 0);
+    const reviewOperation = settlementRequired ? {
+      state: 'PROCESSING',
+      action,
+      paymentId: linkedPaymentId,
+      requestedBy: req.user?.name || role || 'Administrator',
+      requestedAt: new Date().toISOString(),
+      reason: typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : undefined
+    } : null;
+
+    // Persist a durable review intent before moving escrow. If the process stops after
+    // settlement but before the final campaign update, the pending marker remains visible
+    // to administrators and the same action can be retried idempotently.
+    if (reviewOperation) {
+      const marked = await AdRepository.updateAsync(String(req.params.id), { reviewSettlement: reviewOperation });
+      if (!marked) {
+        return res.status(503).json({
+          success: false,
+          reviewSettlementPending: false,
+          message: 'Campaign review intent could not be saved. No payment settlement was attempted.'
+        });
+      }
+    }
+
+    if (settlementRequired) {
       settlement = await PaymentRepository.resolveAdvertisementEscrow(
         linkedPaymentId,
         action as 'approve' | 'refund',
@@ -1322,7 +1355,13 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         scheduledStartAt: approvedSchedule.startAt,
         // Paid duration begins at the allocated slot, including when capacity requires queuing.
         scheduledEndAt: approvedSchedule.endAt,
-        rejectionReason: undefined
+        rejectionReason: undefined,
+        ...(reviewOperation ? { reviewSettlement: {
+          ...reviewOperation,
+          state: 'COMPLETED',
+          completedAt: new Date().toISOString(),
+          settlementReferenceId: settlement?.refundReferenceId || settlement?.transaction?.id || undefined
+        } } : {})
       };
     } else {
       updates = {
@@ -1333,12 +1372,50 @@ adRouter.patch('/:id/review', requireAuth, async (req: any, res) => {
         rejectionReason: typeof req.body?.reason === 'string' && req.body.reason.trim()
           ? req.body.reason.trim().slice(0, 1000)
           : 'Rejected by administrator',
-        rejectedAt: timestamp
+        rejectedAt: timestamp,
+        ...(reviewOperation ? { reviewSettlement: {
+          ...reviewOperation,
+          state: 'COMPLETED',
+          completedAt: new Date().toISOString(),
+          settlementReferenceId: settlement?.refundReferenceId || settlement?.transaction?.id || undefined
+        } } : {})
       };
     }
 
-    let updated = await AdRepository.updateAsync(String(req.params.id), updates);
-    if (!updated) return res.status(404).json({ success: false, message: 'Campaign could not be updated.' });
+    let updated: any = null;
+    try {
+      updated = await AdRepository.updateAsync(String(req.params.id), updates);
+    } catch (updateError: any) {
+      if (settlement) {
+        console.error('[Campaign Review] Payment settled but campaign finalization is pending reconciliation:', {
+          campaignId: String(req.params.id),
+          action,
+          paymentId: linkedPaymentId,
+          errorName: String(updateError?.name || 'Error')
+        });
+        return res.status(503).json({
+          success: false,
+          settlementConfirmed: true,
+          reviewSettlementPending: true,
+          transaction: settlement.transaction,
+          refundReferenceId: settlement.refundReferenceId,
+          message: 'Payment settlement was confirmed, but the campaign status update is pending. Do not pay again. Retry the same review action or contact finance with this campaign ID.'
+        });
+      }
+      throw updateError;
+    }
+    if (!updated) {
+      return res.status(settlement ? 503 : 404).json({
+        success: false,
+        settlementConfirmed: Boolean(settlement),
+        reviewSettlementPending: Boolean(settlement),
+        transaction: settlement?.transaction,
+        refundReferenceId: settlement?.refundReferenceId,
+        message: settlement
+          ? 'Payment settlement was confirmed, but campaign status update is pending. Do not pay again; retry the same review action or contact finance.'
+          : 'Campaign could not be updated.'
+      });
+    }
     if (action === 'refund' && existingAd.subscriptionCreditRedemption && !existingAd.subscriptionCreditRedemption.creditRestoredAt) {
       const redemption = existingAd.subscriptionCreditRedemption;
       const restored = await SubscriptionUsageRepository.restoreCampaignCredit(

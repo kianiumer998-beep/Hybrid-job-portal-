@@ -46,8 +46,8 @@ function getCampaignCloudinaryCredentialCandidates(): CampaignCloudinaryCredenti
       const parsed = new URL(cloudinaryUrl);
       add({
         cloudName: parsed.hostname.trim(),
-        apiKey: decodeCloudinaryUrlCredential(parsed.username),
-        apiSecret: decodeCloudinaryUrlCredential(parsed.password),
+        apiKey: cleanCloudinaryEnvValue(decodeCloudinaryUrlCredential(parsed.username)),
+        apiSecret: cleanCloudinaryEnvValue(decodeCloudinaryUrlCredential(parsed.password)),
         source: 'CLOUDINARY_URL'
       });
     } catch {

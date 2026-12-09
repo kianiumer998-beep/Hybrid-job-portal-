@@ -40,8 +40,14 @@ jobs:
         run: bun run test:paid-service-discounts
       - name: Existing ad pricing regression tests
         run: bun run test:ad-pricing
+      - name: Ad campaign escrow regression tests
+        run: bun run test:ad-purchase-escrow
+      - name: Ad campaign reliability regression tests
+        run: bun run test:ad-reliability
       - name: Subscription regression tests
         run: bun run test:subscription
+      - name: Early Access regression tests
+        run: bun run test:early-access
       - name: Paid job escrow regression tests
         run: bun run test:job-purchase-escrow
       - name: Production build

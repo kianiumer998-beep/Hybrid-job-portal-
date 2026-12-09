@@ -1864,6 +1864,8 @@ export class PricingRepository {
       return {
         basePrice: 0,
         addonsTotal: 0,
+        originalPrice: 0,
+        discountPercent: 0,
         discountAmount: 0,
         finalPrice: 0,
         currency,

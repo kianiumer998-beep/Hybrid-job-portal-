@@ -2602,7 +2602,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                             value={cat.discountPercent || 0}
                             onChange={(e) =>
                               handleUpdateCategoryFee(cat.categoryId, {
-                                discountPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0))
+                                discountPercent: Math.max(0, Math.min(99, Number(e.target.value) || 0))
                               })
                             }
                             className="w-14 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-right font-mono text-xs text-amber-400"
@@ -3171,12 +3171,12 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             <div className="text-sm font-bold text-indigo-200">Bulk Discount</div>
             <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
               <label className="flex-1 text-xs text-slate-400">Discount percentage (0–100%)
-                <input type="number" min="0" max="99" step="0.5" value={pricing.paidServiceDiscounts?.bulkPercent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), bulkPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
+                <input type="number" min="0" max="99" step="0.5" value={pricing.paidServiceDiscounts?.bulkPercent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), bulkPercent: Math.max(0, Math.min(99, Number(e.target.value) || 0)) } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
               </label>
               <button type="button" onClick={() => setPricing((prev: any) => {
                 const current = prev.paidServiceDiscounts || {};
                 const services = current.services || {};
-                const next = Object.fromEntries(['jobPosting','advertisement','subscriptions','cvBuilder','earlyAccess','addons'].map((key) => [key, { ...(services[key] || {}), enabled: true, percent: Math.max(0, Math.min(100, Number(current.bulkPercent) || 0)) }]));
+                const next = Object.fromEntries(['jobPosting','advertisement','subscriptions','cvBuilder','earlyAccess','addons'].map((key) => [key, { ...(services[key] || {}), enabled: true, percent: Math.max(0, Math.min(99, Number(current.bulkPercent) || 0)) }]));
                 return { ...prev, paidServiceDiscounts: { ...current, enabled: true, services: next } };
               })} className="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-4 py-2.5 text-xs font-black text-white">Apply to All Services</button>
             </div>
@@ -3199,7 +3199,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                     <input aria-label={`Enable ${item.label} discount`} type="checkbox" checked={service.enabled === true} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), enabled: e.target.checked } } } }))} className="h-4 w-4 shrink-0" />
                   </div>
                   <label className="block text-xs text-slate-400">Discount percentage
-                    <div className="mt-1 flex items-center gap-2"><input type="number" min="0" max="99" step="0.5" value={service.percent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), percent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white" /><span className="text-slate-500">%</span></div>
+                    <div className="mt-1 flex items-center gap-2"><input type="number" min="0" max="99" step="0.5" value={service.percent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), percent: Math.max(0, Math.min(99, Number(e.target.value) || 0)) } } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white" /><span className="text-slate-500">%</span></div>
                   </label>
                 </div>
               );

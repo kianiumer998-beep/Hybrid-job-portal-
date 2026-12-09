@@ -89,6 +89,9 @@ async function run() {
 
     // Missing Cloudinary configuration fails safely; base64 is not silently persisted.
     delete process.env.CLOUDINARY_URL;
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+    delete process.env.CLOUDINARY_API_KEY;
+    delete process.env.CLOUDINARY_API_SECRET;
     const noConfig = { imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
     await assert.rejects(() => persistCampaignCreative(noConfig), (error: any) => error.statusCode === 503);
 

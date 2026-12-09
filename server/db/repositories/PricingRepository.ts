@@ -2127,24 +2127,29 @@ export class PricingRepository {
     }
 
     const legacyFinalPrice = Math.max(0, subtotal - discountAmount);
-    const resolvedDiscount = this.resolvePaidServiceDiscount(pricing, 'jobPosting', subtotal, legacyFinalPrice);
-    if (resolvedDiscount.centralApplied) {
+    const jobCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'jobPosting', subtotal);
+    const addonCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'addons', addonsTotal);
+    const bestCentralDiscount = Math.max(jobCentralDiscount.discountAmount, addonCentralDiscount.discountAmount);
+    const centralApplied = bestCentralDiscount > discountAmount;
+    const effectiveDiscountAmount = Math.min(subtotal, Math.max(discountAmount, bestCentralDiscount));
+    const effectiveDiscountPercent = subtotal > 0 ? Math.round((effectiveDiscountAmount / subtotal) * 10000) / 100 : 0;
+    if (centralApplied) {
       for (let i = breakdown.length - 1; i >= 0; i--) {
         if (/Category Discount|Site-Wide Promotional Markdown/.test(String(breakdown[i]?.name || ''))) breakdown.splice(i, 1);
       }
-      if (resolvedDiscount.discountAmount > 0) {
-        const pct = resolvedDiscount.discountPercent;
-        breakdown.push({ name: `Central Paid-Service Discount (${pct}% Off)`, amount: -resolvedDiscount.discountAmount });
+      if (effectiveDiscountAmount > 0) {
+        const sourceLabel = addonCentralDiscount.discountAmount > jobCentralDiscount.discountAmount ? 'Paid Add-on' : 'Job Posting';
+        breakdown.push({ name: `Central ${sourceLabel} Discount (${effectiveDiscountPercent}% effective)`, amount: -effectiveDiscountAmount });
       }
     }
-    discountAmount = resolvedDiscount.discountAmount;
-    const finalPrice = resolvedDiscount.finalPrice;
+    discountAmount = effectiveDiscountAmount;
+    const finalPrice = Math.max(0, subtotal - discountAmount);
 
     return {
       basePrice,
       addonsTotal,
       originalPrice: subtotal,
-      discountPercent: resolvedDiscount.discountPercent,
+      discountPercent: effectiveDiscountPercent,
       discountAmount,
       finalPrice,
       currency,

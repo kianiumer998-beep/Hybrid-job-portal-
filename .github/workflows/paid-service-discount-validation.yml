@@ -1,0 +1,48 @@
+name: Paid Service Discount Validation
+
+on:
+  push:
+    branches:
+      - feat/centralized-paid-service-discounts-from-latest-2026-12-09
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "server/db/repositories/PricingRepository.ts"
+      - "server/routes/transactionRoutes.ts"
+      - "server/tests/paid_service_discount_tests.ts"
+      - "src/components/CvDesignCheckoutModal.tsx"
+      - "src/components/SubscriptionModal.tsx"
+      - "src/components/admin/AdminPricingController.tsx"
+      - "src/components/ads/UserCampaignHub.tsx"
+      - "package.json"
+      - "bun.lock"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-paid-discounts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bun run lint
+      - name: Central paid-service discount tests
+        run: bun run test:paid-service-discounts
+      - name: Existing ad pricing regression tests
+        run: bun run test:ad-pricing
+      - name: Subscription regression tests
+        run: bun run test:subscription
+      - name: Paid job escrow regression tests
+        run: bun run test:job-purchase-escrow
+      - name: Production build
+        run: bun run build

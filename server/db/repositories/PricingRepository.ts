@@ -1805,6 +1805,38 @@ export class PricingRepository {
    * Calculates job posting price server-side using authoritative configuration.
    * Enforces plan enable/disable flags, category resolution, exemptions, add-ons, and discount safety.
    */
+  /**
+   * Applies the centralized service discount without stacking it on top of an
+   * existing service/package discount. The larger single discount wins.
+   */
+  static resolvePaidServiceDiscount(
+    pricing: any,
+    service: 'jobPosting' | 'advertisement' | 'subscriptions' | 'cvBuilder' | 'earlyAccess' | 'addons',
+    originalPrice: number,
+    existingFinalPrice?: number
+  ): { originalPrice: number; discountAmount: number; finalPrice: number; discountPercent: number; centralApplied: boolean } {
+    const base = Math.max(0, Number(originalPrice) || 0);
+    const existingFinal = Number.isFinite(Number(existingFinalPrice))
+      ? Math.max(0, Math.min(base, Number(existingFinalPrice)))
+      : base;
+    const existingDiscount = Math.max(0, base - existingFinal);
+    const config = pricing?.paidServiceDiscounts;
+    const serviceConfig = config?.services?.[service];
+    const percent = config?.enabled === true && serviceConfig?.enabled === true
+      ? Math.min(100, Math.max(0, Number(serviceConfig.percent) || 0))
+      : 0;
+    const centralDiscount = Math.round(base * percent / 100);
+    const centralApplied = centralDiscount > existingDiscount;
+    const discountAmount = Math.min(base, Math.max(existingDiscount, centralDiscount));
+    return {
+      originalPrice: base,
+      discountAmount,
+      finalPrice: Math.max(0, base - discountAmount),
+      discountPercent: base > 0 ? Math.round((discountAmount / base) * 10000) / 100 : 0,
+      centralApplied
+    };
+  }
+
   static async calculateJobPostingPrice(req: JobPriceCalculationRequest): Promise<{
     basePrice: number;
     addonsTotal: number;
@@ -2092,11 +2124,25 @@ export class PricingRepository {
       breakdown.push({ name: `Site-Wide Promotional Markdown (${globalDiscount}% Off)`, amount: -globalDiscountAmt });
     }
 
-    const finalPrice = Math.max(0, subtotal - discountAmount);
+    const legacyFinalPrice = Math.max(0, subtotal - discountAmount);
+    const resolvedDiscount = this.resolvePaidServiceDiscount(pricing, 'jobPosting', subtotal, legacyFinalPrice);
+    if (resolvedDiscount.centralApplied) {
+      for (let i = breakdown.length - 1; i >= 0; i--) {
+        if (/Category Discount|Site-Wide Promotional Markdown/.test(String(breakdown[i]?.name || ''))) breakdown.splice(i, 1);
+      }
+      if (resolvedDiscount.discountAmount > 0) {
+        const pct = resolvedDiscount.discountPercent;
+        breakdown.push({ name: `Central Paid-Service Discount (${pct}% Off)`, amount: -resolvedDiscount.discountAmount });
+      }
+    }
+    discountAmount = resolvedDiscount.discountAmount;
+    const finalPrice = resolvedDiscount.finalPrice;
 
     return {
       basePrice,
       addonsTotal,
+      originalPrice: subtotal,
+      discountPercent: resolvedDiscount.discountPercent,
       discountAmount,
       finalPrice,
       currency,
@@ -2336,6 +2382,9 @@ export class PricingRepository {
     const breakdown: Array<{ name: string; amount: number }> = [];
     const placementLabel = getPlacementDisplayName(resolvedPlacement);
     const subtotal = Math.max(0, calc.totalCostPkr - calc.smsFee);
+    const adDiscount = calc.isFreeOverride
+      ? { originalPrice: calc.totalCostPkr, discountAmount: 0, finalPrice: 0, discountPercent: 0, centralApplied: false }
+      : this.resolvePaidServiceDiscount(pricing, 'advertisement', calc.totalCostPkr);
 
     if (calc.isFreeOverride) {
       breakdown.push({
@@ -2379,9 +2428,14 @@ export class PricingRepository {
       fixedPriceOverridePkr: calc.fixedPriceOverridePkr,
       percentageUpliftPercent: calc.percentageUpliftPercent,
       totalCostPkr: calc.totalCostPkr,
-      finalPrice: calc.totalCostPkr,
+      originalPrice: calc.totalCostPkr,
+      discountPercent: adDiscount.discountPercent,
+      discountAmount: adDiscount.discountAmount,
+      finalPrice: adDiscount.finalPrice,
       currency,
-      breakdown
+      breakdown: adDiscount.discountAmount > 0
+        ? [...breakdown, { name: `Central Paid-Service Discount (${adDiscount.discountPercent}% Off)`, amount: -adDiscount.discountAmount }]
+        : breakdown
     };
   }
 }

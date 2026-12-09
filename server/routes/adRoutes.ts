@@ -11,6 +11,28 @@ export const adRouter = Router();
 const activeAdCreationLocks = new Set<string>();
 const activePlacementCreationLocks = new Set<string>();
 
+async function enforcePromotionalDiscountForCampaign(adData: Record<string, any>): Promise<void> {
+  const pricing = await PricingRepository.get();
+  const contentMode = pricing?.campaignCustomizationConfig?.placementCardSettings?.['promo-discount-banner']?.contentMode;
+
+  // Image-only creatives carry the offer in the uploaded artwork; no separate
+  // numeric discount field is collected or required for this configured mode.
+  if (contentMode === 'image-only') {
+    delete adData.discountPercent;
+    delete adData.promoCode;
+    return;
+  }
+
+  const discountPercent = Number(adData.discountPercent);
+  if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
+    const discountErr: any = new Error('Promotional discount must be a whole number between 1 and 100.');
+    discountErr.statusCode = 400;
+    throw discountErr;
+  }
+  adData.discountPercent = discountPercent;
+  if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
+}
+
 type CampaignTextLimitKey = 'headline' | 'bodyText' | 'badgeText' | 'ctaText';
 
 async function enforceConfiguredCampaignTextLimits(
@@ -557,13 +579,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             }
           }
           if (campaignCalc.placement === 'promo-discount-banner') {
-            const discountPercent = Number(adData.discountPercent);
-            if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
-              const discountErr: any = new Error('Promotional discount must be a whole number between 1 and 100.');
-              discountErr.statusCode = 400; throw discountErr;
-            }
-            adData.discountPercent = discountPercent;
-            if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
+            await enforcePromotionalDiscountForCampaign(adData);
           }
 
           campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
@@ -940,14 +956,7 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
             }
           }
           if (calc.placement === 'promo-discount-banner') {
-            const discountPercent = Number(adData.discountPercent);
-            if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
-              const discountErr: any = new Error('Promotional discount must be a whole number between 1 and 100.');
-              discountErr.statusCode = 400;
-              throw discountErr;
-            }
-            adData.discountPercent = discountPercent;
-            if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
+            await enforcePromotionalDiscountForCampaign(adData);
           }
 
           if (!isAdmin) {

@@ -250,8 +250,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formBadgeText, setFormBadgeText] = useState<string>('Featured Partner');
   const [formTheme, setFormTheme] = useState<AdTheme>('indigo');
   const [formDismissable, setFormDismissable] = useState<boolean>(true);
-  const [formDiscountPercent, setFormDiscountPercent] = useState<number>(10);
-  const [formPromoCode, setFormPromoCode] = useState<string>('');
   
   // SMS specific
   const [formSmsSenderId, setFormSmsSenderId] = useState<string>('HybridJobs');
@@ -583,11 +581,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       failValidation('All slots for this placement are currently reserved. Please try again later.');
       return;
     }
-    if (allowsCampaignText && formPlacement === 'promo-discount-banner' && (!Number.isInteger(formDiscountPercent) || formDiscountPercent < 1 || formDiscountPercent > 100)) {
-      failValidation('Please enter a discount between 1% and 100% for this promotional banner.');
-      return;
-    }
-
     if (formPlacement === 'top-header-mini-bar' && formCtaUrl.trim() && !/^(https?:\/\/|#)/i.test(formCtaUrl.trim())) {
       failValidation('Mini Bar destination must be a valid http(s) URL or an internal # route.');
       return;
@@ -664,8 +657,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
         : (formCtaText.trim() || undefined),
       ctaUrl: !allowsCampaignText && formPlacement !== 'top-header-mini-bar' ? undefined : (formCtaUrl.trim() || undefined),
       badgeText: allowsCampaignText ? (formBadgeText.trim() || undefined) : undefined,
-      discountPercent: allowsCampaignText && formPlacement === 'promo-discount-banner' ? formDiscountPercent : undefined,
-      promoCode: formPlacement === 'promo-discount-banner' ? formPromoCode.trim().slice(0, 40) || undefined : undefined,
       theme: formTheme,
       dismissable: formDismissable,
       smsSenderId: formType === 'sms' ? formSmsSenderId : undefined,
@@ -2122,35 +2113,6 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>}
-
-                  {allowsCampaignText && formPlacement === 'promo-discount-banner' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-300">Discount (%) *</label>
-                        <input
-                          type="number"
-                          required
-                          min="1"
-                          max="100"
-                          step="1"
-                          value={formDiscountPercent}
-                          onChange={(e) => setFormDiscountPercent(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-300">Promo Code (Optional)</label>
-                        <input
-                          type="text"
-                          maxLength={40}
-                          value={formPromoCode}
-                          onChange={(e) => setFormPromoCode(e.target.value.slice(0, 40))}
-                          placeholder="e.g. SAVE20"
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                  )}
 
                   {formPlacement === 'top-header-mini-bar' ? (
                     <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400">

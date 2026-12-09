@@ -135,7 +135,7 @@ export async function persistCampaignCreative(
         `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
         {
           method: 'POST',
-          headers: { Authorization: `Basic ${Buffer.from(`${uploadConfig.apiKey}:${uploadConfig.apiSecret}`).toString('base64')}` },
+          headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` },
           body: form,
           signal: AbortSignal.timeout(20000)
         }
@@ -207,7 +207,7 @@ export async function persistCampaignCreative(
     deleteForm.append('public_id', publicId);
     const response = await fetch(
       `https://api.cloudinary.com/v1_1/${uploadConfig.cloudName}/image/destroy`,
-      { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` }, body: deleteForm, signal: AbortSignal.timeout(15000) }
+      { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${uploadConfig.apiKey}:${uploadConfig.apiSecret}`).toString('base64')}` }, body: deleteForm, signal: AbortSignal.timeout(15000) }
     );
     const result: any = await response.json().catch(() => null);
     if (!response.ok || !['ok', 'not found'].includes(String(result?.result || '').toLowerCase())) {

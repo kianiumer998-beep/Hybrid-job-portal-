@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { api } from '../../services/api';
 import { 
   Advertisement, 
   AdType, 
@@ -147,6 +148,17 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'my-campaigns' | 'create' | 'wallet'>(initialSubTab);
   const [bannerNotice, setBannerNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [paidServiceDiscounts, setPaidServiceDiscounts] = useState<any>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.pricing.get().then((res) => {
+      if (active && res?.success) setPaidServiceDiscounts(res.pricing?.paidServiceDiscounts || null);
+    }).catch(() => {
+      if (active) setPaidServiceDiscounts(null);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -328,7 +340,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const { unit: resolvedDurationUnit, value: resolvedDurationValue } = getResolvedDuration();
 
   // Compute live price
-  const costCalculation = calculateCampaignCost(
+  const rawCostCalculation = calculateCampaignCost(
     pricingConfig,
     resolvedDurationUnit,
     resolvedDurationValue,
@@ -340,6 +352,18 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       durationPresetId: selectedDurationId
     }
   );
+  const adDiscountConfig = paidServiceDiscounts?.services?.advertisement;
+  const adDiscountPercent = paidServiceDiscounts?.enabled === true && adDiscountConfig?.enabled === true && !rawCostCalculation.isFreeOverride
+    ? Math.min(100, Math.max(0, Number(adDiscountConfig.percent) || 0))
+    : 0;
+  const adDiscountAmount = Math.min(rawCostCalculation.totalCostPkr, Math.round(rawCostCalculation.totalCostPkr * adDiscountPercent / 100));
+  const costCalculation = {
+    ...rawCostCalculation,
+    originalPrice: rawCostCalculation.totalCostPkr,
+    discountPercent: adDiscountAmount > 0 ? adDiscountPercent : 0,
+    discountAmount: adDiscountAmount,
+    totalCostPkr: Math.max(0, rawCostCalculation.totalCostPkr - adDiscountAmount)
+  };
 
   const walletBalance =
     typeof currentUser.walletBalance === 'number' && Number.isFinite(currentUser.walletBalance)
@@ -2360,9 +2384,10 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     <Receipt className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>Estimated Fee Calculation</span>
                   </div>
-                  <div className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
-                    PKR {costCalculation.totalCostPkr.toLocaleString()}
-                  </div>
+                  <div className="text-right">
+                     {costCalculation.discountAmount > 0 && <div className="text-[10px] text-slate-500 line-through">PKR {costCalculation.originalPrice.toLocaleString()}</div>}
+                     <div className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">PKR {costCalculation.totalCostPkr.toLocaleString()}</div>
+                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 pt-2 border-t border-slate-800/80 font-mono tabular-nums">

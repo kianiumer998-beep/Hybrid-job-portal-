@@ -384,6 +384,9 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
     // or persisted as part of a campaign document.
     delete adData.isOwnedByCurrentUser;
     delete adData.reviewSettlement;
+    delete adData.campaignCreativePublicId;
+    delete adData.campaignCreativeCloudName;
+    delete adData.campaignCreativeManaged;
     if (String(adData.placement || '') === 'top-header-mini-bar') {
       const submittedImage = [adData.imageUrl, adData.image, adData.imageData, adData.imageBase64, adData.creativeImage]
         .some((value) => typeof value === 'string' && value.trim().length > 0);
@@ -1522,8 +1525,11 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
       delete rawBody.imageUrl;
     }
     const updates = rawBody;
-    // Review settlement state is server-owned and may only be changed by the review workflow.
+    // Storage and review metadata are server-owned; clients cannot nominate assets for deletion.
     delete updates.reviewSettlement;
+    delete updates.campaignCreativePublicId;
+    delete updates.campaignCreativeCloudName;
+    delete updates.campaignCreativeManaged;
     // Compare only actual changes. Admin campaign records can legitimately carry a
     // legacy/manual "Paid" label without a wallet Purchase ID; creative-only edits
     // (for example, correcting the title) must not be blocked by finance validation.
@@ -1718,6 +1724,14 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
 
     await enforceConfiguredCampaignTextLimits(safeUpdates, Object.keys(safeUpdates));
 
+    const incomingImageWasChanged = Object.prototype.hasOwnProperty.call(safeUpdates, 'imageUrl') &&
+      String(safeUpdates.imageUrl || '').trim() !== String(existingAd.imageUrl || '').trim();
+    if (incomingImageWasChanged && !String(safeUpdates.imageUrl || '').trim().startsWith('data:')) {
+      delete safeUpdates.campaignCreativePublicId;
+      delete safeUpdates.campaignCreativeCloudName;
+      delete safeUpdates.campaignCreativeManaged;
+    }
+
     if (effectivePlacement !== 'top-header-mini-bar') {
       // Offload inline base64 creative images to Cloudinary before Mongo persistence so
       // admin campaign edits cannot write multi-megabyte data URIs into MongoDB.
@@ -1742,10 +1756,13 @@ adRouter.put('/:id', requireAuth, async (req: any, res) => {
     }
     campaignUpdated = true;
 
-    const previousCreativeUrl = String(existingAd.imageUrl || '').trim();
-    const currentCreativeUrl = String(updated.imageUrl || '').trim();
-    if (previousCreativeUrl && previousCreativeUrl !== currentCreativeUrl) {
-      const removed = await deleteManagedCampaignCreative(previousCreativeUrl).catch(() => false);
+    const previousCreativePublicId = String(existingAd.campaignCreativePublicId || '').trim();
+    const currentCreativePublicId = String(updated.campaignCreativePublicId || '').trim();
+    if (previousCreativePublicId && previousCreativePublicId !== currentCreativePublicId) {
+      const removed = await deleteManagedCampaignCreative(
+        previousCreativePublicId,
+        String(existingAd.campaignCreativeCloudName || '')
+      ).catch(() => false);
       if (!removed) {
         console.warn('[Ad Campaign] Previous managed creative cleanup was not confirmed after update:', String(existingAd.id));
       }
@@ -1848,9 +1865,15 @@ adRouter.delete('/:id', requireAuth, async (req: any, res) => {
     if (!deleted) {
       return res.status(404).json({ success: false, message: 'Ad not found.' });
     }
-    const deletedCreative = await deleteManagedCampaignCreative(String(existingAd.imageUrl || '')).catch(() => false);
-    if (!deletedCreative && existingAd.imageUrl) {
-      console.warn('[Ad Campaign] Managed creative cleanup was not confirmed after campaign deletion:', String(existingAd.id));
+    const managedPublicId = String(existingAd.campaignCreativePublicId || '').trim();
+    if (managedPublicId) {
+      const deletedCreative = await deleteManagedCampaignCreative(
+        managedPublicId,
+        String(existingAd.campaignCreativeCloudName || '')
+      ).catch(() => false);
+      if (!deletedCreative) {
+        console.warn('[Ad Campaign] Managed creative cleanup was not confirmed after campaign deletion:', String(existingAd.id));
+      }
     }
     res.json({ success: true, message: 'Advertisement deleted.' });
   } catch (err: any) {

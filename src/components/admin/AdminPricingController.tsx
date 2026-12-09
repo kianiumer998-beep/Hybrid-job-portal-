@@ -1580,7 +1580,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                     <input
                       type="number"
                       min="1"
-                      max="100"
+                      max="99"
                       value={pricing.earlyAccess?.maxJobs ?? 10}
                       onChange={(e) => setPricing((prev: any) => ({ ...prev, earlyAccess: { ...prev.earlyAccess, maxJobs: Math.max(1, Math.min(100, Math.floor(Number(e.target.value) || 1))) } }))}
                       className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-bold text-xs sm:text-sm focus:border-emerald-500/60 focus:outline-none"
@@ -2426,7 +2426,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                                 onChange={(e) =>
                                   updateEarlyAccessPackageById(pkg.id, (cur) => ({
                                     ...cur,
-                                    bundleDiscountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                                    bundleDiscountPercent: Math.min(99, Math.max(0, Number(e.target.value) || 0))
                                   }))
                                 }
                                 className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono tabular-nums font-bold text-xs"
@@ -2598,7 +2598,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                           <input
                             type="number"
                             min="0"
-                            max="100"
+                            max="99"
                             value={cat.discountPercent || 0}
                             onChange={(e) =>
                               handleUpdateCategoryFee(cat.categoryId, {
@@ -2793,10 +2793,10 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                       <input
                         type="number"
                         min="0"
-                        max="100"
+                        max="99"
                         value={Number(pricing.globalDiscount ?? pricing.jobPosting?.globalDiscount ?? 0)}
                         onChange={(e) => {
-                          const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                          const val = Math.min(99, Math.max(0, Number(e.target.value) || 0));
                           setPricing((prev: any) => ({
                             ...prev,
                             globalDiscount: val,
@@ -2811,7 +2811,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                   <input
                     type="range"
                     min="0"
-                    max="100"
+                    max="99"
                     step="5"
                     value={Number(pricing.globalDiscount ?? pricing.jobPosting?.globalDiscount ?? 0)}
                     onChange={(e) => {
@@ -3171,7 +3171,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             <div className="text-sm font-bold text-indigo-200">Bulk Discount</div>
             <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
               <label className="flex-1 text-xs text-slate-400">Discount percentage (0–100%)
-                <input type="number" min="0" max="100" step="0.5" value={pricing.paidServiceDiscounts?.bulkPercent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), bulkPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
+                <input type="number" min="0" max="99" step="0.5" value={pricing.paidServiceDiscounts?.bulkPercent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), bulkPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white" />
               </label>
               <button type="button" onClick={() => setPricing((prev: any) => {
                 const current = prev.paidServiceDiscounts || {};
@@ -3199,7 +3199,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                     <input aria-label={`Enable ${item.label} discount`} type="checkbox" checked={service.enabled === true} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), enabled: e.target.checked } } } }))} className="h-4 w-4 shrink-0" />
                   </div>
                   <label className="block text-xs text-slate-400">Discount percentage
-                    <div className="mt-1 flex items-center gap-2"><input type="number" min="0" max="100" step="0.5" value={service.percent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), percent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white" /><span className="text-slate-500">%</span></div>
+                    <div className="mt-1 flex items-center gap-2"><input type="number" min="0" max="99" step="0.5" value={service.percent ?? 0} onChange={(e) => setPricing((prev: any) => ({ ...prev, paidServiceDiscounts: { ...(prev.paidServiceDiscounts || {}), services: { ...(prev.paidServiceDiscounts?.services || {}), [item.key]: { ...(prev.paidServiceDiscounts?.services?.[item.key] || {}), percent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white" /><span className="text-slate-500">%</span></div>
                   </label>
                 </div>
               );

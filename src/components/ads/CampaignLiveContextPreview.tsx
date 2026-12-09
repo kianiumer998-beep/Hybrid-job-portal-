@@ -8,8 +8,12 @@ import {
   CampaignCustomizationConfig,
   getPlacementDisplayName,
   getPageDisplayName,
-  truncateDisplayWords
+  truncateDisplayWords,
+  PlacementImageLayoutKey,
+  resolvePlacementImageLayout,
+  resolvePlacementCardSettings
 } from '../../types/ad';
+import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
 import {
   Smartphone,
   Monitor,
@@ -48,6 +52,8 @@ export interface CampaignLiveContextPreviewProps {
   onSelectPreviewPage?: (page: string) => void;
   portalPages?: PortalPageConfig[];
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  placementImageLayouts?: CampaignCustomizationConfig['placementImageLayouts'];
+  placementCardSettings?: CampaignCustomizationConfig['placementCardSettings'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -66,7 +72,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   smsAudience: propSmsAudience,
   selectedPreviewPage: externalPreviewPage,
   onSelectPreviewPage,
-  textLimits
+  textLimits,
+  placementImageLayouts,
+  placementCardSettings
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -152,6 +160,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const hasRenderableImage = Boolean(imageUrl && imageUrl.trim() && failedImageUrl !== imageUrl);
+  const isVisualPlacement = ['top-header','feed-inline','popup-modal','toast-float','sidebar','promo-discount-banner','dynamic-announcement-card'].includes(placement);
+  const cardSettings = isVisualPlacement ? resolvePlacementCardSettings(placementCardSettings, placement as PlacementImageLayoutKey) : null;
+  const previewMinHeight = cardSettings ? (deviceViewport === 'mobile' ? cardSettings.mobileMinHeightPx : cardSettings.desktopMinHeightPx) : null;
 
   const getThemeClasses = () => {
     switch (theme) {
@@ -247,6 +258,66 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
     const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
 
+    // Use the exact Admin-saved image layout resolver and shared media frame
+    // for every image-based paid placement. Mini-bar and SMS remain text-only.
+    const imagePlacementKeys: PlacementImageLayoutKey[] = [
+      'top-header', 'feed-inline', 'popup-modal', 'toast-float',
+      'sidebar', 'promo-discount-banner', 'dynamic-announcement-card'
+    ];
+    if (imagePlacementKeys.includes(placement as PlacementImageLayoutKey)) {
+      const imagePlacement = placement as PlacementImageLayoutKey;
+      const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
+      const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden' && cardSettings?.contentMode !== 'text-only';
+      const showText = cardSettings?.contentMode !== 'image-only';
+      const isBackgroundLayout = imageLayout.layoutMode === 'background';
+      const content = (
+        <div className="relative z-10 flex-1 min-w-0 space-y-2 text-left">
+          {showText && <>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className={`text-[10px] font-bold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Campaign'}</span>
+            <span className="text-[10px] text-slate-400">Sponsored · {contextLabel}</span>
+          </div>
+          <h4 className="text-sm sm:text-base font-bold text-white leading-snug">{headline || 'Enter your campaign headline'}</h4>
+          <p className="text-xs text-slate-300 leading-relaxed">{bodyText || 'Your campaign description appears here.'}</p>
+          <button type="button" onClick={handleSimulateClick}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeStyle.btnBg}`}>
+            <span>{ctaText || 'Learn More'}</span><ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          </>}
+        </div>
+      );
+
+      return (
+        <div
+          id={`ad-live-preview-${placement}`}
+          className={`group relative isolate overflow-hidden rounded-xl border ${cardSettings?.contentMode === 'image-only' && cardSettings?.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          style={{ ...getSplitContainerVars(imageLayout.imagePercent), minHeight: previewMinHeight || undefined }}
+        >
+          {isBackgroundLayout && showImage && (
+            <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={imageLayout} />
+          )}
+          {isBackgroundLayout || imageLayout.layoutMode === 'hidden' ? (
+            content
+          ) : imageLayout.layoutMode === 'top' ? (
+            <div className="relative z-10 flex flex-col gap-3">
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
+              {content}
+            </div>
+          ) : (
+            <div className={`relative z-10 ${getPlacementContentRowClass(imageLayout.layoutMode, 'gap-3', 'items-center')}`}>
+              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
+              {content}
+            </div>
+          )}
+          {dismissable && (
+            <button type="button" onClick={() => setIsDismissedInPreview(true)}
+              className="absolute right-2 top-2 z-20 p-1 rounded-md bg-black/30 text-slate-300 hover:text-white"
+              aria-label="Dismiss campaign preview"><X className="w-3.5 h-3.5" /></button>
+          )}
+        </div>
+      );
+    }
+
     // 1. TOP HEADER BANNER
     if (placement === 'top-header') {
       return (
@@ -256,7 +327,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         >
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              {renderAdGraphic('w-11 h-11 rounded-lg object-cover border border-white/10 shrink-0')}
+              {renderAdGraphic('w-11 h-11 rounded-lg object-contain bg-slate-950/30 border border-white/10 shrink-0')}
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-2 text-[11px] text-slate-300">
                   <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored'}</span>
@@ -299,15 +370,28 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
     // 2. INLINE FEED CARD
     if (placement === 'feed-inline') {
+      const feedCard = resolvePlacementCardSettings(placementCardSettings, 'feed-inline');
+      const feedImageLayout = resolvePlacementImageLayout(placementImageLayouts, 'feed-inline');
+      const previewImageEnabled = hasRenderableImage && feedImageLayout.enabled && feedImageLayout.layoutMode !== 'hidden' && feedCard.contentMode !== 'text-only';
+      const previewImageOnly = feedCard.contentMode === 'image-only';
+      const previewFullBleed = feedCard.imageFrameMode === 'full-bleed';
+      if (previewImageOnly && !previewImageEnabled) return null;
+      if (previewImageOnly) {
+        return (
+          <div id="ad-live-preview-feed-inline" className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}>
+            {renderAdGraphic(`block w-full ${previewFullBleed ? 'h-auto rounded-none' : 'h-48 rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'}`)}
+          </div>
+        );
+      }
       return (
         <div
           id="ad-live-preview-feed-inline"
-          className={`rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
+          className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}
         >
-          <div className="flex flex-col sm:flex-row gap-3.5 items-start">
-            {hasRenderableImage &&
-              renderAdGraphic('w-full sm:w-32 h-24 rounded-lg object-cover border border-white/10 shrink-0')}
-            <div className="flex-1 min-w-0 space-y-1.5">
+          <div className={`flex flex-col sm:flex-row ${previewFullBleed ? 'gap-0' : 'gap-3.5'} items-start`}>
+            {previewImageEnabled &&
+              renderAdGraphic(`w-full sm:w-32 h-24 ${previewFullBleed ? 'rounded-none' : 'rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'} shrink-0`)}
+            <div className={`flex-1 min-w-0 space-y-1.5 ${previewFullBleed ? 'p-4' : ''}`}>
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
                 <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Employer'}</span>
                 <span className="text-slate-400">Sponsored · {contextLabel}</span>
@@ -404,7 +488,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           </div>
 
           {hasRenderableImage &&
-            renderAdGraphic('w-full h-32 rounded-xl object-cover border border-white/10 mb-3.5')}
+            renderAdGraphic('w-full h-32 rounded-xl object-contain bg-slate-950/30 border border-white/10 mb-3.5')}
 
           <div className="space-y-1.5 text-center">
             <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
@@ -451,7 +535,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
               <span className="text-slate-400">Sidebar</span>
             </div>
             {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
             <h5 className="text-xs font-bold text-white leading-snug">
               {headline || 'Career Acceleration Service'}
             </h5>
@@ -531,7 +615,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         >
           <div className="space-y-2">
             {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-cover border border-white/10')}
+              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
             <div className="text-[11px] text-slate-300">
               <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Notice'}</span>
               <span className="text-slate-400"> · Announcement Card</span>

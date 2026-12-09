@@ -12,6 +12,8 @@ import {
   AdOpportunityDisplayConfig,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
+  PlacementCardSettings,
+  resolvePlacementCardSettings,
   truncateDisplayWords
 } from '../../types/ad';
 import {
@@ -32,6 +34,7 @@ interface RotatingPaidPromoAdsProps {
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
   imageLayout?: PlacementImageLayoutConfig;
+  cardSettings?: PlacementCardSettings;
   onPaidAdCta: (ad: Advertisement) => void;
   onPromoBannerCta: (banner: PromoDiscountBanner) => void;
   inlineMiniBar?: React.ReactNode;
@@ -47,6 +50,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   showAdOpportunity = true,
   adOpportunityDisplay,
   imageLayout,
+  cardSettings,
   onPaidAdCta,
   onPromoBannerCta,
   inlineMiniBar,
@@ -57,7 +61,9 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
     imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
     'promo-discount-banner'
   );
-  const showPromoImage = effectivePromoImageLayout.enabled && effectivePromoImageLayout.layoutMode !== 'hidden';
+  const promoCardSettings = resolvePlacementCardSettings({ 'promo-discount-banner': cardSettings }, 'promo-discount-banner');
+  const showPromoText = promoCardSettings.contentMode !== 'image-only';
+  const showPromoImage = effectivePromoImageLayout.enabled && effectivePromoImageLayout.layoutMode !== 'hidden' && promoCardSettings.contentMode !== 'text-only';
   const promoRule = adOpportunityDisplay?.adPlacements?.['promo-discount-banner'];
   const promoRuleEnabled = showAdOpportunity && promoRule?.enabled !== false;
   const showPromoCategoryCta = promoRuleEnabled && (
@@ -210,8 +216,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
             return (
               <div
                 key={ad.id}
-                style={getSplitContainerVars(effectivePromoImageLayout.imagePercent)}
-                className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all"
+                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
+                className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
                   <PlacementBackgroundLayer
@@ -237,10 +243,12 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                       alt={ad.title || ad.headline}
                       placement="promo-discount-banner"
                       layout={effectivePromoImageLayout}
+                      frameMode={promoCardSettings.imageFrameMode}
+                      bleedInsetPx={promoCardSettings.contentMode === 'image-only' ? 0 : 16}
                       roundedClass="rounded-xl"
                     />
                   )}
-                  <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}>
+                  {showPromoText && <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4`}>
                     <div className="space-y-2 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-black/30 border border-white/30">
@@ -269,7 +277,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
                         {ad.ctaText || 'Claim Offer'} →
                       </button>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               </div>
             );
@@ -316,6 +324,7 @@ interface RotatingAnnouncementCardsSectionProps {
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
   imageLayout?: PlacementImageLayoutConfig;
+  cardSettings?: PlacementCardSettings;
   onPaidAdCta: (ad: Advertisement) => void;
   onAdDestination: (url: string) => void;
   inlineMiniBar?: React.ReactNode;
@@ -334,6 +343,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   showAdOpportunity = true,
   adOpportunityDisplay,
   imageLayout,
+  cardSettings,
   onPaidAdCta,
   onAdDestination,
   inlineMiniBar,
@@ -344,7 +354,9 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
     imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
     'dynamic-announcement-card'
   );
-  const showAnnouncementImage = effectiveAnnouncementLayout.enabled && effectiveAnnouncementLayout.layoutMode !== 'hidden';
+  const announcementCardSettings = resolvePlacementCardSettings({ 'dynamic-announcement-card': cardSettings }, 'dynamic-announcement-card');
+  const showAnnouncementText = announcementCardSettings.contentMode !== 'image-only';
+  const showAnnouncementImage = effectiveAnnouncementLayout.enabled && effectiveAnnouncementLayout.layoutMode !== 'hidden' && announcementCardSettings.contentMode !== 'text-only';
   const annRule = adOpportunityDisplay?.adPlacements?.['dynamic-announcement-card'];
   const annRuleEnabled = showAdOpportunity && annRule?.enabled !== false;
   const showAnnCategoryCta = annRuleEnabled && (
@@ -526,8 +538,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           return (
             <div
               key={`${ad.id}-${idx}`}
-              style={getSplitContainerVars(effectiveAnnouncementLayout.imagePercent)}
-              className={`relative overflow-hidden min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
+              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
+              className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
             >
               {showAnnouncementImage && (
                 <PlacementBackgroundLayer
@@ -551,10 +563,12 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                     alt={ad.title || ad.headline}
                     placement="dynamic-announcement-card"
                     layout={effectiveAnnouncementLayout}
+                    frameMode={announcementCardSettings.imageFrameMode}
+                    bleedInsetPx={announcementCardSettings.contentMode === 'image-only' ? 0 : 12}
                     roundedClass="rounded-lg"
                   />
                 )}
-                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col justify-between gap-3`}>
+                {showAnnouncementText && <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} flex flex-col justify-between gap-3`}>
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/40 text-amber-300 border border-white/20 inline-block">
@@ -573,7 +587,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
                       {ad.ctaText || 'Learn More'} →
                     </button>
                   </div>
-                </div>
+                </div>}
               </div>
             </div>
           );
@@ -647,6 +661,7 @@ interface RotatingSidebarAdsProps {
   showAdOpportunity?: boolean;
   adOpportunityDisplay?: AdOpportunityDisplayConfig;
   imageLayout?: PlacementImageLayoutConfig;
+  cardSettings?: PlacementCardSettings;
   onAdClick: (ad: Advertisement) => void;
   onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
@@ -662,6 +677,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   showAdOpportunity = true,
   adOpportunityDisplay,
   imageLayout,
+  cardSettings,
   onAdClick,
   onPaidAdCta,
   onNavigateTab,
@@ -671,7 +687,9 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
     imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
     'sidebar'
   );
-  const showSidebarImage = effectiveSidebarImageLayout.enabled && effectiveSidebarImageLayout.layoutMode !== 'hidden';
+  const sidebarCardSettings = resolvePlacementCardSettings({ sidebar: cardSettings }, 'sidebar');
+  const showSidebarText = sidebarCardSettings.contentMode !== 'image-only';
+  const showSidebarImage = effectiveSidebarImageLayout.enabled && effectiveSidebarImageLayout.layoutMode !== 'hidden' && sidebarCardSettings.contentMode !== 'text-only';
   const sidebarRule = adOpportunityDisplay?.adPlacements?.['sidebar'];
   const sidebarRuleEnabled = showAdOpportunity && sidebarRule?.enabled !== false;
   const showSidebarCategoryCta = sidebarRuleEnabled && (
@@ -825,8 +843,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
           <div
             key={`${ad.id}-${idx}`}
             onClick={() => handleAction(ad)}
-            style={getSplitContainerVars(effectiveSidebarImageLayout.imagePercent)}
-            className="relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-4 shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5"
+            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
+            className={`relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 ${sidebarCardSettings.contentMode === 'image-only' && sidebarCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5`}
           >
             {showSidebarImage && (
               <PlacementBackgroundLayer
@@ -837,8 +855,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
             )}
             {sidebarWithinCardPosition === 'top' && renderSidebarEachCta('absolute top-2 right-2.5 z-20')}
             {sidebarWithinCardPosition === 'bottom' && renderSidebarEachCta('absolute bottom-2 right-2.5 z-20')}
-            <div className="relative z-10 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
+            {(showSidebarText || hasImage) && <div className="relative z-10 space-y-2.5">
+              {showSidebarText && <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 inline-flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
                   <span>{ad.badgeText || 'Sponsored'}</span>
@@ -851,7 +869,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
+              </div>}
 
               <div
                 className={
@@ -866,11 +884,13 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                     alt={ad.title}
                     placement="sidebar"
                     layout={effectiveSidebarImageLayout}
+                    frameMode={sidebarCardSettings.imageFrameMode}
+                    bleedInsetPx={sidebarCardSettings.contentMode === 'image-only' ? 0 : 16}
                     roundedClass="rounded-xl"
                   />
                 )}
 
-                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
+                {showSidebarText && <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2`}>
                   <h4 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors leading-snug">
                     {displayHeadline}
                   </h4>
@@ -880,10 +900,10 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                       {displayBody}
                     </p>
                   )}
-                </div>
+                </div>}
               </div>
 
-          <div className="pt-1 flex items-center justify-between gap-2">
+          {showSidebarText && <div className="pt-1 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={(e) => {
@@ -916,8 +936,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
                 </button>
               </div>
             )}
-          </div>
-            </div>
+          </div>}
+            </div>}
         </div>
         );
       })}

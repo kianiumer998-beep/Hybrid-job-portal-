@@ -6,8 +6,12 @@ import {
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   PlacementImageLayoutConfig,
   PlacementImageLayoutKey,
-  resolvePlacementImageLayout
+  PlacementCardSettings,
+  PlacementContentMode,
+  resolvePlacementImageLayout,
+  resolvePlacementCardSettings
 } from '../../types/ad';
+import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   PlacementBackgroundLayer,
   PlacementImageBox,
@@ -116,6 +120,8 @@ const SAMPLE_PORTRAIT_POSTER =
 
 interface AdminPlacementImageStudioProps {
   layouts?: Partial<Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>>;
+  cardSettings?: Partial<Record<PlacementImageLayoutKey, PlacementCardSettings>>;
+  onChangeCardSettings: (placement: PlacementImageLayoutKey, updates: Partial<PlacementCardSettings>) => void;
   ads?: Advertisement[];
   onChangeLayout: (placement: PlacementImageLayoutKey, updates: Partial<PlacementImageLayoutConfig>) => void;
   onReplaceAllLayouts: (nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>) => void;
@@ -128,6 +134,8 @@ const SPLIT_PRESETS = [20, 25, 30, 40, 50] as const;
 
 export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps> = ({
   layouts,
+  cardSettings,
+  onChangeCardSettings,
   ads = [],
   onChangeLayout,
   onReplaceAllLayouts,
@@ -137,10 +145,13 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
 }) => {
   const [selectedPlacement, setSelectedPlacement] = useState<PlacementImageLayoutKey>('feed-inline');
   const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
 
   const currentMeta = PLACEMENTS.find((p) => p.id === selectedPlacement) || PLACEMENTS[0];
   const currentConfig = resolvePlacementImageLayout(layouts, selectedPlacement);
+  const currentCardSettings = resolvePlacementCardSettings(cardSettings, selectedPlacement);
   const textPercent = 100 - currentConfig.imagePercent;
+  const imageSpec = getCampaignImageSpec(selectedPlacement);
 
   const liveSampleAd = useMemo(
     () =>
@@ -318,6 +329,36 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                 />
                 <span>{currentConfig.enabled && currentConfig.layoutMode !== 'hidden' ? 'Image Enabled' : 'Image Hidden'}</span>
               </label>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-3">
+              <div>
+                <h5 className="text-xs font-black text-emerald-200">Placement Content &amp; Card Height</h5>
+                <p className="text-[10px] text-slate-400 mt-0.5">Per-placement controls. Auto preserves the current layout; minimum height expands naturally when content needs more room.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Content Requirement</span>
+                  <select value={currentCardSettings.contentMode} onChange={(e) => onChangeCardSettings(selectedPlacement, { contentMode: e.target.value as PlacementContentMode })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
+                    <option value="image-only">Image Only</option><option value="text-only">Text Only</option><option value="image-text">Image + Text</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Image Frame / Spacing</span>
+                  <select value={currentCardSettings.imageFrameMode} onChange={(e) => onChangeCardSettings(selectedPlacement, { imageFrameMode: e.target.value as 'inset' | 'full-bleed' })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
+                    <option value="inset">Card Inside Card (Padding)</option><option value="full-bleed">Full Card Width (No Image Padding)</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Desktop Min Height</span>
+                  <select value={currentCardSettings.desktopMinHeightPx ?? ''} onChange={(e) => onChangeCardSettings(selectedPlacement, { desktopMinHeightPx: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
+                    <option value="">Auto (Existing)</option>{[120,160,180,200,240,280,320,360,420].map((v) => <option key={v} value={v}>{v}px minimum</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-[11px] font-semibold text-slate-300"><span>Mobile Min Height</span>
+                  <select value={currentCardSettings.mobileMinHeightPx ?? ''} onChange={(e) => onChangeCardSettings(selectedPlacement, { mobileMinHeightPx: e.target.value ? Number(e.target.value) : null })} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white">
+                    <option value="">Auto (Existing)</option>{[100,120,140,160,180,200,220,240,280,320].map((v) => <option key={v} value={v}>{v}px minimum</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="text-[10px] text-slate-400">Existing placements default to Image + Text. Text Only disables image use. Image Frame / Spacing independently controls inset (padded) or full-bleed image display for Image Only and Image + Text.</p>
             </div>
 
             {/* 1. Layout Mode */}
@@ -589,11 +630,25 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
             </div>
 
             {/* Simulated Card Preview matching real component layout */}
+            {imageSpec && (
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[11px] text-indigo-100">
+                <strong>{imageSpec.label} recommended upload:</strong> {imageSpec.width} × {imageSpec.height} px ({imageSpec.aspectRatio}).
+                <span className="block text-indigo-200/80 mt-0.5">{imageSpec.guidance} The same artwork scales for desktop and mobile.</span>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-1">
+              {(['desktop', 'mobile'] as const).map((viewport) => (
+                <button key={viewport} type="button" onClick={() => setPreviewViewport(viewport)}
+                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold ${previewViewport === viewport ? 'bg-indigo-500 text-white border-indigo-400' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+                  {viewport === 'desktop' ? 'Desktop Preview' : 'Mobile Preview'}
+                </button>
+              ))}
+            </div>
             <div
-              style={getSplitContainerVars(currentConfig.imagePercent)}
-              className="group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 p-4 shadow-xl"
+              style={{ ...getSplitContainerVars(currentConfig.imagePercent), maxWidth: previewViewport === 'mobile' ? 360 : '100%', marginInline: 'auto', minHeight: (previewViewport === 'mobile' ? currentCardSettings.mobileMinHeightPx : currentCardSettings.desktopMinHeightPx) || undefined }}
+              className={`group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 ${currentCardSettings.contentMode === 'image-only' && currentCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl`}
             >
-              {showPreviewMedia && (
+              {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && (
                 <PlacementBackgroundLayer
                   imageUrl={previewImageUrl}
                   alt="Preview creative"
@@ -607,17 +662,21 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                   isSideSplit ? 'gap-3 sm:gap-4' : 'gap-3'
                 )}`}
               >
-                {showPreviewMedia && currentConfig.layoutMode !== 'background' && (
+                {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && currentConfig.layoutMode !== 'background' && (
                   <PlacementImageBox
                     imageUrl={previewImageUrl}
                     alt="Sample advertiser creative"
                     placement={selectedPlacement}
                     layout={currentConfig}
+                    frameMode={currentCardSettings.imageFrameMode}
+                    bleedInsetPx={currentCardSettings.contentMode === 'image-only' ? 0 : 16}
                     roundedClass="rounded-xl"
                   />
                 )}
 
                 <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2 text-left`}>
+                  {currentCardSettings.contentMode !== 'image-only' && (
+                  <>
                   <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
                     <Sparkles className="w-2.5 h-2.5" />
                     <span>{liveSampleAd?.badgeText || 'Sponsored Campaign'}</span>
@@ -634,6 +693,8 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                       {liveSampleAd?.ctaText || 'Apply / Explore'} →
                     </span>
                   </div>
+                  </>
+                  )}
                 </div>
               </div>
             </div>

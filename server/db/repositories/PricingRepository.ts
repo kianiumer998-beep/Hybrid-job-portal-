@@ -134,6 +134,18 @@ function sanitizeCategoryList(list: any[]): any[] {
 function buildAuthoritativeDefaults(): any {
   return {
     currency: 'PKR',
+    paidServiceDiscounts: {
+      enabled: false,
+      bulkPercent: 0,
+      services: {
+        jobPosting: { enabled: false, percent: 0 },
+        advertisement: { enabled: false, percent: 0 },
+        subscriptions: { enabled: false, percent: 0 },
+        cvBuilder: { enabled: false, percent: 0 },
+        earlyAccess: { enabled: false, percent: 0 },
+        addons: { enabled: false, percent: 0 }
+      }
+    },
     jobPosting: {
       ...DEFAULT_JOB_POSTING_PRICING_CONFIG,
       homepagePrioritySlotConfig: {
@@ -983,6 +995,37 @@ export class PricingRepository {
 
     const current = await this.get();
 
+    if (updates.paidServiceDiscounts !== undefined) {
+      const config = updates.paidServiceDiscounts;
+      if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        throw new Error('paidServiceDiscounts must be an object');
+      }
+      if (config.enabled !== undefined && typeof config.enabled !== 'boolean') {
+        throw new Error('paidServiceDiscounts.enabled must be a boolean');
+      }
+      if (config.bulkPercent !== undefined) {
+        const bulk = Number(config.bulkPercent);
+        if (!Number.isFinite(bulk) || bulk < 0 || bulk > 99) throw new Error('paidServiceDiscounts.bulkPercent must be between 0 and 99');
+      }
+      if (config.services !== undefined) {
+        if (!config.services || typeof config.services !== 'object' || Array.isArray(config.services)) throw new Error('paidServiceDiscounts.services must be an object');
+        const allowedServices = ['jobPosting', 'advertisement', 'subscriptions', 'cvBuilder', 'earlyAccess', 'addons'];
+        for (const service of allowedServices) {
+          const entry = config.services[service];
+          if (entry === undefined) continue;
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`paidServiceDiscounts.services.${service} must be an object`);
+          if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') throw new Error(`paidServiceDiscounts.services.${service}.enabled must be a boolean`);
+          if (entry.percent !== undefined) {
+            const percent = Number(entry.percent);
+            if (!Number.isFinite(percent) || percent < 0 || percent > 99) throw new Error(`paidServiceDiscounts.services.${service}.percent must be between 0 and 99`);
+          }
+        }
+        for (const key of Object.keys(config.services)) {
+          if (!allowedServices.includes(key)) throw new Error(`Unsupported paid service discount category: ${key}`);
+        }
+      }
+    }
+
     if (updates.campaignCustomizationConfig?.feedInlineSettings) {
       const feed = updates.campaignCustomizationConfig.feedInlineSettings;
       const validatePositiveInteger = (value: unknown, field: string, max: number) => {
@@ -1012,6 +1055,29 @@ export class PricingRepository {
       }
       if (feed.rotateMultipleAds !== undefined && typeof feed.rotateMultipleAds !== 'boolean') {
         throw new Error('feedInlineSettings.rotateMultipleAds must be a boolean');
+      }
+    }
+
+    if (updates.campaignCustomizationConfig?.placementCardSettings !== undefined) {
+      const settings = updates.campaignCustomizationConfig.placementCardSettings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+        throw new Error('campaignCustomizationConfig.placementCardSettings must be an object');
+      }
+      const allowedPlacementKeys = new Set(Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS));
+      for (const [key, cfg] of Object.entries(settings) as Array<[string, any]>) {
+        if (!allowedPlacementKeys.has(key)) throw new Error(`Invalid placementCardSettings key: ${key}`);
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error(`placementCardSettings.${key} must be an object`);
+        if (cfg.contentMode !== undefined && !['image-only', 'text-only', 'image-text'].includes(String(cfg.contentMode))) {
+          throw new Error(`placementCardSettings.${key}.contentMode must be image-only, text-only, or image-text`);
+        }
+        for (const field of ['desktopMinHeightPx', 'mobileMinHeightPx'] as const) {
+          if (cfg[field] !== undefined && cfg[field] !== null) {
+            const height = Number(cfg[field]);
+            if (!Number.isInteger(height) || height < 80 || height > 720) {
+              throw new Error(`placementCardSettings.${key}.${field} must be null or an integer between 80 and 720`);
+            }
+          }
+        }
       }
     }
 
@@ -1739,9 +1805,43 @@ export class PricingRepository {
    * Calculates job posting price server-side using authoritative configuration.
    * Enforces plan enable/disable flags, category resolution, exemptions, add-ons, and discount safety.
    */
+  /**
+   * Applies the centralized service discount without stacking it on top of an
+   * existing service/package discount. The larger single discount wins.
+   */
+  static resolvePaidServiceDiscount(
+    pricing: any,
+    service: 'jobPosting' | 'advertisement' | 'subscriptions' | 'cvBuilder' | 'earlyAccess' | 'addons',
+    originalPrice: number,
+    existingFinalPrice?: number
+  ): { originalPrice: number; discountAmount: number; finalPrice: number; discountPercent: number; centralApplied: boolean } {
+    const base = Math.max(0, Number(originalPrice) || 0);
+    const existingFinal = Number.isFinite(Number(existingFinalPrice))
+      ? Math.max(0, Math.min(base, Number(existingFinalPrice)))
+      : base;
+    const existingDiscount = Math.max(0, base - existingFinal);
+    const config = pricing?.paidServiceDiscounts;
+    const serviceConfig = config?.services?.[service];
+    const percent = config?.enabled === true && serviceConfig?.enabled === true
+      ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))
+      : 0;
+    const centralDiscount = Math.round(base * percent / 100);
+    const centralApplied = centralDiscount > existingDiscount;
+    const discountAmount = base > 0 ? Math.min(base - 1, Math.max(existingDiscount, centralDiscount)) : 0;
+    return {
+      originalPrice: base,
+      discountAmount,
+      finalPrice: Math.max(0, base - discountAmount),
+      discountPercent: base > 0 ? Math.round((discountAmount / base) * 10000) / 100 : 0,
+      centralApplied
+    };
+  }
+
   static async calculateJobPostingPrice(req: JobPriceCalculationRequest): Promise<{
     basePrice: number;
     addonsTotal: number;
+    originalPrice: number;
+    discountPercent: number;
     discountAmount: number;
     finalPrice: number;
     currency: string;
@@ -1764,6 +1864,8 @@ export class PricingRepository {
       return {
         basePrice: 0,
         addonsTotal: 0,
+        originalPrice: 0,
+        discountPercent: 0,
         discountAmount: 0,
         finalPrice: 0,
         currency,
@@ -2026,11 +2128,31 @@ export class PricingRepository {
       breakdown.push({ name: `Site-Wide Promotional Markdown (${globalDiscount}% Off)`, amount: -globalDiscountAmt });
     }
 
+    const jobCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'jobPosting', subtotal);
+    const addonCentralDiscount = this.resolvePaidServiceDiscount(pricing, 'addons', addonsTotal);
+    const bestCentralDiscount = Math.max(jobCentralDiscount.discountAmount, addonCentralDiscount.discountAmount);
+    const centralApplied = bestCentralDiscount > discountAmount;
+    const effectiveDiscountAmount = bestCentralDiscount > discountAmount && subtotal > 0
+      ? Math.min(subtotal - 1, bestCentralDiscount)
+      : discountAmount;
+    const effectiveDiscountPercent = subtotal > 0 ? Math.round((effectiveDiscountAmount / subtotal) * 10000) / 100 : 0;
+    if (centralApplied) {
+      for (let i = breakdown.length - 1; i >= 0; i--) {
+        if (/Category Discount|Site-Wide Promotional Markdown/.test(String(breakdown[i]?.name || ''))) breakdown.splice(i, 1);
+      }
+      if (effectiveDiscountAmount > 0) {
+        const sourceLabel = addonCentralDiscount.discountAmount > jobCentralDiscount.discountAmount ? 'Paid Add-on' : 'Job Posting';
+        breakdown.push({ name: `Central ${sourceLabel} Discount (${effectiveDiscountPercent}% effective)`, amount: -effectiveDiscountAmount });
+      }
+    }
+    discountAmount = effectiveDiscountAmount;
     const finalPrice = Math.max(0, subtotal - discountAmount);
 
     return {
       basePrice,
       addonsTotal,
+      originalPrice: subtotal,
+      discountPercent: effectiveDiscountPercent,
       discountAmount,
       finalPrice,
       currency,
@@ -2059,6 +2181,9 @@ export class PricingRepository {
     fixedPriceOverridePkr?: number;
     percentageUpliftPercent?: number;
     totalCostPkr: number;
+    originalPrice: number;
+    discountPercent: number;
+    discountAmount: number;
     finalPrice: number;
     currency: string;
     breakdown: Array<{ name: string; amount: number }>;
@@ -2136,9 +2261,8 @@ export class PricingRepository {
             }
           }
         );
-        if (typeof (cursor as any).allowDiskUse === 'function') {
-          cursor = (cursor as any).allowDiskUse(true);
-        }
+        // This is an unsorted find cursor; MongoDB only permits allowDiskUse for sorted finds.
+        // No disk-spilling sort is needed for this bounded placement-capacity projection.
         candidateAds = await withMongoTimeout(
           cursor.toArray(),
           15000,
@@ -2271,6 +2395,9 @@ export class PricingRepository {
     const breakdown: Array<{ name: string; amount: number }> = [];
     const placementLabel = getPlacementDisplayName(resolvedPlacement);
     const subtotal = Math.max(0, calc.totalCostPkr - calc.smsFee);
+    const adDiscount = calc.isFreeOverride
+      ? { originalPrice: calc.totalCostPkr, discountAmount: 0, finalPrice: 0, discountPercent: 0, centralApplied: false }
+      : this.resolvePaidServiceDiscount(pricing, 'advertisement', calc.totalCostPkr);
 
     if (calc.isFreeOverride) {
       breakdown.push({
@@ -2313,10 +2440,15 @@ export class PricingRepository {
       isFreeOverride: calc.isFreeOverride,
       fixedPriceOverridePkr: calc.fixedPriceOverridePkr,
       percentageUpliftPercent: calc.percentageUpliftPercent,
-      totalCostPkr: calc.totalCostPkr,
-      finalPrice: calc.totalCostPkr,
+      totalCostPkr: adDiscount.finalPrice,
+      originalPrice: calc.totalCostPkr,
+      discountPercent: adDiscount.discountPercent,
+      discountAmount: adDiscount.discountAmount,
+      finalPrice: adDiscount.finalPrice,
       currency,
-      breakdown
+      breakdown: adDiscount.discountAmount > 0
+        ? [...breakdown, { name: `Central Paid-Service Discount (${adDiscount.discountPercent}% Off)`, amount: -adDiscount.discountAmount }]
+        : breakdown
     };
   }
 }

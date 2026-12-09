@@ -13,6 +13,8 @@ import {
   AdOpportunityDisplayConfig,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
+  PlacementCardSettings,
+  resolvePlacementCardSettings,
   truncateDisplayWords
 } from '../../types/ad';
 import {
@@ -36,6 +38,7 @@ interface PopupAdModalProps {
   onAdClick: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  cardSettings?: PlacementCardSettings;
 }
 
 const DEFAULT_POPUP_SETTINGS: PopupDisplaySettings = {
@@ -58,13 +61,16 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   onAdClick,
   onNavigateTab,
   adOpportunityDisplay,
-  textLimits
+  textLimits,
+  cardSettings
 }) => {
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'popup-modal': imageLayout } : { 'popup-modal': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['popup-modal'] },
     'popup-modal'
   );
-  const showPopupImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const popupCardSettings = resolvePlacementCardSettings({ 'popup-modal': cardSettings }, 'popup-modal');
+  const showPopupText = popupCardSettings.contentMode !== 'image-only';
+  const showPopupImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && popupCardSettings.contentMode !== 'text-only';
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const popupRule = adOpportunityDisplay?.adPlacements?.['popup-modal'];
   const showPopupCategoryCta = showAdOpportunity && popupRule?.enabled !== false && (popupRule?.displayMode === 'whole_category' || popupRule?.displayMode === 'placement_level' || (popupRule?.displayMode === 'manual' && (popupRule.showOnCategory || popupRule.showOnPlacement)));
@@ -343,7 +349,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               return (
                 <div
                   key={ad.id}
-                  style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+                  style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
                   className={`relative bg-slate-900 border ${style.border} rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
                     isSideSplit
                       ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`
@@ -377,6 +383,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                       alt={ad.title}
                       placement="popup-modal"
                       layout={effectiveImageLayout}
+                      frameMode={popupCardSettings.imageFrameMode}
+                      bleedInsetPx={0}
                       roundedClass={isSideSplit ? 'rounded-none sm:rounded-none' : 'rounded-none'}
                       className={isSideSplit ? 'sm:h-auto sm:min-h-[240px]' : ''}
                     >
@@ -391,7 +399,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
                   )}
 
                   {/* Content */}
-                  <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between">
+                  <div className="relative z-10 p-3 sm:p-6 space-y-2 sm:space-y-3 text-left flex-1 min-w-0 flex flex-col justify-between" style={{ display: showPopupText ? undefined : 'none' }}>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         {(!ad.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') && ad.badgeText ? (
@@ -459,7 +467,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        style={getSplitContainerVars(effectiveImageLayout.imagePercent)}
+        style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
         className={`relative w-full ${widthClass} bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
           isSideSplit
             ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`
@@ -507,6 +515,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
             alt={activePopup.title}
             placement="popup-modal"
             layout={effectiveImageLayout}
+            frameMode={popupCardSettings.imageFrameMode}
+            bleedInsetPx={0}
             roundedClass="rounded-none"
             className={isSideSplit ? 'sm:h-auto sm:min-h-[300px]' : ''}
           >
@@ -529,7 +539,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
         )}
 
         {/* Content Body */}
-        <div className="relative z-10 flex-1 min-w-0 p-6 sm:p-7 space-y-4 text-left">
+        <div className="relative z-10 flex-1 min-w-0 p-6 sm:p-7 space-y-4 text-left" style={{ display: showPopupText ? undefined : 'none' }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             {(!activePopup.imageUrl || !showPopupImage || effectiveImageLayout.layoutMode === 'background') ? (
               <div className="flex items-center space-x-2 flex-wrap gap-y-1">

@@ -377,7 +377,29 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             .filter((feature: any) => Number.isSafeInteger(feature.pricePkr) && feature.pricePkr > 0)
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 
-          const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]);
+          const applyCentralPackageDiscount = (pkg: any) => {
+            const featureIds = Array.isArray(pkg.featureIds) ? pkg.featureIds : [];
+            const discountService = featureIds.length === 1 && featureIds[0] === 'early_access' ? 'earlyAccess' : 'subscriptions';
+            const discountConfig = res.pricing.paidServiceDiscounts;
+            const serviceConfig = discountConfig?.services?.[discountService];
+            const originalPrice = Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0);
+            const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
+            const legacyDiscount = originalPrice - legacyFinalPrice;
+            const percent = discountConfig?.enabled === true && serviceConfig?.enabled === true
+              ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))
+              : 0;
+            const centralDiscount = Math.round(originalPrice * percent / 100);
+            const adminDiscountApplied = centralDiscount > legacyDiscount;
+            const discountAmount = Math.min(originalPrice, Math.max(legacyDiscount, centralDiscount));
+            return {
+              ...pkg,
+              pricePkr: Math.max(0, originalPrice - discountAmount),
+              undiscountedPricePkr: originalPrice,
+              adminDiscountPercent: adminDiscountApplied ? percent : 0,
+              adminDiscountAmountPkr: adminDiscountApplied ? centralDiscount : 0
+            };
+          };
+          const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]).map(applyCentralPackageDiscount);
           setPackages(availablePackages);
           const resolvedAvailability = resolveModalChannelAvailability(res.pricing, channelAvailability);
           const targetPool = filterAdminEligiblePackages(availablePackages, res.pricing, resolvedAvailability);
@@ -558,6 +580,12 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               durationPresetId: preset.id
             }
           );
+          const adDiscountSettings = pricingData?.paidServiceDiscounts;
+          const adDiscountService = adDiscountSettings?.services?.advertisement;
+          const adDiscountRate = adDiscountSettings?.enabled === true && adDiscountService?.enabled === true && !calc.isFreeOverride
+            ? Math.min(99, Math.max(0, Number(adDiscountService.percent) || 0))
+            : 0;
+          const adDiscountAmount = Math.min(Math.max(0, Number(calc.totalCostPkr || 0) - 1), Math.round(Number(calc.totalCostPkr || 0) * adDiscountRate / 100));
 
           return {
             id: String(preset.id),
@@ -566,7 +594,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             badge: String(preset.badge || ''),
             unit: String(preset.unit),
             value: Number(preset.value || 1),
-            pricePkr: calc.totalCostPkr,
+            pricePkr: Math.max(0, Number(calc.totalCostPkr || 0) - adDiscountAmount),
+            originalPricePkr: calc.totalCostPkr,
+            discountAmountPkr: adDiscountAmount,
+            discountPercent: adDiscountAmount > 0 ? adDiscountRate : 0,
             isFreeOverride: Boolean(calc.isFreeOverride)
           };
         });
@@ -584,12 +615,25 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const enabledJobTiers = useMemo(() => {
     const jp = pricingData?.jobPosting;
     if (!jp) return [];
+    const resolveJobTierOriginalPrice = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') =>
+      computeAuthoritativeJobTierPricePkr({ ...jp, globalDiscount: 0 }, tier, currentUser?.email);
+    const resolveJobTierPrice = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle') => {
+      const baseFee = computeAuthoritativeJobTierPricePkr({ ...jp, globalDiscount: 0 }, tier, currentUser?.email);
+      const legacyFee = computeAuthoritativeJobTierPricePkr(jp, tier, currentUser?.email);
+      const legacyDiscount = Math.max(0, baseFee - legacyFee);
+      const cfg = pricingData?.paidServiceDiscounts;
+      const service = cfg?.services?.jobPosting;
+      const percent = cfg?.enabled === true && service?.enabled === true ? Math.min(100, Math.max(0, Number(service.percent) || 0)) : 0;
+      const centralDiscount = Math.round(baseFee * percent / 100);
+      return Math.max(0, baseFee - Math.max(legacyDiscount, centralDiscount));
+    };
     const tiers: Array<{
       id: string;
       priorityTier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
       name: string;
       enabled: boolean;
       feePkr: number;
+      originalFeePkr: number;
       days: number;
       desc: string;
       badgeText?: string;
@@ -599,7 +643,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'standard',
         name: 'Standard Job Post',
         enabled: jp.enableStandard !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'standard', currentUser?.email),
+        feePkr: resolveJobTierPrice('standard'),
+        originalFeePkr: resolveJobTierOriginalPrice('standard'),
         days: Number(jp.standardDurationDays || 30),
         desc: jp.standardDescription || 'Listed in main job feed'
       },
@@ -608,7 +653,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'urgent',
         name: 'Urgent Job Post',
         enabled: jp.enableUrgent !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'urgent', currentUser?.email),
+        feePkr: resolveJobTierPrice('urgent'),
+        originalFeePkr: resolveJobTierOriginalPrice('urgent'),
         days: Number(jp.urgentDurationDays || 15),
         desc: jp.urgentDescription || 'Priority urgent hiring highlight',
         badgeText: jp.urgentBadgeText
@@ -618,7 +664,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured',
         name: 'Featured Job Post',
         enabled: jp.enableFeatured !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured', currentUser?.email),
+        feePkr: resolveJobTierPrice('featured'),
+        originalFeePkr: resolveJobTierOriginalPrice('featured'),
         days: Number(jp.featuredDurationDays || 30),
         desc: jp.featuredDescription || 'Highlighted Featured placement on homepage & board',
         badgeText: jp.featuredBadgeText
@@ -628,7 +675,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'featured_top',
         name: 'Pinned Top #1 Job Post',
         enabled: jp.enableFeaturedTop !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'featured_top', currentUser?.email),
+        feePkr: resolveJobTierPrice('featured_top'),
+        originalFeePkr: resolveJobTierOriginalPrice('featured_top'),
         days: Number(jp.featuredTopDurationDays || 30),
         desc: jp.featuredTopDescription || 'Locks position at the top of search results and homepage cards',
         badgeText: jp.pinnedBadgeText
@@ -638,7 +686,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'future_job',
         name: 'Future Job (Advance Intake)',
         enabled: jp.enableFutureJob !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'future_job', currentUser?.email),
+        feePkr: resolveJobTierPrice('future_job'),
+        originalFeePkr: resolveJobTierOriginalPrice('future_job'),
         days: Number(jp.futureJobDurationDays || 60),
         desc: jp.futureJobDescription || 'Upcoming hiring pipeline slot with pre-registration',
         badgeText: jp.futureBadgeText
@@ -648,7 +697,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         priorityTier: 'vip_bundle',
         name: 'VIP Ultimate Job Bundle',
         enabled: jp.enableVipBundle !== false,
-        feePkr: computeAuthoritativeJobTierPricePkr(jp, 'vip_bundle', currentUser?.email),
+        feePkr: resolveJobTierPrice('vip_bundle'),
+        originalFeePkr: resolveJobTierOriginalPrice('vip_bundle'),
         days: Number(jp.vipBundleDurationDays || 45),
         desc: jp.vipBundleDescription || 'Maximum visibility: Top Pinned + Urgent + Featured Highlight',
         badgeText: jp.vipBadgeText
@@ -1463,7 +1513,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     );
     const activeMatch = findActiveMatchForPackage(pkg, activeSnapshot);
     const hasSaving =
-      Number(pkg.bundleDiscountPercent || 0) > 0 && Number(pkg.undiscountedPricePkr || 0) > price;
+      (Number(pkg.bundleDiscountPercent || 0) > 0 || Number(pkg.adminDiscountPercent || 0) > 0) && Number(pkg.undiscountedPricePkr || 0) > price;
     const featureLines: string[] = getResolvedPackageFeatureLines(pkg, pricingData);
     const coversWithWallet = Boolean(currentUser?.id && safeWalletBalance >= price);
 
@@ -1528,7 +1578,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           {hasSaving && (
             <div className="text-[10px] sm:text-[11px] text-emerald-300 tabular-nums font-semibold">
               Save PKR {(Number(pkg.undiscountedPricePkr) - price).toLocaleString()} (
-              {Number(pkg.bundleDiscountPercent)}% bundle discount)
+              {Number(pkg.adminDiscountPercent || pkg.bundleDiscountPercent || 0)}% discount)
             </div>
           )}
 
@@ -3226,9 +3276,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                               <div className="text-[10px] text-slate-400 leading-snug mt-1">{tier.desc}</div>
                             </div>
                             <div className="text-right shrink-0 font-mono tabular-nums">
+                              {Number(tier.originalFeePkr || 0) > Number(tier.feePkr || 0) && <div className="text-[9px] text-slate-500 line-through">PKR {Number(tier.originalFeePkr).toLocaleString()}</div>}
                               <div className="font-black text-emerald-400 text-xs">
                                 {tier.feePkr > 0 ? `PKR ${tier.feePkr.toLocaleString()}` : 'Free'}
                               </div>
+                              {Number(tier.originalFeePkr || 0) > Number(tier.feePkr || 0) && <div className="text-[9px] text-emerald-300">Save PKR {(Number(tier.originalFeePkr) - Number(tier.feePkr)).toLocaleString()}</div>}
                               <div className="text-[10px] text-slate-400">{tier.days} days</div>
                             </div>
                           </div>

@@ -5393,6 +5393,7 @@ export default function App() {
           bannerAppearance={campaignConfig.bannerAppearance}
           bannerBehavior={campaignConfig.bannerBehavior}
           imageLayout={campaignConfig.placementImageLayouts?.['top-header']}
+          cardSettings={campaignConfig.placementCardSettings?.['top-header']}
           rotationSettings={topHeaderCfg?.rotationSettings}
           maxConcurrentSlots={topHeaderCfg?.maxConcurrentSlots}
           adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
@@ -5659,6 +5660,7 @@ export default function App() {
                             showAdOpportunity={promoPlacementEnabled}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['promo-discount-banner']}
+                            cardSettings={campaignConfig.placementCardSettings?.['promo-discount-banner']}
                             textLimits={campaignConfig.textLimits}
                             inlineMiniBar={isPromoInlineSynced ? renderInlineMiniBar('promo-banner') : undefined}
                             inlineMiniBarPosition={miniBarSyncSide}
@@ -5758,6 +5760,7 @@ export default function App() {
                             showAdOpportunity={announcementPlacementEnabled}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['dynamic-announcement-card']}
+                            cardSettings={campaignConfig.placementCardSettings?.['dynamic-announcement-card']}
                             textLimits={campaignConfig.textLimits}
                             inlineMiniBar={isAnnInlineSynced ? renderInlineMiniBar('announcement-card') : undefined}
                             inlineMiniBarPosition={miniBarSyncSide}
@@ -5839,6 +5842,7 @@ export default function App() {
                             bannerDimensions={campaignConfig.bannerDimensions}
                             feedCardAppearance={campaignConfig.feedCardAppearance}
                             feedImageLayout={campaignConfig.placementImageLayouts?.['feed-inline']}
+                            feedCardSettings={campaignConfig.placementCardSettings?.['feed-inline']}
                             jobCardDesign={landingConfig.jobCardDesign}
                             feedRotationSettings={feedOpt?.rotationSettings}
                             homepagePrioritySlotConfig={jobPostingPricing.homepagePrioritySlotConfig}
@@ -5883,6 +5887,7 @@ export default function App() {
                                     onPaidAdCta={handleAdClick}
                                     adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                                     imageLayout={campaignConfig.placementImageLayouts?.['sidebar']}
+                                    cardSettings={campaignConfig.placementCardSettings?.['sidebar']}
                                     textLimits={campaignConfig.textLimits}
                                     onNavigateTab={setActiveTab}
                                   />
@@ -6409,6 +6414,7 @@ export default function App() {
           popupSettings={campaignConfig.popupSettings}
           popupAppearance={campaignConfig.popupAppearance}
           imageLayout={campaignConfig.placementImageLayouts?.['popup-modal']}
+          cardSettings={campaignConfig.placementCardSettings?.['popup-modal']}
           rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.rotationSettings}
           onAdClick={handleAdClick}
           onNavigateTab={setActiveTab}
@@ -6424,6 +6430,7 @@ export default function App() {
         isEnabled={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled !== false}
         showAdOpportunity={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled === true}
         imageLayout={campaignConfig.placementImageLayouts?.['toast-float']}
+        cardSettings={campaignConfig.placementCardSettings?.['toast-float']}
         rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.rotationSettings}
         onAdClick={handleAdClick}
         onNavigateTab={setActiveTab}

@@ -19,6 +19,8 @@ export const CvDesignCheckoutModal: React.FC<CvDesignCheckoutModalProps> = ({
 }) => {
   const [settings, setSettings] = useState<PublicPaymentSettings | null>(null);
   const [checkoutPrice, setCheckoutPrice] = useState(Number(pricePkr) || 0);
+  const [originalCheckoutPrice, setOriginalCheckoutPrice] = useState(Number(pricePkr) || 0);
+  const [checkoutDiscountPercent, setCheckoutDiscountPercent] = useState(0);
   const [displayName, setDisplayName] = useState(templateName);
   const [priceReady, setPriceReady] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState('Wallet Balance');
@@ -39,6 +41,8 @@ export const CvDesignCheckoutModal: React.FC<CvDesignCheckoutModalProps> = ({
     setError('');
     setSuccessMessage('');
     setCheckoutPrice(Number(pricePkr) || 0);
+    setOriginalCheckoutPrice(Number(pricePkr) || 0);
+    setCheckoutDiscountPercent(0);
     setDisplayName(templateName);
     setPriceReady(false);
     setTransactionId('');
@@ -61,13 +65,21 @@ export const CvDesignCheckoutModal: React.FC<CvDesignCheckoutModalProps> = ({
         return;
       }
       const latestPrice = Number(selected.pricePkr || 0);
+      const discountConfig = res?.pricing?.paidServiceDiscounts;
+      const serviceDiscount = discountConfig?.enabled === true && discountConfig?.services?.cvBuilder?.enabled === true
+        ? Math.min(99, Math.max(0, Number(discountConfig.services.cvBuilder.percent) || 0))
+        : 0;
+      const discountAmount = Math.min(Math.max(0, latestPrice - 1), Math.round(latestPrice * serviceDiscount / 100));
+      const payablePrice = Math.max(0, latestPrice - discountAmount);
       setDisplayName(String(selected.name || templateName));
-      if (!Number.isFinite(latestPrice) || latestPrice <= 0) { setError('The administrator has not configured a valid one-time price for this item.'); return; }
+      if (!Number.isFinite(latestPrice) || latestPrice <= 0 || payablePrice <= 0) { setError('The administrator has not configured a valid payable price for this item.'); return; }
       if (isPackage && (!Number.isInteger(Number(selected.durationDays)) || Number(selected.durationDays) <= 0)) {
         setError('The CV package validity is not configured correctly. Please contact the administrator.');
         return;
       }
-      setCheckoutPrice(latestPrice);
+      setOriginalCheckoutPrice(latestPrice);
+      setCheckoutPrice(payablePrice);
+      setCheckoutDiscountPercent(discountAmount > 0 ? serviceDiscount : 0);
       setPriceReady(true);
     }).catch(() => {
       if (active) setError('Current CV pricing could not be confirmed. Please try again.');
@@ -233,7 +245,8 @@ export const CvDesignCheckoutModal: React.FC<CvDesignCheckoutModalProps> = ({
         </div>
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
           <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{displayName}</p><p className="mt-1 text-[11px] text-slate-400">{templateId.startsWith('cvpkg:') ? 'CV creation, edit and export quotas activate after successful payment approval.' : 'Permanent access to this design on your account'}</p></div><p className="whitespace-nowrap text-lg font-black text-emerald-300">PKR {Number(checkoutPrice).toLocaleString('en-PK')}</p></div>
+            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{displayName}</p><p className="mt-1 text-[11px] text-slate-400">{templateId.startsWith('cvpkg:') ? 'CV creation, edit and export quotas activate after successful payment approval.' : 'Permanent access to this design on your account'}</p></div><div className="text-right whitespace-nowrap">{checkoutDiscountPercent > 0 && <p className="text-xs text-slate-500 line-through">PKR {Number(originalCheckoutPrice).toLocaleString('en-PK')}</p>}<p className="text-lg font-black text-emerald-300">PKR {Number(checkoutPrice).toLocaleString('en-PK')}</p></div></div>
+            {checkoutDiscountPercent > 0 && <div className="flex items-center justify-between rounded-lg bg-emerald-500/10 px-3 py-2 text-xs"><span className="text-emerald-200">Admin discount ({checkoutDiscountPercent}%)</span><strong className="text-emerald-300">You save PKR {(originalCheckoutPrice - checkoutPrice).toLocaleString('en-PK')}</strong></div>}
             <p className="mt-3 text-xs text-slate-400">Wallet balance: <strong className="text-white">PKR {Number(walletBalance || 0).toLocaleString('en-PK')}</strong></p>
           </div>
 

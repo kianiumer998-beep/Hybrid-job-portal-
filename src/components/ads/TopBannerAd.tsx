@@ -16,6 +16,8 @@ import {
   AdOpportunityDisplayConfig,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
+  PlacementCardSettings,
+  resolvePlacementCardSettings,
   truncateDisplayWords
 } from '../../types/ad';
 import {
@@ -54,6 +56,7 @@ interface TopBannerAdProps {
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  cardSettings?: PlacementCardSettings;
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -74,8 +77,11 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   adOpportunityDisplay,
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
-  textLimits
+  textLimits,
+  cardSettings
 }) => {
+  const topCardSettings = resolvePlacementCardSettings({ 'top-header': cardSettings }, 'top-header');
+  const showTopCardText = topCardSettings.contentMode !== 'image-only';
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -306,27 +312,30 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
 
   const numericHeight = rawHeight ? parseInt(rawHeight, 10) : NaN;
   const isExplicitHeight = !isNaN(numericHeight) && numericHeight > 0;
+  const configuredCardMinHeight = isMobile ? topCardSettings.mobileMinHeightPx : topCardSettings.desktopMinHeightPx;
+  const effectiveBannerMinHeight = Math.max(isExplicitHeight ? numericHeight : 0, configuredCardMinHeight || 0);
+  const hasResponsiveHeight = effectiveBannerMinHeight > 0;
 
-  // Height presets are treated as a minimum target, not a hard clipping box.
-  // This keeps the existing 36px preset intact while allowing 44px+ and custom
-  // heights to grow naturally when two-line copy or wrapped controls need space.
-  const isMicro = isExplicitHeight && numericHeight <= 42;
-  const isCompact = isExplicitHeight && numericHeight > 42 && numericHeight <= 54;
-  const isStandardSlim = isExplicitHeight && numericHeight > 54 && numericHeight <= 68;
-  const isSpacious = isExplicitHeight && numericHeight > 68;
-  const titleFontSize = isExplicitHeight
-    ? Math.max(10, Math.min(16, Math.round(numericHeight * 0.22)))
+  // Both legacy banner dimensions and the new placement minimum-height control
+  // share the same responsive sizing scale. Height remains a minimum to avoid
+  // clipping long copy or wrapped buttons on narrow screens.
+  const isMicro = hasResponsiveHeight && effectiveBannerMinHeight <= 42;
+  const isCompact = hasResponsiveHeight && effectiveBannerMinHeight > 42 && effectiveBannerMinHeight <= 54;
+  const isStandardSlim = hasResponsiveHeight && effectiveBannerMinHeight > 54 && effectiveBannerMinHeight <= 68;
+  const isSpacious = hasResponsiveHeight && effectiveBannerMinHeight > 68;
+  const titleFontSize = hasResponsiveHeight
+    ? Math.max(10, Math.min(22, Math.round(effectiveBannerMinHeight * 0.22)))
     : 14;
-  const descriptionFontSize = isExplicitHeight
-    ? Math.max(10, Math.min(12, Math.round(numericHeight * 0.16)))
+  const descriptionFontSize = hasResponsiveHeight
+    ? Math.max(10, Math.min(14, Math.round(effectiveBannerMinHeight * 0.16)))
     : 12;
 
   const rootContainerStyle: React.CSSProperties = {
     maxWidth: targetWidth
   };
-  const bannerContentStyle: React.CSSProperties = isExplicitHeight
+  const bannerContentStyle: React.CSSProperties = hasResponsiveHeight
     ? {
-        minHeight: `${numericHeight}px`,
+        minHeight: effectiveBannerMinHeight ? `${effectiveBannerMinHeight}px` : undefined,
         '--top-banner-title-size': `${titleFontSize}px`,
         '--top-banner-description-size': `${descriptionFontSize}px`
       } as React.CSSProperties
@@ -367,18 +376,18 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
     imageFocalPosition: imageLayout?.imageFocalPosition || topDefaults.imageFocalPosition || 'center',
     frameStyle: imageLayout?.frameStyle || topDefaults.frameStyle || 'glass'
   };
-  const showCreativeImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const showCreativeImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && topCardSettings.contentMode !== 'text-only';
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';
   const imgRowClass = getPlacementContentRowClass(effectiveImageLayout.layoutMode, isMicro ? 'gap-1.5' : isCompact ? 'gap-2' : 'gap-2.5');
 
   const scaledImageHeight = isMicro
-    ? Math.max(18, numericHeight - 8)
+    ? Math.max(18, effectiveBannerMinHeight - 8)
     : isCompact
-    ? Math.max(24, numericHeight - 12)
+    ? Math.max(24, effectiveBannerMinHeight - 12)
     : isStandardSlim
-    ? Math.max(32, numericHeight - 16)
+    ? Math.max(32, effectiveBannerMinHeight - 16)
     : isSpacious
-    ? Math.max(44, numericHeight - 20)
+    ? Math.max(44, effectiveBannerMinHeight - 20)
     : undefined;
 
   const hasMorePages = activeCount > visibleSlotsCount;
@@ -461,7 +470,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
             key={`${activeBanner.id}-${slotIdx}`}
             onClick={() => handleAction(activeBanner)}
             style={bannerContentStyle}
-            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex flex-col items-stretch justify-center`}
+            className={`relative w-full min-w-0 ${style.bg} border-b ${style.border} ${topCardSettings.contentMode === 'image-only' && topCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : paddingClass} ${radiusClass} transition-all duration-300 cursor-pointer group shadow-lg overflow-hidden flex flex-col items-stretch justify-center`}
           >
             {showCreativeImage && (
               <PlacementBackgroundLayer
@@ -488,6 +497,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                       alt={activeBanner.title}
                       placement="top-header"
                       layout={effectiveImageLayout}
+                      frameMode={topCardSettings.imageFrameMode}
+                      bleedInsetPx={topCardSettings.contentMode === 'image-only' ? 0 : 16}
                       maxHeight={scaledImageHeight}
                       roundedClass={isMicro ? 'rounded-md' : 'rounded-lg'}
                     />
@@ -504,7 +515,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                   )
                 )}
 
-                <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} ${textAlignClass}`}>
+                <div className={`flex-1 min-w-0 ${isSideSplit ? '' : 'w-full'} ${textAlignClass}`} style={{ display: showTopCardText ? undefined : 'none' }}>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                     {bannerAppearance?.showBadge !== false && activeBanner.badgeText && (
                       <span className={`uppercase tracking-wider font-extrabold border shrink-0 ${style.badge} ${
@@ -590,7 +601,7 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
                   </div>
                 )}
 
-                {bannerAppearance?.showCtaButton !== false && activeBanner.ctaText && (
+                {showTopCardText && bannerAppearance?.showCtaButton !== false && activeBanner.ctaText && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();

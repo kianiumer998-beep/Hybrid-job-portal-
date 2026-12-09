@@ -11,6 +11,8 @@ import {
   AdOpportunityDisplayConfig,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
+  PlacementCardSettings,
+  resolvePlacementCardSettings,
   truncateDisplayWords
 } from '../../types/ad';
 import {
@@ -33,6 +35,7 @@ interface ToastNotificationAdProps {
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   rotationSettings?: PlacementRotationConfig;
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  cardSettings?: PlacementCardSettings;
 }
 
 export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
@@ -45,13 +48,16 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
   onAdClick,
   onNavigateTab,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
-  textLimits
+  textLimits,
+  cardSettings
 }) => {
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'toast-float': imageLayout } : { 'toast-float': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['toast-float'] },
     'toast-float'
   );
-  const showToastImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden';
+  const toastCardSettings = resolvePlacementCardSettings({ 'toast-float': cardSettings }, 'toast-float');
+  const showToastText = toastCardSettings.contentMode !== 'image-only';
+  const showToastImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && toastCardSettings.contentMode !== 'text-only';
   const toastRule = adOpportunityDisplay?.adPlacements?.['toast-float'];
   const showToastOpportunityCta = showAdOpportunity && toastRule?.enabled !== false && (
     !toastRule ||
@@ -183,7 +189,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onClick={handleAction}
-      className="fixed bottom-6 right-6 z-40 max-w-sm w-full bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 hover:border-emerald-400 rounded-2xl p-4 shadow-2xl transition-all duration-300 cursor-pointer group hover:scale-[1.02] animate-slideInRight overflow-hidden"
+      className={`fixed bottom-6 right-6 z-40 max-w-sm w-full bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 hover:border-emerald-400 rounded-2xl ${toastCardSettings.contentMode === 'image-only' && toastCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-2xl transition-all duration-300 cursor-pointer group hover:scale-[1.02] animate-slideInRight overflow-hidden`}
     >
       {showToastImage && (
         <PlacementBackgroundLayer
@@ -204,9 +210,11 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
             alt={visibleAd.title}
             placement="toast-float"
             layout={effectiveImageLayout}
+            frameMode={toastCardSettings.imageFrameMode}
+            bleedInsetPx={toastCardSettings.contentMode === 'image-only' ? 0 : 16}
             roundedClass="rounded-xl"
           />
-        ) : !hasToastMedia ? (
+        ) : !hasToastMedia && showToastText ? (
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 p-0.5 shadow-lg shadow-emerald-500/20 flex-shrink-0">
             <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
               <Zap className="w-5 h-5 text-emerald-400 animate-pulse" />
@@ -215,7 +223,7 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
         ) : null}
 
         {/* Text Content */}
-        <div className={`flex-1 min-w-0 ${isSideSplit && hasToastMedia ? '' : 'w-full'} pr-5`}>
+        <div className={`flex-1 min-w-0 ${isSideSplit && hasToastMedia ? '' : 'w-full'} pr-5`} style={{ display: showToastText ? undefined : 'none' }}>
           <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
             <div className="flex items-center space-x-2">
               <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">

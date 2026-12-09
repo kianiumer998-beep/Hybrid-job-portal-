@@ -655,6 +655,8 @@ transactionRouter.post('/', async (req, res) => {
           plan: jobPricingOptions?.priorityTier || targetJob?.priorityTier || 'Standard',
           basePrice: calc.basePrice,
           addonsTotal: calc.addonsTotal,
+          originalPrice: calc.originalPrice,
+          discountPercent: calc.discountPercent,
           discountAmount: calc.discountAmount,
           finalPrice: calc.finalPrice,
           currency: calc.currency,
@@ -694,6 +696,10 @@ transactionRouter.post('/', async (req, res) => {
           baseCost: calc.baseCost,
           smsFee: calc.smsFee,
           totalCostPkr: calc.totalCostPkr,
+          originalPrice: calc.originalPrice,
+          discountPercent: calc.discountPercent,
+          discountAmount: calc.discountAmount,
+          finalPrice: calc.finalPrice,
           isFreeOverride: calc.isFreeOverride,
           fixedPriceOverridePkr: calc.fixedPriceOverridePkr,
           percentageUpliftPercent: calc.percentageUpliftPercent,
@@ -712,7 +718,9 @@ transactionRouter.post('/', async (req, res) => {
           const packages = Array.isArray(cvSettings.packages) ? cvSettings.packages : [];
           const selectedPackage = packages.find((item: any) => item && String(item.id) === packageId && item.enabled !== false);
           if (!selectedPackage) return res.status(400).json({ success: false, message: 'This CV package is no longer available.' });
-          enforcedAmount = Number(selectedPackage.pricePkr);
+          const cvPackageOriginalPrice = Number(selectedPackage.pricePkr);
+          const cvPackageDiscount = PricingRepository.resolvePaidServiceDiscount(pricingConfig, 'cvBuilder', cvPackageOriginalPrice);
+          enforcedAmount = cvPackageDiscount.finalPrice;
           const durationDays = Number(selectedPackage.durationDays);
           const quotaFields = ['cvCreateLimit', 'editLimit', 'pdfExportLimit', 'atsExportLimit', 'shareLimit'];
           const validQuotas = quotaFields.every((field) => Number.isInteger(Number(selectedPackage[field])) && Number(selectedPackage[field]) >= 0 && Number(selectedPackage[field]) <= 10000);
@@ -720,7 +728,8 @@ transactionRouter.post('/', async (req, res) => {
             !Number.isInteger(durationDays) || durationDays <= 0 || durationDays > 3650 || !validQuotas) {
             return res.status(400).json({ success: false, message: 'The administrator has not configured a valid price, validity or quota for this CV package.' });
           }
-          if (!Number.isFinite(expectedCvPrice) || Math.abs(expectedCvPrice - enforcedAmount) > 0.01) {
+          if (!Number.isFinite(expectedCvPrice) ||
+            (Math.abs(expectedCvPrice - enforcedAmount) > 0.01 && Math.abs(expectedCvPrice - cvPackageOriginalPrice) > 0.01)) {
             return res.status(409).json({ success: false, message: 'The CV package price has changed. Please review the updated price and try again.' });
           }
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
@@ -749,6 +758,9 @@ transactionRouter.post('/', async (req, res) => {
             packageId,
             packageName,
             pricePkr: enforcedAmount,
+            originalPricePkr: cvPackageDiscount.originalPrice,
+            discountAmountPkr: cvPackageDiscount.discountAmount,
+            discountPercent: cvPackageDiscount.discountPercent,
             durationDays,
             cvCreateLimit: Number(selectedPackage.cvCreateLimit),
             editLimit: Number(selectedPackage.editLimit),
@@ -758,7 +770,8 @@ transactionRouter.post('/', async (req, res) => {
             noWatermark: selectedPackage.noWatermark === true,
             timestamp: new Date().toISOString()
           };
-          pricingBreakdown = [{ name: `${packageName} CV Package (${durationDays} days)`, amount: enforcedAmount }];
+          pricingBreakdown = [{ name: `${packageName} CV Package (${durationDays} days)`, amount: cvPackageOriginalPrice }];
+          if (cvPackageDiscount.discountAmount > 0) pricingBreakdown.push({ name: `Paid-Service Discount (${cvPackageDiscount.discountPercent}% Off)`, amount: -cvPackageDiscount.discountAmount });
         } else {
           const templates = Array.isArray(cvSettings.templates) ? cvSettings.templates : [];
           const selectedTemplate = templates.find((item: any) => item && item.id === purchaseId);
@@ -770,12 +783,15 @@ transactionRouter.post('/', async (req, res) => {
           if (freeTemplateIds.has(purchaseId)) {
             return res.status(400).json({ success: false, message: 'This CV design is free under the current Admin policy and does not require a purchase.' });
           }
-          enforcedAmount = Number(selectedTemplate.pricePkr);
+          const cvTemplateOriginalPrice = Number(selectedTemplate.pricePkr);
+          const cvTemplateDiscount = PricingRepository.resolvePaidServiceDiscount(pricingConfig, 'cvBuilder', cvTemplateOriginalPrice);
+          enforcedAmount = cvTemplateDiscount.finalPrice;
           if (!Number.isFinite(enforcedAmount) || enforcedAmount <= 0 || enforcedAmount > 10000000) {
             return res.status(400).json({ success: false, message: 'The administrator has not configured a valid one-time price for this CV design.' });
           }
           const purchaseName = String(selectedTemplate.name || selectedTemplate.id).slice(0, 80);
-          if (!Number.isFinite(expectedCvPrice) || Math.abs(expectedCvPrice - enforcedAmount) > 0.01) {
+          if (!Number.isFinite(expectedCvPrice) ||
+            (Math.abs(expectedCvPrice - enforcedAmount) > 0.01 && Math.abs(expectedCvPrice - cvTemplateOriginalPrice) > 0.01)) {
             return res.status(409).json({ success: false, message: 'The CV design price has changed. Please review the updated price and try again.' });
           }
           const cvOwner = await UserRepository.getByIdAsync(effectiveUserId);
@@ -805,9 +821,14 @@ transactionRouter.post('/', async (req, res) => {
             return res.status(409).json({ success: false, message: 'You already own this CV design.' });
           }
           (req as any).cvPurchaseSnapshot = {
-            templateId: purchaseId, templateName: purchaseName, pricePkr: enforcedAmount, timestamp: new Date().toISOString()
+            templateId: purchaseId, templateName: purchaseName, pricePkr: enforcedAmount,
+            originalPricePkr: cvTemplateDiscount.originalPrice,
+            discountAmountPkr: cvTemplateDiscount.discountAmount,
+            discountPercent: cvTemplateDiscount.discountPercent,
+            timestamp: new Date().toISOString()
           };
-          pricingBreakdown = [{ name: `${purchaseName} (one-time)`, amount: enforcedAmount }];
+          pricingBreakdown = [{ name: `${purchaseName} (one-time)`, amount: cvTemplateOriginalPrice }];
+          if (cvTemplateDiscount.discountAmount > 0) pricingBreakdown.push({ name: `Paid-Service Discount (${cvTemplateDiscount.discountPercent}% Off)`, amount: -cvTemplateDiscount.discountAmount });
         }
       } else if (effectiveType === 'Subscription') {
         const rawPlan = typeof plan === 'string' ? plan.trim() : '';
@@ -842,7 +863,18 @@ transactionRouter.post('/', async (req, res) => {
         let resolvedPackage: any;
         try { resolvedPackage = resolveSubscriptionPackage(targetPackage, pricingConfig); }
         catch (packageError: any) { return res.status(400).json({ success: false, message: packageError?.message || 'Invalid subscription feature configuration.' }); }
-        enforcedAmount = resolvedPackage.pricePkr;
+        const subscriptionOriginalPrice = Number(resolvedPackage.undiscountedPricePkr ?? resolvedPackage.pricePkr);
+        const subscriptionDiscountService = Array.isArray(resolvedPackage.featureIds) && resolvedPackage.featureIds.length === 1 && resolvedPackage.featureIds[0] === 'early_access'
+          ? 'earlyAccess'
+          : 'subscriptions';
+        const subscriptionDiscount = PricingRepository.resolvePaidServiceDiscount(
+          pricingConfig,
+          subscriptionDiscountService,
+          subscriptionOriginalPrice,
+          Number(resolvedPackage.pricePkr)
+        );
+        enforcedAmount = subscriptionDiscount.finalPrice;
+        resolvedPackage.pricePkr = enforcedAmount;
 
         if (!Number.isFinite(enforcedAmount) || enforcedAmount <= 0) {
           return res.status(400).json({
@@ -858,12 +890,16 @@ transactionRouter.post('/', async (req, res) => {
           });
         }
 
-        pricingBreakdown = [{ name: `${safeSubscriptionPlan} Subscription`, amount: enforcedAmount }];
+        pricingBreakdown = [{ name: `${safeSubscriptionPlan} Subscription`, amount: subscriptionOriginalPrice }];
+        if (subscriptionDiscount.discountAmount > 0) pricingBreakdown.push({ name: `${subscriptionDiscount.centralApplied ? 'Admin Paid-Service Discount' : 'Existing Package Bundle Discount'} (${subscriptionDiscount.discountPercent}% Off)`, amount: -subscriptionDiscount.discountAmount });
 
         (req as any).packageSnapshot = {
           id: targetPackage.id,
           name: targetPackage.name,
           pricePkr: resolvedPackage.pricePkr,
+          originalPricePkr: subscriptionDiscount.originalPrice,
+          discountAmountPkr: subscriptionDiscount.discountAmount,
+          discountPercent: subscriptionDiscount.discountPercent,
           durationDays: targetPackage.durationDays,
           featureIds: resolvedPackage.featureIds,
           featureSnapshots: resolvedPackage.featureSnapshots,

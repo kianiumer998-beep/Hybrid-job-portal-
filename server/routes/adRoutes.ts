@@ -556,16 +556,6 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               creativeErr.statusCode = 400; throw creativeErr;
             }
           }
-          if (campaignCalc.placement === 'promo-discount-banner') {
-            const discountPercent = Number(adData.discountPercent);
-            if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
-              const discountErr: any = new Error('Promotional discount must be a whole number between 1 and 100.');
-              discountErr.statusCode = 400; throw discountErr;
-            }
-            adData.discountPercent = discountPercent;
-            if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
-          }
-
           campaignCreativeCleanup = await measureCampaignStage('creative_upload', () => persistCampaignCreative(adData));
           redeemedCredit = await measureCampaignStage('subscription_credit_redemption', () => SubscriptionUsageRepository.consumeCampaignCredit(
             String(authUserId), campaignCalc.placement, campaignCalc.durationHours, idempotencyKey, campaignCalc.smsRecipientsCount
@@ -939,17 +929,6 @@ adRouter.post('/', requireAuth, async (req: any, res) => {
               throw creativeErr;
             }
           }
-          if (calc.placement === 'promo-discount-banner') {
-            const discountPercent = Number(adData.discountPercent);
-            if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
-              const discountErr: any = new Error('Promotional discount must be a whole number between 1 and 100.');
-              discountErr.statusCode = 400;
-              throw discountErr;
-            }
-            adData.discountPercent = discountPercent;
-            if (typeof adData.promoCode === 'string') adData.promoCode = adData.promoCode.trim().slice(0, 40) || undefined;
-          }
-
           if (!isAdmin) {
             // The Wallet Balance transaction is reserved against this exact draft ID.
             // Keep that server-validated ID as the campaign's canonical ID so the

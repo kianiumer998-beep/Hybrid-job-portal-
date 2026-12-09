@@ -27,7 +27,7 @@ import {
   Crown
 } from 'lucide-react';
 import { Job, HomepagePrioritySlotConfig } from '../types/job';
-import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig, CampaignCustomizationConfig } from '../types/ad';
+import { Advertisement, FeedInlineAdSettings, BannerDimensionSettings, FeedCardAppearanceSettings, PlacementRotationConfig, PlacementImageLayoutConfig, isAdCurrentlyRunning, AdOpportunityDisplayConfig, CampaignCustomizationConfig, PlacementCardSettings } from '../types/ad';
 import { getRotatedItems } from '../utils/adRotation';
 import { sanitizeJobTitle, sanitizeJobCompanyName, sanitizeJobTags } from '../utils/jobSanitizer';
 import { InlineFeedAd } from './ads/InlineFeedAd';
@@ -129,6 +129,7 @@ interface JobListingsProps {
   bannerDimensions?: BannerDimensionSettings;
   feedCardAppearance?: FeedCardAppearanceSettings;
   feedImageLayout?: PlacementImageLayoutConfig;
+  feedCardSettings?: PlacementCardSettings;
   onAdClick?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   jobCardDesign?: JobCardDesignConfig;
@@ -161,6 +162,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
   bannerDimensions,
   feedCardAppearance,
   feedImageLayout,
+  feedCardSettings,
   onAdClick,
   onNavigateTab,
   jobCardDesign,
@@ -1137,6 +1139,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                   feedCardAppearance={feedCardAppearance}
                   feedInlineSettings={feedInlineSettings}
                   imageLayout={feedImageLayout}
+                  cardSettings={feedCardSettings}
                   onPaidAdCta={showFeedEachCardCta ? (onPaidAdCta || onAdClick) : undefined}
                   showEachCardCta={showFeedEachCardCta}
                   withinCardCtaPosition={feedWithinCardCtaPosition}

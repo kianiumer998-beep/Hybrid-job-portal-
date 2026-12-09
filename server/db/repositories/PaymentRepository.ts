@@ -668,7 +668,6 @@ export class PaymentRepository {
     const mayFinalizeDraft = Boolean(
       existingAdId &&
       existingAdId === draftRef &&
-      existingAdId !== String(adId) &&
       /^ad-user-[a-z0-9-]+$/i.test(existingAdId) &&
       tx.type === 'Advertisement' &&
       tx.paymentMethod === 'Wallet Balance' &&

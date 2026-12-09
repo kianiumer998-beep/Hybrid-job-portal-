@@ -1,13 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { validateAttachmentMagicBytes } from './attachmentStorage';
 import { getCloudinaryConfig } from './cvStorage';
 
 const MAX_CAMPAIGN_IMAGE_BYTES = 5 * 1024 * 1024;
 const CAMPAIGN_IMAGE_FIELDS = ['imageUrl', 'image', 'imageData', 'imageBase64', 'creativeImage'] as const;
-
-function signedCloudinaryParams(publicId: string, timestamp: number, apiSecret: string): string {
-  return createHash('sha1').update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`).digest('hex');
-}
 
 /**
  * Upload inline campaign artwork before Mongo persistence. The returned cleanup
@@ -68,23 +64,20 @@ export async function persistCampaignCreative(
   const form = new FormData();
   form.append('file', new Blob([imageBuffer], { type: mimeType }), `campaign${extension}`);
   form.append('public_id', publicId);
-  form.append('timestamp', String(timestamp));
-
-  // Campaign creatives require signed uploads so failed, confirmed campaign saves
-  // can remove their exact Cloudinary asset. Unsigned presets cannot authorize destroy.
+  // Use Cloudinary's documented HTTP Basic Authentication for server-to-server
+  // Upload API calls. This avoids hand-built signature mismatches while keeping
+  // credentials exclusively on the server.
   if (!config.apiKey || !config.apiSecret) {
     const error: any = new Error('Campaign image storage requires signed Cloudinary credentials.');
     error.statusCode = 503;
     throw error;
   }
-  form.append('api_key', config.apiKey);
-  form.append('signature', signedCloudinaryParams(publicId, timestamp, config.apiSecret));
 
   let secureUrl = '';
   try {
     const response = await fetch(
       `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
-      { method: 'POST', body: form, signal: AbortSignal.timeout(20000) }
+      { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` }, body: form, signal: AbortSignal.timeout(20000) }
     );
     const result: any = await response.json().catch(() => null);
     if (!response.ok || typeof result?.secure_url !== 'string' ||
@@ -126,15 +119,11 @@ export async function persistCampaignCreative(
   // Unsigned upload presets cannot securely destroy assets. In that configuration,
   // leave cleanup unavailable rather than exposing credentials or using an unsafe call.
   return async () => {
-    const deleteTimestamp = Math.floor(Date.now() / 1000);
     const deleteForm = new FormData();
     deleteForm.append('public_id', publicId);
-    deleteForm.append('timestamp', String(deleteTimestamp));
-    deleteForm.append('api_key', config.apiKey!);
-    deleteForm.append('signature', signedCloudinaryParams(publicId, deleteTimestamp, config.apiSecret!));
     const response = await fetch(
       `https://api.cloudinary.com/v1_1/${config.cloudName}/image/destroy`,
-      { method: 'POST', body: deleteForm, signal: AbortSignal.timeout(15000) }
+      { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` }, body: deleteForm, signal: AbortSignal.timeout(15000) }
     );
     const result: any = await response.json().catch(() => null);
     if (!response.ok || !['ok', 'not found'].includes(String(result?.result || '').toLowerCase())) {

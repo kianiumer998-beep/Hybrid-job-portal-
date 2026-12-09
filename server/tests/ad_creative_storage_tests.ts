@@ -120,7 +120,7 @@ async function run() {
 
     // Managed campaign assets can be deleted after a confirmed replacement/removal.
     process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
-    const cleanupCalls: Array<{ url: string; body: FormData | null }> = [];
+    const cleanupCalls: Array<{ url: string; body: FormData }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       cleanupCalls.push({ url: String(input), body: init?.body as FormData });
       return { ok: true, status: 200, json: async () => ({ result: 'ok' }) } as Response;

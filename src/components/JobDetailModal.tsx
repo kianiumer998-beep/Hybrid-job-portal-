@@ -118,7 +118,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const isSourceUrlAuthorizedAsApplyDestination =
     (job.isGovtJob || job.isNewspaperAd || (job.applicationType === 'external' || job.applicationType === 'both') ||
       job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
-      job.sourceType === 'pdf_scraped' || job.scraperSourceId) &&
+      job.sourceType === 'pdf_scraped' || (job as any).visibilitySource === 'scraped' || job.scraperSourceId) &&
     isValidUrl(job.sourceUrl);
 
   const isApplicationUrlRedacted = isRedactedUrl(job.applicationUrl) || hints.applicationUrl?.requiresUpgrade;

@@ -269,15 +269,21 @@ export const CandidateApplicationModal: React.FC<CandidateApplicationModalProps>
                 {(settings.modalSettings?.candidateApplication?.instructions) || settings.applicationInstructions}
               </div>
 
-              {/* External Redirect Warning if Scraped */}
-              {job.sourceUrl && (
+              {/* External application destination follows the same priority as Job Details. */}
+              {(() => {
+                const sourceIsApplyDestination = Boolean(job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external');
+                const externalDestination = settings.allowExternalApplication === false
+                  ? undefined
+                  : [job.externalApplyUrl, job.applicationUrl, sourceIsApplyDestination ? job.sourceUrl : undefined]
+                      .find((url: any) => typeof url === 'string' && /^https?:\/\//i.test(url.trim()) && !url.includes('[LOCKED]'));
+                return externalDestination ? (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start space-x-2.5 text-xs text-amber-200">
                   <ExternalLink className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold block text-amber-300">Official Portal Application Available:</span>
                     <span>{settings.externalApplicationWarning}</span>
                     <a
-                      href={job.sourceUrl}
+                      href={externalDestination}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-1 inline-flex items-center space-x-1 text-sky-400 font-bold hover:underline"
@@ -287,7 +293,8 @@ export const CandidateApplicationModal: React.FC<CandidateApplicationModalProps>
                     </a>
                   </div>
                 </div>
-              )}
+                ) : null;
+              })()}
 
               {/* Candidate Info Fields */}
               <div className="space-y-3">

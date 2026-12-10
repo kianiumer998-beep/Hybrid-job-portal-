@@ -631,6 +631,53 @@ export class AdRepository {
     return sanitizeInlineDataUrlField(withoutMongoId(updated as any));
   }
 
+  /**
+   * Atomically claims a campaign review settlement across all application instances.
+   * A stale PROCESSING lease can be reclaimed for the same review action after timeout;
+   * a different action is never allowed to steal an unresolved settlement.
+   */
+  static async claimReviewSettlementAsync(
+    id: string,
+    operation: Record<string, any>
+  ): Promise<AdvertisementRecord | null> {
+    const now = new Date();
+    const leaseExpiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
+    const claim = {
+      ...operation,
+      state: 'PROCESSING',
+      claimId: randomUUID(),
+      leaseExpiresAt
+    };
+
+    if (!usesMongo()) {
+      const current = this.getById(id);
+      const currentSettlement = current?.reviewSettlement;
+      const leaseExpired = !currentSettlement?.leaseExpiresAt ||
+        Date.parse(String(currentSettlement.leaseExpiresAt)) <= now.getTime();
+      if (currentSettlement?.state === 'PROCESSING' && !leaseExpired) return null;
+      return this.update(id, { reviewSettlement: claim });
+    }
+
+    await ensureLegacyAdsMigrated();
+    const collection = await resolveAdsCollection();
+    const updated = await withMongoTimeout(collection.findOneAndUpdate(
+      {
+        id: String(id),
+        $or: [
+          { reviewSettlement: { $exists: false } },
+          { 'reviewSettlement.state': { $ne: 'PROCESSING' } },
+          {
+            'reviewSettlement.state': 'PROCESSING',
+            'reviewSettlement.leaseExpiresAt': { $lte: now.toISOString() }
+          }
+        ]
+      },
+      { $set: { reviewSettlement: claim, updatedAt: now.toISOString() } },
+      { returnDocument: 'after', projection: STANDARD_AD_READ_PROJECTION, maxTimeMS: 10000 }
+    ), 12000, 'campaign review settlement claim', { collection: 'ads', slowThresholdMs: 500 });
+    return sanitizeInlineDataUrlField(withoutMongoId(updated as any));
+  }
+
   static async deleteAsync(id: string): Promise<boolean> {
     if (!usesMongo()) return this.delete(id);
     await ensureLegacyAdsMigrated();

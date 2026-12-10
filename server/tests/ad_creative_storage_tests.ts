@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { persistCampaignCreative } from '../services/adCreativeStorage';
+import { deleteManagedCampaignCreative, persistCampaignCreative } from '../services/adCreativeStorage';
 
 async function run() {
   const originalFetch = globalThis.fetch;
@@ -117,6 +117,28 @@ async function run() {
     const beforeUnsigned = calls.length;
     await assert.rejects(() => persistCampaignCreative(unsignedOnly), (error: any) => error.statusCode === 503);
     assert.equal(calls.length, beforeUnsigned);
+
+    // Only server-recorded managed public IDs can authorize Cloudinary deletion.
+    process.env.CLOUDINARY_URL = 'cloudinary://test-key:test-secret@demo-cloud';
+    const cleanupCalls: Array<{ url: string; body: FormData }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      cleanupCalls.push({ url: String(input), body: init?.body as FormData });
+      return { ok: true, status: 200, json: async () => ({ result: 'ok' }) } as Response;
+    }) as typeof fetch;
+    const removedManagedAsset = await deleteManagedCampaignCreative(
+      'hybrid_job_portal/campaigns/abc-123',
+      'demo-cloud'
+    );
+    assert.equal(removedManagedAsset, true);
+    assert.equal(cleanupCalls.length, 1);
+    assert.equal(cleanupCalls[0].url.endsWith('/image/destroy'), true);
+    assert.equal(cleanupCalls[0].body.get('public_id'), 'hybrid_job_portal/campaigns/abc-123');
+    assert.equal(cleanupCalls[0].body.get('invalidate'), 'true');
+
+    const beforeIgnoredAssets = cleanupCalls.length;
+    assert.equal(await deleteManagedCampaignCreative('other_folder/keep', 'demo-cloud'), false);
+    assert.equal(await deleteManagedCampaignCreative('hybrid_job_portal/campaigns/abc-123', 'other-cloud'), false);
+    assert.equal(cleanupCalls.length, beforeIgnoredAssets, 'untrusted IDs and mismatched cloud accounts are never deleted');
 
     console.log('PASS: campaign creative storage tests');
   } finally {

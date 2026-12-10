@@ -157,6 +157,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseLeave={() => setIsPaused(false)}
     >
       {showPromoCategoryCta && promoCtaPosition === 'top' && renderPromoOpportunityRow()}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
@@ -187,9 +188,10 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
           </button>
         </div>
       ))}
+      </div>
 
       {visiblePaidAds.length > 0 && (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
           {visiblePaidAds.map((ad) => {
             const hasImage = showPromoImage && Boolean(ad.imageUrl);
             const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');

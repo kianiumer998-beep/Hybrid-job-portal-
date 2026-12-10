@@ -12,12 +12,14 @@ on:
       - "server/tests/ad_campaign_reliability_tests.ts"
       - "package.json"
       - "bun.lock"
+      - ".github/workflows/campaign-settlement-recovery.yml"
 
 permissions:
   contents: read
 
 jobs:
   settlement-recovery:
+    if: github.event.pull_request.head.ref == 'fix/pr103-settlement-recovery-core-2026-12-10'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

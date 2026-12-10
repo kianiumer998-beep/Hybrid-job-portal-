@@ -961,6 +961,30 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               </div>
 
               <div className="space-y-1">
+                <label className="font-bold text-slate-300">External Apply URL (Direct Portal)</label>
+                <input
+                  type="url"
+                  value={formData.externalApplyUrl || ''}
+                  onChange={(e) => setFormData(p => ({ ...p, externalApplyUrl: e.target.value }))}
+                  placeholder="https://careers.company.com/apply"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:border-amber-400 outline-none text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-300">Application Method</label>
+                <select
+                  value={formData.applicationType || 'internal'}
+                  onChange={(e) => setFormData(p => ({ ...p, applicationType: e.target.value as Job['applicationType'] }))}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-amber-400 outline-none text-xs"
+                >
+                  <option value="internal">Internal Application Form</option>
+                  <option value="external">External Portal</option>
+                  <option value="both">Internal Form + External Portal</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
                 <label className="font-bold text-slate-300">Source Web Page URL</label>
                 <input
                   type="url"

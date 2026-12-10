@@ -74,6 +74,29 @@ async function run() {
     escrowStatus: 'HELD', escrowAmount: 100, adIdRef: 'ad-user-draft-abc',
     idempotencyKey: 'ad-pay-wallet-draft-abc'
   });
+  const sameIdDraftUserId = 'ad-escrow-same-id-draft-user';
+  await UserRepository.createAsync({ id: sameIdDraftUserId, walletBalance: 0, walletEscrowBalance: 75 });
+  const sameIdDraftTx = await PaymentRepository.createAsync({
+    amount: 75, currency: 'PKR', type: 'Advertisement', paymentMethod: 'Wallet Balance',
+    userId: sameIdDraftUserId, status: 'Success', walletMutationState: 'DEDUCTED',
+    escrowStatus: 'HELD', escrowAmount: 75, adIdRef: 'ad-user-same-id-draft'
+  });
+  const sameIdFinalized = await PaymentRepository.linkAdvertisement(
+    String(sameIdDraftTx.id), 'ad-user-same-id-draft', 'Same-ID draft campaign', 'ad-user-same-id-draft'
+  );
+  assert.equal(sameIdFinalized?.adIdRef, 'ad-user-same-id-draft', 'a draft ID equal to the final campaign ID is finalized only through the guarded draft path');
+
+  const invalidSameIdDraftTx = await PaymentRepository.createAsync({
+    amount: 75, currency: 'PKR', type: 'Advertisement', paymentMethod: 'Wallet Balance',
+    userId: sameIdDraftUserId, status: 'Pending', walletMutationState: 'PENDING',
+    escrowStatus: 'HELD', escrowAmount: 75, adIdRef: 'ad-user-invalid-same-id'
+  });
+  await assert.rejects(
+    () => PaymentRepository.linkAdvertisement(String(invalidSameIdDraftTx.id), 'ad-user-invalid-same-id', 'Invalid same-ID draft', 'ad-user-invalid-same-id'),
+    /unfinalized draft/,
+    'a same-ID draft reference cannot bypass the wallet state and atomic-finalization guard'
+  );
+
   const finalizedDraft = await PaymentRepository.linkAdvertisement(
     String(walletDraftTx.id), 'ad-server-final-abc', 'Wallet draft campaign', 'ad-user-draft-abc'
   );

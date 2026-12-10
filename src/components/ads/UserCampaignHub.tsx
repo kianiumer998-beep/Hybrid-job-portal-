@@ -523,13 +523,53 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       return;
     }
     setFormErrorNotice(null);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (event.target?.result) {
-        setFormImageUrl(event.target.result as string);
+
+    // Compress campaign artwork in the browser before Base64 encoding. The backend
+    // still validates the actual bytes and enforces its 5 MB hard limit.
+    const readAsDataUrl = (blob: Blob) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) setFormImageUrl(event.target.result as string);
+      };
+      reader.onerror = () => {
+        const msg = 'Campaign image could not be read. Please choose the image again.';
+        setFormErrorNotice(msg);
+        setBannerNotice({ type: 'error', text: msg });
+      };
+      reader.readAsDataURL(blob);
+    };
+
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const maxWidth = 1920;
+        const maxHeight = 1080;
+        const scale = Math.min(1, maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) {
+          readAsDataUrl(file);
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((compressed) => {
+          if (compressed && compressed.size > 0 && compressed.size < file.size) readAsDataUrl(compressed);
+          else readAsDataUrl(file);
+        }, 'image/webp', 0.84);
+      } catch {
+        readAsDataUrl(file);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
       }
     };
-    reader.readAsDataURL(file);
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      readAsDataUrl(file);
+    };
+    image.src = objectUrl;
   };
 
   const rawTextLimits = campaignConfig?.textLimits || {

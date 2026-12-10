@@ -668,7 +668,6 @@ export class PaymentRepository {
     const mayFinalizeDraft = Boolean(
       existingAdId &&
       existingAdId === draftRef &&
-      existingAdId !== String(adId) &&
       /^ad-user-[a-z0-9-]+$/i.test(existingAdId) &&
       tx.type === 'Advertisement' &&
       tx.paymentMethod === 'Wallet Balance' &&
@@ -679,8 +678,9 @@ export class PaymentRepository {
       tx.campaignPurchaseStatus !== 'CAMPAIGN_SUBMITTED'
     );
 
-    if (existingAdId && existingAdId !== String(adId) && !mayFinalizeDraft) {
-      throw new Error('This payment transaction is already linked to a different advertisement campaign. Finance reconciliation is required.');
+    const isUnfinalizedDraftReference = /^ad-user-[a-z0-9-]+$/i.test(existingAdId);
+    if (existingAdId && !mayFinalizeDraft && (existingAdId !== String(adId) || isUnfinalizedDraftReference)) {
+      throw new Error('This payment transaction is already linked to a different advertisement campaign or an unfinalized draft. Finance reconciliation is required.');
     }
 
     const hasCampaignPurchaseSnapshot = Boolean(tx.requestedCampaignPurchase || tx.campaignPurchaseSnapshot);

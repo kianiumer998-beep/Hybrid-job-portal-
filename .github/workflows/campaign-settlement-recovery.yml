@@ -1,0 +1,42 @@
+name: Campaign Settlement Recovery Verification
+
+on:
+  pull_request:
+    branches:
+      - main
+      - fix/campaign-workflow-integrity-preview-cleanup-2026-12-09
+    paths:
+      - "server/db/repositories/AdRepository.ts"
+      - "server/tests/ad_review_settlement_claim_tests.ts"
+      - "server/tests/ad_campaign_purchase_escrow_tests.ts"
+      - "server/tests/ad_campaign_reliability_tests.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/campaign-settlement-recovery.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  settlement-recovery:
+    if: github.event.pull_request.head.ref == 'fix/pr103-settlement-recovery-core-2026-12-10' || github.event.pull_request.head.ref == 'integration/pr102-103-104-105-safe-2026-12-10'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bun run lint
+      - name: Settlement recovery claim tests
+        run: bun run test:ad-review-settlement-claims
+      - name: Campaign escrow regression tests
+        run: bun run test:ad-purchase-escrow
+      - name: Campaign reliability regression tests
+        run: bun run test:ad-reliability
+      - name: Production build
+        run: bun run build

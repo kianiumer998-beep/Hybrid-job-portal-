@@ -797,9 +797,14 @@ function withComputedSubscriptionPrices(pricing: any): any {
     const subtotal = complete ? selected.reduce((sum: number, item: any) => sum + Number(item.pricePkr || 0), 0) : 0;
 
     if (pkg?.pricingMode !== 'catalog') {
+      // Keep the public/API price canonical for fixed-price packages too.
+      // Legacy records can have pricePkr=0 while configuredPricePkr contains
+      // the admin-saved amount; leaving the stale value makes client screens
+      // display PKR 0 even though displayPricePkr is correct.
       return {
         ...pkg,
         configuredPricePkr,
+        pricePkr: configuredPricePkr,
         displayPricePkr: configuredPricePkr,
         undiscountedPricePkr: subtotal,
         featureLabels: complete ? buildFeatureLabels(selected) : []

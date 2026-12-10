@@ -1157,15 +1157,13 @@ export function findActiveMatchForPackage(
 }
 
 /**
- * Resolve the amount displayed for a commercial package.
- * Catalog-priced packages must use the server-computed catalog amount (including
- * a legitimate zero); fixed/manual packages must prefer the admin-configured
- * amount over a stale legacy pricePkr field.
+ * Resolve package price using the same field precedence as the original
+ * Subscription & Alerts page in the backup: pricePkr, then displayPricePkr,
+ * then configuredPricePkr. Admin saves the package amount to pricePkr; keeping
+ * this precedence prevents a stale secondary field from masking that amount.
  */
 export function resolveCommercialPackagePrice(pkg: any): number {
-  const candidates = pkg?.pricingMode === 'catalog'
-    ? [pkg.displayPricePkr, pkg.pricePkr]
-    : [pkg.configuredPricePkr, pkg.displayPricePkr, pkg.pricePkr];
+  const candidates = [pkg?.pricePkr, pkg?.displayPricePkr, pkg?.configuredPricePkr];
   for (const candidate of candidates) {
     if (candidate === undefined || candidate === null || candidate === '') continue;
     const value = Number(candidate);

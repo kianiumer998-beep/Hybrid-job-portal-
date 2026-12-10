@@ -116,7 +116,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const hasValidApplicationUrl = isValidUrl(job.applicationUrl);
   const hasValidExternalApplyUrl = isValidUrl(job.externalApplyUrl);
   const isSourceUrlAuthorizedAsApplyDestination =
-    (job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external' ||
+    (job.isGovtJob || job.isNewspaperAd || (job.applicationType === 'external' || job.applicationType === 'both') ||
       job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
       job.sourceType === 'pdf_scraped' || job.scraperSourceId) &&
     isValidUrl(job.sourceUrl);
@@ -139,7 +139,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
   const hasRedactedExternal = isApplyRestricted && (Boolean(rawExternalUrl) || isApplicationUrlRedacted || isExternalApplyUrlRedacted || isSourceUrlRedacted || isRedactedUrl(job.externalApplyUrl) || isRedactedUrl(job.applicationUrl) || (isSourceUrlAuthorizedAsApplyDestination && isRedactedUrl(job.sourceUrl)));
 
-  const isExternal = job.applicationType === 'external' || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal'));
+  const isExternal = (job.applicationType === 'external' || job.applicationType === 'both') || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal'));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">

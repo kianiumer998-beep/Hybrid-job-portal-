@@ -115,8 +115,10 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   // Independent field evaluation - NO FALLBACKS across different field types for security
   const hasValidApplicationUrl = isValidUrl(job.applicationUrl);
   const hasValidExternalApplyUrl = isValidUrl(job.externalApplyUrl);
-  const isSourceUrlAuthorizedAsApplyDestination = 
-    (job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external') && 
+  const isSourceUrlAuthorizedAsApplyDestination =
+    (job.isGovtJob || job.isNewspaperAd || (job.applicationType === 'external' || job.applicationType === 'both') ||
+      job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
+      (job as any).visibilitySource === 'scraped' || job.scraperSourceId) &&
     isValidUrl(job.sourceUrl);
 
   const isApplicationUrlRedacted = isRedactedUrl(job.applicationUrl) || hints.applicationUrl?.requiresUpgrade;
@@ -128,14 +130,16 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const isApplyRestricted = isApplicationUrlRedacted || isExternalApplyUrlRedacted || (isSourceUrlAuthorizedAsApplyDestination && isSourceUrlRedacted) || Boolean(applyGate?.requiresUpgrade);
 
   // The candidate external URL before checking restriction
-  const rawExternalUrl = hasValidExternalApplyUrl ? job.externalApplyUrl : (hasValidApplicationUrl ? job.applicationUrl : (isSourceUrlAuthorizedAsApplyDestination ? job.sourceUrl : undefined));
+  const rawExternalUrl = applySettings.allowExternalApplication === false
+    ? undefined
+    : (hasValidExternalApplyUrl ? job.externalApplyUrl : (hasValidApplicationUrl ? job.applicationUrl : (isSourceUrlAuthorizedAsApplyDestination ? job.sourceUrl : undefined)));
 
   // The primary external URL to show ONLY if application is not restricted
   const validExternalUrl = isApplyRestricted ? undefined : rawExternalUrl;
 
   const hasRedactedExternal = isApplyRestricted && (Boolean(rawExternalUrl) || isApplicationUrlRedacted || isExternalApplyUrlRedacted || isSourceUrlRedacted || isRedactedUrl(job.externalApplyUrl) || isRedactedUrl(job.applicationUrl) || (isSourceUrlAuthorizedAsApplyDestination && isRedactedUrl(job.sourceUrl)));
 
-  const isExternal = job.applicationType === 'external' || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal'));
+  const isExternal = applySettings.allowExternalApplication !== false && ((job.applicationType === 'external' || job.applicationType === 'both') || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal')));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">

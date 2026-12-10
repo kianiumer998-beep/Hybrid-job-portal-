@@ -161,7 +161,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
-          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-white/20`}
+          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col items-start justify-between gap-3 border border-white/20 h-full`}
         >
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
@@ -286,7 +286,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
           })}
 
           {totalPaid > visibleCount && (
-            <div className="flex items-center justify-end gap-2 pt-0.5">
+            <div className="col-span-full flex items-center justify-end gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => setCurrentIndex((prev) => (prev - stepSize + totalPaid) % totalPaid)}

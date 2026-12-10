@@ -98,8 +98,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
         </div>
         <div
           ref={frameRef}
-          className="relative mx-auto max-h-[55vh] w-full overflow-hidden rounded-xl border border-emerald-400/50 bg-slate-900 touch-none cursor-grab active:cursor-grabbing"
-          style={{ aspectRatio: String(aspectRatio), maxHeight: '55vh' }}
+          className="relative mx-auto w-full overflow-hidden rounded-xl border border-emerald-400/50 bg-slate-900 touch-none cursor-grab active:cursor-grabbing"
+          style={{ aspectRatio: String(aspectRatio) }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={stopDrag}

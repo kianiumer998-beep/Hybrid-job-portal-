@@ -650,11 +650,16 @@ export class AdRepository {
     };
 
     if (!usesMongo()) {
+      // This synchronous read/check/write has no await point, so it is serialized
+      // within the single-process JSON fallback. Production is guarded to use MongoDB.
       const current = this.getById(id);
       const currentSettlement = current?.reviewSettlement;
-      const leaseExpired = !currentSettlement?.leaseExpiresAt ||
-        Date.parse(String(currentSettlement.leaseExpiresAt)) <= now.getTime();
-      if (currentSettlement?.state === 'PROCESSING' && !leaseExpired) return null;
+      if (currentSettlement?.state === 'PROCESSING') {
+        // Never let an expired or legacy lease for another action be taken over.
+        if (String(currentSettlement.action || '') !== String(operation.action || '')) return null;
+        const expiresAt = Date.parse(String(currentSettlement.leaseExpiresAt || ''));
+        if (Number.isFinite(expiresAt) && expiresAt > now.getTime()) return null;
+      }
       return this.update(id, { reviewSettlement: claim });
     }
 
@@ -667,8 +672,17 @@ export class AdRepository {
           { reviewSettlement: { $exists: false } },
           { 'reviewSettlement.state': { $ne: 'PROCESSING' } },
           {
-            'reviewSettlement.state': 'PROCESSING',
-            'reviewSettlement.leaseExpiresAt': { $lte: now.toISOString() }
+            $and: [
+              { 'reviewSettlement.state': 'PROCESSING' },
+              { 'reviewSettlement.action': String(operation.action || '') },
+              {
+                $or: [
+                  { 'reviewSettlement.leaseExpiresAt': { $lte: now.toISOString() } },
+                  { 'reviewSettlement.leaseExpiresAt': { $exists: false } },
+                  { 'reviewSettlement.leaseExpiresAt': null }
+                ]
+              }
+            ]
           }
         ]
       },

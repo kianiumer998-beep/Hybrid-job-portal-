@@ -115,8 +115,10 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   // Independent field evaluation - NO FALLBACKS across different field types for security
   const hasValidApplicationUrl = isValidUrl(job.applicationUrl);
   const hasValidExternalApplyUrl = isValidUrl(job.externalApplyUrl);
-  const isSourceUrlAuthorizedAsApplyDestination = 
-    (job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external') && 
+  const isSourceUrlAuthorizedAsApplyDestination =
+    (job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external' ||
+      job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
+      job.sourceType === 'pdf_scraped' || job.scraperSourceId) &&
     isValidUrl(job.sourceUrl);
 
   const isApplicationUrlRedacted = isRedactedUrl(job.applicationUrl) || hints.applicationUrl?.requiresUpgrade;

@@ -2901,7 +2901,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       {cropSource && (
         <CampaignImageCropper
           source={cropSource}
-          aspectRatio={campaignImageSpec ? campaignImageSpec.width / campaignImageSpec.height : 2}
+          placementLabel={campaignImageSpec?.label || getPlacementDisplayName(formPlacement)}
+          outputWidth={campaignImageSpec?.width || 1200}
+          outputHeight={campaignImageSpec?.height || 600}
           onCancel={() => { setFormImageUrl(cropSource); setCropSource(null); }}
           onApply={(croppedImage) => { setFormImageUrl(croppedImage); setCropSource(null); }}
         />

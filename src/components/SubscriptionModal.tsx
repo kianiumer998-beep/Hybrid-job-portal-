@@ -79,6 +79,7 @@ import {
   packageIncludesPlacement,
   resolveInitialModalTarget,
   resolveModalChannelAvailability,
+  resolveCommercialPackagePrice,
   resolveRequestedFeatureId,
   resolveRequestedJobPriorityTier
 } from '../utils/subscriptionModalFilters';
@@ -311,10 +312,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             .filter((p: any) => isCatalogPackageEligibleByPricing(p, res.pricing))
             .map((p: any) => ({
               ...p,
-              pricePkr: Math.max(
-                0,
-                Number((Array.isArray(p.featureIds) && p.featureIds.some((id: string) => ['whatsapp_alerts', 'email_alerts', 'sms_alerts'].includes(String(id)))) ? (p.configuredPricePkr ?? p.displayPricePkr ?? p.pricePkr ?? 0) : (p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0)) || 0
-              )
+              pricePkr: resolveCommercialPackagePrice(p)
             }))
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 

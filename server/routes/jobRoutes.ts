@@ -119,7 +119,7 @@ jobRouter.get('/', async (req, res) => {
             filtered.applicationUrl = "[LOCKED]";
             if (policyApplied?.isGovtJob || policyApplied?.isNewspaperAd || (policyApplied?.applicationType === 'external' || policyApplied?.applicationType === 'both') ||
                 policyApplied?.isScraped || policyApplied?.isPdfScraped || policyApplied?.sourceType === 'scraped' ||
-                policyApplied?.sourceType === 'pdf_scraped' || policyApplied?.scraperSourceId) {
+                policyApplied?.sourceType === 'pdf_scraped' || policyApplied?.visibilitySource === 'scraped' || policyApplied?.scraperSourceId) {
               filtered.sourceUrl = "[LOCKED]";
             }
             filtered._applyGate = accessRes.gate;

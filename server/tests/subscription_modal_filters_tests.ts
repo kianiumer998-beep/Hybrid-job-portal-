@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   buildDurationFilterOptions,
+  buildEligibleCommercialCatalog,
   computeAdPlacementOptionCounts,
   computeAdSubGroupCounts,
   computeMegaPackagesSummary,
@@ -26,6 +27,33 @@ import {
 import type { UserAccount } from '../../src/types/job';
 
 function run() {
+  // Admin package editor stores the authoritative amount in configuredPricePkr.
+  // A stale legacy pricePkr: 0 must not mask that configured amount in either catalog surface.
+  const configuredAlertPricing = {
+    subscriptionFeatureCatalog: [
+      { id: 'whatsapp_alerts', label: 'WhatsApp', enabled: true },
+      { id: 'email_alerts', label: 'Email', enabled: true },
+      { id: 'sms_alerts', label: 'SMS', enabled: true }
+    ],
+    subscriptionPackages: [
+      { id: 'wa-configured', name: 'WhatsApp Admin Plan', enabled: true, pricingMode: 'fixed', pricePkr: 0, configuredPricePkr: 450, durationDays: 30, featureIds: ['whatsapp_alerts'] },
+      { id: 'email-configured', name: 'Email Admin Plan', enabled: true, pricingMode: 'fixed', pricePkr: 0, configuredPricePkr: 275, durationDays: 30, featureIds: ['email_alerts'] },
+      { id: 'sms-configured', name: 'SMS Admin Plan', enabled: true, pricingMode: 'fixed', pricePkr: 0, configuredPricePkr: 325, durationDays: 30, featureIds: ['sms_alerts'] },
+      { id: 'job-unchanged', name: 'Urgent Job Package', enabled: true, pricePkr: 1200, configuredPricePkr: 1400, durationDays: 30, featureIds: ['urgent_job_posting'] },
+      { id: 'ad-unchanged', name: 'Campaign Package', enabled: true, pricePkr: 2200, configuredPricePkr: 2500, durationDays: 30, featureIds: ['campaign_credits'] }
+    ]
+  };
+  const configuredCatalog = buildEligibleCommercialCatalog(configuredAlertPricing);
+  const configuredPrices = Object.fromEntries(
+    configuredCatalog.eligiblePackages.map((pkg) => [pkg.id, pkg.pricePkr])
+  );
+  assert.equal(configuredPrices['wa-configured'], 450);
+  assert.equal(configuredPrices['email-configured'], 275);
+  assert.equal(configuredPrices['sms-configured'], 325);
+  // The fix is scoped to subscription package price resolution; other paid products retain legacy pricePkr.
+  assert.equal(configuredPrices['job-unchanged'], 1200);
+  assert.equal(configuredPrices['ad-unchanged'], 2200);
+
   // Checkout may only resolve a package that remains in the current eligible/visible list.
   const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];
   assert.equal(findEligiblePackageForCheckout(checkoutEligible, 'visible-plan')?.id, 'visible-plan');

@@ -27,18 +27,24 @@ import {
 import type { UserAccount } from '../../src/types/job';
 
 function run() {
-  // Fixed/manual packages must use the admin-configured amount when a legacy
-  // pricePkr field is stale at zero. Catalog prices remain server-computed,
-  // and a catalog zero must never fall back to a manual/configured amount.
+  // Match the original backup page: the Admin-saved pricePkr is authoritative.
+  // A stale zero in secondary fields must not hide a valid package amount.
   assert.equal(resolveCommercialPackagePrice({
     pricingMode: 'fixed',
-    pricePkr: 0,
-    configuredPricePkr: 725,
-    displayPricePkr: 725
+    pricePkr: 725,
+    configuredPricePkr: 0,
+    displayPricePkr: 0
   }), 725);
   assert.equal(resolveCommercialPackagePrice({
     pricingMode: 'fixed',
     pricePkr: 400,
+    configuredPricePkr: 400,
+    displayPricePkr: 400
+  }), 400);
+  // A legitimately free package remains zero when its authoritative price is zero.
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'fixed',
+    pricePkr: 0,
     configuredPricePkr: 0,
     displayPricePkr: 0
   }), 0);

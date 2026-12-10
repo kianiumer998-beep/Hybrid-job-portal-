@@ -237,7 +237,9 @@ export function isCatalogPackageEligibleByPricing(pkg: any, pricingData: any): b
   if (catalog.length === 0) return true;
   return fids.every((fid) => {
     const entry = catalog.find((item) => item?.id === fid);
-    return !entry || entry.enabled === true;
+    // A catalog-priced package with a stale/unknown feature ID cannot be
+    // priced from the authoritative catalog and must not appear as PKR 0.
+    return Boolean(entry && entry.enabled === true);
   });
 }
 

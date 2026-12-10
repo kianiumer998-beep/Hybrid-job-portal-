@@ -561,6 +561,14 @@ function run() {
     true
   );
 
+  assert.equal(
+    isCatalogPackageEligibleByPricing(
+      { id: 'stale-catalog-plan', enabled: true, pricingMode: 'catalog', featureIds: ['missing_feature_id'] },
+      catalogPricingMock
+    ),
+    false
+  );
+
   // 15. Enriched getEnabledAlertChannels exposes Admin quotas, duration, labels, and expiry reminders
   const enrichedChannels = getEnabledAlertChannels(
     catalogPricingMock,

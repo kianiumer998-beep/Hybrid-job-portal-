@@ -16,6 +16,7 @@ type DragState = {
   offsetX: number;
   offsetY: number;
   cropScale: number;
+  resizeDirection: number;
 };
 
 export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
@@ -67,7 +68,7 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
     y: Math.max(-maxY, Math.min(maxY, offset.y))
   };
 
-  const startDrag = (event: React.PointerEvent<HTMLDivElement>, mode: 'move' | 'resize') => {
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>, mode: 'move' | 'resize', resizeDirection = 1) => {
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -77,7 +78,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
       startY: event.clientY,
       offsetX: safeOffset.x,
       offsetY: safeOffset.y,
-      cropScale
+      cropScale,
+      resizeDirection
     };
   };
 
@@ -92,7 +94,7 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
       return;
     }
     const delta = (event.clientX - drag.startX) / Math.max(1, stageSize.width);
-    const nextScale = Math.max(0.55, Math.min(1, drag.cropScale + delta * 2));
+    const nextScale = Math.max(0.55, Math.min(1, drag.cropScale + delta * 2 * drag.resizeDirection));
     setCropScale(nextScale);
   };
 
@@ -171,7 +173,7 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
               aria-valuemax={100}
               aria-valuenow={Math.round(cropScale * 100)}
               className="absolute inset-y-0 left-0 z-20 flex w-5 cursor-ew-resize items-center justify-center bg-emerald-400/25 touch-none"
-              onPointerDown={(event) => startDrag(event, 'resize')}
+              onPointerDown={(event) => startDrag(event, 'resize', -1)}
             >
               <span className="h-10 w-1 rounded-full bg-white shadow" />
             </div>
@@ -182,7 +184,7 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
               aria-valuemax={100}
               aria-valuenow={Math.round(cropScale * 100)}
               className="absolute inset-y-0 right-0 z-20 flex w-5 cursor-ew-resize items-center justify-center bg-emerald-400/25 touch-none"
-              onPointerDown={(event) => startDrag(event, 'resize')}
+              onPointerDown={(event) => startDrag(event, 'resize', 1)}
             >
               <span className="h-10 w-1 rounded-full bg-white shadow" />
             </div>

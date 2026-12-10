@@ -21,11 +21,18 @@ import {
   matchesJobTierPackage,
   matchesMembershipSubOption,
   resolveInitialModalTarget,
-  resolveModalChannelAvailability
+  resolveModalChannelAvailability,
+  resolveCommercialPackagePrice
 } from '../../src/utils/subscriptionModalFilters';
 import type { UserAccount } from '../../src/types/job';
 
 function run() {
+  // Dashboard and popup share the same fallback: stale zero aliases must not hide
+  // a valid admin/server price, while a genuinely free plan remains zero.
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 0, displayPricePkr: 450, configuredPricePkr: 450 }), 450);
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 725, displayPricePkr: 0, configuredPricePkr: 0 }), 725);
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'catalog', pricePkr: 450, displayPricePkr: 0, configuredPricePkr: 0 }), 450);
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 0, displayPricePkr: 0, configuredPricePkr: 0 }), 0);
   // Checkout may only resolve a package that remains in the current eligible/visible list.
   const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];
   assert.equal(findEligiblePackageForCheckout(checkoutEligible, 'visible-plan')?.id, 'visible-plan');

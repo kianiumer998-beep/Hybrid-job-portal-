@@ -25,7 +25,7 @@ export async function evaluateApplyAccess(
   const sourceCanBeApplyDestination = Boolean(
     job?.isGovtJob || job?.isNewspaperAd || (job?.applicationType === 'external' || job?.applicationType === 'both') ||
     job?.isScraped || job?.isPdfScraped || job?.sourceType === 'scraped' ||
-    job?.sourceType === 'pdf_scraped' || job?.scraperSourceId
+    job?.sourceType === 'pdf_scraped' || job?.visibilitySource === 'scraped' || job?.scraperSourceId
   );
   const checkFields = ['applicationUrl', 'externalApplyUrl'];
   if (sourceCanBeApplyDestination && typeof job?.sourceUrl === 'string' && job.sourceUrl.trim()) {

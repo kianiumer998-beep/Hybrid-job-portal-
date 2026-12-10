@@ -80,7 +80,8 @@ import {
   resolveInitialModalTarget,
   resolveModalChannelAvailability,
   resolveRequestedFeatureId,
-  resolveRequestedJobPriorityTier
+  resolveRequestedJobPriorityTier,
+  resolveCommercialPackagePrice
 } from '../utils/subscriptionModalFilters';
 
 interface SubscriptionModalProps {
@@ -311,10 +312,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             .filter((p: any) => isCatalogPackageEligibleByPricing(p, res.pricing))
             .map((p: any) => ({
               ...p,
-              pricePkr: Math.max(
-                0,
-                Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-              )
+              pricePkr: resolveCommercialPackagePrice(p)
             }))
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 

@@ -237,7 +237,9 @@ export function isCatalogPackageEligibleByPricing(pkg: any, pricingData: any): b
   if (catalog.length === 0) return true;
   return fids.every((fid) => {
     const entry = catalog.find((item) => item?.id === fid);
-    return !entry || entry.enabled === true;
+    // A catalog-priced package with a stale/unknown feature ID cannot be
+    // priced from the authoritative catalog and must not appear as PKR 0.
+    return Boolean(entry && entry.enabled === true);
   });
 }
 
@@ -1154,6 +1156,24 @@ export function findActiveMatchForPackage(
   };
 }
 
+/**
+ * Resolve the amount displayed for a commercial package.
+ * Catalog-priced packages must use the server-computed catalog amount (including
+ * a legitimate zero); fixed/manual packages must prefer the admin-configured
+ * amount over a stale legacy pricePkr field.
+ */
+export function resolveCommercialPackagePrice(pkg: any): number {
+  const candidates = pkg?.pricingMode === 'catalog'
+    ? [pkg.displayPricePkr, pkg.pricePkr]
+    : [pkg.configuredPricePkr, pkg.displayPricePkr, pkg.pricePkr];
+  for (const candidate of candidates) {
+    if (candidate === undefined || candidate === null || candidate === '') continue;
+    const value = Number(candidate);
+    if (Number.isFinite(value) && value >= 0) return Math.max(0, Math.round(value));
+  }
+  return 0;
+}
+
 export function buildEligibleCommercialCatalog(
   pricingData: any,
   channelAvailability?: { email?: boolean; whatsapp?: boolean; sms?: boolean },
@@ -1178,10 +1198,7 @@ export function buildEligibleCommercialCatalog(
     .filter((p: any) => isCatalogPackageEligibleByPricing(p, pricingData))
     .map((p: any) => ({
       ...p,
-      pricePkr: Math.max(
-        0,
-        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-      )
+      pricePkr: resolveCommercialPackagePrice(p)
     }))
     .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 

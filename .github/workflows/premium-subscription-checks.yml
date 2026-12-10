@@ -31,6 +31,8 @@ jobs:
         run: bun run lint
       - name: Subscription entitlement tests
         run: bun run test:subscription
+      - name: Subscription modal and package pricing filter tests
+        run: bun run test:subscription-modal-filters
       - name: Early-access policy tests
         run: bun run test:early-access
       - name: Job resubmission and moderation tests

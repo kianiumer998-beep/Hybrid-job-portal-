@@ -21,11 +21,33 @@ import {
   matchesJobTierPackage,
   matchesMembershipSubOption,
   resolveInitialModalTarget,
-  resolveModalChannelAvailability
+  resolveModalChannelAvailability,
+  resolveCommercialPackagePrice
 } from '../../src/utils/subscriptionModalFilters';
 import type { UserAccount } from '../../src/types/job';
 
 function run() {
+  // Fixed/manual packages must use the admin-configured amount when a legacy
+  // pricePkr field is stale at zero. Catalog prices remain server-computed,
+  // and a catalog zero must never fall back to a manual/configured amount.
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'fixed',
+    pricePkr: 0,
+    configuredPricePkr: 725,
+    displayPricePkr: 725
+  }), 725);
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'fixed',
+    pricePkr: 400,
+    configuredPricePkr: 0,
+    displayPricePkr: 0
+  }), 0);
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'catalog',
+    pricePkr: 0,
+    displayPricePkr: 0,
+    configuredPricePkr: 725
+  }), 0);
   // Checkout may only resolve a package that remains in the current eligible/visible list.
   const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];
   assert.equal(findEligiblePackageForCheckout(checkoutEligible, 'visible-plan')?.id, 'visible-plan');
@@ -537,6 +559,14 @@ function run() {
   assert.equal(
     isCatalogPackageEligibleByPricing(catalogPricingMock.subscriptionPackages[2], catalogPricingMock),
     true
+  );
+
+  assert.equal(
+    isCatalogPackageEligibleByPricing(
+      { id: 'stale-catalog-plan', enabled: true, pricingMode: 'catalog', featureIds: ['missing_feature_id'] },
+      catalogPricingMock
+    ),
+    false
   );
 
   // 15. Enriched getEnabledAlertChannels exposes Admin quotas, duration, labels, and expiry reminders

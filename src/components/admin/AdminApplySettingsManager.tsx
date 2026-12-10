@@ -234,6 +234,19 @@ export const AdminApplySettingsManager: React.FC = () => {
               />
             </div>
 
+            <label className="flex items-center justify-between gap-3 p-3 bg-slate-950/60 rounded-xl border border-slate-800 cursor-pointer">
+              <span>
+                <span className="text-xs font-bold text-white block">Allow External Application Links</span>
+                <span className="text-[10px] text-slate-400">When disabled, external portal links are hidden; internal applications remain available.</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.allowExternalApplication !== false}
+                onChange={(e) => setSettings({ ...settings, allowExternalApplication: e.target.checked })}
+                className="w-4 h-4 rounded text-amber-500 border-slate-700"
+              />
+            </label>
+
             <div>
               <label className="text-xs font-semibold text-slate-300 block mb-1">
                 Expired Job Notice

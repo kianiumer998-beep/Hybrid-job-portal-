@@ -22,7 +22,15 @@ export async function evaluateApplyAccess(
   const hints = job._visibilityHints || {};
   const fieldVisibility = job.fieldVisibility || {};
   
+  const sourceCanBeApplyDestination = Boolean(
+    job?.isGovtJob || job?.isNewspaperAd || (job?.applicationType === 'external' || job?.applicationType === 'both') ||
+    job?.isScraped || job?.isPdfScraped || job?.sourceType === 'scraped' ||
+    job?.sourceType === 'pdf_scraped' || job?.scraperSourceId
+  );
   const checkFields = ['applicationUrl', 'externalApplyUrl'];
+  if (sourceCanBeApplyDestination && typeof job?.sourceUrl === 'string' && job.sourceUrl.trim()) {
+    checkFields.push('sourceUrl');
+  }
   const hasPremiumField = checkFields.some(field => {
     return fieldVisibility[field] === 'Premium' || hints[field]?.requiresUpgrade;
   });

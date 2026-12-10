@@ -182,6 +182,9 @@ applySettingsRouter.put('/', requireAdminPermission('settings.manage'), async (r
     if (req.body.applyButtonRequiresPremium !== undefined && typeof req.body.applyButtonRequiresPremium !== 'boolean') {
       return res.status(400).json({ success: false, message: 'Invalid applyButtonRequiresPremium type.' });
     }
+    if (req.body.allowExternalApplication !== undefined && typeof req.body.allowExternalApplication !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Invalid allowExternalApplication type.' });
+    }
     if (req.body.premiumPopupTitle && typeof req.body.premiumPopupTitle !== 'string') {
       return res.status(400).json({ success: false, message: 'Invalid premiumPopupTitle type.' });
     }

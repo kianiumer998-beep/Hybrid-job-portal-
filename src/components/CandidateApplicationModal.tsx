@@ -271,7 +271,11 @@ export const CandidateApplicationModal: React.FC<CandidateApplicationModalProps>
 
               {/* External application destination follows the same priority as Job Details. */}
               {(() => {
-                const sourceIsApplyDestination = Boolean(job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external');
+                const sourceIsApplyDestination = Boolean(
+                  job.isGovtJob || job.isNewspaperAd || job.applicationType === 'external' ||
+                  job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
+                  job.sourceType === 'pdf_scraped' || job.scraperSourceId
+                );
                 const externalDestination = settings.allowExternalApplication === false
                   ? undefined
                   : [job.externalApplyUrl, job.applicationUrl, sourceIsApplyDestination ? job.sourceUrl : undefined]

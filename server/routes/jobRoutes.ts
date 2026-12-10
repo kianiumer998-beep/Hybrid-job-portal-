@@ -117,6 +117,9 @@ jobRouter.get('/', async (req, res) => {
             // Attach metadata and redact apply destinations only
             filtered.externalApplyUrl = "[LOCKED]";
             filtered.applicationUrl = "[LOCKED]";
+            if (policyApplied?.isGovtJob || policyApplied?.isNewspaperAd || policyApplied?.applicationType === 'external') {
+              filtered.sourceUrl = "[LOCKED]";
+            }
             filtered._applyGate = accessRes.gate;
           }
           if (hasEarlyAccess && pricing?.earlyAccess?.enabled === true && isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {

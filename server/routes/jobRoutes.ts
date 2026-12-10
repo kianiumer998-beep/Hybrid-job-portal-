@@ -117,7 +117,9 @@ jobRouter.get('/', async (req, res) => {
             // Attach metadata and redact apply destinations only
             filtered.externalApplyUrl = "[LOCKED]";
             filtered.applicationUrl = "[LOCKED]";
-            if (policyApplied?.isGovtJob || policyApplied?.isNewspaperAd || policyApplied?.applicationType === 'external') {
+            if (policyApplied?.isGovtJob || policyApplied?.isNewspaperAd || policyApplied?.applicationType === 'external' ||
+                policyApplied?.isScraped || policyApplied?.isPdfScraped || policyApplied?.sourceType === 'scraped' ||
+                policyApplied?.sourceType === 'pdf_scraped' || policyApplied?.scraperSourceId) {
               filtered.sourceUrl = "[LOCKED]";
             }
             filtered._applyGate = accessRes.gate;

@@ -139,7 +139,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
 
   const hasRedactedExternal = isApplyRestricted && (Boolean(rawExternalUrl) || isApplicationUrlRedacted || isExternalApplyUrlRedacted || isSourceUrlRedacted || isRedactedUrl(job.externalApplyUrl) || isRedactedUrl(job.applicationUrl) || (isSourceUrlAuthorizedAsApplyDestination && isRedactedUrl(job.sourceUrl)));
 
-  const isExternal = (job.applicationType === 'external' || job.applicationType === 'both') || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal'));
+  const isExternal = applySettings.allowExternalApplication !== false && ((job.applicationType === 'external' || job.applicationType === 'both') || ((Boolean(rawExternalUrl) || hasRedactedExternal) && (job.isGovtJob || job.isNewspaperAd || job.applicationType !== 'internal')));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">

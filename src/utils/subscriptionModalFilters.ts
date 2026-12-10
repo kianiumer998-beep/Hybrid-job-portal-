@@ -1154,6 +1154,23 @@ export function findActiveMatchForPackage(
   };
 }
 
+/**
+ * Resolve the customer-facing package amount consistently across the dashboard
+ * and Subscription Modal. Prefer a positive server/admin amount over stale zero
+ * aliases, while preserving a genuine zero when every available field is zero.
+ */
+export function resolveCommercialPackagePrice(pkg: any): number {
+  const candidates = pkg?.pricingMode === 'catalog'
+    ? [pkg?.displayPricePkr, pkg?.pricePkr, pkg?.configuredPricePkr]
+    : [pkg?.pricePkr, pkg?.displayPricePkr, pkg?.configuredPricePkr];
+  const values = candidates
+    .filter((value) => value !== null && value !== undefined && value !== '')
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value) && value >= 0);
+  const positive = values.find((value) => value > 0);
+  return Math.max(0, positive ?? values[0] ?? 0);
+}
+
 export function buildEligibleCommercialCatalog(
   pricingData: any,
   channelAvailability?: { email?: boolean; whatsapp?: boolean; sms?: boolean },
@@ -1178,10 +1195,7 @@ export function buildEligibleCommercialCatalog(
     .filter((p: any) => isCatalogPackageEligibleByPricing(p, pricingData))
     .map((p: any) => ({
       ...p,
-      pricePkr: Math.max(
-        0,
-        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-      )
+      pricePkr: resolveCommercialPackagePrice(p)
     }))
     .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 

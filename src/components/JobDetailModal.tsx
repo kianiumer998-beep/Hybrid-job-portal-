@@ -128,7 +128,9 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const isApplyRestricted = isApplicationUrlRedacted || isExternalApplyUrlRedacted || (isSourceUrlAuthorizedAsApplyDestination && isSourceUrlRedacted) || Boolean(applyGate?.requiresUpgrade);
 
   // The candidate external URL before checking restriction
-  const rawExternalUrl = hasValidExternalApplyUrl ? job.externalApplyUrl : (hasValidApplicationUrl ? job.applicationUrl : (isSourceUrlAuthorizedAsApplyDestination ? job.sourceUrl : undefined));
+  const rawExternalUrl = applySettings.allowExternalApplication === false
+    ? undefined
+    : (hasValidExternalApplyUrl ? job.externalApplyUrl : (hasValidApplicationUrl ? job.applicationUrl : (isSourceUrlAuthorizedAsApplyDestination ? job.sourceUrl : undefined)));
 
   // The primary external URL to show ONLY if application is not restricted
   const validExternalUrl = isApplyRestricted ? undefined : rawExternalUrl;

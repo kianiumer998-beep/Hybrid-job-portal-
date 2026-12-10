@@ -27,7 +27,8 @@ import {
   getNextAvailableDateForPlacement,
   AD_BANNER_PRESETS,
   PlacementImageLayoutKey,
-  resolvePlacementCardSettings
+  resolvePlacementCardSettings,
+  resolvePlacementImageLayout
 } from '../../types/ad';
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
@@ -217,6 +218,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     }
   }, [initialPlacement, initialCampaignPurchaseTxId, navigationNonce, campaignConfig.placementOptions]);
   const [formTargetPages, setFormTargetPages] = useState<AdTargetPage[]>(['all']);
+  const [isPlacementDropdownOpen, setIsPlacementDropdownOpen] = useState<boolean>(false);
+  const placementDropdownRef = useRef<HTMLDivElement>(null);
   const [isTargetPagesDropdownOpen, setIsTargetPagesDropdownOpen] = useState<boolean>(false);
   const targetPagesDropdownRef = useRef<HTMLDivElement>(null);
   const [isTimeframeDropdownOpen, setIsTimeframeDropdownOpen] = useState<boolean>(false);
@@ -226,6 +229,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      if (placementDropdownRef.current && !placementDropdownRef.current.contains(event.target as Node)) {
+        setIsPlacementDropdownOpen(false);
+      }
       if (targetPagesDropdownRef.current && !targetPagesDropdownRef.current.contains(event.target as Node)) {
         setIsTargetPagesDropdownOpen(false);
       }
@@ -486,7 +492,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const selectedPlacementOpt = campaignConfig.placementOptions.find(p => p.id === formPlacement);
   const visualPlacement = formPlacement !== 'top-header-mini-bar' && formPlacement !== 'sms-broadcast';
   const placementCardSettings = visualPlacement ? resolvePlacementCardSettings(campaignConfig.placementCardSettings, formPlacement as PlacementImageLayoutKey) : null;
-  const placementContentMode = formPlacement === 'top-header-mini-bar' ? 'text-only' : (placementCardSettings?.contentMode || 'image-text');
+  const placementImageLayoutCfg = visualPlacement ? resolvePlacementImageLayout(campaignConfig.placementImageLayouts, formPlacement as PlacementImageLayoutKey) : null;
+  const imageAllowedByLayout = placementImageLayoutCfg ? (placementImageLayoutCfg.enabled !== false && placementImageLayoutCfg.layoutMode !== 'hidden') : false;
+  const placementContentMode = formPlacement === 'top-header-mini-bar'
+    ? 'text-only'
+    : placementCardSettings?.contentMode === 'image-only'
+    ? 'image-only'
+    : (!imageAllowedByLayout || placementCardSettings?.contentMode === 'text-only')
+    ? 'text-only'
+    : 'image-text';
   const requiresCampaignImage = visualPlacement && placementContentMode !== 'text-only';
   const allowsCampaignText = placementContentMode !== 'image-only';
 
@@ -1636,20 +1650,82 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
             }
           );
 
+        const getPlacementInputSummary = (placementId: AdPlacement) => {
+          if (placementId === 'top-header-mini-bar') {
+            return {
+              mode: 'text-only' as const,
+              shortLabel: 'Text Only',
+              tags: ['Text Only']
+            };
+          }
+          if (placementId === 'sms-broadcast') {
+            return {
+              mode: 'text-only' as const,
+              shortLabel: 'SMS Text',
+              tags: ['SMS']
+            };
+          }
+          const cardCfg = resolvePlacementCardSettings(campaignConfig.placementCardSettings, placementId as PlacementImageLayoutKey);
+          const layoutCfg = resolvePlacementImageLayout(campaignConfig.placementImageLayouts, placementId as PlacementImageLayoutKey);
+          const imageEnabled = layoutCfg.enabled !== false && layoutCfg.layoutMode !== 'hidden';
+          if (cardCfg.contentMode === 'image-only') {
+            return {
+              mode: 'image-only' as const,
+              shortLabel: 'Image Only',
+              tags: ['Image Only']
+            };
+          }
+          if (cardCfg.contentMode === 'text-only' || !imageEnabled) {
+            return {
+              mode: 'text-only' as const,
+              shortLabel: 'Text Only',
+              tags: ['Text Only']
+            };
+          }
+          return {
+            mode: 'image-text' as const,
+            shortLabel: 'Image + Text',
+            tags: ['Image', 'Text']
+          };
+        };
+
+        const enabledPlacements = campaignConfig.placementOptions.filter((p) => p.isEnabled);
+        const activePlacementInfo = getPlacementInputSummary(formPlacement);
+
+        const handleSelectPlacement = (nextPlacement: AdPlacement) => {
+          const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
+          setFormPlacement(nextPlacement);
+          setIsPlacementDropdownOpen(false);
+
+          if (nextPlacement === 'popup-modal') setFormType('popup');
+          else if (nextPlacement === 'toast-float') setFormType('notification');
+          else if (nextPlacement === 'sms-broadcast') setFormType('sms');
+          else if (nextPlacement === 'sidebar') setFormType('text');
+          else setFormType('banner');
+
+          if (nextPlacement === 'top-header-mini-bar') {
+            setFormImageUrl('');
+          }
+          const allowedPageIds = getAllowedPageIdsForPlacement(nextPlacement, nextPlacementOption);
+          if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
+            setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
+          }
+        };
+
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
             {/* Left Form (7 Cols) */}
             <div className="lg:col-span-7 space-y-4">
               <form
                 onSubmit={handleCreateSubmit}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5"
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-5 space-y-4"
               >
                 {/* Form Header */}
-                <div className="border-b border-slate-800 pb-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h3 className="text-base sm:text-lg font-bold text-white">Create Ad Campaign</h3>
-                    <p className="text-xs text-slate-400">
-                      Select placement, pages, timeframe, and copy. Pricing updates automatically.
+                    <p className="text-[11px] sm:text-xs text-slate-400">
+                      Choose placement, timeframe, and target pages. Pricing updates live in PKR.
                     </p>
                   </div>
 
@@ -1657,7 +1733,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     <button
                       type="button"
                       onClick={fillQuickSampleCreative}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Auto-fill Sample
                     </button>
@@ -1693,120 +1769,156 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   </div>
                 )}
 
-                {/* 2. Format & Placement Selector */}
-                <div className="space-y-3">
-                  <div className={`grid ${campaignConfig.formRules.showCampaignFormat !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
-                    {campaignConfig.formRules.showCampaignFormat !== false && (
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-300">Ad Format</label>
-                        <select
-                          disabled={Boolean(selectedCampaignPurchase)}
-                          value={formType}
-                          onChange={(e) => {
-                            const t = e.target.value as AdType;
-                            setFormType(t);
-                            const matchingEnabled = campaignConfig.placementOptions.find((p) => p.isEnabled && p.type === t);
-                            if (matchingEnabled) {
-                              setFormPlacement(matchingEnabled.id);
-                            } else if (t === 'popup') setFormPlacement('popup-modal');
-                            else if (t === 'notification') setFormPlacement('toast-float');
-                            else if (t === 'sms') setFormPlacement('sms-broadcast');
-                            else if (t === 'text') setFormPlacement('sidebar');
-                            else setFormPlacement('top-header');
-                          }}
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        >
-                          <option value="banner">Banner Ad</option>
-                          <option value="popup">Pop-up Window Ad</option>
-                          <option value="notification">Corner Notification</option>
-                          <option value="text">Sidebar Card</option>
-                          <option value="sms">Direct Mobile SMS</option>
-                        </select>
-                      </div>
-                    )}
-
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-300">Ad Placement</label>
+                {/* 2. Ad Placement & Optional Format Selector */}
+                <div className="space-y-2.5">
+                  {campaignConfig.formRules.showCampaignFormat !== false && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-300">Ad Format</label>
                       <select
                         disabled={Boolean(selectedCampaignPurchase)}
-                        value={formPlacement}
+                        value={formType}
                         onChange={(e) => {
-                          const nextPlacement = e.target.value as AdPlacement;
-                          const nextPlacementOption = campaignConfig.placementOptions.find((option) => option.id === nextPlacement);
-                          setFormPlacement(nextPlacement);
-
-                          if (nextPlacement === 'popup-modal') setFormType('popup');
-                          else if (nextPlacement === 'toast-float') setFormType('notification');
-                          else if (nextPlacement === 'sms-broadcast') setFormType('sms');
-                          else if (nextPlacement === 'sidebar') setFormType('text');
-                          else setFormType('banner');
-
-                          if (nextPlacement === 'top-header-mini-bar') {
-                            setFormImageUrl('');
-                          }
-                          const allowedPageIds = getAllowedPageIdsForPlacement(nextPlacement, nextPlacementOption);
-                          if (Array.isArray(allowedPageIds) && allowedPageIds.length > 0) {
-                            setFormTargetPages([allowedPageIds[0] as AdTargetPage]);
-                          }
+                          const t = e.target.value as AdType;
+                          setFormType(t);
+                          const matchingEnabled = campaignConfig.placementOptions.find((p) => p.isEnabled && p.type === t);
+                          if (matchingEnabled) {
+                            handleSelectPlacement(matchingEnabled.id);
+                          } else if (t === 'popup') handleSelectPlacement('popup-modal');
+                          else if (t === 'notification') handleSelectPlacement('toast-float');
+                          else if (t === 'sms') handleSelectPlacement('sms-broadcast');
+                          else if (t === 'text') handleSelectPlacement('sidebar');
+                          else handleSelectPlacement('top-header');
                         }}
                         className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
-                        {campaignConfig.placementOptions.filter((p) => p.isEnabled).map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.name} {opt.isFreeOverride ? '(Free)' : `(${opt.multiplier}x)`}
-                          </option>
-                        ))}
-                        {campaignConfig.placementOptions.filter((p) => p.isEnabled).length === 0 && (
-                          <option value={formPlacement} disabled>No placements available</option>
-                        )}
+                        <option value="banner">Banner Ad</option>
+                        <option value="popup">Pop-up Window Ad</option>
+                        <option value="notification">Corner Notification</option>
+                        <option value="text">Sidebar Card</option>
+                        <option value="sms">Direct Mobile SMS</option>
                       </select>
-                    </div>
-                  </div>
-
-                  {visualPlacement && placementCardSettings && (
-                    <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-3.5 py-3 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-indigo-200">{getPlacementDisplayName(formPlacement)}</span>
-                        <span className="text-[10px] font-bold rounded-full px-2 py-1 bg-indigo-500/15 text-indigo-200 border border-indigo-400/25">{placementContentMode === 'image-only' ? 'Image Only' : placementContentMode === 'text-only' ? 'Text Only' : 'Image + Text'}</span>
-                      </div>
-                      <p className="text-[11px] text-slate-300">{placementContentMode === 'image-only' ? 'Upload one campaign image. Headline and description are not required.' : placementContentMode === 'text-only' ? 'This placement accepts written content only; image upload is disabled.' : 'Provide written content and an image for this placement.'}</p>
-                      <p className="text-[10px] text-slate-400">Card minimum height — Desktop: {placementCardSettings.desktopMinHeightPx ? placementCardSettings.desktopMinHeightPx + 'px' : 'Auto'} · Mobile: {placementCardSettings.mobileMinHeightPx ? placementCardSettings.mobileMinHeightPx + 'px' : 'Auto'}</p>
                     </div>
                   )}
 
-                  {/* Clean Placement Description & Slot Status */}
-                  {campaignConfig.formRules.showLiveSlotAvailability !== false && (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-300">
-                          {selectedPlacementOpt?.description || 'Live placement schedule check'}
-                        </span>
-                        <div className="flex items-center gap-2 font-medium shrink-0">
-                          {hasPlacementSlotLimit && (
-                            <span className={`font-mono tabular-nums ${isAtCapacity ? 'text-rose-300' : 'text-emerald-300'}`}>
-                              {placementSlotsRemaining}/{placementSlotLimit} slots
+                  {/* Modern Compact Custom Ad Placement Dropdown */}
+                  <div className="space-y-1.5" ref={placementDropdownRef}>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <label className="font-semibold text-slate-200 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>Ad Placement</span>
+                      </label>
+                      <span className="text-[11px] text-slate-400 truncate">
+                        Requires: <span className="text-slate-200 font-medium">{activePlacementInfo.shortLabel}</span>
+                        {campaignConfig.formRules.showLiveSlotAvailability !== false && (
+                          <>
+                            {' · '}
+                            <span className={isAtCapacity ? 'text-rose-400' : isRunningNow ? 'text-amber-300' : 'text-emerald-400'}>
+                              {isAtCapacity ? 'Reserved' : isRunningNow ? 'Active Queue' : 'Available'}
                             </span>
-                          )}
-                          {isPlacementFree && <span className="text-emerald-400 font-semibold">Free Placement</span>}
-                          <span className={isAtCapacity ? 'text-rose-400' : isRunningNow ? 'text-amber-300' : 'text-emerald-400'}>
-                            {isAtCapacity ? 'Reserved' : isRunningNow ? 'Active Queue' : 'Available Now'}
+                            {hasPlacementSlotLimit && ` (${placementSlotsRemaining}/${placementSlotLimit})`}
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    <div className={`rounded-xl border transition-colors overflow-hidden ${isPlacementDropdownOpen ? 'border-emerald-500/70 bg-slate-950' : 'border-slate-800 bg-slate-950/70'}`}>
+                      <button
+                        type="button"
+                        disabled={Boolean(selectedCampaignPurchase) || enabledPlacements.length === 0}
+                        onClick={() => {
+                          setIsPlacementDropdownOpen((prev) => !prev);
+                          setIsTimeframeDropdownOpen(false);
+                          setIsTargetPagesDropdownOpen(false);
+                        }}
+                        aria-expanded={isPlacementDropdownOpen}
+                        className="w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-900/70 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold text-white truncate">
+                            {selectedPlacementOpt?.name || getPlacementDisplayName(formPlacement)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {activePlacementInfo.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-medium text-emerald-300 whitespace-nowrap"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                            {isPlacementFree && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300 whitespace-nowrap">
+                                Free
+                              </span>
+                            )}
                           </span>
                         </div>
-                      </div>
 
-                      {occupiedRanges.length > 0 && (
-                        <div className="pt-1.5 border-t border-slate-800/80 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                          <span>Booked:</span>
-                          {occupiedRanges.slice(0, 3).map((r, i) => (
-                            <span key={i} className="font-mono text-slate-300">
-                              {r.startDate} → {r.endDate}
-                            </span>
-                          ))}
-                          <span className="text-emerald-400">Next open: <strong className="font-mono">{nextOpenDate}</strong></span>
+                        <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isPlacementDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                      </button>
+
+                      {isPlacementDropdownOpen && (
+                        <div className="border-t border-slate-800 p-2 space-y-1 bg-slate-950 max-h-60 overflow-y-auto">
+                          {enabledPlacements.length === 0 ? (
+                            <div className="px-2.5 py-2 text-xs text-slate-400">No placements are currently enabled.</div>
+                          ) : (
+                            enabledPlacements.map((opt) => {
+                              const isSelected = opt.id === formPlacement;
+                              const info = getPlacementInputSummary(opt.id);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => handleSelectPlacement(opt.id)}
+                                  className={`w-full px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-emerald-500/10 border-emerald-500/60'
+                                      : 'bg-slate-900/60 hover:bg-slate-900 border-slate-800/80'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className={`text-xs font-semibold truncate ${isSelected ? 'text-emerald-300' : 'text-white'}`}>
+                                      {opt.name}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                                      {opt.description}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {info.tags.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${
+                                          isSelected
+                                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                                            : 'bg-slate-950 border-slate-700 text-slate-300'
+                                        }`}
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                    {opt.isFreeOverride && (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300 whitespace-nowrap">
+                                        Free
+                                      </span>
+                                    )}
+                                    {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 ml-0.5 shrink-0" />}
+                                  </div>
+                                </button>
+                              );
+                            })
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
+
+                    {occupiedRanges.length > 0 && campaignConfig.formRules.showLiveSlotAvailability !== false && (
+                      <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-0.5">
+                        <span>Next open: <strong className="font-mono text-emerald-400">{nextOpenDate}</strong></span>
+                      </div>
+                    )}
+                  </div>
 
                   {/* SMS Specific Controls */}
                   {formPlacement === 'sms-broadcast' && (
@@ -1851,160 +1963,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   )}
                 </div>
 
-                {/* 3. Pages Where Your Ad Appears (Accordion Dropdown with Live Price & Multiplier) */}
-                {formPlacement !== 'sms-broadcast' && (
-                  <div className="space-y-2" ref={targetPagesDropdownRef}>
-                    <div className="flex items-center justify-between text-xs">
-                      <label className="font-semibold text-slate-200 flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Pages Where Your Ad Appears</span>
-                      </label>
-                      <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-                        Multiplier: {costCalculation.pageMultiplier}x
-                      </span>
-                    </div>
-
-                    <div className={`rounded-xl border transition-colors overflow-hidden ${isTargetPagesDropdownOpen ? 'border-emerald-500/70 bg-slate-950' : 'border-slate-800 bg-slate-950/70'}`}>
-                      <button
-                        type="button"
-                        disabled={Boolean(selectedCampaignPurchase)}
-                        onClick={() => {
-                          setIsTargetPagesDropdownOpen((prev) => !prev);
-                          setIsTimeframeDropdownOpen(false);
-                        }}
-                        aria-expanded={isTargetPagesDropdownOpen}
-                        className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/70 transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-white truncate">{selectedPagesSummary}</div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {formTargetPages.includes('all') ? 'Site-wide coverage' : `${formTargetPages.length} page${formTargetPages.length > 1 ? 's' : ''} selected`}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <span className="text-xs font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
-                            {costCalculation.pageMultiplier}x · PKR {costCalculation.totalCostPkr.toLocaleString()}
-                          </span>
-                          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isTargetPagesDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
-                        </div>
-                      </button>
-
-                      {isTargetPagesDropdownOpen && (
-                        <div className="border-t border-slate-800 p-2.5 space-y-2 bg-slate-950">
-                          <div className="flex items-center justify-between gap-2 px-1 pb-1 border-b border-slate-800/80 text-[11px]">
-                            <span className="text-slate-400">Select pages to preview exact multiplier &amp; fee:</span>
-                            <div className="flex items-center gap-1.5">
-                              {(!selectedPlacementAllowedPageIds.length || selectedPlacementAllowedPageIds.includes('all')) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setFormTargetPages(['all'])}
-                                  className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-semibold cursor-pointer whitespace-nowrap"
-                                >
-                                  All Pages
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setIsTargetPagesDropdownOpen(false)}
-                                className="px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap"
-                              >
-                                Done
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
-                            {campaignConfig.portalPages
-                              .filter((page) => !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id))
-                              .map((page) => {
-                                const isSelected = formTargetPages.includes(page.id as AdTargetPage);
-                                const scheduleStatus = isPageScheduledActive(page);
-                                const isAvailable = scheduleStatus.isActive;
-                                const pageMult =
-                                  pricingConfig.pageMultipliers?.[page.id as AdTargetPage] ?? page.multiplier ?? 1.0;
-
-                                // Compute exact cost if this option is selected standalone or toggled on top of current selection
-                                let candidatePages: AdTargetPage[];
-                                if (page.id === 'all') {
-                                  candidatePages = ['all'];
-                                } else {
-                                  const withoutAll = formTargetPages.filter((x) => x !== 'all');
-                                  candidatePages = isSelected
-                                    ? [page.id as AdTargetPage]
-                                    : [...withoutAll, page.id as AdTargetPage];
-                                }
-                                const optionCost = computeCostForPages(candidatePages);
-                                const standaloneCost = computeCostForPages([page.id as AdTargetPage]);
-
-                                return (
-                                  <button
-                                    key={page.id}
-                                    type="button"
-                                    disabled={Boolean(selectedCampaignPurchase)}
-                                    onClick={() => {
-                                      if (!isAvailable) {
-                                        setFormErrorNotice(`"${page.name}" is unavailable: ${scheduleStatus.reason}`);
-                                        return;
-                                      }
-                                      setFormErrorNotice(null);
-                                      if (page.id === 'all') {
-                                        setFormTargetPages(['all']);
-                                      } else {
-                                        const withoutAll = formTargetPages.filter((x) => x !== 'all');
-                                        if (isSelected) {
-                                          const remaining = withoutAll.filter((x) => x !== page.id);
-                                          setFormTargetPages(remaining.length > 0 ? remaining : [page.id as AdTargetPage]);
-                                        } else {
-                                          setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
-                                        }
-                                      }
-                                    }}
-                                    className={`w-full px-3 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-3 cursor-pointer ${
-                                      isSelected
-                                        ? 'bg-emerald-500/10 border-emerald-500/60'
-                                        : isAvailable
-                                        ? 'bg-slate-900/70 hover:bg-slate-900 border-slate-800'
-                                        : 'bg-slate-950 border-slate-900 opacity-50 cursor-not-allowed'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                      <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-                                        isSelected ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 bg-slate-950'
-                                      }`}>
-                                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <div className={`text-xs font-semibold truncate ${isSelected ? 'text-emerald-300' : 'text-white'}`}>
-                                          {page.name}
-                                        </div>
-                                        <div className="text-[11px] text-slate-400 truncate">
-                                          {isAvailable ? page.description : scheduleStatus.reason}
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div className="text-right shrink-0 font-mono tabular-nums">
-                                      <div className="text-xs font-bold text-emerald-400">
-                                        {pageMult}x · PKR {standaloneCost.totalCostPkr.toLocaleString()}
-                                      </div>
-                                      {!isSelected && page.id !== 'all' && !formTargetPages.includes('all') && optionCost.totalCostPkr !== standaloneCost.totalCostPkr && (
-                                        <div className="text-[10px] text-slate-400">
-                                          Combined: PKR {optionCost.totalCostPkr.toLocaleString()}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* 4. Timeframe & Duration (Dropdown Accordion Showing Selected Option & Price at Top) */}
+                {/* 3. Timeframe & Duration (Positioned directly after Ad Placement) */}
                 {campaignConfig.formRules.showDurationSelector !== false && (
                   <div className="space-y-2" ref={timeframeDropdownRef}>
                     <div className="flex items-center justify-between text-xs">
@@ -2025,6 +1984,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                             disabled={Boolean(selectedCampaignPurchase)}
                             onClick={() => {
                               setIsTimeframeDropdownOpen((prev) => !prev);
+                              setIsPlacementDropdownOpen(false);
                               setIsTargetPagesDropdownOpen(false);
                             }}
                             aria-expanded={isTimeframeDropdownOpen}
@@ -2146,6 +2106,179 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   </div>
                 )}
 
+                {/* 4. Pages Where Your Ad Appears (Clear PKR Amounts, No Multipliers) */}
+                {formPlacement !== 'sms-broadcast' && (
+                  <div className="space-y-2" ref={targetPagesDropdownRef}>
+                    <div className="flex items-center justify-between text-xs">
+                      <label className="font-semibold text-slate-200 flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Pages Where Your Ad Appears</span>
+                      </label>
+                      <span className="text-[11px] text-emerald-400 font-mono font-semibold tabular-nums">
+                        PKR {costCalculation.totalCostPkr.toLocaleString()}
+                      </span>
+                    </div>
+
+                    <div className={`rounded-xl border transition-colors overflow-hidden ${isTargetPagesDropdownOpen ? 'border-emerald-500/70 bg-slate-950' : 'border-slate-800 bg-slate-950/70'}`}>
+                      <button
+                        type="button"
+                        disabled={Boolean(selectedCampaignPurchase)}
+                        onClick={() => {
+                          setIsTargetPagesDropdownOpen((prev) => !prev);
+                          setIsPlacementDropdownOpen(false);
+                          setIsTimeframeDropdownOpen(false);
+                        }}
+                        aria-expanded={isTargetPagesDropdownOpen}
+                        className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/70 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-white truncate">{selectedPagesSummary}</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {formTargetPages.includes('all') ? 'Site-wide coverage' : `${formTargetPages.length} page${formTargetPages.length > 1 ? 's' : ''} selected`}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="text-xs font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                            PKR {costCalculation.totalCostPkr.toLocaleString()}
+                          </span>
+                          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isTargetPagesDropdownOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                        </div>
+                      </button>
+
+                      {isTargetPagesDropdownOpen && (
+                        <div className="border-t border-slate-800 p-2.5 space-y-2 bg-slate-950">
+                          <div className="flex items-center justify-between gap-2 px-1 pb-1 border-b border-slate-800/80 text-[11px]">
+                            <span className="text-slate-400">Select pages to see exact PKR total:</span>
+                            <div className="flex items-center gap-1.5">
+                              {(!selectedPlacementAllowedPageIds.length || selectedPlacementAllowedPageIds.includes('all')) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFormTargetPages(['all'])}
+                                  className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-semibold cursor-pointer whitespace-nowrap"
+                                >
+                                  All Pages
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setIsTargetPagesDropdownOpen(false)}
+                                className="px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                            {campaignConfig.portalPages
+                              .filter((page) => !selectedPlacementAllowedPageIds?.length || selectedPlacementAllowedPageIds.includes(page.id))
+                              .map((page) => {
+                                const isSelected = formTargetPages.includes(page.id as AdTargetPage);
+                                const scheduleStatus = isPageScheduledActive(page);
+                                const isAvailable = scheduleStatus.isActive;
+
+                                let candidatePages: AdTargetPage[];
+                                if (page.id === 'all') {
+                                  candidatePages = ['all'];
+                                } else {
+                                  const withoutAll = formTargetPages.filter((x) => x !== 'all');
+                                  candidatePages = isSelected
+                                    ? [page.id as AdTargetPage]
+                                    : [...withoutAll, page.id as AdTargetPage];
+                                }
+                                const optionRawCost = computeCostForPages(candidatePages);
+                                const optionDiscount = adDiscountPercent > 0 && !optionRawCost.isFreeOverride
+                                  ? Math.min(Math.max(0, optionRawCost.totalCostPkr - 1), Math.round(optionRawCost.totalCostPkr * adDiscountPercent / 100))
+                                  : 0;
+                                const optionTotalPkr = Math.max(0, optionRawCost.totalCostPkr - optionDiscount);
+
+                                const standaloneRawCost = computeCostForPages([page.id as AdTargetPage]);
+                                const standaloneDiscount = adDiscountPercent > 0 && !standaloneRawCost.isFreeOverride
+                                  ? Math.min(Math.max(0, standaloneRawCost.totalCostPkr - 1), Math.round(standaloneRawCost.totalCostPkr * adDiscountPercent / 100))
+                                  : 0;
+                                const standaloneTotalPkr = Math.max(0, standaloneRawCost.totalCostPkr - standaloneDiscount);
+
+                                const isAddingToSelection = !isSelected && page.id !== 'all' && !formTargetPages.includes('all') && formTargetPages.length > 0;
+                                const addedAmountPkr = optionTotalPkr - costCalculation.totalCostPkr;
+
+                                return (
+                                  <button
+                                    key={page.id}
+                                    type="button"
+                                    disabled={Boolean(selectedCampaignPurchase)}
+                                    onClick={() => {
+                                      if (!isAvailable) {
+                                        setFormErrorNotice(`"${page.name}" is unavailable: ${scheduleStatus.reason}`);
+                                        return;
+                                      }
+                                      setFormErrorNotice(null);
+                                      if (page.id === 'all') {
+                                        setFormTargetPages(['all']);
+                                      } else {
+                                        const withoutAll = formTargetPages.filter((x) => x !== 'all');
+                                        if (isSelected) {
+                                          const remaining = withoutAll.filter((x) => x !== page.id);
+                                          setFormTargetPages(remaining.length > 0 ? remaining : [page.id as AdTargetPage]);
+                                        } else {
+                                          setFormTargetPages([...withoutAll, page.id as AdTargetPage]);
+                                        }
+                                      }
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-2.5 cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-emerald-500/10 border-emerald-500/60'
+                                        : isAvailable
+                                        ? 'bg-slate-900/70 hover:bg-slate-900 border-slate-800'
+                                        : 'bg-slate-950 border-slate-900 opacity-50 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                                        isSelected ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 bg-slate-950'
+                                      }`}>
+                                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className={`text-xs font-semibold truncate ${isSelected ? 'text-emerald-300' : 'text-white'}`}>
+                                          {page.name}
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 truncate">
+                                          {isAvailable ? page.description : scheduleStatus.reason}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="text-right shrink-0 font-mono tabular-nums">
+                                      {isAddingToSelection ? (
+                                        <>
+                                          <div className="text-xs font-bold text-emerald-400">
+                                            {addedAmountPkr > 0
+                                              ? `+PKR ${addedAmountPkr.toLocaleString()}`
+                                              : addedAmountPkr < 0
+                                              ? `-PKR ${Math.abs(addedAmountPkr).toLocaleString()}`
+                                              : `PKR ${standaloneTotalPkr.toLocaleString()}`}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400">
+                                            Total: PKR {optionTotalPkr.toLocaleString()}
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <div className="text-xs font-bold text-emerald-400">
+                                          PKR {standaloneTotalPkr.toLocaleString()}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* 5. Creative Details */}
                 <div className="space-y-3.5 pt-2 border-t border-slate-800/80">
                   {allowsCampaignText && <div className="space-y-1.5">
@@ -2210,18 +2343,14 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                         </label>
                       </div>
                       {campaignImageSpec && (
-                        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-3 py-2.5 space-y-1">
-                          <p className="text-[11px] font-bold text-indigo-200">
-                            Recommended: {campaignImageSpec.width} × {campaignImageSpec.height} px ({campaignImageSpec.aspectRatio}) · {campaignImageSpec.label}
-                          </p>
-                          <p className="text-[10px] leading-relaxed text-slate-400">
-                            Aap kisi bhi dimensions ki clear PNG, JPG ya WebP image upload kar sakte hain. System usay card ke andar automatically scale karega aur preview mein poori image dikhayega; recommended size se best result milega.
-                          </p>
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 px-0.5">
+                          <span>
+                            Recommended: <strong className="text-slate-200 font-mono tabular-nums">{campaignImageSpec.width} × {campaignImageSpec.height} px</strong> ({campaignImageSpec.aspectRatio}) · Auto-fits card
+                          </span>
                           {formImageDimensions && (
-                            <p className={"text-[10px] font-semibold " + (imageRatioMismatch ? "text-amber-300" : "text-emerald-300")}>
-                              Uploaded image: {formImageDimensions.width} × {formImageDimensions.height} px
-                              {imageRatioMismatch ? " · Aspect ratio different hai; full image preview mein fit hogi, blank space aa sakti hai." : " · Aspect ratio recommended size ke qareeb hai."}
-                            </p>
+                            <span className={`font-mono tabular-nums font-semibold ${imageRatioMismatch ? 'text-amber-300' : 'text-emerald-400'}`}>
+                              Uploaded: {formImageDimensions.width} × {formImageDimensions.height} px
+                            </span>
                           )}
                         </div>
                       )}
@@ -2418,35 +2547,40 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
             {/* Right Live Summary & Display Preview (5 Cols) */}
             <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-4">
-              {/* Compact Estimated Fee Calculation */}
+              {/* Compact Estimated Fee Summary (Clear PKR pricing, no multipliers) */}
               <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                     <Receipt className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Estimated Fee Calculation</span>
+                    <span>Estimated Total Fee</span>
                   </div>
                   <div className="text-right">
-                     {costCalculation.discountAmount > 0 && <div className="text-[10px] text-slate-500 line-through">PKR {costCalculation.originalPrice.toLocaleString()}</div>}
+                     {costCalculation.discountAmount > 0 && <div className="text-[10px] text-slate-500 line-through font-mono tabular-nums">PKR {costCalculation.originalPrice.toLocaleString()}</div>}
                      <div className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums whitespace-nowrap">PKR {costCalculation.totalCostPkr.toLocaleString()}</div>
                    </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 pt-2 border-t border-slate-800/80 font-mono tabular-nums">
-                  <span>Base ({costCalculation.durationDisplay}): PKR {costCalculation.baseCost.toLocaleString()}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400 pt-2 border-t border-slate-800/80">
+                  <span className="text-slate-300 font-medium">{selectedPlacementOpt?.name || getPlacementDisplayName(formPlacement)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>Placement: {costCalculation.placementMultiplier}x</span>
-                  {formPlacement !== 'sms-broadcast' && (
+                  <span className="font-mono tabular-nums">{costCalculation.durationDisplay}</span>
+                  {formPlacement !== 'sms-broadcast' ? (
                     <>
                       <span aria-hidden="true">·</span>
                       <span>
-                        Pages ({formTargetPages.includes('all') ? 'All' : formTargetPages.length}): {costCalculation.pageMultiplier}x
+                        {formTargetPages.includes('all') ? 'All Pages' : `${formTargetPages.length} Page${formTargetPages.length > 1 ? 's' : ''}`}
                       </span>
                     </>
-                  )}
-                  {formType === 'sms' && (
+                  ) : (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>SMS ({formSmsRecipientsCount.toLocaleString()}): PKR {costCalculation.smsFee.toLocaleString()}</span>
+                      <span className="font-mono tabular-nums">{formSmsRecipientsCount.toLocaleString()} SMS</span>
+                    </>
+                  )}
+                  {costCalculation.discountAmount > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-emerald-400 font-mono tabular-nums">Save PKR {costCalculation.discountAmount.toLocaleString()}</span>
                     </>
                   )}
                 </div>
@@ -2463,7 +2597,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                   status: 'active',
                   headline: formHeadline || 'Boost Your Career with Top Verified Recruiters',
                   bodyText: formBodyText || 'Get matched with verified remote and on-site positions across Pakistan & abroad.',
-                  imageUrl: formPlacement === 'top-header-mini-bar' ? undefined : formImageUrl,
+                  imageUrl: formPlacement === 'top-header-mini-bar' || placementContentMode === 'text-only' ? undefined : formImageUrl,
                   ctaText: formCtaText || 'Learn More',
                   ctaUrl: formCtaUrl || '#jobs',
                   badgeText: formBadgeText || 'Featured Partner',

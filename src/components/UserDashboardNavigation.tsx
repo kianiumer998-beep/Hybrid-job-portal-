@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 type DashboardTab = 'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns' | 'wallet';
-type OverviewSubView = 'metrics' | 'recommendations' | 'history' | 'packages';
+type OverviewSubView = 'metrics' | 'recommendations' | 'history' | 'packages' | 'membership' | 'alerts-hub';
 type AppSubTab = 'submitted' | 'saved' | 'alerts' | 'documents';
 type CampaignSubTab = 'my-campaigns' | 'create' | 'wallet';
 type GlobalTab = 'jobs' | 'cv' | 'alerts' | 'dashboard';
@@ -207,13 +207,13 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
     ]},
     { id: 'membership-payments', label: 'Wallet & Payments', icon: Wallet, subItems: [
       { id: 'mem-wallet', label: 'Wallet & Balance', description: 'View available money, held funds and top-ups', tab: 'wallet', icon: Wallet },
-      { id: 'membership-plan', label: 'Membership & Plans', description: 'See all plans, packages and features', action: 'subscription', icon: Crown },
+      { id: 'membership-plan', label: 'Membership & Plans', description: 'See all plans, packages and features', tab: 'overview', subView: 'membership', action: 'subscription', icon: Crown },
       { id: 'mem-packages', label: 'My Packages', description: 'Active packages, renewals and purchase history', tab: 'overview', subView: 'packages', icon: Crown },
       { id: 'wallet-deposit', label: 'Add Funds / Deposit', description: 'Add money to your wallet', action: 'deposit', icon: Plus },
       { id: 'mem-history', label: 'Payment History', description: 'See all payments, dates, methods and receipts', tab: 'overview', subView: 'history', icon: History, countKey: 'paymentTransactions' },
     ]},
     { id: 'communication', label: 'Alerts & Communication', icon: Bell, subItems: [
-      { id: 'mem-whatsapp', label: 'WhatsApp & Job Alerts', description: 'Manage WhatsApp, SMS and email job alerts', isGlobal: true, globalTab: 'alerts', icon: Zap },
+      { id: 'mem-whatsapp', label: 'Subscription & SMS Alerts', description: 'Manage admin-enabled job alerts, subscriptions and auto-renewal', tab: 'overview', subView: 'alerts-hub', icon: Zap },
       { id: 'notifications-center', label: 'Notifications Center', description: 'Read your latest account alerts', action: 'notifications', icon: Bell, countKey: 'unreadNotifications' },
     ]},
     { id: 'help-support', label: 'Help & Support', icon: MessageSquare, subItems: [
@@ -255,7 +255,12 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
   useEffect(() => {
     if (activeNavId) return;
     const categoryByTab: Record<DashboardTab, string> = {
-      overview: overviewSubView === 'history' ? 'membership-payments' : 'dashboard',
+      overview:
+        overviewSubView === 'alerts-hub'
+          ? 'communication'
+          : overviewSubView === 'history' || overviewSubView === 'packages' || overviewSubView === 'membership'
+            ? 'membership-payments'
+            : 'dashboard',
       profile: 'account-support',
       applications: appSubTab === 'documents' ? 'career-center' : 'jobs',
       'post-job': 'employer-center',
@@ -315,8 +320,11 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
     const expandedMenu = menuStructure.find((category) => category.id === expandedCategory);
     return (
       <div className="relative z-30 w-full border-b border-slate-800 bg-slate-950/95 shadow-lg shadow-slate-950/30 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-1.5"><span className="text-[11px] font-black tracking-wider text-white">MENU</span><span className="max-w-[65%] truncate text-[9px] text-slate-500">{userIdentity}</span></div>
-        <nav aria-label="Classic New top icon menu" className="mx-auto grid max-w-7xl grid-cols-4 gap-1 px-2 py-2 min-[380px]:grid-cols-5 sm:grid-cols-6 sm:gap-2 sm:px-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-1">
+          <span className="text-[10px] font-extrabold tracking-wider text-slate-300">MENU</span>
+          <span className="max-w-[65%] truncate text-[10px] text-slate-500">{userIdentity}</span>
+        </div>
+        <nav aria-label="Classic New top icon menu" className="mx-auto grid max-w-7xl grid-cols-5 gap-1 px-2 pb-1.5 sm:grid-cols-6 lg:grid-cols-9 sm:gap-1.5 sm:px-4">
           {menuStructure.map((category) => {
             const isExpanded = expandedCategory === '__all__' || expandedCategory === category.id;
             const categoryHasActiveItem = category.subItems.some(isActive);
@@ -324,31 +332,31 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
             return (
               <button key={category.id} type="button" onClick={() => handleCategoryClick(category.id)}
                 aria-expanded={isExpanded} aria-controls={isExpanded ? 'classic-new-submenu' : undefined}
-                className={'relative flex min-w-0 w-full min-h-[58px] flex-col items-center justify-center gap-1 rounded-lg sm:rounded-xl px-1 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ' +
-                  (isExpanded || categoryHasActiveItem ? 'bg-emerald-500/10 text-emerald-300' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100')}>
-                <CategoryIcon aria-hidden="true" className="h-4 w-4 sm:h-5 sm:w-5" />
-                <span className="flex w-full items-center justify-center gap-1 break-words text-[9px] font-bold leading-tight min-[380px]:text-[10px] sm:text-[11px]">{category.label}{isExpanded ? <ChevronDown aria-hidden="true" className="h-3 w-3 shrink-0" /> : <ChevronRight aria-hidden="true" className="h-3 w-3 shrink-0" />}</span>
-                {categoryHasActiveItem && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />}
+                className={'relative flex min-w-0 w-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ' +
+                  (isExpanded || categoryHasActiveItem ? 'bg-emerald-500/12 text-emerald-300' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100')}>
+                <CategoryIcon aria-hidden="true" className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="flex w-full items-center justify-center gap-0.5 truncate text-[9px] font-bold leading-tight sm:text-[10px]">{category.label}</span>
+                {categoryHasActiveItem && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />}
               </button>
             );
           })}
         </nav>
         {expandedMenu && (
-          <div id="classic-new-submenu" className="mx-auto max-w-7xl px-2 pb-3 sm:px-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2 sm:p-3">
-              <div className="mb-2 flex items-center gap-2 border-b border-slate-800 px-2 pb-2">
-                <expandedMenu.icon aria-hidden="true" className="h-4 w-4 text-emerald-300" />
-                <h3 className="text-xs font-extrabold text-white">{expandedMenu.label}</h3>
-                <button type="button" onClick={() => setExpandedCategory(null)} className="ml-auto rounded-lg px-2 py-1 text-[10px] font-bold text-slate-400 hover:bg-slate-800 hover:text-white">Close</button>
+          <div id="classic-new-submenu" className="mx-auto max-w-7xl px-2 pb-2 sm:px-4">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2">
+              <div className="mb-1.5 flex items-center gap-1.5 border-b border-slate-800 px-1.5 pb-1.5">
+                <expandedMenu.icon aria-hidden="true" className="h-3.5 w-3.5 text-emerald-300" />
+                <h3 className="text-[11px] font-extrabold text-white">{expandedMenu.label}</h3>
+                <button type="button" onClick={() => setExpandedCategory(null)} className="ml-auto rounded-md px-2 py-0.5 text-[10px] font-bold text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer">Close</button>
               </div>
-              <div className="grid grid-cols-1 gap-1 min-[380px]:grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4">
                 {expandedMenu.subItems.map((subItem) => {
                   const active = isActive(subItem);
                   return (
                     <button key={subItem.id} type="button" onClick={() => {
                       if (subItem.isLogout) onLogout();
                       else if (subItem.action) {
-                        onNavigate({ id: subItem.id });
+                        onNavigate({ id: subItem.id, tab: subItem.tab, subView: subItem.subView, subTab: subItem.subTab, accountSubTab: subItem.accountSubTab });
                         if (subItem.action === 'notifications') onOpenNotifications();
                         if (subItem.action === 'deposit') onOpenDeposit();
                         if (subItem.action === 'subscription') onOpenSubscription();
@@ -357,16 +365,14 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
                       }
                       setExpandedCategory(null);
                       onClose();
-                    }} aria-current={active ? 'page' : undefined} title={subItem.label}
-                    className={'flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ' +
-                      (active ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-transparent text-slate-300 hover:border-slate-700 hover:bg-slate-800')}>
-                      {subItem.icon && <subItem.icon aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-300" />}
+                    }} aria-current={active ? 'page' : undefined} title={subItem.description || subItem.label}
+                    className={'flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ' +
+                      (active ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200' : 'border-transparent text-slate-300 hover:border-slate-700 hover:bg-slate-800')}>
+                      {subItem.icon && <subItem.icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-300" />}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-bold">{subItem.label}</span>
-                        {subItem.description && <span className="mt-0.5 block truncate text-[10px] text-slate-500">{subItem.description}</span>}
+                        <span className="block truncate text-[11px] font-semibold">{subItem.label}</span>
                       </span>
-                      {subItem.countKey && counts[subItem.countKey] > 0 && <span className="shrink-0 rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{counts[subItem.countKey] > 99 ? '99+' : counts[subItem.countKey]}</span>}
-                      {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300" />}
+                      {subItem.countKey && counts[subItem.countKey] > 0 && <span className="shrink-0 rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-300">{counts[subItem.countKey] > 99 ? '99+' : counts[subItem.countKey]}</span>}
                     </button>
                   );
                 })}
@@ -384,10 +390,14 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
             const ActionIcon = QUICK_ACTION_ICONS[item.icon] || target.icon;
             return <button key={item.id} type="button" aria-current={active ? "page" : undefined}
               onClick={() => {
-                if (target.action === 'notifications') onOpenNotifications();
-                else if (target.action === 'deposit') onOpenDeposit();
-                else if (target.action === 'subscription') onOpenSubscription();
-                else onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab, isGlobal: target.isGlobal, globalTab: target.globalTab });
+                if (target.action) {
+                  onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab });
+                  if (target.action === 'notifications') onOpenNotifications();
+                  if (target.action === 'deposit') onOpenDeposit();
+                  if (target.action === 'subscription') onOpenSubscription();
+                } else {
+                  onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab, isGlobal: target.isGlobal, globalTab: target.globalTab });
+                }
                 onClose();
               }}
               className={"relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[9px] font-semibold " + (active ? "text-emerald-300 bg-emerald-500/10" : "text-slate-400 hover:text-slate-200")}>
@@ -404,10 +414,14 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
           const ActionIcon = QUICK_ACTION_ICONS[item.icon] || target.icon;
           const active = isActive(target);
           return <button key={item.id} type="button" onClick={() => {
-            if (target.action === 'notifications') onOpenNotifications();
-            else if (target.action === 'deposit') onOpenDeposit();
-            else if (target.action === 'subscription') onOpenSubscription();
-            else onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab, isGlobal: target.isGlobal, globalTab: target.globalTab });
+            if (target.action) {
+              onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab });
+              if (target.action === 'notifications') onOpenNotifications();
+              if (target.action === 'deposit') onOpenDeposit();
+              if (target.action === 'subscription') onOpenSubscription();
+            } else {
+              onNavigate({ id: target.id, tab: target.tab, subView: target.subView, subTab: target.subTab, accountSubTab: target.accountSubTab, isGlobal: target.isGlobal, globalTab: target.globalTab });
+            }
           }} className={"flex items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-bold " + (active ? "bg-emerald-500/15 text-emerald-300" : "text-slate-300 hover:bg-slate-800")}>
             {ActionIcon && <ActionIcon className="h-4 w-4"/>}<span>{item.label}</span>
           </button>;
@@ -418,53 +432,67 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
   }
 
   const NavContent = (
-    <div className={`flex flex-col h-full border-r overflow-y-auto w-[min(88vw,21rem)] lg:w-64 ${variant === 'new' ? 'bg-slate-900 border-indigo-500/30' : 'bg-slate-950 border-slate-800'}`}>
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between lg:justify-start space-x-2">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-950/40">
-            <LayoutDashboard className="w-5 h-5 text-slate-950" aria-hidden="true" />
+    <div className={`flex flex-col h-full border-r overflow-y-auto w-[264px] sm:w-[276px] lg:w-64 rounded-r-2xl lg:rounded-none shadow-2xl lg:shadow-none ${variant === 'new' ? 'bg-slate-900 border-indigo-500/30' : 'bg-slate-950 border-slate-800'}`}>
+      <div className="px-3 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shrink-0 shadow-sm shadow-emerald-950/40">
+            <LayoutDashboard className="w-4 h-4 text-slate-950" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="block font-extrabold text-white tracking-tight text-xs leading-tight">MENU</span>
+            <span className="block truncate text-[10px] text-slate-400 leading-tight">{userIdentity || (userRole === 'Employer/Job Poster' ? 'Employer Workspace' : 'Candidate Workspace')}</span>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <span className="block font-extrabold text-white tracking-tight text-sm">MENU</span>
-          <span className="block truncate text-[9px] font-medium tracking-wide text-slate-500">{userIdentity || (userRole === 'Employer/Job Poster' ? 'EMPLOYER WORKSPACE' : 'JOB SEEKER WORKSPACE')}</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setExpandedCategory(expandedCategory === '__all__' ? null : '__all__')}
+            aria-expanded={expandedCategory === '__all__'}
+            className={`rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] font-semibold hover:bg-slate-800 cursor-pointer ${variant === 'new' ? 'text-indigo-300' : 'text-emerald-300'}`}
+          >
+            {expandedCategory === '__all__' ? 'Collapse' : 'All'}
+          </button>
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={onClose}
+            className="lg:hidden w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
-        <button type="button" aria-label="Close navigation" onClick={onClose} className="lg:hidden rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
-            <X className="w-5 h-5" aria-hidden="true" />
-        </button>
       </div>
 
-      <div className="flex items-center justify-end gap-2 px-3 pt-2">
-        <button type="button" onClick={() => setExpandedCategory(expandedCategory === '__all__' ? null : '__all__')} aria-expanded={expandedCategory === '__all__'} className={`rounded-md border border-slate-800 px-2 py-1 text-[9px] font-bold hover:bg-slate-900 ${variant === 'new' ? 'text-indigo-300' : 'text-emerald-300'}`}>{expandedCategory === '__all__' ? 'Collapse All' : 'Expand All'}</button>
-      </div>
-      <nav aria-label={variant === 'new' ? 'New dashboard menu' : 'Dashboard sections'} className="flex-1 px-2 py-3 space-y-2">
+      <nav aria-label={variant === 'new' ? 'New dashboard menu' : 'Dashboard sections'} className="flex-1 px-2 py-2 space-y-0.5 overflow-y-auto overscroll-contain">
         {variant === 'new' ? (
-          <div className="space-y-2">
+          <div className="space-y-0.5">
             {menuStructure.map((category) => {
               const isExpanded = expandedCategory === '__all__' || expandedCategory === category.id;
               const categoryHasActiveItem = category.subItems.some(isActive);
               const CategoryIcon = category.icon;
               return (
-                <section key={category.id} className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+                <div key={category.id} className="space-y-0.5">
                   <button
                     type="button"
                     onClick={() => handleCategoryClick(category.id)}
                     aria-expanded={isExpanded}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${isExpanded || categoryHasActiveItem ? 'bg-indigo-500/10 text-indigo-200' : 'text-slate-300 hover:bg-slate-900'}`}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 min-h-[34px] text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${isExpanded || categoryHasActiveItem ? 'bg-indigo-500/12 text-indigo-200' : 'text-slate-300 hover:bg-slate-800/70'}`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <CategoryIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-300" />
-                      <span className="truncate text-[11px] font-black">{category.label}</span>
+                      <CategoryIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+                      <span className="truncate text-[11px] font-bold">{category.label}</span>
                     </span>
-                    {isExpanded ? <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-300" /> : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />}
+                    {isExpanded ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-indigo-300" /> : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
                   </button>
                   {isExpanded && (
-                    <div className="mt-2 space-y-1 border-l border-indigo-500/20 pl-3">
+                    <div className="ml-2.5 pl-2.5 border-l border-indigo-500/20 space-y-0.5 py-0.5">
                       {category.subItems.map((subItem) => {
                         const active = isActive(subItem);
                         return (
                           <button key={subItem.id} type="button" onClick={() => {
                             if (subItem.isLogout) onLogout();
                             else if (subItem.action) {
-                              onNavigate({ id: subItem.id });
+                              onNavigate({ id: subItem.id, tab: subItem.tab, subView: subItem.subView, subTab: subItem.subTab, accountSubTab: subItem.accountSubTab });
                               if (subItem.action === 'notifications') onOpenNotifications();
                               if (subItem.action === 'deposit') onOpenDeposit();
                               if (subItem.action === 'subscription') onOpenSubscription();
@@ -473,21 +501,17 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
                               onNavigate({ id: subItem.id, tab: subItem.tab, subView: subItem.subView, subTab: subItem.subTab, accountSubTab: subItem.accountSubTab, isGlobal: subItem.isGlobal, globalTab: subItem.globalTab });
                               if (window.innerWidth < 1024) onClose();
                             }
-                          }} aria-current={active ? 'page' : undefined} title={subItem.label}
-                          className={'flex min-h-10 w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ' + (active ? 'border-indigo-400/30 bg-indigo-500/10 text-indigo-200' : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-900 hover:text-white')}>
+                          }} aria-current={active ? 'page' : undefined} title={subItem.description || subItem.label}
+                          className={'flex min-h-[32px] w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ' + (active ? 'bg-indigo-500/15 text-indigo-200 font-semibold' : 'text-slate-400 hover:bg-slate-800/70 hover:text-white')}>
                             {subItem.icon && <subItem.icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[11px] font-bold">{subItem.label}</span>
-                              {subItem.description && <span className="mt-0.5 block truncate text-[9px] text-slate-500">{subItem.description}</span>}
-                            </span>
-                            {subItem.countKey && counts[subItem.countKey] > 0 && <span className="rounded-full bg-slate-800 px-1.5 py-0.5 text-[9px] font-black text-slate-300">{counts[subItem.countKey] > 99 ? '99+' : counts[subItem.countKey]}</span>}
-                            {active && <span className="h-1.5 w-1.5 rounded-full bg-indigo-300" />}
+                            <span className="min-w-0 flex-1 truncate text-[11px]">{subItem.label}</span>
+                            {subItem.countKey && counts[subItem.countKey] > 0 && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-300">{counts[subItem.countKey] > 99 ? '99+' : counts[subItem.countKey]}</span>}
                           </button>
                         );
                       })}
                     </div>
                   )}
-                </section>
+                </div>
               );
             })}
           </div>
@@ -496,25 +520,27 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
           const isExpanded = expandedCategory === '__all__' || expandedCategory === category.id;
           const categoryHasActiveItem = category.subItems.some(isActive);
           return (
-            <div key={category.id} className="space-y-1">
+            <div key={category.id} className="space-y-0.5">
               <button
                 type="button"
                 onClick={() => handleCategoryClick(category.id)}
                 aria-expanded={isExpanded}
-                className={`w-full flex items-center justify-between px-2.5 py-2 min-h-9 rounded-lg text-[11px] font-bold transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
-                  isExpanded ? 'bg-slate-900 text-emerald-400' : categoryHasActiveItem ? 'text-slate-200 bg-slate-900/40' : 'text-slate-400 hover:bg-slate-900/50 hover:text-slate-200'
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition-colors group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                  isExpanded ? 'bg-slate-900 text-emerald-400' : categoryHasActiveItem ? 'text-slate-200 bg-slate-900/50' : 'text-slate-400 hover:bg-slate-900/50 hover:text-slate-200'
                 }`}
               >
-                <div className="flex items-center space-x-2.5">
-                  <category.icon aria-hidden="true" className={`w-4 h-4 ${isExpanded || categoryHasActiveItem ? 'text-emerald-400' : 'text-slate-500 group-hover:text-slate-400'}`} />
-                  <span>{category.label}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <category.icon aria-hidden="true" className={`w-3.5 h-3.5 shrink-0 ${isExpanded || categoryHasActiveItem ? 'text-emerald-400' : 'text-slate-500 group-hover:text-slate-400'}`} />
+                  <span className="truncate">{category.label}</span>
                 </div>
-                {categoryHasActiveItem && !isExpanded && <span className="mr-1 h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />}
-                {isExpanded ? <ChevronDown aria-hidden="true" className="w-3.5 h-3.5" /> : <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />}
+                <div className="flex items-center gap-1 shrink-0">
+                  {categoryHasActiveItem && !isExpanded && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />}
+                  {isExpanded ? <ChevronDown aria-hidden="true" className="w-3.5 h-3.5" /> : <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />}
+                </div>
               </button>
 
               {isExpanded && (
-                <div id={`user-nav-${category.id}`} className="ml-3 sm:ml-4 pl-3 sm:pl-4 border-l border-slate-800 space-y-1 py-1">
+                <div id={`user-nav-${category.id}`} className="ml-2.5 pl-2.5 border-l border-slate-800/80 space-y-0.5 py-0.5">
                   {category.subItems.map((subItem) => {
                     const active = isActive(subItem);
                     return (
@@ -525,8 +551,14 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
                           if (subItem.isLogout) {
                             onLogout();
                           } else if (subItem.action) {
-                            // Keep the selected shortcut highlighted while its existing modal/drawer is open.
-                            onNavigate({ id: subItem.id });
+                            // Keep the selected shortcut highlighted and switch underlying subView if configured.
+                            onNavigate({
+                              id: subItem.id,
+                              tab: subItem.tab,
+                              subView: subItem.subView,
+                              subTab: subItem.subTab,
+                              accountSubTab: subItem.accountSubTab
+                            });
                             if (subItem.action === 'notifications') onOpenNotifications();
                             if (subItem.action === 'deposit') onOpenDeposit();
                             if (subItem.action === 'subscription') onOpenSubscription();
@@ -545,26 +577,22 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
                           if (window.innerWidth < 1024) onClose();
                         }}
                         aria-current={active ? "page" : undefined}
-                        title={subItem.label}
-                        className={`w-full flex items-center space-x-2 px-2.5 py-2 min-h-9 rounded-lg text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                        title={subItem.description || subItem.label}
+                        className={`w-full flex items-center gap-2 px-2 py-1 min-h-[32px] rounded-md text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
                           active 
-                            ? 'text-emerald-400 bg-emerald-500/10' 
+                            ? 'text-emerald-300 bg-emerald-500/12 font-semibold' 
                             : subItem.isLogout
-                            ? 'text-rose-400 hover:bg-rose-500/10'
-                            : 'text-slate-500 hover:text-slate-300 hover:bg-slate-900'
+                            ? 'text-rose-400 hover:bg-rose-500/10 font-medium'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 font-medium'
                         }`}
                       >
-                        {subItem.icon && <subItem.icon className={`w-3 h-3 shrink-0 ${subItem.isLogout ? 'text-rose-400' : ''}`} />}
-                        <span className="min-w-0 flex-1 text-left">
-                          <span className="block truncate">{subItem.label}</span>
-                          {subItem.description && <span className={`mt-0.5 block truncate text-[10px] font-normal ${active ? 'text-emerald-200/70' : 'text-slate-500'}`}>{subItem.description}</span>}
-                        </span>
+                        {subItem.icon && <subItem.icon className={`w-3.5 h-3.5 shrink-0 ${subItem.isLogout ? 'text-rose-400' : ''}`} />}
+                        <span className="min-w-0 flex-1 text-left truncate">{subItem.label}</span>
                         {subItem.countKey && counts[subItem.countKey] > 0 && (
-                          <span className={`shrink-0 min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums ${active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`} aria-label={`${counts[subItem.countKey]} ${subItem.label.toLowerCase()}`}>
+                          <span className={`shrink-0 min-w-5 rounded px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums ${active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`} aria-label={`${counts[subItem.countKey]} ${subItem.label.toLowerCase()}`}>
                             {counts[subItem.countKey] > 99 ? '99+' : counts[subItem.countKey]}
                           </span>
                         )}
-                        {active && <div className="w-1 h-1 rounded-full bg-emerald-400 ml-1" />}
                       </button>
                     );
                   })}
@@ -576,9 +604,9 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
         )}
       </nav>
 
-      <div className="p-3 border-t border-slate-800">
-        <button type="button" onClick={onLogout} className="w-full flex items-center space-x-2 px-3 py-2.5 rounded-lg text-xs font-bold text-rose-400 hover:bg-rose-500/10 transition-colors">
-          <X className="w-4 h-4" />
+      <div className="p-2.5 border-t border-slate-800 shrink-0">
+        <button type="button" onClick={onLogout} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer">
+          <X className="w-3.5 h-3.5" />
           <span>Log Out</span>
         </button>
       </div>
@@ -593,7 +621,7 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
           {NavContent}
         </aside>
         {/* Mobile Drawer */}
-        <div role="dialog" aria-modal="true" aria-label="Dashboard navigation" aria-hidden={!isOpen} className={`lg:hidden fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible' : 'invisible pointer-events-none'}`}>
+        <div role="dialog" aria-modal="true" aria-label="Dashboard navigation" aria-hidden={!isOpen} className={`lg:hidden fixed inset-0 z-50 transition-all duration-200 ${isOpen ? 'visible' : 'invisible pointer-events-none'}`}>
           <button type="button" aria-label="Close dashboard navigation" tabIndex={isOpen ? 0 : -1}
             className={`absolute inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
           <div ref={drawerContentRef} tabIndex={-1} className={`absolute left-0 top-0 bottom-0 transition-transform duration-300 transform ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>

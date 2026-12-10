@@ -251,10 +251,6 @@ async function startServer() {
   app.use('/api/subscribers', subscriberRouter);
   app.use('/api/chat', chatRouter);
 
-  // Initialize dynamic interval-aware scraper scheduler
-  initScraperScheduler();
-  initSubscriptionReminderScheduler();
-
   // Catch-all 404 handler for unhandled /api/* routes so they NEVER return HTML / index.html
   app.all('/api/*', (req, res) => {
     res.status(404).json({
@@ -270,13 +266,23 @@ async function startServer() {
     res.status(500).json({ success: false, message: 'Internal server error occurred.' });
   });
 
-  // Vite Middleware in Development
+  // Vite Middleware in Development (initialized concurrently so PORT binds immediately for health checks)
   if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
+    const viteReadyPromise = createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
+    }).catch((err: any) => {
+      console.error('[Vite Dev Server Init Error]', err);
+      throw err;
     });
-    app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await viteReadyPromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
@@ -287,6 +293,9 @@ async function startServer() {
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Hybrid Job & CV Portal production server running on http://0.0.0.0:${PORT}`);
+    // Defer background schedulers until the HTTP port is bound and ready
+    initScraperScheduler();
+    initSubscriptionReminderScheduler();
   });
 
   server.on('error', (err: any) => {
@@ -298,4 +307,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('[Server Fatal Startup Error]', err);
+  process.exit(1);
+});

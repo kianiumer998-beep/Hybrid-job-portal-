@@ -14,6 +14,7 @@ import {
   resolvePlacementCardSettings
 } from '../../types/ad';
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
+import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   Smartphone,
   Monitor,
@@ -31,7 +32,8 @@ import {
   Layers,
   Megaphone,
   Eye,
-  Lock
+  Lock,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export interface CampaignLiveContextPreviewProps {
@@ -257,6 +259,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     }
 
     const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
+    const isPreviewMobile = deviceViewport === 'mobile';
 
     // Use the exact Admin-saved image layout resolver and shared media frame
     // for every image-based paid placement. Mini-bar and SMS remain text-only.
@@ -267,52 +270,154 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     if (imagePlacementKeys.includes(placement as PlacementImageLayoutKey)) {
       const imagePlacement = placement as PlacementImageLayoutKey;
       const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
-      const showImage = hasRenderableImage && imageLayout.enabled && imageLayout.layoutMode !== 'hidden' && cardSettings?.contentMode !== 'text-only';
+      const imageSlotActive = imageLayout.enabled && imageLayout.layoutMode !== 'hidden' && cardSettings?.contentMode !== 'text-only';
+      const showImage = hasRenderableImage && imageSlotActive;
       const showText = cardSettings?.contentMode !== 'image-only';
+      const isImageOnly = cardSettings?.contentMode === 'image-only';
+      const isFullBleed = cardSettings?.imageFrameMode === 'full-bleed';
       const isBackgroundLayout = imageLayout.layoutMode === 'background';
-      const content = (
-        <div className="relative z-10 flex-1 min-w-0 space-y-2 text-left">
-          {showText && <>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className={`text-[10px] font-bold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Campaign'}</span>
-            <span className="text-[10px] text-slate-400">Sponsored · {contextLabel}</span>
-          </div>
-          <h4 className="text-sm sm:text-base font-bold text-white leading-snug">{headline || 'Enter your campaign headline'}</h4>
-          <p className="text-xs text-slate-300 leading-relaxed">{bodyText || 'Your campaign description appears here.'}</p>
-          <button type="button" onClick={handleSimulateClick}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeStyle.btnBg}`}>
-            <span>{ctaText || 'Learn More'}</span><ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          </>}
+      const effectiveCardLayout = isImageOnly && !isBackgroundLayout
+        ? { ...imageLayout, layoutMode: 'top' as const }
+        : imageLayout;
+      const isTopLayout = effectiveCardLayout.layoutMode === 'top';
+      const isSideSplit = !isBackgroundLayout && !isTopLayout && effectiveCardLayout.layoutMode !== 'hidden';
+      const spec = getCampaignImageSpec(placement);
+
+      const cardPaddingClass = isImageOnly && isFullBleed
+        ? 'p-0'
+        : placement === 'top-header'
+        ? (isPreviewMobile ? 'p-2.5' : 'p-3')
+        : (isPreviewMobile ? 'p-3' : 'p-4');
+
+      const cardSurfaceClass = placement === 'promo-discount-banner' && theme === 'indigo'
+        ? 'bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 border-white/20 text-white'
+        : themeStyle.bannerBg;
+
+      const cardWidthClass = placement === 'popup-modal'
+        ? (isPreviewMobile ? 'max-w-[330px] mx-auto w-full' : 'max-w-md mx-auto w-full')
+        : placement === 'toast-float'
+        ? (isPreviewMobile ? 'max-w-[290px] ml-auto w-full' : 'max-w-xs ml-auto w-full')
+        : 'w-full';
+
+      const imagePlaceholder = !hasRenderableImage && imageSlotActive && !isBackgroundLayout ? (
+        <div
+          style={
+            isSideSplit
+              ? {
+                  width: `${Math.min(70, Math.max(15, Math.round(Number(effectiveCardLayout.imagePercent) || 25)))}%`,
+                  flexBasis: `${Math.min(70, Math.max(15, Math.round(Number(effectiveCardLayout.imagePercent) || 25)))}%`
+                }
+              : undefined
+          }
+          className={`shrink-0 rounded-lg border border-dashed border-white/25 bg-slate-950/45 flex flex-col items-center justify-center text-center px-2 py-3 ${
+            isImageOnly
+              ? (placement === 'top-header' ? 'min-h-[72px]' : 'min-h-[120px]')
+              : (isSideSplit ? 'min-h-[64px]' : 'min-h-[84px] w-full')
+          }`}
+        >
+          <ImageIcon className="w-4 h-4 text-slate-300/80 mb-1" />
+          <span className="text-[10px] font-semibold text-slate-200/90 leading-tight">
+            {isImageOnly ? 'Image-Only Ad Preview' : 'Image Slot'}
+          </span>
+          {spec && (
+            <span className="text-[9px] text-slate-400 font-mono mt-0.5">
+              {spec.width}×{spec.height} ({spec.aspectRatio})
+            </span>
+          )}
         </div>
-      );
+      ) : null;
+
+      const content = showText ? (
+        <div className="relative z-10 flex-1 min-w-0 space-y-1.5 text-left">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className={`text-[10px] font-bold ${placement === 'promo-discount-banner' && theme === 'indigo' ? 'text-amber-200' : themeStyle.badgeText}`}>
+              {badgeText || 'Sponsored Campaign'}
+            </span>
+            <span className="text-[10px] text-slate-300/80">Sponsored · {contextLabel}</span>
+          </div>
+          <h4 className={`${isPreviewMobile ? 'text-xs' : 'text-sm'} font-bold text-white leading-snug break-words`}>
+            {headline || 'Enter your campaign headline'}
+          </h4>
+          {(bodyText || !headline) && (
+            <p className={`${isPreviewMobile ? 'text-[11px]' : 'text-xs'} text-slate-200/90 leading-relaxed line-clamp-2 break-words`}>
+              {bodyText || 'Your campaign description appears here.'}
+            </p>
+          )}
+          <div className="pt-0.5">
+            <button
+              type="button"
+              onClick={handleSimulateClick}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                placement === 'promo-discount-banner' && theme === 'indigo'
+                  ? 'bg-white text-slate-950 hover:bg-slate-100'
+                  : themeStyle.btnBg
+              }`}
+            >
+              <span>{ctaText || 'Learn More'}</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      ) : null;
 
       return (
         <div
           id={`ad-live-preview-${placement}`}
-          className={`group relative isolate overflow-hidden rounded-xl border ${cardSettings?.contentMode === 'image-only' && cardSettings?.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-          style={{ ...getSplitContainerVars(imageLayout.imagePercent), minHeight: previewMinHeight || undefined }}
+          className={`group relative isolate overflow-hidden rounded-xl border ${cardPaddingClass} ${cardWidthClass} shadow-lg transition-all ${cardSurfaceClass} ${highlightClass}`}
+          style={{ ...getSplitContainerVars(effectiveCardLayout.imagePercent), minHeight: previewMinHeight || undefined }}
         >
           {isBackgroundLayout && showImage && (
-            <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={imageLayout} />
+            <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={effectiveCardLayout} />
           )}
-          {isBackgroundLayout || imageLayout.layoutMode === 'hidden' ? (
-            content
-          ) : imageLayout.layoutMode === 'top' ? (
-            <div className="relative z-10 flex flex-col gap-3">
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
+          {isBackgroundLayout || effectiveCardLayout.layoutMode === 'hidden' ? (
+            content || (
+              <div className="relative z-10 min-h-[96px] flex items-center justify-center text-center p-3">
+                <span className="text-[11px] font-medium text-slate-300">
+                  {hasRenderableImage ? '' : 'Upload an image to preview background banner'}
+                </span>
+              </div>
+            )
+          ) : isTopLayout ? (
+            <div className={`relative z-10 flex flex-col ${isImageOnly ? 'gap-0' : 'gap-2.5'}`}>
+              {showImage ? (
+                <PlacementImageBox
+                  imageUrl={imageUrl}
+                  alt={headline || 'Campaign image'}
+                  placement={imagePlacement}
+                  layout={effectiveCardLayout}
+                  frameMode={cardSettings?.imageFrameMode}
+                  bleedInsetPx={isImageOnly && isFullBleed ? 0 : 12}
+                  roundedClass={isImageOnly && isFullBleed ? 'rounded-none' : 'rounded-lg'}
+                  className={isImageOnly ? 'w-full' : ''}
+                />
+              ) : imagePlaceholder}
               {content}
             </div>
           ) : (
-            <div className={`relative z-10 ${getPlacementContentRowClass(imageLayout.layoutMode, 'gap-3', 'items-center')}`}>
-              {showImage && <PlacementImageBox imageUrl={imageUrl} alt={headline || 'Campaign image'} placement={imagePlacement} layout={imageLayout} frameMode={cardSettings?.imageFrameMode} bleedInsetPx={cardSettings?.contentMode === 'image-only' ? 0 : 16} roundedClass="rounded-lg" />}
+            <div className={`relative z-10 ${getPlacementContentRowClass(effectiveCardLayout.layoutMode, isPreviewMobile ? 'gap-2.5' : 'gap-3', 'items-center')}`}>
+              {showImage ? (
+                <PlacementImageBox
+                  imageUrl={imageUrl}
+                  alt={headline || 'Campaign image'}
+                  placement={imagePlacement}
+                  layout={effectiveCardLayout}
+                  frameMode={cardSettings?.imageFrameMode}
+                  bleedInsetPx={isImageOnly && isFullBleed ? 0 : 12}
+                  roundedClass="rounded-lg"
+                />
+              ) : imagePlaceholder}
               {content}
             </div>
           )}
           {dismissable && (
-            <button type="button" onClick={() => setIsDismissedInPreview(true)}
-              className="absolute right-2 top-2 z-20 p-1 rounded-md bg-black/30 text-slate-300 hover:text-white"
-              aria-label="Dismiss campaign preview"><X className="w-3.5 h-3.5" /></button>
+            <button
+              type="button"
+              onClick={() => setIsDismissedInPreview(true)}
+              className="absolute right-2 top-2 z-20 p-1 rounded-md bg-black/40 text-slate-200 hover:text-white cursor-pointer"
+              aria-label="Dismiss campaign preview"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       );
@@ -793,7 +898,12 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           </div>
 
           {/* Page Content Canvas */}
-          <div className="p-3.5 sm:p-4 bg-slate-950 space-y-4 min-h-[340px]">
+          <div className={`${deviceViewport === 'mobile' ? 'p-2.5 space-y-3' : 'p-3.5 sm:p-4 space-y-4'} bg-slate-950 min-h-[320px] relative`}>
+            {/* Top Header Banner / Mini Bar sits ABOVE the Portal Navbar just like on the live site */}
+            {(placement === 'top-header' || placement === 'top-header-mini-bar') && (
+              <div>{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
+            )}
+
             {/* Minimal Portal Nav */}
             {placement !== 'sms-broadcast' && (
               <div className="pb-2.5 border-b border-slate-800/80 flex items-center justify-between text-xs">
@@ -803,23 +913,22 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                   </div>
                   <span className="font-bold text-white text-xs">HybridJobs</span>
                 </div>
-                <div className="hidden sm:flex items-center gap-3 text-slate-400 text-[11px]">
-                  <span className={effectiveRenderPage === 'jobs' ? 'text-emerald-400 font-semibold' : ''}>Jobs</span>
-                  <span className={effectiveRenderPage === 'alerts' ? 'text-emerald-400 font-semibold' : ''}>Alerts</span>
-                  <span className={effectiveRenderPage === 'cv' ? 'text-emerald-400 font-semibold' : ''}>CV Builder</span>
-                  <span className={effectiveRenderPage === 'dashboard' ? 'text-emerald-400 font-semibold' : ''}>Dashboard</span>
-                </div>
-                <span className="px-2.5 py-1 bg-emerald-500 text-slate-950 rounded-md font-bold text-[10px]">
+                {deviceViewport !== 'mobile' && (
+                  <div className="flex items-center gap-3 text-slate-400 text-[11px]">
+                    <span className={effectiveRenderPage === 'jobs' ? 'text-emerald-400 font-semibold' : ''}>Jobs</span>
+                    <span className={effectiveRenderPage === 'alerts' ? 'text-emerald-400 font-semibold' : ''}>Alerts</span>
+                    <span className={effectiveRenderPage === 'cv' ? 'text-emerald-400 font-semibold' : ''}>CV Builder</span>
+                    <span className={effectiveRenderPage === 'dashboard' ? 'text-emerald-400 font-semibold' : ''}>Dashboard</span>
+                  </div>
+                )}
+                <span className="px-2.5 py-1 bg-emerald-500 text-slate-950 rounded-md font-bold text-[10px] shrink-0">
                   Post a Job
                 </span>
               </div>
             )}
 
-            {/* Top Header / Mini Bar / Promo / Announcement Placements */}
-            {(placement === 'top-header' ||
-              placement === 'top-header-mini-bar' ||
-              placement === 'promo-discount-banner' ||
-              placement === 'dynamic-announcement-card') && (
+            {/* Promo / Announcement placements when previewing non-jobs pages */}
+            {(placement === 'promo-discount-banner' || placement === 'dynamic-announcement-card') && effectiveRenderPage !== 'jobs' && (
               <div>{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
             )}
 
@@ -830,17 +939,21 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
 
             {/* Job Alerts Page Context */}
             {placement !== 'sms-broadcast' && effectiveRenderPage === 'alerts' && (
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 <div className="text-center space-y-1">
-                  <h2 className="text-sm sm:text-base font-bold text-white">Job Alerts &amp; Notifications</h2>
+                  <h2 className="text-sm font-bold text-white">Job Alerts &amp; Notifications</h2>
                   <p className="text-[11px] text-slate-400">Daily and weekly role alerts via Email and WhatsApp.</p>
                 </div>
 
-                {placement === 'popup-modal' && renderActualAdComponent('Job Alerts Page')}
+                {placement === 'popup-modal' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 p-3">
+                    {renderActualAdComponent('Job Alerts Page')}
+                  </div>
+                )}
 
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
                   <div className="text-xs font-semibold text-white">Create Keyword Alert</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className={`grid ${deviceViewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
                     <div className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300">
                       Software Engineer, Remote
                     </div>
@@ -851,14 +964,14 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                 </div>
 
                 {placement === 'feed-inline' && renderActualAdComponent('Job Alerts Page')}
-                {placement === 'sidebar' && <div className="max-w-sm mx-auto">{renderActualAdComponent('Job Alerts Page')}</div>}
+                {placement === 'sidebar' && <div className={deviceViewport === 'mobile' ? '' : 'max-w-sm mx-auto'}>{renderActualAdComponent('Job Alerts Page')}</div>}
               </div>
             )}
 
             {/* Jobs & Home (and All Pages representative view) */}
             {placement !== 'sms-broadcast' && effectiveRenderPage === 'jobs' && (
-              <div className="space-y-3.5">
-                <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl flex items-center justify-between gap-2">
+              <div className="space-y-3">
+                <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 px-1.5 text-slate-400 text-[11px] truncate">
                     <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="truncate">Search verified jobs across Pakistan &amp; remote...</span>
@@ -868,10 +981,19 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                   </span>
                 </div>
 
-                {placement === 'popup-modal' && renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}
+                {/* Promo Banner & Dynamic Announcement sit below Hero/Search on Home/Jobs page */}
+                {(placement === 'promo-discount-banner' || placement === 'dynamic-announcement-card') && (
+                  <div>{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
+                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2 space-y-2.5">
+                {placement === 'popup-modal' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 p-3">
+                    {renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}
+                  </div>
+                )}
+
+                <div className={`grid ${deviceViewport === 'mobile' ? 'grid-cols-1 gap-2.5' : 'grid-cols-3 gap-3'}`}>
+                  <div className={`${deviceViewport === 'mobile' ? '' : 'col-span-2'} space-y-2.5`}>
                     <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-white truncate">Senior React &amp; Next.js Engineer</span>
@@ -891,7 +1013,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                     </div>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {placement === 'sidebar' ? (
                       renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))
                     ) : (
@@ -915,7 +1037,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             {/* CV Builder Page Context */}
             {placement !== 'sms-broadcast' && effectiveRenderPage === 'cv' && (
               <div className="space-y-3.5">
-                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
+                <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs sm:text-sm font-bold text-white">ATS Resume Builder</h3>
                     <p className="text-[11px] text-slate-400">Formatted for local and international ATS screening.</p>
@@ -925,11 +1047,15 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
                   </span>
                 </div>
 
-                {placement === 'popup-modal' && renderActualAdComponent('CV Builder Page')}
+                {placement === 'popup-modal' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 p-3">
+                    {renderActualAdComponent('CV Builder Page')}
+                  </div>
+                )}
                 {placement === 'feed-inline' && renderActualAdComponent('CV Builder Page')}
-                {placement === 'sidebar' && renderActualAdComponent('CV Builder Page')}
+                {placement === 'sidebar' && <div className={deviceViewport === 'mobile' ? '' : 'max-w-sm mx-auto'}>{renderActualAdComponent('CV Builder Page')}</div>}
 
-                <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                <div className={`grid ${deviceViewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5 text-[11px]`}>
                   <div className="p-2.5 bg-slate-900/70 rounded-xl border border-slate-800">
                     <div className="font-semibold text-white">Modern Executive</div>
                     <div className="text-slate-400">2-Column ATS Layout</div>
@@ -945,40 +1071,48 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             {/* User Dashboard Context */}
             {placement !== 'sms-broadcast' && effectiveRenderPage === 'dashboard' && (
               <div className="space-y-3.5">
-                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between">
+                <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between">
                   <div>
                     <div className="text-xs sm:text-sm font-bold text-white">Candidate Dashboard</div>
                     <div className="text-[11px] text-slate-400">Applications · Saved Jobs · Alerts</div>
                   </div>
                 </div>
-                {placement === 'popup-modal' && renderActualAdComponent('User Dashboard')}
+                {placement === 'popup-modal' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 p-3">
+                    {renderActualAdComponent('User Dashboard')}
+                  </div>
+                )}
                 {placement === 'feed-inline' && renderActualAdComponent('User Dashboard')}
-                {placement === 'sidebar' && renderActualAdComponent('User Dashboard')}
+                {placement === 'sidebar' && <div className={deviceViewport === 'mobile' ? '' : 'max-w-sm mx-auto'}>{renderActualAdComponent('User Dashboard')}</div>}
               </div>
             )}
 
             {/* Job Details Modal Context */}
             {placement !== 'sms-broadcast' && effectiveRenderPage === 'detail-modal' && (
               <div className="space-y-3.5">
-                <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
+                <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
                   <div className="text-xs sm:text-sm font-bold text-white">Job Details Dialog</div>
                   <div className="text-[11px] text-slate-400">Full-Stack Developer · Islamabad · PKR 250k – 350k</div>
                 </div>
-                {placement === 'popup-modal' && renderActualAdComponent('Job Details Popup')}
+                {placement === 'popup-modal' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 p-3">
+                    {renderActualAdComponent('Job Details Popup')}
+                  </div>
+                )}
                 {placement === 'feed-inline' && renderActualAdComponent('Job Details Popup')}
-                {placement === 'sidebar' && renderActualAdComponent('Job Details Popup')}
+                {placement === 'sidebar' && <div className={deviceViewport === 'mobile' ? '' : 'max-w-sm mx-auto'}>{renderActualAdComponent('Job Details Popup')}</div>}
               </div>
             )}
 
-            {/* Floating Toast Placement */}
+            {/* Floating Toast Placement anchored at bottom-right */}
             {placement === 'toast-float' && (
-              <div className="pt-2">{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
+              <div className="pt-2 flex justify-end">{renderActualAdComponent(getPageDisplayName(activePreviewPage as AdTargetPage))}</div>
             )}
           </div>
 
           <div className="bg-slate-900 px-3.5 py-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
             <span>{getPlacementDisplayName(placement)}</span>
-            <span className="text-emerald-400 font-semibold">Live Preview</span>
+            <span className="text-emerald-400 font-semibold capitalize">{deviceViewport} Preview</span>
           </div>
         </div>
       </div>

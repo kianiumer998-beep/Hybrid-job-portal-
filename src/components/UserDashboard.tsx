@@ -14,6 +14,9 @@ import { UserDashboardNavigation } from './UserDashboardNavigation';
 import { DashboardSummaryCards } from './dashboard/DashboardSummaryCards';
 import { DashboardShowcaseOverview, isDashboardShowcaseDesign } from './dashboard/DashboardShowcaseOverview';
 import { MembershipPackagesHub } from './dashboard/MembershipPackagesHub';
+import { MembershipPlansView } from './dashboard/MembershipPlansView';
+import { MyActivatedPackagesView } from './dashboard/MyActivatedPackagesView';
+import { AlertsAndSubscriptionsView } from './dashboard/AlertsAndSubscriptionsView';
 import { PaymentHistoryPanel } from './dashboard/PaymentHistoryPanel';
 import { computeUserDashboardSummary } from '../utils/dashboardFinance';
 import { PaymentStatusFilter, PaymentTypeFilter } from '../utils/paymentHistoryFilters';
@@ -208,7 +211,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'profile' | 'applications' | 'post-job' | 'my-jobs' | 'chat' | 'campaigns' | 'wallet'>(
     navigationNonce ? initialTab : (initialRoute?.tab || initialTab)
   );
-  const [overviewSubView, setOverviewSubView] = useState<'metrics' | 'recommendations' | 'history' | 'packages'>(() =>
+  const [overviewSubView, setOverviewSubView] = useState<'metrics' | 'recommendations' | 'history' | 'packages' | 'membership' | 'alerts-hub'>(() =>
     !navigationNonce && initialRoute?.subView ? initialRoute.subView : 'metrics'
   );
   const [appSubTab, setAppSubTab] = useState<'submitted' | 'saved' | 'alerts' | 'documents'>(() =>
@@ -257,6 +260,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [paymentHistoryInitialStatusFilter, setPaymentHistoryInitialStatusFilter] = useState<PaymentStatusFilter>('all');
   const [paymentHistoryFilterNonce, setPaymentHistoryFilterNonce] = useState<number>(0);
   const [renewalPackages, setRenewalPackages] = useState<any[]>([]);
+  const [pricingData, setPricingData] = useState<any>(null);
   const [renewalPackageId, setRenewalPackageId] = useState<string>(String((currentUser as any).autoRenewPackageId || ''));
   const [renewalPreferenceBusy, setRenewalPreferenceBusy] = useState(false);
   const [renewalPreferenceMessage, setRenewalPreferenceMessage] = useState('');
@@ -323,7 +327,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       { id: 'dash-overview', label: 'Home', icon: 'LayoutDashboard', destination: '/user/dashboard/dash-overview', enabled: true, mobile: true, desktop: false },
       { id: 'jobs-explore', label: 'Jobs', icon: 'Search', destination: '/jobs', enabled: true, mobile: true, desktop: false },
       { id: 'career-cv', label: 'CV', icon: 'FileText', destination: '/cv', enabled: true, mobile: true, desktop: false },
-      { id: 'mem-whatsapp', label: 'Alerts', icon: 'Bell', destination: '/alerts', enabled: true, mobile: true, desktop: false },
+      { id: 'mem-whatsapp', label: 'Alerts', icon: 'Bell', destination: '/user/dashboard/mem-whatsapp', enabled: true, mobile: true, desktop: false },
       { id: 'acc-profile', label: 'Account', icon: 'User', destination: '/user/dashboard/acc-profile', enabled: true, mobile: true, desktop: false }
     ]
   });
@@ -362,7 +366,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
   }, [currentUser.avatarUrl]);
   const [isProMenuOpen, setIsProMenuOpen] = useState<boolean>(false);
-  useEffect(() => { if (dashboardMenuOpen === true) setIsProMenuOpen(true); }, [dashboardMenuOpen]);
+  useEffect(() => { if (typeof dashboardMenuOpen === 'boolean') setIsProMenuOpen(dashboardMenuOpen); }, [dashboardMenuOpen]);
   const [activeNavId, setActiveNavId] = useState<string | null>(() => 
     safeLocalStorageGet<string | null>(`dashboard_active_nav_id_${currentUser.id}`, null)
   );
@@ -374,7 +378,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   useEffect(() => {
     let active = true;
     api.pricing.get().then((res: any) => {
-      if (!active || !res?.success || !Array.isArray(res?.pricing?.subscriptionPackages)) return;
+      if (!active || !res?.success) return;
+      if (res?.pricing) setPricingData(res.pricing);
+      if (!Array.isArray(res?.pricing?.subscriptionPackages)) return;
       const available = res.pricing.subscriptionPackages.filter((pkg: any) => pkg?.enabled === true && pkg?.id);
       setRenewalPackages(available);
       setRenewalPackageId((previous) =>
@@ -765,7 +771,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         setStandaloneDepositAmount(2500);
         setOpenStandaloneDepositModal(true);
       }
-      if (route.action === 'subscription') onOpenSubscriptionModal();
+      if (route.action === 'subscription') onOpenSubscriptionModal({ category: 'membership_plans' });
       if (route.action === 'notifications') setShowNotificationDrawer(true);
       if (routeId === 'emp-verification') {
         window.requestAnimationFrame(() => {
@@ -1932,12 +1938,15 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
   };
 
-  const changeOverviewSubView = (subView: 'metrics' | 'recommendations' | 'history') => {
+  const changeOverviewSubView = (subView: 'metrics' | 'recommendations' | 'history' | 'packages' | 'membership' | 'alerts-hub') => {
     setOverviewSubView(subView);
     if (navigationMode !== 'classic') {
       setActiveNavId(
         subView === 'metrics' ? 'dash-overview' :
-        subView === 'recommendations' ? 'jobs-recommended' : 'mem-history'
+        subView === 'recommendations' ? 'jobs-recommended' :
+        subView === 'packages' ? 'mem-packages' :
+        subView === 'membership' ? 'membership-plan' :
+        subView === 'alerts-hub' ? 'mem-whatsapp' : 'mem-history'
       );
     }
   };
@@ -2565,7 +2574,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 { id: 'explore-jobs', label: 'Explore', icon: Search, isAction: true }
               ].map((t) => {
                 const Icon = t.icon;
-                const isSelected = !t.isAction && activeTab === t.id;
+                const isSelected = !t.isAction && (
+                  t.id === 'mem-whatsapp'
+                    ? activeTab === 'overview' && overviewSubView === 'alerts-hub'
+                    : t.id === 'overview'
+                      ? activeTab === 'overview' && overviewSubView !== 'alerts-hub'
+                      : activeTab === t.id
+                );
                 return (
                   <button
                     key={t.id}
@@ -2582,7 +2597,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       }
                       if (t.id === 'mem-whatsapp') {
                         setActiveTab('overview');
+                        setOverviewSubView('alerts-hub');
                         setActiveNavId('mem-whatsapp');
+                        return;
+                      }
+                      if (t.id === 'overview') {
+                        setActiveTab('overview');
+                        setOverviewSubView('metrics');
+                        setActiveNavId('dash-overview');
                         return;
                       }
                       setActiveTab(t.id as any);
@@ -4023,67 +4045,95 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           )}
 
-          {/* SUB-VIEW 4: DEDICATED MY PACKAGES VIEW */}
+          {/* SUB-VIEW 4: DEDICATED MY ACTIVATED PACKAGES VIEW */}
           {overviewSubView === 'packages' && (
-            <div className="p-3.5 sm:p-6 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl text-white space-y-4 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="text-base sm:text-lg font-black flex items-center space-x-2 text-white">
-                    <Crown className="w-5 h-5 text-amber-400" />
-                    <span>My Packages &amp; Subscriptions</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    View your active subscription packages, renewal status, loyalty cycles, instant vs approval payment history, and future purchases.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
-                    className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>Buy New Package / Upgrade</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOverviewSubView('metrics')}
-                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
-                  >
-                    Back to Overview
-                  </button>
-                </div>
-              </div>
+            <MyActivatedPackagesView
+              currentUser={currentUser}
+              pricingData={pricingData}
+              renewalPackages={renewalPackages}
+              renewalPackageId={renewalPackageId}
+              onChangeRenewalPackageId={setRenewalPackageId}
+              userTransactions={userTransactions}
+              userAds={userAds}
+              userJobs={displayUserJobs}
+              readyCampaignPurchases={readyCampaignPurchases}
+              readyJobPurchases={readyJobPurchases}
+              daysRemaining={daysRemaining}
+              isPlanExpired={isPlanExpired}
+              membershipStatusLabel={membershipStatusLabel}
+              expiryTimeStr={expiryTimeStr}
+              activationTimeStr={activationTimeStr}
+              onOpenSubscriptionModal={onOpenSubscriptionModal}
+              onOpenDepositModal={(suggestedAmount) => {
+                setStandaloneDepositPlan(null);
+                setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
+                setOpenStandaloneDepositModal(true);
+              }}
+              onUpdateProfile={onUpdateProfile}
+              onViewPaymentHistory={() => {
+                setPaymentHistoryInitialFilter('all');
+                setPaymentHistoryInitialStatusFilter('all');
+                setPaymentHistoryFilterNonce((n) => n + 1);
+                setActiveTab('overview');
+                setOverviewSubView('history');
+                setActiveNavId('mem-history');
+              }}
+              onOpenMembershipPlans={() => {
+                setActiveTab('overview');
+                setOverviewSubView('membership');
+                setActiveNavId('membership-plan');
+              }}
+              onCompleteReadyCampaign={(tx) => {
+                setPendingTopUpPurchaseTxId(null);
+                setPendingCampaignPurchaseTxId(String(tx.id));
+                setCampaignActionNonce((n) => n + 1);
+                setCampaignSubTab('create');
+                setActiveTab('campaigns');
+                setActiveNavId('ads-create');
+              }}
+              onCompleteReadyJob={(tx) => {
+                setLockedJobPurchase(tx);
+                if (tx.jobPurchaseSnapshot?.priorityTier) {
+                  setPriorityTier(tx.jobPurchaseSnapshot.priorityTier);
+                }
+                restorePaidJobDraft(tx.jobPurchaseSnapshot?.jobDraftSnapshot);
+                setActiveTab('post-job');
+                setActiveNavId('emp-post');
+              }}
+              onBackToOverview={() => changeOverviewSubView('metrics')}
+            />
+          )}
 
-              {/* Interactive 4-Pillar Membership, Packages & Auto-Renewal Hub */}
-              {renderMembershipPackagesHub()}
+          {/* SUB-VIEW 5: DEDICATED MEMBERSHIP & PLANS VIEW */}
+          {overviewSubView === 'membership' && (
+            <MembershipPlansView
+              currentUser={currentUser}
+              pricingData={pricingData}
+              channelAvailability={channelAvailability}
+              onOpenSubscriptionModal={onOpenSubscriptionModal}
+              onBackToOverview={() => changeOverviewSubView('metrics')}
+            />
+          )}
 
-              {/* Available Packages to Purchase */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-xs font-bold text-emerald-300">Available Packages &amp; Upgrade Catalog ({renewalPackages.length})</h4>
-                {renewalPackages.length === 0 ? (
-                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-400">No subscription packages loaded. Click "Buy New Package / Upgrade" to view the full catalog.</div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {renewalPackages.map((pkg: any) => (
-                      <div key={pkg.id} className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/40 rounded-xl space-y-3 flex flex-col justify-between">
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-white">{pkg.name}</span>
-                            <span className="text-xs font-black font-mono text-emerald-400">PKR {Number(pkg.pricePkr || 0).toLocaleString()}</span>
-                          </div>
-                          <div className="text-[10px] text-slate-400">Duration: {pkg.durationDays || 30} days</div>
-                          <div className="text-[11px] text-slate-300 line-clamp-2">{pkg.cvBenefitsDescription || 'Full professional package access.'}</div>
-                        </div>
-                        <button type="button" onClick={() => onOpenSubscriptionModal({ packageId: pkg.id })} className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg cursor-pointer">
-                          Purchase / Upgrade Package
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* SUB-VIEW 6: ORGANIZED ALERTS & SUBSCRIPTIONS PAGE */}
+          {overviewSubView === 'alerts-hub' && (
+            <AlertsAndSubscriptionsView
+              currentUser={currentUser}
+              pricingData={pricingData}
+              renewalPackages={renewalPackages}
+              renewalPackageId={renewalPackageId}
+              onChangeRenewalPackageId={setRenewalPackageId}
+              isPlanExpired={isPlanExpired}
+              channelAvailability={channelAvailability}
+              onUpdateProfile={onUpdateProfile}
+              onOpenDepositModal={(suggestedAmount) => {
+                setStandaloneDepositPlan(null);
+                setStandaloneDepositAmount(suggestedAmount && suggestedAmount > 0 ? suggestedAmount : 2500);
+                setOpenStandaloneDepositModal(true);
+              }}
+              onOpenSubscriptionModal={onOpenSubscriptionModal}
+              onBack={() => changeOverviewSubView('metrics')}
+            />
           )}
 
         </div>

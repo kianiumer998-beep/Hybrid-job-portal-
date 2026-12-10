@@ -27,6 +27,18 @@ import { Advertisement, AdPricingConfig, CampaignCustomizationConfig, DEFAULT_CA
 import { PAKISTAN_LOCATIONS } from '../data/pakistanLocations';
 import { api } from '../services/api';
 import { calculateJobMissingFields, isScrapedJob } from '../utils/jobValidation';
+import {
+  classifyPaidJob,
+  matchesPaidJobCategory,
+  matchesJobLifecycleFilter,
+  matchesPendingPaymentState,
+  PAID_JOB_CATEGORY_OPTIONS,
+  JOB_LIFECYCLE_FILTER_OPTIONS,
+  PENDING_PAYMENT_STATE_OPTIONS,
+  PaidJobCategoryFilter,
+  JobLifecycleFilter,
+  PendingPaymentStateFilter
+} from '../utils/adminPaidJobs';
 import { 
   ShieldCheck, 
   Plus, 
@@ -2085,9 +2097,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // 1. LIVE JOBS TAB SPECIFIC SEARCH, FILTERS, SELECTION & MODALS
   const [jobsSearchQuery, setJobsSearchQuery] = useState('');
   const [jobsCategoryFilter, setJobsCategoryFilter] = useState('all');
+  const [jobsPaidCategoryFilter, setJobsPaidCategoryFilter] = useState<PaidJobCategoryFilter>('all');
   const [jobsScaleFilter, setJobsScaleFilter] = useState('all');
   const [jobsProvinceFilter, setJobsProvinceFilter] = useState('all');
-  const [jobsStatusFilter, setJobsStatusFilter] = useState('all');
+  const [jobsStatusFilter, setJobsStatusFilter] = useState<JobLifecycleFilter | string>('all');
+  const [suspendedAdminJobs, setSuspendedAdminJobs] = useState<Job[]>([]);
+  const [isLoadingSuspendedJobs, setIsLoadingSuspendedJobs] = useState(false);
   const [jobsPortalFilter, setJobsPortalFilter] = useState('');
   const [jobsBatchFilter, setJobsBatchFilter] = useState('');
   const [jobsCityFilter, setJobsCityFilter] = useState('');
@@ -2107,6 +2122,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // 2. PENDING QUEUE TAB SEARCH, FILTERS, BULK SELECTION & MODALS
   const [pendingSearchQuery, setPendingSearchQuery] = useState('');
   const [pendingCategoryFilter, setPendingCategoryFilter] = useState('all');
+  const [pendingPaidCategoryFilter, setPendingPaidCategoryFilter] = useState<PaidJobCategoryFilter>('all');
+  const [pendingPaymentStateFilter, setPendingPaymentStateFilter] = useState<PendingPaymentStateFilter>('all');
+  const [serverPendingPaidJobs, setServerPendingPaidJobs] = useState<Job[] | null>(null);
+  const [isLoadingPendingPaidFilter, setIsLoadingPendingPaidFilter] = useState(false);
   const [pendingSourceFilter, setPendingSourceFilter] = useState('all');
   const [resubmissionMaxAttempts, setResubmissionMaxAttempts] = useState(3);
   const [resubmissionSettingsBusy, setResubmissionSettingsBusy] = useState(false);
@@ -2124,6 +2143,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }).catch(() => {});
     return () => { active = false; };
   }, []);
+
+  const loadSuspendedAdminJobs = useCallback(async () => {
+    setIsLoadingSuspendedJobs(true);
+    try {
+      const res: any = await api.jobs.getAll({
+        status: 'Suspended',
+        includeSuspended: 'true',
+        limit: '500'
+      });
+      if (res && res.success && Array.isArray(res.jobs)) {
+        setSuspendedAdminJobs(res.jobs);
+      }
+    } catch {
+      // Preserve last fetched suspended jobs if refresh fails transiently
+    } finally {
+      setIsLoadingSuspendedJobs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (effectiveAdminTab === 'jobs' && canAccessAdminTab('jobs')) {
+      loadSuspendedAdminJobs();
+    }
+  }, [effectiveAdminTab, jobs.length, loadSuspendedAdminJobs]);
+
+  const adminLiveManagedJobs = React.useMemo(() => {
+    const map = new Map<string, Job>();
+    jobs.forEach(j => map.set(j.id, j));
+    suspendedAdminJobs.forEach(j => {
+      if (!map.has(j.id)) map.set(j.id, j);
+    });
+    return Array.from(map.values());
+  }, [jobs, suspendedAdminJobs]);
+
+  useEffect(() => {
+    const hasPaidFilter = pendingPaidCategoryFilter !== 'all' || pendingPaymentStateFilter !== 'all';
+    const hasMultiplePendingPages = (pendingTotal ?? pendingJobs.length) > pendingJobs.length;
+    if (effectiveAdminTab !== 'pending' || !hasPaidFilter || !hasMultiplePendingPages) {
+      setServerPendingPaidJobs(null);
+      setIsLoadingPendingPaidFilter(false);
+      return;
+    }
+    let active = true;
+    setIsLoadingPendingPaidFilter(true);
+    api.jobs.getPendingQueue({
+      page: 1,
+      limit: 200,
+      paidCategory: pendingPaidCategoryFilter !== 'all' ? pendingPaidCategoryFilter : undefined,
+      paymentState: pendingPaymentStateFilter !== 'all' ? pendingPaymentStateFilter : undefined
+    }).then((res: any) => {
+      if (!active) return;
+      if (res && res.success && Array.isArray(res.pendingJobs)) {
+        setServerPendingPaidJobs(res.pendingJobs);
+      } else {
+        setServerPendingPaidJobs(null);
+      }
+    }).catch(() => {
+      if (active) setServerPendingPaidJobs(null);
+    }).finally(() => {
+      if (active) setIsLoadingPendingPaidFilter(false);
+    });
+    return () => { active = false; };
+  }, [effectiveAdminTab, pendingPaidCategoryFilter, pendingPaymentStateFilter, pendingJobs.length, pendingTotal]);
+
   const [pendingBatchFilter, setPendingBatchFilter] = useState('');
   const [pendingCityFilter, setPendingCityFilter] = useState('');
   const [pendingProvinceFilter, setPendingProvinceFilter] = useState('all');
@@ -4787,8 +4870,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* TAB 1: PENDING JOBS APPROVAL QUEUE */}
       {effectiveAdminTab === 'pending' && canAccessAdminTab('pending') && (() => {
+        const pendingSourceList =
+          serverPendingPaidJobs !== null &&
+          (pendingPaidCategoryFilter !== 'all' || pendingPaymentStateFilter !== 'all')
+            ? serverPendingPaidJobs
+            : pendingJobs;
+        const pendingPaidCounts = (() => {
+          let paid = 0;
+          let escrowHeld = 0;
+          let subSlot = 0;
+          let directPaid = 0;
+          let free = 0;
+          let vip = 0;
+          let pinned = 0;
+          let featured = 0;
+          let urgent = 0;
+          let future = 0;
+          let standardPaid = 0;
+          for (const item of pendingSourceList) {
+            const c = classifyPaidJob(item);
+            if (c.isPaid) paid++; else free++;
+            if (c.paymentState === 'escrow_held') escrowHeld++;
+            if (c.isSubscriptionSlot) subSlot++;
+            if (c.paymentState === 'paid') directPaid++;
+            if (c.category === 'vip_bundle') vip++;
+            else if (c.category === 'featured_top') pinned++;
+            else if (c.category === 'featured') featured++;
+            else if (c.category === 'urgent') urgent++;
+            else if (c.category === 'future_job') future++;
+            else if (c.category === 'standard_paid') standardPaid++;
+          }
+          return { paid, escrowHeld, subSlot, directPaid, free, vip, pinned, featured, urgent, future, standardPaid };
+        })();
+
         // Pending jobs duplicate detection
-        const pendingClusters = computeJobDuplicateClusters([...jobs, ...pendingJobs]);
+        const pendingClusters = computeJobDuplicateClusters([...jobs, ...pendingSourceList]);
         const liveTitleSet = new Set(jobs.map(j => `${(j.title || '').trim().toLowerCase()}|${(j.company || '').trim().toLowerCase()}`));
         const liveCaseSet = new Set(jobs.filter(j => j.pdfCaseNumber).map(j => j.pdfCaseNumber!.trim().toLowerCase()));
 
@@ -4805,6 +4921,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             if (!matchesTitle && !matchesComp && !matchesCity && !matchesCase) return false;
           }
           if (pendingCategoryFilter !== 'all' && pJob.jobCategory !== pendingCategoryFilter) {
+            return false;
+          }
+          if (!matchesPaidJobCategory(pJob, pendingPaidCategoryFilter)) {
+            return false;
+          }
+          if (!matchesPendingPaymentState(pJob, pendingPaymentStateFilter)) {
             return false;
           }
           // Classify by the persisted source type first; use legacy scraper flags only for older records.
@@ -4900,13 +5022,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           const delta = dateValue(a, mode) - dateValue(b, mode);
           return pendingSortBy === 'oldest' || pendingSortBy.endsWith('_oldest') ? delta : -delta;
         });
-        const filteredPending = sortPendingCollection(filterPendingCollection(pendingJobs));
+        const filteredPending = sortPendingCollection(filterPendingCollection(pendingSourceList));
+        const hasActivePendingFilters =
+          pendingSearchQuery.trim() !== '' ||
+          pendingCategoryFilter !== 'all' ||
+          pendingPaidCategoryFilter !== 'all' ||
+          pendingPaymentStateFilter !== 'all' ||
+          pendingSourceFilter !== 'all' ||
+          pendingPortalFilter.trim() !== '' ||
+          pendingBatchFilter.trim() !== '' ||
+          pendingCityFilter.trim() !== '' ||
+          pendingProvinceFilter !== 'all' ||
+          pendingScrapeDateFilter !== 'all' ||
+          pendingCompletenessFilter !== 'all' ||
+          pendingLocationFilter !== 'all' ||
+          pendingExpiryFilter !== 'all' ||
+          pendingDeadlineFilter !== 'all' ||
+          showPendingDuplicatesOnly;
 
         const handleSelectAllFilteredAcrossPages = async () => {
           if (isSelectingAllPending) return;
           setIsSelectingAllPending(true);
           try {
-            const firstPage: any = await api.jobs.getPendingQueue({ page: 1, limit: 200 });
+            const firstPage: any = await api.jobs.getPendingQueue({
+              page: 1,
+              limit: 200,
+              paidCategory: pendingPaidCategoryFilter !== 'all' ? pendingPaidCategoryFilter : undefined,
+              paymentState: pendingPaymentStateFilter !== 'all' ? pendingPaymentStateFilter : undefined
+            });
             if (!firstPage?.success || !Array.isArray(firstPage.pendingJobs)) throw new Error(firstPage?.message || 'Could not load the first pending page.');
             const totalPages = Math.max(1, Number(firstPage.totalPages) || 1);
             if (totalPages > 25) throw new Error('The pending queue is larger than the safe all-pages selection limit (5,000 records). Please narrow the filters or use page-by-page selection.');
@@ -5037,6 +5180,117 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {/* PENDING PAID JOBS SUMMARY STRIP */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaidCategoryFilter(prev => prev === 'all_paid' ? 'all' : 'all_paid');
+                  setPendingPaymentStateFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaidCategoryFilter === 'all_paid' && pendingPaymentStateFilter === 'all'
+                    ? 'bg-amber-500/20 border-amber-400 shadow-lg shadow-amber-500/10'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-amber-500/40'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-amber-300">Paid Pending</div>
+                <div className="text-lg font-black text-white mt-0.5">{pendingPaidCounts.paid}</div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {pendingPaidCounts.vip} VIP • {pendingPaidCounts.pinned} Pin • {pendingPaidCounts.featured} Feat
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaymentStateFilter(prev => prev === 'escrow_held' ? 'all' : 'escrow_held');
+                  setPendingPaidCategoryFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaymentStateFilter === 'escrow_held'
+                    ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-500/10'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-emerald-500/40'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-emerald-300">Escrow Held</div>
+                <div className="text-lg font-black text-white mt-0.5">{pendingPaidCounts.escrowHeld}</div>
+                <div className="text-[10px] text-slate-400 truncate">Paid — ready to approve</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaidCategoryFilter(prev => prev === 'subscription_slot' ? 'all' : 'subscription_slot');
+                  setPendingPaymentStateFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaidCategoryFilter === 'subscription_slot'
+                    ? 'bg-indigo-500/20 border-indigo-400 shadow-lg shadow-indigo-500/10'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-indigo-500/40'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-indigo-300">Sub Slot Paid</div>
+                <div className="text-lg font-black text-white mt-0.5">{pendingPaidCounts.subSlot}</div>
+                <div className="text-[10px] text-slate-400 truncate">Quota slot postings</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaidCategoryFilter(prev => prev === 'vip_bundle' ? 'all' : 'vip_bundle');
+                  setPendingPaymentStateFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaidCategoryFilter === 'vip_bundle'
+                    ? 'bg-purple-500/20 border-purple-400 shadow-lg shadow-purple-500/10'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-purple-500/40'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-purple-300">VIP / Featured</div>
+                <div className="text-lg font-black text-white mt-0.5">
+                  {pendingPaidCounts.vip + pendingPaidCounts.pinned + pendingPaidCounts.featured}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {pendingPaidCounts.urgent} Urgent • {pendingPaidCounts.future} Future
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaidCategoryFilter(prev => prev === 'standard_paid' ? 'all' : 'standard_paid');
+                  setPendingPaymentStateFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaidCategoryFilter === 'standard_paid'
+                    ? 'bg-cyan-500/20 border-cyan-400 shadow-lg shadow-cyan-500/10'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-cyan-500/40'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-cyan-300">Standard Paid</div>
+                <div className="text-lg font-black text-white mt-0.5">{pendingPaidCounts.standardPaid}</div>
+                <div className="text-[10px] text-slate-400 truncate">{pendingPaidCounts.directPaid} direct captured</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPaidCategoryFilter(prev => prev === 'free_only' ? 'all' : 'free_only');
+                  setPendingPaymentStateFilter('all');
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  pendingPaidCategoryFilter === 'free_only'
+                    ? 'bg-slate-700/40 border-slate-400'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase text-slate-300">Free / Scraped</div>
+                <div className="text-lg font-black text-white mt-0.5">{pendingPaidCounts.free}</div>
+                <div className="text-[10px] text-slate-400 truncate">Non-paid queue items</div>
+              </button>
+            </div>
+
             {/* TAB-SPECIFIC SEARCH & FILTER CONTROLLER BAR */}
             <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-3">
               <div className="flex flex-col md:flex-row items-center gap-3">
@@ -5064,10 +5318,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="w-full">
                   <AdminJobFilterPresets
                     storageKey="hybrid-admin-pending-job-filter-presets-v1"
-                    filters={{ search: pendingSearchQuery, category: pendingCategoryFilter, source: pendingSourceFilter, sort: pendingSortBy, completeness: pendingCompletenessFilter, portal: pendingPortalFilter, batch: pendingBatchFilter, city: pendingCityFilter, province: pendingProvinceFilter, scrapeDate: pendingScrapeDateFilter, location: pendingLocationFilter, expiry: pendingExpiryFilter, deadline: pendingDeadlineFilter, duplicatesOnly: showPendingDuplicatesOnly }}
+                    filters={{ search: pendingSearchQuery, category: pendingCategoryFilter, paidCategory: pendingPaidCategoryFilter, paymentState: pendingPaymentStateFilter, source: pendingSourceFilter, sort: pendingSortBy, completeness: pendingCompletenessFilter, portal: pendingPortalFilter, batch: pendingBatchFilter, city: pendingCityFilter, province: pendingProvinceFilter, scrapeDate: pendingScrapeDateFilter, location: pendingLocationFilter, expiry: pendingExpiryFilter, deadline: pendingDeadlineFilter, duplicatesOnly: showPendingDuplicatesOnly }}
                     onApply={(values) => {
                       setPendingSearchQuery(String(values.search ?? ''));
                       setPendingCategoryFilter(String(values.category ?? 'all'));
+                      setPendingPaidCategoryFilter(String(values.paidCategory ?? 'all') as PaidJobCategoryFilter);
+                      setPendingPaymentStateFilter(String(values.paymentState ?? 'all') as PendingPaymentStateFilter);
                       setPendingSourceFilter(String(values.source ?? 'all'));
                       setPendingSortBy(String(values.sort ?? 'newest') as typeof pendingSortBy);
                       setPendingCompletenessFilter(String(values.completeness ?? 'all') as typeof pendingCompletenessFilter);
@@ -5086,6 +5342,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <select
+                    value={pendingPaidCategoryFilter}
+                    onChange={(e) => setPendingPaidCategoryFilter(e.target.value as PaidJobCategoryFilter)}
+                    aria-label="Filter pending jobs by paid job category"
+                    className="px-3 py-2 bg-amber-950/40 border border-amber-500/40 rounded-xl text-xs text-amber-200 font-bold cursor-pointer"
+                  >
+                    {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={pendingPaymentStateFilter}
+                    onChange={(e) => setPendingPaymentStateFilter(e.target.value as PendingPaymentStateFilter)}
+                    aria-label="Filter pending jobs by payment status"
+                    className="px-3 py-2 bg-emerald-950/35 border border-emerald-500/40 rounded-xl text-xs text-emerald-200 font-bold cursor-pointer"
+                  >
+                    {PENDING_PAYMENT_STATE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
                   <select
                     value={pendingCategoryFilter}
                     onChange={(e) => setPendingCategoryFilter(e.target.value)}
@@ -5181,8 +5463,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     {showPendingDuplicatesOnly ? 'Showing Duplicates Only' : 'Show Duplicates Only'}
                   </button>
+
+                  {hasActivePendingFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingSearchQuery('');
+                        setPendingCategoryFilter('all');
+                        setPendingPaidCategoryFilter('all');
+                        setPendingPaymentStateFilter('all');
+                        setPendingSourceFilter('all');
+                        setPendingPortalFilter('');
+                        setPendingBatchFilter('');
+                        setPendingCityFilter('');
+                        setPendingProvinceFilter('all');
+                        setPendingScrapeDateFilter('all');
+                        setPendingCompletenessFilter('all');
+                        setPendingLocationFilter('all');
+                        setPendingExpiryFilter('all');
+                        setPendingDeadlineFilter('all');
+                        setShowPendingDuplicatesOnly(false);
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
                 </div>
               </div>
+              {isLoadingPendingPaidFilter && (
+                <div className="text-[11px] font-semibold text-amber-300">
+                  Scanning all pending pages for matching Paid Jobs...
+                </div>
+              )}
 
               {/* Selection Summary and Quick Controls */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
@@ -5340,6 +5653,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   const isSelected = selectedPendingIds.includes(pJob.id);
                   const isDupOfLive = liveTitleSet.has(`${(pJob.title || '').trim().toLowerCase()}|${(pJob.company || '').trim().toLowerCase()}`);
                   const isCaseDup = pJob.pdfCaseNumber && liveCaseSet.has(pJob.pdfCaseNumber.trim().toLowerCase());
+                  const paidInfo = classifyPaidJob(pJob);
 
                   return (
                     <div
@@ -5347,6 +5661,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className={`p-5 rounded-xl border transition-all space-y-3 ${
                         isSelected
                           ? 'bg-slate-900 border-amber-500 shadow-lg shadow-amber-500/10'
+                          : paidInfo.isPaid
+                          ? 'bg-slate-950 border-amber-500/35 hover:border-amber-400/60'
                           : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                       }`}
                     >
@@ -5391,6 +5707,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </span>
                               <span className="bg-purple-500/20 text-purple-300 text-[10px] font-bold px-2 py-0.5 rounded border border-purple-500/30">
                                 {pJob.jobCategory || 'Private Corporate'}
+                              </span>
+                              {paidInfo.isPaid && (
+                                <span
+                                  className={`text-[10px] font-black px-2 py-0.5 rounded border ${
+                                    paidInfo.category === 'vip_bundle'
+                                      ? 'bg-purple-500/25 text-purple-200 border-purple-400/50'
+                                      : paidInfo.category === 'featured_top'
+                                      ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                                      : paidInfo.category === 'featured'
+                                      ? 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40'
+                                      : paidInfo.category === 'urgent'
+                                      ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                                      : paidInfo.category === 'future_job'
+                                      ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                                      : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40'
+                                  }`}
+                                >
+                                  {paidInfo.category === 'vip_bundle'
+                                    ? '👑 VIP Bundle'
+                                    : paidInfo.category === 'featured_top'
+                                    ? '📌 Pinned Top #1'
+                                    : paidInfo.category === 'featured'
+                                    ? '⭐ Featured'
+                                    : paidInfo.category === 'urgent'
+                                    ? '🔥 Urgent'
+                                    : paidInfo.category === 'future_job'
+                                    ? '🚀 Future Intake'
+                                    : '💼 Standard Paid'}
+                                </span>
+                              )}
+                              {paidInfo.isPaid && (
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                    paidInfo.isEscrowHeld
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                      : paidInfo.isSubscriptionSlot
+                                      ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                      : paidInfo.paymentState === 'refunded'
+                                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                      : 'bg-slate-800 text-slate-200 border-slate-700'
+                                  }`}
+                                >
+                                  {paidInfo.paymentStateLabel}
+                                  {paidInfo.amountPkr > 0 ? ` • PKR ${paidInfo.amountPkr.toLocaleString()}` : ''}
+                                </span>
+                              )}
+                              <span className="bg-slate-800 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded border border-slate-700">
+                                Pending
                               </span>
                               {pJob.govtScale && (
                                 <span className="bg-indigo-500/20 text-indigo-300 text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-indigo-500/30">
@@ -7042,9 +7406,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* TAB 8: LIVE LISTINGS */}
       {effectiveAdminTab === 'jobs' && canAccessAdminTab('jobs') && (() => {
-        const liveJobClusters = computeJobDuplicateClusters([...jobs, ...pendingJobs]);
+        const liveJobClusters = computeJobDuplicateClusters([...adminLiveManagedJobs, ...pendingJobs]);
+        const livePaidCounts = (() => {
+          let totalPaid = 0;
+          let activePaid = 0;
+          let inactivePaid = 0;
+          let expiredPaid = 0;
+          let vip = 0;
+          let pinned = 0;
+          let featured = 0;
+          let urgent = 0;
+          let future = 0;
+          let standardPaid = 0;
+          let subSlot = 0;
+          let free = 0;
+          for (const item of adminLiveManagedJobs) {
+            const c = classifyPaidJob(item);
+            if (c.isPaid) {
+              totalPaid++;
+              if (c.lifecycleStatus === 'active') activePaid++;
+              else if (c.lifecycleStatus === 'inactive') inactivePaid++;
+              else if (c.lifecycleStatus === 'expired') expiredPaid++;
+              if (c.isSubscriptionSlot) subSlot++;
+              if (c.category === 'vip_bundle') vip++;
+              else if (c.category === 'featured_top') pinned++;
+              else if (c.category === 'featured') featured++;
+              else if (c.category === 'urgent') urgent++;
+              else if (c.category === 'future_job') future++;
+              else if (c.category === 'standard_paid') standardPaid++;
+            } else {
+              free++;
+            }
+          }
+          return { totalPaid, activePaid, inactivePaid, expiredPaid, vip, pinned, featured, urgent, future, standardPaid, subSlot, free };
+        })();
 
-        const filteredLiveJobs = jobs.filter(job => {
+        const filteredLiveJobs = adminLiveManagedJobs.filter(job => {
           if (jobsSearchQuery.trim()) {
             const q = jobsSearchQuery.toLowerCase();
             const matchesTitle = (job.title || '').toLowerCase().includes(q);
@@ -7057,9 +7454,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
 
           if (jobsCategoryFilter !== 'all' && job.jobCategory !== jobsCategoryFilter) return false;
+          if (!matchesPaidJobCategory(job, jobsPaidCategoryFilter)) return false;
           if (jobsScaleFilter !== 'all' && job.govtScale !== jobsScaleFilter) return false;
           if (jobsProvinceFilter !== 'all' && job.province !== jobsProvinceFilter) return false;
-          if (jobsStatusFilter !== 'all' && (job.status || 'Approved') !== jobsStatusFilter) return false;
+          if (!matchesJobLifecycleFilter(job, jobsStatusFilter)) return false;
           const livePortal = String((job as any).sourcePortal || job.scraperSourceName || job.scrapedSourceDomain || '').toLowerCase();
           if (jobsPortalFilter.trim() && !livePortal.includes(jobsPortalFilter.trim().toLowerCase())) return false;
           if (jobsBatchFilter.trim() && String((job as any).scraperBatchId || '').toLowerCase() !== jobsBatchFilter.trim().toLowerCase()) return false;
@@ -7142,6 +7540,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           return jobsSortBy.endsWith('_oldest') ? delta : -delta;
         });
 
+        const hasActiveLiveFilters =
+          jobsSearchQuery.trim() !== '' ||
+          jobsCategoryFilter !== 'all' ||
+          jobsPaidCategoryFilter !== 'all' ||
+          jobsScaleFilter !== 'all' ||
+          jobsProvinceFilter !== 'all' ||
+          jobsStatusFilter !== 'all' ||
+          jobsPortalFilter.trim() !== '' ||
+          jobsBatchFilter.trim() !== '' ||
+          jobsCityFilter.trim() !== '' ||
+          jobsScrapeDateFilter !== 'all' ||
+          jobsCompletenessFilter !== 'all' ||
+          jobsLocationFilter !== 'all' ||
+          jobsExpiryFilter !== 'all' ||
+          jobsDeadlineFilter !== 'all' ||
+          showJobsDuplicatesOnly;
+
         const allSelected = filteredLiveJobs.length > 0 && filteredLiveJobs.every(j => selectedJobIds.includes(j.id));
 
         const handleSelectAllLiveJobs = () => {
@@ -7189,26 +7604,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div>
                 <h3 className="text-lg font-black flex items-center space-x-2 text-white">
                   <Briefcase className="w-5 h-5 text-amber-400" />
-                  <span>Active Live Portal Job Listings</span>
+                  <span>All / Live Portal Job Listings</span>
                   <span className="bg-emerald-500/20 text-emerald-400 text-xs font-bold px-3 py-0.5 rounded-full border border-emerald-500/30">
-                    {jobs.length} Live
+                    {adminLiveManagedJobs.length} Total
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Manage published job vacancies, edit attributes, purge duplicates, or apply bulk updates.
+                  Manage active, inactive/suspended, expired, and paid tier job listings, edit attributes, or apply bulk updates.
                 </p>
                 <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="rounded-lg border border-cyan-700/50 bg-cyan-950/50 px-2.5 py-1 font-bold text-cyan-200">
-                    Filtered live jobs: {filteredLiveJobs.length}
+                    Filtered jobs: {filteredLiveJobs.length}
                   </span>
                   <span className="text-slate-500">
-                    Total live jobs: {jobs.length.toLocaleString()}
+                    Live/Expired: {jobs.length.toLocaleString()} • Suspended: {suspendedAdminJobs.length.toLocaleString()}
                   </span>
+                  {isLoadingSuspendedJobs && (
+                    <span className="text-amber-300 font-semibold">Syncing suspended records...</span>
+                  )}
                 </div>
               </div>
 
               {/* ACTION BUTTONS */}
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (onReloadJobs) await onReloadJobs();
+                    await loadSuspendedAdminJobs();
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white transition-all cursor-pointer flex items-center space-x-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh Jobs</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setIsJobDuplicateModalOpen(true)}
@@ -7238,6 +7668,109 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {/* PAID JOBS LIFECYCLE & CATEGORY SUMMARY STRIP */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextActive = jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'all';
+                    setJobsPaidCategoryFilter(nextActive ? 'all' : 'all_paid');
+                    setJobsStatusFilter('all');
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'all'
+                      ? 'bg-amber-500/20 border-amber-400 shadow-lg shadow-amber-500/10'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-amber-500/40'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase text-amber-300">All Paid Jobs</div>
+                  <div className="text-lg font-black text-white mt-0.5">{livePaidCounts.totalPaid}</div>
+                  <div className="text-[10px] text-slate-400 truncate">Total paid listings ({livePaidCounts.free} Free)</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextActive = jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'active';
+                    setJobsPaidCategoryFilter(nextActive ? 'all' : 'all_paid');
+                    setJobsStatusFilter(nextActive ? 'all' : 'active');
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'active'
+                      ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-500/10'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-emerald-500/40'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase text-emerald-300">Active Paid</div>
+                  <div className="text-lg font-black text-white mt-0.5">{livePaidCounts.activePaid}</div>
+                  <div className="text-[10px] text-slate-400 truncate">Live &amp; running on portal</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextActive = jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'inactive';
+                    setJobsPaidCategoryFilter(nextActive ? 'all' : 'all_paid');
+                    setJobsStatusFilter(nextActive ? 'all' : 'inactive');
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'inactive'
+                      ? 'bg-amber-600/20 border-amber-400 shadow-lg shadow-amber-500/10'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-amber-500/40'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase text-amber-300">Inactive Paid</div>
+                  <div className="text-lg font-black text-white mt-0.5">{livePaidCounts.inactivePaid}</div>
+                  <div className="text-[10px] text-slate-400 truncate">Suspended / slot expired / unpaid</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextActive = jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'expired';
+                    setJobsPaidCategoryFilter(nextActive ? 'all' : 'all_paid');
+                    setJobsStatusFilter(nextActive ? 'all' : 'expired');
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    jobsPaidCategoryFilter === 'all_paid' && jobsStatusFilter === 'expired'
+                      ? 'bg-rose-500/20 border-rose-400 shadow-lg shadow-rose-500/10'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-rose-500/40'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase text-rose-300">Expired Paid</div>
+                  <div className="text-lg font-black text-white mt-0.5">{livePaidCounts.expiredPaid}</div>
+                  <div className="text-[10px] text-slate-400 truncate">Deadline / validity passed</div>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  { key: 'vip_bundle', label: 'VIP Bundle', count: livePaidCounts.vip },
+                  { key: 'featured_top', label: 'Pinned Top #1', count: livePaidCounts.pinned },
+                  { key: 'featured', label: 'Featured', count: livePaidCounts.featured },
+                  { key: 'urgent', label: 'Urgent', count: livePaidCounts.urgent },
+                  { key: 'future_job', label: 'Future Intake', count: livePaidCounts.future },
+                  { key: 'standard_paid', label: 'Standard Paid', count: livePaidCounts.standardPaid },
+                  { key: 'subscription_slot', label: 'Sub Slot', count: livePaidCounts.subSlot },
+                  { key: 'free_only', label: 'Free Only', count: livePaidCounts.free }
+                ] as Array<{ key: PaidJobCategoryFilter; label: string; count: number }>).map(item => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setJobsPaidCategoryFilter(prev => prev === item.key ? 'all' : item.key)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      jobsPaidCategoryFilter === item.key
+                        ? 'bg-amber-500 text-slate-950 border-amber-300'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    {item.label}: <span className="font-mono">{item.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* SEARCH AND FILTERS CONTROLLER */}
             <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-3">
               <div className="flex flex-col md:flex-row items-center gap-3">
@@ -7263,10 +7796,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="w-full">
                   <AdminJobFilterPresets
                     storageKey="hybrid-admin-live-job-filter-presets-v1"
-                    filters={{ search: jobsSearchQuery, category: jobsCategoryFilter, scale: jobsScaleFilter, province: jobsProvinceFilter, status: jobsStatusFilter, portal: jobsPortalFilter, batch: jobsBatchFilter, city: jobsCityFilter, scrapeDate: jobsScrapeDateFilter, completeness: jobsCompletenessFilter, location: jobsLocationFilter, expiry: jobsExpiryFilter, deadline: jobsDeadlineFilter, sort: jobsSortBy, duplicatesOnly: showJobsDuplicatesOnly }}
+                    filters={{ search: jobsSearchQuery, category: jobsCategoryFilter, paidCategory: jobsPaidCategoryFilter, scale: jobsScaleFilter, province: jobsProvinceFilter, status: jobsStatusFilter, portal: jobsPortalFilter, batch: jobsBatchFilter, city: jobsCityFilter, scrapeDate: jobsScrapeDateFilter, completeness: jobsCompletenessFilter, location: jobsLocationFilter, expiry: jobsExpiryFilter, deadline: jobsDeadlineFilter, sort: jobsSortBy, duplicatesOnly: showJobsDuplicatesOnly }}
                     onApply={(values) => {
                       setJobsSearchQuery(String(values.search ?? ''));
                       setJobsCategoryFilter(String(values.category ?? 'all'));
+                      setJobsPaidCategoryFilter(String(values.paidCategory ?? 'all') as PaidJobCategoryFilter);
                       setJobsScaleFilter(String(values.scale ?? 'all'));
                       setJobsProvinceFilter(String(values.province ?? 'all'));
                       setJobsStatusFilter(String(values.status ?? 'all'));
@@ -7286,19 +7820,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                   <select
+                    value={jobsPaidCategoryFilter}
+                    onChange={(e) => setJobsPaidCategoryFilter(e.target.value as PaidJobCategoryFilter)}
+                    aria-label="Filter live jobs by paid job category"
+                    className="px-3 py-2 bg-amber-950/40 border border-amber-500/40 rounded-xl text-xs text-amber-200 font-bold cursor-pointer"
+                  >
+                    {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={jobsStatusFilter}
+                    onChange={(e) => setJobsStatusFilter(e.target.value)}
+                    aria-label="Filter live jobs by lifecycle status"
+                    className="px-3 py-2 bg-emerald-950/35 border border-emerald-500/40 rounded-xl text-xs text-emerald-200 font-bold cursor-pointer"
+                  >
+                    {JOB_LIFECYCLE_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
                     value={jobsCategoryFilter}
                     onChange={(e) => setJobsCategoryFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white font-medium cursor-pointer"
                   >
                     <option value="all">All Categories</option>
-                    <option value="Government Sector">🏛️ Government Sector</option>
-                    <option value="Private Corporate">🏢 Private Corporate</option>
-                    <option value="Newspaper Classified">📰 Newspaper Clipping</option>
-                    <option value="Tech / IT & Software">💻 Tech / IT</option>
-                    <option value="Banking & Finance">💳 Banking & Finance</option>
-                    <option value="Healthcare & Medical">🏥 Healthcare</option>
-                    <option value="Education & Academic">🎓 Education</option>
-                    <option value="International Remote">🌐 Global Remote</option>
+                    <option value="Government Sector">Government Sector</option>
+                    <option value="Private Corporate">Private Corporate</option>
+                    <option value="Newspaper Classified">Newspaper Clipping</option>
+                    <option value="Tech / IT & Software">Tech / IT</option>
+                    <option value="Banking & Finance">Banking & Finance</option>
+                    <option value="Healthcare & Medical">Healthcare</option>
+                    <option value="Education & Academic">Education</option>
+                    <option value="International Remote">Global Remote</option>
                   </select>
 
                   <select
@@ -7337,9 +7897,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onChange={(e) => setJobsSortBy(e.target.value as any)}
                     className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white font-medium cursor-pointer"
                   >
-                    <option value="newest">📅 Newest First</option>
-                    <option value="oldest">📅 Oldest First</option>
-                    <option value="title">🔤 Title (A-Z)</option>
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="title">Title (A-Z)</option>
                     <option value="scraped_latest">Latest Scraped First</option>
                     <option value="scraped_oldest">Oldest Scraped First</option>
                     <option value="updated_latest">Recently Updated First</option>
@@ -7365,6 +7925,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     {showJobsDuplicatesOnly ? 'Showing Duplicates Only' : 'Show Duplicates Only'}
                   </button>
+
+                  {hasActiveLiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJobsSearchQuery('');
+                        setJobsCategoryFilter('all');
+                        setJobsPaidCategoryFilter('all');
+                        setJobsScaleFilter('all');
+                        setJobsProvinceFilter('all');
+                        setJobsStatusFilter('all');
+                        setJobsPortalFilter('');
+                        setJobsBatchFilter('');
+                        setJobsCityFilter('');
+                        setJobsScrapeDateFilter('all');
+                        setJobsCompletenessFilter('all');
+                        setJobsLocationFilter('all');
+                        setJobsExpiryFilter('all');
+                        setJobsDeadlineFilter('all');
+                        setShowJobsDuplicatesOnly(false);
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -7372,12 +7958,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
                 <div className="flex items-center space-x-3 flex-wrap">
                   <button type="button" onClick={() => {
-                    if (jobs.length > 500) {
-                      alert(`There are ${jobs.length} live jobs. Existing bulk operations safely process up to 500 at a time; use filters to select a smaller batch.`);
+                    if (adminLiveManagedJobs.length > 500) {
+                      alert(`There are ${adminLiveManagedJobs.length} managed jobs. Existing bulk operations safely process up to 500 at a time; use filters to select a smaller batch.`);
                       return;
                     }
-                    setSelectedJobIds(Array.from(new Set(jobs.map(j => j.id))));
-                  }} disabled={jobs.length === 0} className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold disabled:opacity-40">Select All Live Jobs ({jobs.length})</button>
+                    setSelectedJobIds(Array.from(new Set(adminLiveManagedJobs.map(j => j.id))));
+                  }} disabled={adminLiveManagedJobs.length === 0} className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold disabled:opacity-40">Select All Jobs ({adminLiveManagedJobs.length})</button>
                   <label className="flex items-center space-x-2 cursor-pointer font-bold text-slate-200">
                     <input
                       type="checkbox"
@@ -7395,7 +7981,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 <div className="text-[11px]">
-                  Showing {filteredLiveJobs.length} of {jobs.length} live jobs
+                  Showing {filteredLiveJobs.length} of {adminLiveManagedJobs.length} jobs
                 </div>
               </div>
             </div>
@@ -7424,7 +8010,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="px-3.5 py-1.5 bg-rose-500/20 hover:bg-rose-500 text-rose-200 hover:text-white font-bold text-xs rounded-xl border border-rose-500/40 cursor-pointer flex items-center space-x-1"
                   >
                     <X className="w-3.5 h-3.5" />
-                    <span>Bulk Reject ({selectedJobIds.length})</span>
+                    <span>Bulk Suspend ({selectedJobIds.length})</span>
                   </button>
 
                   <button
@@ -7452,7 +8038,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="p-12 text-center bg-slate-950 rounded-2xl border border-slate-800 text-slate-400 space-y-2">
                 <Briefcase className="w-10 h-10 text-slate-600 mx-auto" />
                 <p className="font-bold text-slate-300">
-                  {jobs.length === 0 ? '0 Jobs in database. Post a job or run scraper to publish vacancies.' : 'No active live jobs match your current search and filter criteria.'}
+                  {adminLiveManagedJobs.length === 0 ? '0 Jobs in database. Post a job or run scraper to publish vacancies.' : 'No live, inactive, or expired jobs match your current search and filter criteria.'}
                 </p>
               </div>
             ) : (
@@ -7468,7 +8054,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           className="w-4 h-4 rounded text-amber-500 bg-slate-900 border-slate-700 cursor-pointer"
                         />
                       </th>
-                      <th className="p-3">Job Title & Sector</th>
+                      <th className="p-3">Job Title, Sector &amp; Paid Tier</th>
                       <th className="p-3">Company / Org</th>
                       <th className="p-3">Location / Scale</th>
                       <th className="p-3">Salary / Pay</th>
@@ -7480,6 +8066,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <tbody className="divide-y divide-slate-800">
                     {filteredLiveJobs.map((j) => {
                       const isSelected = selectedJobIds.includes(j.id);
+                      const paidInfo = classifyPaidJob(j);
 
                       return (
                         <tr
@@ -7504,16 +8091,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span>{j.title}</span>
                               <Eye className="w-3.5 h-3.5 text-amber-400 opacity-80" />
                             </div>
-                            <div className="flex items-center space-x-2 mt-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
                               <span className="text-[10px] text-slate-400">{j.jobCategory || 'Corporate'}</span>
-                              {j.featured && (
-                                <span className="px-1.5 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded text-[9px] font-bold">
-                                  ⭐ Featured
+                              {paidInfo.isPaid && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-black border ${
+                                    paidInfo.category === 'vip_bundle'
+                                      ? 'bg-purple-500/25 text-purple-200 border-purple-400/50'
+                                      : paidInfo.category === 'featured_top'
+                                      ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                                      : paidInfo.category === 'featured'
+                                      ? 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40'
+                                      : paidInfo.category === 'urgent'
+                                      ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                                      : paidInfo.category === 'future_job'
+                                      ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                                      : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40'
+                                  }`}
+                                >
+                                  {paidInfo.category === 'vip_bundle'
+                                    ? '👑 VIP Bundle'
+                                    : paidInfo.category === 'featured_top'
+                                    ? '📌 Pinned Top #1'
+                                    : paidInfo.category === 'featured'
+                                    ? '⭐ Featured'
+                                    : paidInfo.category === 'urgent'
+                                    ? '🔥 Urgent'
+                                    : paidInfo.category === 'future_job'
+                                    ? '🚀 Future'
+                                    : '💼 Standard Paid'}
                                 </span>
                               )}
-                              {j.urgent && (
-                                <span className="px-1.5 py-0.2 bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded text-[9px] font-bold">
-                                  🔥 Urgent
+                              {paidInfo.isSubscriptionSlot && (
+                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                                  paidInfo.isSlotExpired
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                }`}>
+                                  {paidInfo.isSlotExpired ? '🎫 Slot Expired' : '🎫 Sub Slot'}
+                                </span>
+                              )}
+                              {paidInfo.amountPkr > 0 && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                  PKR {paidInfo.amountPkr.toLocaleString()}
                                 </span>
                               )}
                             </div>
@@ -7530,9 +8150,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <td className="p-3 font-mono text-emerald-300 font-bold">{j.salary}</td>
                           <td className="p-3 font-mono text-slate-400">{j.deadlineDate || 'Open'}</td>
                           <td className="p-3">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              {j.status || 'Approved'}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                paidInfo.lifecycleStatus === 'active'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                  : paidInfo.lifecycleStatus === 'inactive'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                                  : 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+                              }`}>
+                                {paidInfo.lifecycleLabel}
+                              </span>
+                              {paidInfo.isPaid && (
+                                <span className="text-[10px] text-slate-400 font-medium">
+                                  {paidInfo.paymentStateLabel}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end space-x-1.5">
@@ -8449,7 +9082,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <AdminQuickEditJobModal
         isOpen={isJobQuickEditOpen || isBulkJobEditOpen}
         job={isBulkJobEditOpen ? null : editingJob}
-        selectedJobs={isBulkJobEditOpen ? Array.from(new Map([...selectedPendingJobCache, ...jobs, ...pendingJobs].filter(j => selectedJobIds.includes(j.id) || selectedPendingIds.includes(j.id)).map(j => [j.id, j])).values()) : []}
+        selectedJobs={isBulkJobEditOpen ? Array.from(new Map([...selectedPendingJobCache, ...(serverPendingPaidJobs || []), ...adminLiveManagedJobs, ...pendingJobs].filter(j => selectedJobIds.includes(j.id) || selectedPendingIds.includes(j.id)).map(j => [j.id, j])).values()) : []}
         allowBulkStatusChange={selectedPendingIds.length === 0}
         onClose={() => {
           setIsJobQuickEditOpen(false);
@@ -8523,9 +9156,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         isOpen={isJobDuplicateModalOpen}
         onClose={() => setIsJobDuplicateModalOpen(false)}
         entityType="jobs"
-        jobClusters={computeJobDuplicateClusters([...jobs, ...pendingJobs])}
+        jobClusters={computeJobDuplicateClusters([...adminLiveManagedJobs, ...pendingJobs])}
         onResolveJobDuplicates={async (keepId, deleteIds) => {
-          const liveIdsSet = new Set(jobs.map(j => j.id));
+          const liveIdsSet = new Set(adminLiveManagedJobs.map(j => j.id));
           const validDeleteIds = deleteIds.filter(id => liveIdsSet.has(id));
           if (onBulkDeleteJobs) {
             const result = await onBulkDeleteJobs(validDeleteIds);
@@ -8726,7 +9359,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 setBulkJobActionError('Live-job suspension is unavailable. No changes were made.');
                 return;
               }
-              const selectedLiveJobs = jobs.filter(job => targetIds.includes(job.id));
+              const selectedLiveJobs = adminLiveManagedJobs.filter(job => targetIds.includes(job.id));
               if (selectedLiveJobs.length !== targetIds.length) {
                 setBulkJobActionError('Some selected live jobs are no longer loaded. Refresh the live list and retry.');
                 return;
@@ -8780,6 +9413,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               setSelectedPendingJobCache([]);
             } else {
               setSelectedJobIds([]);
+              loadSuspendedAdminJobs();
             }
             setBulkJobActionModal(null);
             setBulkJobActionError(null);

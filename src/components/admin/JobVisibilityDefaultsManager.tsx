@@ -25,6 +25,12 @@ import {
 import { api } from '../../services/api';
 import { Job, FieldVisibility, JobSourceType } from '../../types/job';
 import { ALL_REGISTRY_FIELDS, SENSITIVE_FIELD_KEYS } from '../../utils/jobVisibilityRegistry';
+import {
+  classifyPaidJob,
+  matchesPaidJobCategory,
+  PAID_JOB_CATEGORY_OPTIONS,
+  PaidJobCategoryFilter
+} from '../../utils/adminPaidJobs';
 
 export const JobVisibilityDefaultsManager: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'defaults' | 'individual' | 'bulk'>('defaults');
@@ -53,6 +59,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
   const [liveHasMore, setLiveHasMore] = useState(true);
   const [pendingHasMore, setPendingHasMore] = useState(true);
   const [visibilityFilter, setVisibilityFilter] = useState<string>('All');
+  const [paidCategoryFilter, setPaidCategoryFilter] = useState<PaidJobCategoryFilter>('all');
   
   // Bulk Management State
   const [bulkFieldRules, setBulkFieldRules] = useState<Record<string, FieldVisibility>>({
@@ -126,7 +133,8 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
         owner: ownerFilter,
         scraper: scraperFilter,
         search: searchQuery,
-        visibility: visibilityFilter
+        visibility: visibilityFilter,
+        paidCategory: paidCategoryFilter !== 'all' ? paidCategoryFilter : undefined
       });
 
       if (res.success && Array.isArray(res.jobs)) {
@@ -172,7 +180,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
       }, 250);
       return () => clearTimeout(timer);
     }
-  }, [activeTab, statusFilter, sourceFilter, visibilityFilter, ownerFilter, scraperFilter, searchQuery]);
+  }, [activeTab, statusFilter, sourceFilter, visibilityFilter, ownerFilter, scraperFilter, searchQuery, paidCategoryFilter]);
 
   const handleSaveDefaultPolicy = async () => {
     const currentSaveId = ++saveRequestIdRef.current;
@@ -267,9 +275,19 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
         if (src !== sourceFilter) return false;
       }
       if (statusFilter !== 'All') {
-        const currentStatus = ((j as any).isExpired || j.status === 'Expired') ? 'Expired' : (j.status || 'Pending');
-        if (currentStatus !== statusFilter) return false;
+        if (statusFilter === 'Suspended') {
+          if (j.isSuspended !== true && j.status !== 'Suspended') return false;
+        } else {
+          const currentStatus = j.isSuspended === true || j.status === 'Suspended'
+            ? 'Suspended'
+            : ((j as any).isExpired || j.status === 'Expired')
+            ? 'Expired'
+            : (j.status || 'Pending');
+          if (currentStatus !== statusFilter) return false;
+        }
       }
+
+      if (!matchesPaidJobCategory(j, paidCategoryFilter)) return false;
       
       if (ownerFilter.trim()) {
         const owner = (j.submittedByUserId || '').toLowerCase();
@@ -296,7 +314,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
       }
       return true;
     });
-  }, [jobsList, sourceFilter, statusFilter, ownerFilter, scraperFilter, visibilityFilter, searchQuery]);
+  }, [jobsList, sourceFilter, statusFilter, ownerFilter, scraperFilter, visibilityFilter, searchQuery, paidCategoryFilter]);
 
   const handleSelectAllFiltered = () => {
     const filteredIdSet = new Set(filteredJobs.map(j => j.id));
@@ -587,7 +605,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
             </div>
 
             {/* Advanced Filters */}
-            <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-7 gap-3 p-4 bg-slate-950 rounded-xl border border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 p-4 bg-slate-950 rounded-xl border border-slate-800">
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center space-x-1">
                   <Search className="w-3 h-3" />
@@ -616,6 +634,24 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                   <option value="user_posted">User</option>
                   <option value="scraped">Scraped</option>
                   <option value="admin_created">Admin</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-amber-400 uppercase flex items-center space-x-1">
+                  <Filter className="w-3 h-3" />
+                  <span>Paid Tier / Purpose</span>
+                </label>
+                <select
+                  value={paidCategoryFilter}
+                  onChange={(e) => setPaidCategoryFilter(e.target.value as PaidJobCategoryFilter)}
+                  className="w-full bg-amber-950/35 border border-amber-500/40 rounded-lg px-2 py-1.5 text-xs text-amber-200 font-semibold outline-none"
+                >
+                  {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -660,6 +696,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                   <option value="All">All</option>
                   <option value="Approved">Approved</option>
                   <option value="Pending">Pending</option>
+                  <option value="Suspended">Suspended / Inactive</option>
                   <option value="Expired">Expired</option>
                 </select>
               </div>
@@ -763,8 +800,9 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                       filteredJobs.map(job => {
                         const isSelected = selectedJobIds.includes(job.id);
                         const src = job.sourceType || (job.isScraped ? 'scraped' : job.isAdminCreated ? 'admin_created' : 'user_posted');
-                        const status = job.status || 'Pending';
+                        const status = job.isSuspended === true || job.status === 'Suspended' ? 'Suspended' : (job.status || 'Pending');
                         const rulesCount = Object.keys(job.fieldVisibility || {}).length;
+                        const paidInfo = classifyPaidJob(job);
 
                         return (
                           <tr key={job.id} className={`hover:bg-slate-900/50 transition-colors ${isSelected ? 'bg-indigo-600/5' : ''}`}>
@@ -775,10 +813,15 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                             </td>
                             <td className="p-3">
                               <div className="font-bold text-white truncate max-w-xs">{job.title}</div>
-                              <div className="flex items-center space-x-2 mt-1">
-                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${status === 'Approved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-rose-500/10 text-rose-400'}`}>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${status === 'Approved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : status === 'Pending' || status === 'Suspended' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-rose-500/10 text-rose-400'}`}>
                                   {status.toUpperCase()}
                                 </span>
+                                {paidInfo.isPaid && (
+                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                                    {paidInfo.categoryLabel}
+                                  </span>
+                                )}
                                 <span className="text-[9px] text-slate-500 font-mono">{job.id}</span>
                               </div>
                             </td>
@@ -838,7 +881,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
           </div>
 
           {/* Advanced Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-7 gap-3 p-4 bg-slate-950 rounded-xl border border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 p-4 bg-slate-950 rounded-xl border border-slate-800">
             <div className="space-y-1">
               <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center space-x-1">
                 <Search className="w-3 h-3" />
@@ -867,6 +910,24 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                 <option value="user_posted">User</option>
                 <option value="scraped">Scraped</option>
                 <option value="admin_created">Admin</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-amber-400 uppercase flex items-center space-x-1">
+                <Filter className="w-3 h-3" />
+                <span>Paid Tier / Purpose</span>
+              </label>
+              <select
+                value={paidCategoryFilter}
+                onChange={(e) => setPaidCategoryFilter(e.target.value as PaidJobCategoryFilter)}
+                className="w-full bg-amber-950/35 border border-amber-500/40 rounded-lg px-2 py-1.5 text-xs text-amber-200 font-semibold outline-none"
+              >
+                {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -911,6 +972,7 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                 <option value="All">All</option>
                 <option value="Approved">Approved</option>
                 <option value="Pending">Pending</option>
+                <option value="Suspended">Suspended / Inactive</option>
                 <option value="Expired">Expired</option>
               </select>
             </div>
@@ -962,8 +1024,9 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                 ) : (
                   filteredJobs.map(job => {
                     const src = job.sourceType || (job.isScraped ? 'scraped' : job.isAdminCreated ? 'admin_created' : 'user_posted');
-                    const status = ((job as any).isExpired || job.status === 'Expired') ? 'Expired' : (job.status || 'Pending');
+                    const status = job.isSuspended === true || job.status === 'Suspended' ? 'Suspended' : ((job as any).isExpired || job.status === 'Expired') ? 'Expired' : (job.status || 'Pending');
                     const overridesCount = Object.keys(job.fieldVisibility || {}).length;
+                    const paidInfo = classifyPaidJob(job);
 
                     return (
                       <tr key={job.id} className="hover:bg-slate-900/50 transition-colors">
@@ -971,9 +1034,14 @@ export const JobVisibilityDefaultsManager: React.FC = () => {
                           <div className="font-bold text-white truncate max-w-xs">{job.title}</div>
                           <div className="text-[10px] text-slate-400 truncate mt-0.5">{job.company}</div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${status === 'Approved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'}`}>
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${status === 'Approved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : status === 'Pending' || status === 'Suspended' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'}`}>
                               {status.toUpperCase()}
                             </span>
+                            {paidInfo.isPaid && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                                {paidInfo.categoryLabel}
+                              </span>
+                            )}
                             <span className="text-[9px] px-1.5 py-0.2 bg-slate-800 text-slate-300 rounded font-semibold capitalize">
                               {src.replace('_', ' ')}
                             </span>

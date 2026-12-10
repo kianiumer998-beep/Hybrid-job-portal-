@@ -32,6 +32,15 @@ import {
   DEFAULT_TIER_EXPIRY_REMINDER,
   JobTierReminderKey
 } from '../../types/job';
+import {
+  classifyPaidJob,
+  matchesPaidJobCategory,
+  matchesPendingPaymentState,
+  PAID_JOB_CATEGORY_OPTIONS,
+  PENDING_PAYMENT_STATE_OPTIONS,
+  PaidJobCategoryFilter,
+  PendingPaymentStateFilter
+} from '../../utils/adminPaidJobs';
 
 interface AdminPricingControllerProps {
   onPricingSaved?: (authoritativePricing: any) => void;
@@ -716,6 +725,8 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
   };
 
   const [quickJobSearch, setQuickJobSearch] = useState('');
+  const [quickJobPaidFilter, setQuickJobPaidFilter] = useState<PaidJobCategoryFilter>('all');
+  const [quickJobPaymentFilter, setQuickJobPaymentFilter] = useState<PendingPaymentStateFilter>('all');
   const [waivingJobId, setWaivingJobId] = useState<string | null>(null);
 
   const handleMakeJobFree = async (jobId: string) => {
@@ -3056,15 +3067,39 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                 One-click mark individual pending or live jobs as Paid / Fee Exempted (0 PKR) without requiring employer payment.
               </p>
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search jobs by title or company..."
-                value={quickJobSearch}
-                onChange={(e) => setQuickJobSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-              />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search jobs by title or company..."
+                  value={quickJobSearch}
+                  onChange={(e) => setQuickJobSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <select
+                value={quickJobPaidFilter}
+                onChange={(e) => setQuickJobPaidFilter(e.target.value as PaidJobCategoryFilter)}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 font-bold cursor-pointer"
+              >
+                {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={quickJobPaymentFilter}
+                onChange={(e) => setQuickJobPaymentFilter(e.target.value as PendingPaymentStateFilter)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 font-bold cursor-pointer"
+              >
+                {PENDING_PAYMENT_STATE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -3078,7 +3113,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase text-[10px]">
                     <th className="py-2 px-3">Job Title & Company</th>
-                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3">Category &amp; Paid Tier</th>
                     <th className="py-2 px-3">Payment Status</th>
                     <th className="py-2 px-3 text-right">1-Click Free Waiver</th>
                   </tr>
@@ -3087,13 +3122,22 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                   {(() => {
                     const combined = [...pendingJobsList, ...jobsList.filter((j) => !pendingJobsList.some((pj) => pj.id === j.id))];
                     const q = quickJobSearch.trim().toLowerCase();
-                    const filtered = q
-                      ? combined.filter((job) =>
-                          String(job.title || '').toLowerCase().includes(q) ||
-                          String(job.company || '').toLowerCase().includes(q) ||
-                          String(job.jobCategory || '').toLowerCase().includes(q)
-                        )
-                      : combined.slice(0, 30);
+                    const filteredAll = combined.filter((job) => {
+                      if (
+                        q &&
+                        !String(job.title || '').toLowerCase().includes(q) &&
+                        !String(job.company || '').toLowerCase().includes(q) &&
+                        !String(job.jobCategory || '').toLowerCase().includes(q)
+                      ) {
+                        return false;
+                      }
+                      if (!matchesPaidJobCategory(job, quickJobPaidFilter)) return false;
+                      if (!matchesPendingPaymentState(job, quickJobPaymentFilter)) return false;
+                      return true;
+                    });
+                    const filtered = (q || quickJobPaidFilter !== 'all' || quickJobPaymentFilter !== 'all')
+                      ? filteredAll.slice(0, 100)
+                      : filteredAll.slice(0, 30);
 
                     if (filtered.length === 0) {
                       return (
@@ -3108,6 +3152,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                     return filtered.map((job: any) => {
                       const isPaidOrExempt = job.paymentStatus === 'Paid' || job.paymentStatus === 'Exempt';
                       const isWaiving = waivingJobId === String(job.id);
+                      const paidInfo = classifyPaidJob(job);
                       return (
                         <tr key={job.id} className="hover:bg-slate-900/40 transition-colors">
                           <td className="py-2 px-3">
@@ -3115,17 +3160,24 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                             <div className="text-[11px] text-slate-400">{job.company || 'Unknown Company'} {job.city ? `• ${job.city}` : ''}</div>
                           </td>
                           <td className="py-2 px-3 text-slate-300">
-                            {job.jobCategory || 'General'}
+                            <div>{job.jobCategory || 'General'}</div>
+                            {paidInfo.isPaid && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                                {paidInfo.categoryLabel}
+                              </span>
+                            )}
                           </td>
                           <td className="py-2 px-3">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               job.paymentStatus === 'Paid'
                                 ? 'bg-emerald-500/20 text-emerald-400'
+                                : job.paymentStatus === 'Escrow'
+                                ? 'bg-cyan-500/20 text-cyan-300'
                                 : job.paymentStatus === 'Exempt'
                                 ? 'bg-indigo-500/20 text-indigo-300'
                                 : 'bg-amber-500/20 text-amber-300'
                             }`}>
-                              {job.paymentStatus || 'Unpaid'}
+                              {paidInfo.paymentStateLabel}
                             </span>
                           </td>
                           <td className="py-2 px-3 text-right">

@@ -262,7 +262,7 @@ export const api = {
         headers: getAuthHeader()
       });
     },
-    async getAdminAll(params?: { page?: number; limit?: number; livePage?: number; pendingPage?: number; status?: string; source?: string; owner?: string; scraper?: string; search?: string; visibility?: string }) {
+    async getAdminAll(params?: { page?: number; limit?: number; livePage?: number; pendingPage?: number; status?: string; source?: string; owner?: string; scraper?: string; search?: string; visibility?: string; paidCategory?: string }) {
       const queryObj: Record<string, string> = {};
       if (params?.page) queryObj.page = String(params.page);
       if (params?.limit) queryObj.limit = String(params.limit);
@@ -274,6 +274,7 @@ export const api = {
       if (params?.scraper) queryObj.scraper = params.scraper;
       if (params?.search) queryObj.search = params.search;
       if (params?.visibility) queryObj.visibility = params.visibility;
+      if (params?.paidCategory && params.paidCategory !== 'all') queryObj.paidCategory = params.paidCategory;
       const qs = new URLSearchParams(queryObj).toString();
       return safeFetchJson(`${API_BASE}/jobs/admin/all${qs ? `?${qs}` : ''}`, { headers: getAuthHeader() });
     },
@@ -330,10 +331,14 @@ export const api = {
         body: JSON.stringify(updates)
       });
     },
-    async getPendingQueue(params?: { page?: number; limit?: number }) {
+    async getPendingQueue(params?: { page?: number; limit?: number; paidCategory?: string; paymentState?: string; search?: string; sourceType?: string }) {
       const queryObj: Record<string, string> = {};
       if (params?.page) queryObj.page = String(params.page);
       if (params?.limit) queryObj.limit = String(params.limit);
+      if (params?.paidCategory && params.paidCategory !== 'all') queryObj.paidCategory = params.paidCategory;
+      if (params?.paymentState && params.paymentState !== 'all') queryObj.paymentState = params.paymentState;
+      if (params?.search) queryObj.search = params.search;
+      if (params?.sourceType && params.sourceType !== 'All') queryObj.sourceType = params.sourceType;
       const qs = new URLSearchParams(queryObj).toString();
       return safeFetchJson(`${API_BASE}/jobs/queue/pending${qs ? `?${qs}` : ''}`, {
         headers: getAuthHeader()

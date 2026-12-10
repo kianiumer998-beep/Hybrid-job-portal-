@@ -21,6 +21,15 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { CompactAccordion } from './CompactAccordion';
+import {
+  classifyPaidJob,
+  matchesPaidJobCategory,
+  matchesPendingPaymentState,
+  PAID_JOB_CATEGORY_OPTIONS,
+  PENDING_PAYMENT_STATE_OPTIONS,
+  PaidJobCategoryFilter,
+  PendingPaymentStateFilter
+} from '../../utils/adminPaidJobs';
 
 export interface CompleteFeeConfigSavePayload {
   standardFeePkr: number;
@@ -281,6 +290,9 @@ export const AdminFeeManager: React.FC<AdminFeeManagerProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
+  const [jobWaiverSearch, setJobWaiverSearch] = useState<string>('');
+  const [jobWaiverPaidFilter, setJobWaiverPaidFilter] = useState<PaidJobCategoryFilter>('all');
+  const [jobWaiverPaymentFilter, setJobWaiverPaymentFilter] = useState<PendingPaymentStateFilter>('all');
   const isSavingRef = useRef<boolean>(false);
 
   // Sync draft state whenever authoritative backend pricing props hydrate or update
@@ -1247,54 +1259,121 @@ export const AdminFeeManager: React.FC<AdminFeeManagerProps> = ({
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
-            <span className="text-xs font-black uppercase text-slate-400">
-              Jobs Queue ({pendingJobs.length} Pending, {jobs.length} Active):
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-black uppercase text-slate-400">
+                Jobs Queue ({pendingJobs.length} Pending, {jobs.length} Active):
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={jobWaiverSearch}
+                  onChange={(e) => setJobWaiverSearch(e.target.value)}
+                  placeholder="Search title or company..."
+                  className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500"
+                />
+                <select
+                  value={jobWaiverPaidFilter}
+                  onChange={(e) => setJobWaiverPaidFilter(e.target.value as PaidJobCategoryFilter)}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 font-bold cursor-pointer"
+                >
+                  {PAID_JOB_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={jobWaiverPaymentFilter}
+                  onChange={(e) => setJobWaiverPaymentFilter(e.target.value as PendingPaymentStateFilter)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 font-bold cursor-pointer"
+                >
+                  {PENDING_PAYMENT_STATE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
             <div className="overflow-x-auto max-h-80 scrollbar-thin">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase text-[10px]">
                     <th className="py-2 px-3">Job Title & Company</th>
-                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3">Category &amp; Paid Tier</th>
                     <th className="py-2 px-3">Current Payment Status</th>
                     <th className="py-2 px-3 text-right">1-Click Free Waiver</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {[...pendingJobs, ...jobs.slice(0, 15)].map((job) => {
-                    const isPaidOrExempt = job.paymentStatus === 'Paid' || job.paymentStatus === 'Exempt';
-                    return (
-                      <tr key={job.id} className="hover:bg-slate-800/40 transition-colors">
-                        <td className="py-2 px-3">
-                          <div className="font-bold text-white">{job.title}</div>
-                          <div className="text-[11px] text-slate-400">{job.company} • {job.region}</div>
-                        </td>
-                        <td className="py-2 px-3 text-slate-300">
-                          {job.jobCategory || 'Private Corporate'}
-                        </td>
-                        <td className="py-2 px-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            job.paymentStatus === 'Paid'
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : job.paymentStatus === 'Exempt'
-                              ? 'bg-indigo-500/20 text-indigo-300'
-                              : 'bg-amber-500/20 text-amber-300'
-                          }`}>
-                            {job.paymentStatus || 'Unpaid'}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <button
-                            onClick={() => onMakeJobFree && onMakeJobFree(job.id)}
-                            className="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold border border-emerald-500/30 cursor-pointer"
-                          >
-                            {isPaidOrExempt ? '✓ Marked Free / Paid' : '🎁 Waive Fee (Make Free)'}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {(() => {
+                    const combined = [...pendingJobs, ...jobs.filter(j => !pendingJobs.some(pj => pj.id === j.id))];
+                    const q = jobWaiverSearch.trim().toLowerCase();
+                    const filtered = combined.filter(job => {
+                      if (q && !(job.title || '').toLowerCase().includes(q) && !(job.company || '').toLowerCase().includes(q)) {
+                        return false;
+                      }
+                      if (!matchesPaidJobCategory(job, jobWaiverPaidFilter)) return false;
+                      if (!matchesPendingPaymentState(job, jobWaiverPaymentFilter)) return false;
+                      return true;
+                    });
+                    const displayList = (q || jobWaiverPaidFilter !== 'all' || jobWaiverPaymentFilter !== 'all')
+                      ? filtered.slice(0, 100)
+                      : filtered.slice(0, 30);
+
+                    if (displayList.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={4} className="py-6 text-center text-slate-500 italic">
+                            No jobs match current Paid/Payment filters.
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return displayList.map((job) => {
+                      const isPaidOrExempt = job.paymentStatus === 'Paid' || job.paymentStatus === 'Exempt';
+                      const paidInfo = classifyPaidJob(job);
+                      return (
+                        <tr key={job.id} className="hover:bg-slate-800/40 transition-colors">
+                          <td className="py-2 px-3">
+                            <div className="font-bold text-white">{job.title}</div>
+                            <div className="text-[11px] text-slate-400">{job.company} • {job.region}</div>
+                          </td>
+                          <td className="py-2 px-3 text-slate-300">
+                            <div>{job.jobCategory || 'Private Corporate'}</div>
+                            {paidInfo.isPaid && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                                {paidInfo.categoryLabel}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              job.paymentStatus === 'Paid'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : job.paymentStatus === 'Escrow'
+                                ? 'bg-cyan-500/20 text-cyan-300'
+                                : job.paymentStatus === 'Exempt'
+                                ? 'bg-indigo-500/20 text-indigo-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                            }`}>
+                              {paidInfo.paymentStateLabel}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            <button
+                              onClick={() => onMakeJobFree && onMakeJobFree(job.id)}
+                              className="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold border border-emerald-500/30 cursor-pointer"
+                            >
+                              {isPaidOrExempt ? '✓ Marked Free / Paid' : '🎁 Waive Fee (Make Free)'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>

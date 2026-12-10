@@ -15,6 +15,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { CompleteFeeConfigSavePayload } from './components/admin/AdminFeeManager';
 import { AuthModal } from './components/AuthModal';
 import { UserDashboard } from './components/UserDashboard';
+import { AlertsAndSubscriptionsView } from './components/dashboard/AlertsAndSubscriptionsView';
 import { UserGlobalQuickActions } from './components/UserGlobalQuickActions';
 import { Footer } from './components/Footer';
 import { LandingBottomShowcase } from './components/LandingBottomShowcase';
@@ -6051,83 +6052,40 @@ export default function App() {
               />
             )}
 
-            {/* WHATSAPP ALERTS TAB */}
+            {/* ORGANIZED SUBSCRIPTION & SMS ALERTS PAGE */}
             {activeTab === 'alerts' && (
-              <div className="max-w-4xl mx-auto px-4 py-12 text-center space-y-6">
-                <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-3xl flex items-center justify-center mx-auto border border-emerald-500/30">
-                  <Bell className="w-8 h-8" />
-                </div>
-                <h2 className="text-3xl font-black text-white">
-                  Get Daily Hybrid & Remote Job Opening Stream on WhatsApp
-                </h2>
-                <p className="text-slate-300 max-w-xl mx-auto text-sm leading-relaxed">
-                  Subscribe to our verified daily job broadcast stream matching your specific province, city, and skill set.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl mx-auto">
-                  {subscriptionPackages.length > 0 ? (
-                    subscriptionPackages.map((pkg) => (
-                      <div key={pkg.id} className="p-6 bg-slate-900 border border-slate-800 rounded-2xl text-left space-y-3 flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="font-bold text-white text-base">{pkg.name}</span>
-                            {pkg.badge && (
-                              <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-emerald-500/20 text-emerald-400">
-                                {pkg.badge}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xl font-black text-emerald-400 mb-4">
-                            PKR {pkg.pricePkr} <span className="text-xs font-normal text-slate-500">/ {pkg.durationDays} days</span>
-                          </div>
-                          <ul className="text-xs text-slate-300 space-y-2">
-                            {pkg.features && pkg.features.map((feat: string, i: number) => (
-                              <li key={i} className="flex items-center space-x-2">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                <span>{feat}</span>
-                              </li>
-                            ))}
-                            {(pkg.featureLabels || []).map((feat: string, i: number) => (
-                              <li key={`catalog-feature-${i}`} className="flex items-center space-x-2">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                <span>{feat}</span>
-                              </li>
-                            ))}
-                            {(!pkg.features || pkg.features.length === 0) && (!pkg.featureLabels || pkg.featureLabels.length === 0) && (
-                              <>
-                                <li className="flex items-center space-x-2">
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                  <span>Instant WhatsApp alerts as soon as new jobs are published</span>
-                                </li>
-                                <li className="flex items-center space-x-2">
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                  <span>Direct 1-Click Apply button for all global & Pakistan positions</span>
-                                </li>
-                              </>
-                            )}
-                          </ul>
-                        </div>
-
-                        <button
-                          onClick={() => {
-                            setSelectedJobTitleForSub('');
-                            setSubscriptionInitialCategory(undefined);
-                            setSubscriptionInitialFeatureId(undefined);
-                            setSubscriptionInitialPlacement(undefined);
-                            setSubscriptionModalOpen(true);
-                          }}
-                          className="w-full mt-4 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-sm shadow-xl hover:scale-[1.02] active:scale-95 transition-all"
-                        >
-                          {isSubscribed ? 'Upgrade / Extend Subscription' : `Activate ${pkg.name} (PKR ${pkg.pricePkr})`}
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-full p-12 bg-slate-900/50 border border-slate-800 rounded-2xl border-dashed text-center">
-                      <p className="text-slate-500 text-sm italic">Subscription packages are temporarily unavailable. Please check back later.</p>
-                    </div>
-                  )}
-                </div>
+              <div className="max-w-5xl mx-auto px-2 sm:px-4 py-4 sm:py-6">
+                <AlertsAndSubscriptionsView
+                  currentUser={currentUser}
+                  renewalPackages={subscriptionPackages}
+                  channelAvailability={channelAvailability}
+                  onUpdateProfile={currentUser ? handleUpdateProfile : undefined}
+                  onOpenDepositModal={
+                    currentUser
+                      ? () => {
+                          navigateGlobalTab('dashboard');
+                        }
+                      : undefined
+                  }
+                  onOpenSubscriptionModal={(options) => {
+                    setSelectedJobTitleForSub('');
+                    setSubscriptionInitialCategory(options?.category);
+                    setSubscriptionInitialFeatureId(options?.featureId);
+                    setSubscriptionInitialPlacement(undefined);
+                    setSubscriptionInitialPackageId(options?.packageId);
+                    setSubscriptionInitialOpenCheckout(false);
+                    setSubscriptionModalOpen(true);
+                  }}
+                  onBack={() => navigateGlobalTab(currentUser ? 'dashboard' : 'jobs')}
+                  onOpenUserDashboardMenu={
+                    currentUser
+                      ? () => {
+                          navigateGlobalTab('dashboard');
+                          setDashboardMenuOpen(true);
+                        }
+                      : undefined
+                  }
+                />
               </div>
             )}
           </>

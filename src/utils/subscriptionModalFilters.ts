@@ -463,7 +463,9 @@ export function packageIncludesPlacement(pkg: any, placementId: string, catalog:
 
 export function matchesAlertSubOption(pkg: any, subOption: AlertSubOption): boolean {
   if (subOption === 'all') return true;
-  const featureIds: string[] = Array.isArray(pkg?.featureIds) ? pkg.featureIds.map(String) : [];
+  const featureIds: string[] = Array.isArray(pkg?.featureIds)
+    ? pkg.featureIds.map(String).filter((id: string) => id && id !== '__no_features__')
+    : [];
   const hasExplicit = featureIds.length > 0;
   const corpus = hasExplicit ? '' : getPackageTextCorpus(pkg);
   if (subOption === 'whatsapp') return featureIds.includes('whatsapp_alerts') || (!hasExplicit && corpus.includes('whatsapp'));
@@ -1151,3 +1153,138 @@ export function findActiveMatchForPackage(
     daysRemaining: matchingActive[0].daysRemaining ?? snapshot.daysRemaining
   };
 }
+
+export function buildEligibleCommercialCatalog(
+  pricingData: any,
+  channelAvailability?: { email?: boolean; whatsapp?: boolean; sms?: boolean },
+  options?: { strictChannelFlags?: boolean }
+) {
+  const strictFlags = options?.strictChannelFlags === true;
+  if (!pricingData || typeof pricingData !== 'object') {
+    return {
+      eligiblePackages: [] as any[],
+      enabledAlertChannels: [] as EnabledAlertChannelOption[],
+      enabledMembershipOptions: [] as EnabledMembershipOption[],
+      resolvedAvailability: {
+        email: strictFlags ? channelAvailability?.email === true : channelAvailability?.email !== false,
+        whatsapp: strictFlags ? channelAvailability?.whatsapp === true : channelAvailability?.whatsapp !== false,
+        sms: channelAvailability?.sms !== false
+      }
+    };
+  }
+
+  const reminders = pricingData.subscriptionReminderSettings || {};
+  const enabledPkgs = (Array.isArray(pricingData.subscriptionPackages) ? pricingData.subscriptionPackages : [])
+    .filter((p: any) => isCatalogPackageEligibleByPricing(p, pricingData))
+    .map((p: any) => ({
+      ...p,
+      pricePkr: Math.max(
+        0,
+        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
+      )
+    }))
+    .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
+
+  const individualFeatures = (
+    Array.isArray(pricingData.subscriptionFeatureCatalog) ? pricingData.subscriptionFeatureCatalog : []
+  )
+    .filter((feature: any) => feature?.enabled === true)
+    .map((feature: any) => {
+      const quotaDesc =
+        feature.id === 'whatsapp_alerts' || feature.id === 'email_alerts' || feature.id === 'sms_alerts'
+          ? feature.unlimitedMessages === true
+            ? 'Unlimited alerts/mo'
+            : Number(feature.monthlyMessageQuota) > 0
+            ? `${Math.round(Number(feature.monthlyMessageQuota))} alerts/mo quota`
+            : null
+          : null;
+      const channelPrefix =
+        feature.id === 'whatsapp_alerts'
+          ? 'whatsapp'
+          : feature.id === 'email_alerts'
+          ? 'email'
+          : feature.id === 'sms_alerts'
+          ? 'sms'
+          : null;
+      const reminderEnabled = channelPrefix ? reminders[`${channelPrefix}Enabled`] === true : false;
+      const reminderDays = channelPrefix
+        ? Math.max(1, Math.round(Number(reminders[`${channelPrefix}DaysBefore`] ?? reminders.daysBefore ?? 3) || 3))
+        : null;
+
+      return {
+        id: `feature:${feature.id}`,
+        name: feature.label,
+        description: feature.description ? String(feature.description).trim() : undefined,
+        pricePkr: Math.max(0, Math.round(Number(feature.pricePkr || 0))),
+        durationDays: Math.max(1, Math.round(Number(feature.durationDays || 30))),
+        unlimitedMessages: feature.unlimitedMessages === true,
+        monthlyMessageQuota:
+          Number.isFinite(Number(feature.monthlyMessageQuota)) && Number(feature.monthlyMessageQuota) > 0
+            ? Math.round(Number(feature.monthlyMessageQuota))
+            : undefined,
+        featureIds: [feature.id],
+        featureLabels: [
+          quotaDesc ? `${feature.label} (${quotaDesc})` : feature.label,
+          ...(reminderEnabled && reminderDays ? [`Expiry reminder ${reminderDays}d before`] : []),
+          ...(feature.id === 'campaign_credits'
+            ? (feature.campaignCredits || []).map(
+                (credit: any) =>
+                  `${credit.placement} · ${credit.durationHours}h × ${credit.quantity}${
+                    credit.placement === 'sms-broadcast' ? ` · ${credit.smsRecipientsCount} recipients` : ''
+                  }`
+              )
+            : [])
+        ],
+        features: [],
+        campaignCredits: Array.isArray(feature.campaignCredits) ? feature.campaignCredits : undefined,
+        isIndividualFeature: true,
+        enabled: true
+      };
+    })
+    .filter((feature: any) => Number.isSafeInteger(feature.pricePkr) && feature.pricePkr > 0)
+    .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
+
+  const applyCentralPackageDiscount = (pkg: any) => {
+    const featureIds = Array.isArray(pkg.featureIds) ? pkg.featureIds : [];
+    const discountService = featureIds.length === 1 && featureIds[0] === 'early_access' ? 'earlyAccess' : 'subscriptions';
+    const discountConfig = pricingData.paidServiceDiscounts;
+    const serviceConfig = discountConfig?.services?.[discountService];
+    const originalPrice = Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0);
+    const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
+    const legacyDiscount = originalPrice - legacyFinalPrice;
+    const percent =
+      discountConfig?.enabled === true && serviceConfig?.enabled === true
+        ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))
+        : 0;
+    const centralDiscount = Math.round((originalPrice * percent) / 100);
+    const adminDiscountApplied = centralDiscount > legacyDiscount;
+    const discountAmount = Math.min(originalPrice, Math.max(legacyDiscount, centralDiscount));
+    return {
+      ...pkg,
+      pricePkr: Math.max(0, originalPrice - discountAmount),
+      undiscountedPricePkr: originalPrice,
+      adminDiscountPercent: adminDiscountApplied ? percent : 0,
+      adminDiscountAmountPkr: adminDiscountApplied ? centralDiscount : 0
+    };
+  };
+
+  const availablePackages = deduplicateCommercialPackages([...enabledPkgs, ...individualFeatures]).map(
+    applyCentralPackageDiscount
+  );
+  const resolvedAvailability = strictFlags
+    ? {
+        whatsapp: isAlertChannelEnabledByAdmin('whatsapp', pricingData, channelAvailability),
+        email: isAlertChannelEnabledByAdmin('email', pricingData, channelAvailability),
+        sms: isAlertChannelEnabledByAdmin('sms', pricingData, channelAvailability)
+      }
+    : resolveModalChannelAvailability(pricingData, channelAvailability);
+  const eligiblePackages = filterAdminEligiblePackages(availablePackages, pricingData, resolvedAvailability);
+
+  return {
+    eligiblePackages,
+    enabledAlertChannels: getEnabledAlertChannels(pricingData, eligiblePackages, resolvedAvailability),
+    enabledMembershipOptions: getEnabledMembershipOptions(pricingData, eligiblePackages),
+    resolvedAvailability
+  };
+}
+

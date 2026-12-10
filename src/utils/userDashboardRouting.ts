@@ -10,7 +10,7 @@ export type UserDashboardTab =
 
 export interface UserDashboardRoute {
   tab: UserDashboardTab;
-  subView?: 'metrics' | 'recommendations' | 'history' | 'packages';
+  subView?: 'metrics' | 'recommendations' | 'history' | 'packages' | 'membership' | 'alerts-hub';
   subTab?: 'submitted' | 'saved' | 'alerts' | 'documents' | 'my-campaigns' | 'create' | 'wallet';
   accountSubTab?: 'profile' | 'security';
   globalTab?: 'jobs' | 'cv' | 'alerts';
@@ -34,11 +34,11 @@ export const USER_DASHBOARD_ROUTES: Record<string, UserDashboardRoute> = {
   'ads-list': { tab: 'campaigns', subTab: 'my-campaigns' },
   'ads-create': { tab: 'campaigns', subTab: 'create' },
   'mem-wallet': { tab: 'wallet' },
-  'membership-plan': { tab: 'overview', action: 'subscription' },
+  'membership-plan': { tab: 'overview', subView: 'membership', action: 'subscription' },
   'wallet-deposit': { tab: 'wallet', action: 'deposit' },
   'mem-packages': { tab: 'overview', subView: 'packages' },
   'mem-history': { tab: 'overview', subView: 'history' },
-  'mem-whatsapp': { tab: 'overview', globalTab: 'alerts' },
+  'mem-whatsapp': { tab: 'overview', subView: 'alerts-hub' },
   'notifications-center': { tab: 'overview', action: 'notifications' },
   'acc-chat': { tab: 'chat' },
   'acc-profile': { tab: 'profile', accountSubTab: 'profile' },
@@ -77,7 +77,7 @@ export function getUserDashboardPath(routeId: string): string {
 export function getUserDashboardRouteIdForState(state: {
   activeNavId: string | null;
   activeTab: UserDashboardTab;
-  overviewSubView: 'metrics' | 'recommendations' | 'history' | 'packages';
+  overviewSubView: 'metrics' | 'recommendations' | 'history' | 'packages' | 'membership' | 'alerts-hub';
   appSubTab: 'submitted' | 'saved' | 'alerts' | 'documents';
   campaignSubTab: 'my-campaigns' | 'create' | 'wallet';
   accountSubTab: 'profile' | 'security';

@@ -22,6 +22,31 @@ import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlemen
 import { dispatchPremiumInstantJobAlerts } from '../services/premiumJobAlertService';
 import { maybeNotifyEarlyAccessUnlock } from '../services/subscriptionReminderScheduler';
 import { evaluateApplyAccess } from '../services/applyAccessPolicy';
+import { matchesPaidJobCategory, matchesPendingPaymentState } from '../../src/utils/adminPaidJobs';
+
+const ALLOWED_PAID_CATEGORY_FILTERS = new Set([
+  'all',
+  'all_paid',
+  'vip_bundle',
+  'featured_top',
+  'featured',
+  'urgent',
+  'future_job',
+  'standard_paid',
+  'escrow_paid',
+  'subscription_slot',
+  'free_only'
+]);
+
+const ALLOWED_PAYMENT_STATE_FILTERS = new Set([
+  'all',
+  'escrow_held',
+  'paid',
+  'subscription_slot',
+  'unpaid',
+  'refunded',
+  'free_exempt'
+]);
 
 const activeEscrowJobCreationLocks = new Set<string>();
 
@@ -60,6 +85,9 @@ jobRouter.get('/', async (req, res) => {
       isUrgent,
       isFeatured,
       includeExpired,
+      includeSuspended,
+      status: rawStatus,
+      paidCategory: rawPaidCategory,
       page = '1',
       limit = '10000'
     } = req.query as Record<string, string>;
@@ -86,6 +114,15 @@ jobRouter.get('/', async (req, res) => {
 
     const parsedPage = Math.max(1, parseInt(page, 10) || 1);
     const parsedLimit = Math.max(1, parseInt(limit, 10) || 100);
+    const safePaidCategory =
+      isPrivilegedUser && typeof rawPaidCategory === 'string' && ALLOWED_PAID_CATEGORY_FILTERS.has(rawPaidCategory.trim())
+        ? rawPaidCategory.trim()
+        : undefined;
+    const safeAdminStatus =
+      isPrivilegedUser && typeof rawStatus === 'string' && ['Approved', 'Expired', 'Suspended'].includes(rawStatus.trim())
+        ? rawStatus.trim()
+        : undefined;
+
     const result = await JobRepository.getAll({
       earlyAccessPolicy: { config: pricing?.earlyAccess, isPremium: hasEarlyAccess },
       search,
@@ -100,6 +137,9 @@ jobRouter.get('/', async (req, res) => {
       isUrgent: isUrgent === 'true',
       isFeatured: isFeatured === 'true',
       includeExpired: includeExpired === 'true',
+      includeSuspended: isPrivilegedUser && includeSuspended === 'true',
+      status: safeAdminStatus,
+      paidCategory: safePaidCategory,
       page: parsedPage,
       limit: parsedLimit
     });
@@ -607,9 +647,22 @@ jobRouter.get('/queue/pending', requireAdminPermission('jobs.manage'), async (re
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const rawLimit = parseInt(String(req.query.limit || '200'), 10) || 200;
     const limit = Math.min(200, Math.max(1, rawLimit));
+    const rawPaidCategory = typeof req.query.paidCategory === 'string' ? req.query.paidCategory.trim() : '';
+    const rawPaymentState = typeof req.query.paymentState === 'string' ? req.query.paymentState.trim() : '';
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const rawSourceType = typeof req.query.sourceType === 'string' ? req.query.sourceType.trim() : '';
+
+    const paidCategory = ALLOWED_PAID_CATEGORY_FILTERS.has(rawPaidCategory) ? rawPaidCategory : undefined;
+    const paymentState = ALLOWED_PAYMENT_STATE_FILTERS.has(rawPaymentState) ? rawPaymentState : undefined;
 
     if (!isMongoConfigured()) {
-      const fallbackPending = Database.getPendingJobs();
+      let fallbackPending = Database.getPendingJobs();
+      if (paidCategory && paidCategory !== 'all') {
+        fallbackPending = fallbackPending.filter((j: any) => matchesPaidJobCategory(j, paidCategory));
+      }
+      if (paymentState && paymentState !== 'all') {
+        fallbackPending = fallbackPending.filter((j: any) => matchesPendingPaymentState(j, paymentState));
+      }
       return res.status(200).json({
         success: true,
         pendingJobs: fallbackPending,
@@ -624,7 +677,16 @@ jobRouter.get('/queue/pending', requireAdminPermission('jobs.manage'), async (re
       });
     }
 
-    const pendingResult = await withMongoRetry(() => JobRepository.getPending({ page, limit }));
+    const pendingResult = await withMongoRetry(() =>
+      JobRepository.getPending({
+        page,
+        limit,
+        search: rawSearch || undefined,
+        sourceType: rawSourceType || undefined,
+        paidCategory,
+        paymentState
+      })
+    );
     const pendingJobsList = Array.isArray(pendingResult) ? pendingResult : ((pendingResult as any).pendingJobs || []);
     const total = (pendingResult as any).total ?? pendingJobsList.length;
     const currentPage = (pendingResult as any).page ?? page;
@@ -2831,6 +2893,27 @@ jobRouter.post('/', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Job title and company name are required.' });
     }
 
+    if (jobData.clippingImageUrl !== undefined) {
+      if (jobData.clippingImageUrl === null || String(jobData.clippingImageUrl).trim() === '') {
+        jobData.clippingImageUrl = undefined;
+      } else if (typeof jobData.clippingImageUrl !== 'string') {
+        return res.status(400).json({ success: false, message: 'clippingImageUrl must be a valid URL string.' });
+      } else {
+        const rawClip = jobData.clippingImageUrl.trim().slice(0, 2000);
+        if (rawClip.startsWith('/') && !rawClip.startsWith('//')) {
+          jobData.clippingImageUrl = rawClip;
+        } else {
+          try {
+            const parsedClip = new URL(rawClip);
+            if (!['http:', 'https:'].includes(parsedClip.protocol)) throw new Error('invalid protocol');
+            jobData.clippingImageUrl = parsedClip.toString();
+          } catch {
+            return res.status(400).json({ success: false, message: 'clippingImageUrl must be a valid http or https URL.' });
+          }
+        }
+      }
+    }
+
     const user = (req as any).user;
     const authUserId = user?.userId || user?.id;
     if (authUserId) {
@@ -3232,7 +3315,28 @@ jobRouter.post('/:id/redeem-subscription-slot', requireAuth, async (req: any, re
 // 17. Update Job
 jobRouter.put('/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
   try {
-    const updated = await JobRepository.update(req.params.id, req.body);
+    const updatePayload = { ...(req.body || {}) };
+    if (Object.prototype.hasOwnProperty.call(updatePayload, 'clippingImageUrl')) {
+      if (updatePayload.clippingImageUrl === null || String(updatePayload.clippingImageUrl).trim() === '') {
+        updatePayload.clippingImageUrl = undefined;
+      } else if (typeof updatePayload.clippingImageUrl !== 'string') {
+        return res.status(400).json({ success: false, message: 'clippingImageUrl must be a valid URL string.' });
+      } else {
+        const rawClip = updatePayload.clippingImageUrl.trim().slice(0, 2000);
+        if (rawClip.startsWith('/') && !rawClip.startsWith('//')) {
+          updatePayload.clippingImageUrl = rawClip;
+        } else {
+          try {
+            const parsedClip = new URL(rawClip);
+            if (!['http:', 'https:'].includes(parsedClip.protocol)) throw new Error('invalid protocol');
+            updatePayload.clippingImageUrl = parsedClip.toString();
+          } catch {
+            return res.status(400).json({ success: false, message: 'clippingImageUrl must be a valid http or https URL.' });
+          }
+        }
+      }
+    }
+    const updated = await JobRepository.update(req.params.id, updatePayload);
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Job not found.' });
     }
@@ -3526,6 +3630,8 @@ jobRouter.get('/admin/all', requireAdminPermission('jobs.manage'), async (req, r
     const scraper = String(req.query.scraper || '');
     const search = String(req.query.search || '');
     const visibility = String(req.query.visibility || 'All');
+    const rawPaidCategory = typeof req.query.paidCategory === 'string' ? req.query.paidCategory.trim() : 'all';
+    const paidCategory = ALLOWED_PAID_CATEGORY_FILTERS.has(rawPaidCategory) ? rawPaidCategory : 'all';
 
     let liveJobs: any[] = [];
     let liveTotal = 0;
@@ -3535,12 +3641,14 @@ jobRouter.get('/admin/all', requireAdminPermission('jobs.manage'), async (req, r
     let pendingTotal = 0;
     let pendingHasMore = false;
 
-    if (status === 'All' || status === 'Approved' || status === 'Expired') {
+    if (status === 'All' || status === 'Approved' || status === 'Expired' || status === 'Suspended') {
       const liveRes = await JobRepository.getAll({
         page: livePage,
         limit,
         status: status !== 'All' ? status : undefined,
         includeExpired: status === 'All' || status === 'Expired',
+        includeSuspended: status === 'All' || status === 'Suspended',
+        paidCategory: paidCategory !== 'all' ? paidCategory : undefined,
         sourceType: source !== 'All' ? source : undefined,
         submittedByUserId: owner || undefined,
         scraperSourceId: scraper || undefined,
@@ -3556,6 +3664,7 @@ jobRouter.get('/admin/all', requireAdminPermission('jobs.manage'), async (req, r
       const pendingRes = await JobRepository.getPending({
         page: pendingPage,
         limit,
+        paidCategory: paidCategory !== 'all' ? paidCategory : undefined,
         sourceType: source !== 'All' ? source : undefined,
         submittedByUserId: owner || undefined,
         scraperSourceId: scraper || undefined,

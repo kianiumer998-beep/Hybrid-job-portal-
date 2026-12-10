@@ -50,13 +50,32 @@ export const Header: React.FC<HeaderProps> = ({
   belowHeaderSlot
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const headerRef = React.useRef<HTMLElement | null>(null);
   const isAuthenticatedForNotifications = Boolean(currentUser || isAdminLoggedIn);
   const effectiveUnreadCount = isAuthenticatedForNotifications ? Math.max(0, unreadNotificationsCount) : 0;
   const bellBadgeCount = effectiveUnreadCount;
   const bellBadgeClass = 'bg-rose-500 text-white shadow-md shadow-rose-500/40';
 
+  React.useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [mobileMenuOpen]);
+
   return (
-    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
+    <header ref={headerRef} className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16">
           
@@ -336,7 +355,8 @@ export const Header: React.FC<HeaderProps> = ({
 
             {currentUser && activeTab === 'dashboard' && onToggleDashboardMenu && (
               <button type="button" onClick={onToggleDashboardMenu} aria-label="Toggle dashboard navigation" aria-expanded={dashboardMenuOpen}
-                className={`relative px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors shrink-0 ${dashboardMenuOpen ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-emerald-400'}`}>
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors shrink-0 cursor-pointer ${dashboardMenuOpen ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-emerald-400 hover:border-emerald-500/50'}`}>
+                {dashboardMenuOpen ? <X className="w-3.5 h-3.5" /> : <Menu className="w-3.5 h-3.5" />}
                 <span>Menu</span>
               </button>
             )}
@@ -345,12 +365,16 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-1.5 sm:p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 flex items-center space-x-1 transition-colors cursor-pointer"
+                className={`px-2 sm:px-2.5 py-1.5 rounded-xl border flex items-center gap-1 text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                  mobileMenuOpen
+                    ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
+                    : 'border-slate-700/80 bg-slate-800/80 text-slate-200 hover:text-white hover:bg-slate-800'
+                }`}
                 aria-label="Toggle site navigation"
                 aria-expanded={mobileMenuOpen}
               >
-                {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
-                <span className="hidden min-[360px]:inline text-xs font-bold text-slate-300">Menu</span>
+                {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+                <span className="hidden min-[360px]:inline">Menu</span>
               </button>
             )}
           </div>
@@ -361,106 +385,160 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Flush below-navbar bar (Mini Bar / Your Ad Here) stays attached to sticky header with zero gap */}
       {belowHeaderSlot}
 
-      {/* Mobile & Tablet Navigation Dropdown */}
+      {/* Compact Mobile & Tablet Navigation Panel */}
       {mobileMenuOpen && (
-        <div className="xl:hidden bg-slate-900 border-b border-slate-800 px-4 pt-2 pb-6 space-y-2">
-          {/* Mobile Country Switcher in Drawer */}
-          {onOpenCountryModal && (
-            <button
-              type="button"
-              onClick={() => { onOpenCountryModal(); setMobileMenuOpen(false); }}
-              className="w-full text-left px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-xs font-bold flex items-center justify-between text-slate-200 transition-all hover:bg-slate-800 mb-1"
-            >
-              <div className="flex items-center space-x-2">
-                <span className="text-base">{selectedCountryFlag || '🌐'}</span>
-                <span>Country: {selectedCountryName || 'Global / Worldwide'}</span>
-              </div>
-              <span className="text-emerald-400 text-[10px] uppercase tracking-wider font-extrabold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                Change
-              </span>
-            </button>
-          )}
-          <button
-            onClick={() => { setActiveTab('jobs'); setMobileMenuOpen(false); }}
-            className={`w-full text-left px-4 py-3 rounded-lg text-sm font-medium flex items-center justify-between ${
-              activeTab === 'jobs' ? 'bg-emerald-500/10 text-emerald-400' : 'text-slate-300'
-            }`}
-          >
-            <div className="flex items-center space-x-3">
-              <Briefcase className="w-5 h-5 text-emerald-400" />
-              <span>Explore Jobs</span>
-              {totalJobsCount !== undefined && totalJobsCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 tabular-nums flex items-center gap-1">
-                  <span>{totalJobsCount}+</span>
-                  {isBackgroundSyncingJobs && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />}
-                </span>
+        <div className="xl:hidden border-b sm:border border-slate-800 bg-slate-900/98 backdrop-blur-xl px-3 py-2.5 sm:max-w-sm sm:ml-auto sm:mr-4 sm:mt-1.5 sm:rounded-2xl sm:shadow-2xl max-h-[calc(100dvh-4rem)] overflow-y-auto space-y-2">
+          {/* Compact Top Strip: User / Guest + Country Switcher + Close */}
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+            <div className="flex items-center gap-2 min-w-0">
+              {currentUser ? (
+                <>
+                  <div className="w-6 h-6 rounded-md bg-emerald-500 text-slate-950 flex items-center justify-center font-black text-[11px] shrink-0">
+                    {currentUser.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate leading-tight">{currentUser.name}</p>
+                    <p className="text-[10px] text-slate-400 truncate leading-tight">{currentUser.role || 'Member'}</p>
+                  </div>
+                </>
+              ) : (
+                <span className="text-xs font-bold text-slate-300">Quick Navigation</span>
               )}
             </div>
-            {savedJobsCount > 0 && (
-              <span className="bg-indigo-500/20 text-indigo-300 text-xs px-2 py-0.5 rounded-full font-bold">
-                {savedJobsCount} saved
-              </span>
-            )}
-          </button>
 
-          <button
-            onClick={() => { setActiveTab('cv'); setMobileMenuOpen(false); }}
-            className={`w-full text-left px-4 py-3 rounded-lg text-sm font-medium flex items-center space-x-3 ${
-              activeTab === 'cv' ? 'bg-indigo-500/10 text-indigo-400' : 'text-slate-300'
-            }`}
-          >
-            <FileText className="w-5 h-5 text-indigo-400" />
-            <span>Automated ATS CV Builder</span>
-          </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenCountryModal && (
+                <button
+                  type="button"
+                  onClick={() => { onOpenCountryModal(); setMobileMenuOpen(false); }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                  title="Change Country"
+                >
+                  <span>{selectedCountryFlag || '🌐'}</span>
+                  <span className="max-w-[78px] truncate">{selectedCountryName || 'Global'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
 
-          <button
-            onClick={() => { setActiveTab('alerts'); setMobileMenuOpen(false); }}
-            className={`w-full text-left px-4 py-3 rounded-lg text-sm font-medium flex items-center space-x-3 ${
-              activeTab === 'alerts' ? 'bg-amber-500/10 text-amber-400' : 'text-slate-300'
-            }`}
-          >
-            <Bell className="w-5 h-5 text-amber-400" />
-            <span>Job Alerts</span>
-          </button>
-
-          {currentUser ? (
+          {/* Compact 2-Column Primary Destinations */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
-              onClick={() => { setActiveTab('dashboard'); setMobileMenuOpen(false); }}
-              className={`w-full text-left px-4 py-3 rounded-lg text-sm font-medium flex items-center space-x-3 ${
-                activeTab === 'dashboard' ? 'bg-emerald-500/10 text-emerald-400' : 'text-slate-300'
+              type="button"
+              onClick={() => { setActiveTab('jobs'); setMobileMenuOpen(false); }}
+              className={`px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                activeTab === 'jobs'
+                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                  : 'bg-slate-950/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/80 hover:text-white'
               }`}
             >
-              <LayoutDashboard className="w-5 h-5 text-emerald-400" />
-              <span>User Dashboard ({currentUser.name})</span>
+              <Briefcase className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs font-bold truncate">Explore Jobs</span>
+                {totalJobsCount !== undefined && totalJobsCount > 0 && (
+                  <span className="block text-[10px] text-slate-400 tabular-nums truncate">
+                    {totalJobsCount}+ live{savedJobsCount > 0 ? ` · ${savedJobsCount} saved` : ''}
+                  </span>
+                )}
+              </div>
             </button>
-          ) : (
-            <button
-              onClick={() => { onOpenAuthModal(); setMobileMenuOpen(false); }}
-              className="w-full mt-2 py-3 rounded-xl bg-slate-800 text-emerald-400 font-bold text-sm border border-emerald-500/30 flex items-center justify-center space-x-2"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Login / Register Account</span>
-            </button>
-          )}
 
-          {!isSubscribed && (
             <button
-              onClick={() => { onOpenSubscriptionModal(); setMobileMenuOpen(false); }}
-              className="w-full mt-2 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-bold text-sm shadow-lg flex items-center justify-center space-x-2"
+              type="button"
+              onClick={() => { setActiveTab('cv'); setMobileMenuOpen(false); }}
+              className={`px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                activeTab === 'cv'
+                  ? 'bg-indigo-500/12 border-indigo-500/35 text-indigo-300'
+                  : 'bg-slate-950/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/80 hover:text-white'
+              }`}
             >
-              <Sparkles className="w-4 h-4 text-slate-950" />
-              <span>Subscribe for Job Alerts (PKR 300)</span>
+              <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs font-bold truncate">CV Builder</span>
+                <span className="block text-[10px] text-slate-400 truncate">ATS Templates</span>
+              </div>
             </button>
-          )}
 
-          {isAdminLoggedIn && (
             <button
-              onClick={() => { onToggleAdminView(); setMobileMenuOpen(false); }}
-              className="w-full mt-2 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center space-x-2"
+              type="button"
+              onClick={() => { setActiveTab('alerts'); setMobileMenuOpen(false); }}
+              className={`px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                activeTab === 'alerts'
+                  ? 'bg-amber-500/12 border-amber-500/35 text-amber-300'
+                  : 'bg-slate-950/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/80 hover:text-white'
+              }`}
             >
-              <ShieldCheck className="w-4 h-4" />
-              <span>{showAdminView ? 'Exit Admin View' : 'Open Secret Admin Dashboard'}</span>
+              <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs font-bold truncate">Job Alerts</span>
+                <span className="block text-[10px] text-slate-400 truncate">WhatsApp &amp; SMS</span>
+              </div>
             </button>
+
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => { setActiveTab('dashboard'); setMobileMenuOpen(false); }}
+                className={`px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                  activeTab === 'dashboard'
+                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                    : 'bg-slate-950/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold truncate">Dashboard</span>
+                  <span className="block text-[10px] text-slate-400 truncate">Account &amp; Wallet</span>
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { onOpenAuthModal(); setMobileMenuOpen(false); }}
+                className="px-2.5 py-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-left transition-colors flex items-center gap-2 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold truncate">Login / Join</span>
+                  <span className="block text-[10px] text-emerald-400/80 truncate">Free Account</span>
+                </div>
+              </button>
+            )}
+          </div>
+
+          {/* Compact Action Strip */}
+          {(!isSubscribed || isAdminLoggedIn) && (
+            <div className="flex items-center gap-1.5 pt-0.5">
+              {!isSubscribed && (
+                <button
+                  type="button"
+                  onClick={() => { onOpenSubscriptionModal(); setMobileMenuOpen(false); }}
+                  className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                  <span className="truncate">Job Alerts (PKR 300)</span>
+                </button>
+              )}
+
+              {isAdminLoggedIn && (
+                <button
+                  type="button"
+                  onClick={() => { onToggleAdminView(); setMobileMenuOpen(false); }}
+                  className="h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{showAdminView ? 'Exit Admin' : 'Admin'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

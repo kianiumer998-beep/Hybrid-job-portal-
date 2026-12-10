@@ -466,6 +466,8 @@ export class JobVisibilityRepository {
       }
     }
 
+    const IMAGE_URL_FIELDS = new Set(['clippingImageUrl', 'companyLogo']);
+
     for (const field of CONFIGURABLE_REGISTRY_FIELDS) {
       if (!(field in filtered)) continue;
 
@@ -474,6 +476,18 @@ export class JobVisibilityRepository {
       if (visibility === 'Hidden') {
         delete filtered[field];
       } else if (visibility === 'Premium' && !authoritativePremium) {
+        if (IMAGE_URL_FIELDS.has(field)) {
+          const rawImageVal = filtered[field];
+          delete filtered[field];
+          if (typeof rawImageVal === 'string' && rawImageVal.trim()) {
+            if (!filtered._visibilityHints) filtered._visibilityHints = {};
+            filtered._visibilityHints[field] = {
+              visibility,
+              requiresUpgrade: true
+            };
+          }
+          continue;
+        }
         // Redact premium field for free or unauthenticated users
         if (field === 'attachments') {
           filtered[field] = [];

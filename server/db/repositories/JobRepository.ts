@@ -19,6 +19,10 @@ import {
   normalizeExactJobUrl,
   isGenericApplicationPortalUrl
 } from '../../services/duplicateEngine';
+import {
+  matchesPaidJobCategory,
+  matchesPendingPaymentState
+} from '../../../src/utils/adminPaidJobs';
 
 export interface JobFilterOptions {
   search?: string;
@@ -36,6 +40,8 @@ export interface JobFilterOptions {
   page?: number;
   limit?: number;
   includeExpired?: boolean;
+  includeSuspended?: boolean;
+  paidCategory?: string;
   sourceType?: string;
   submittedByUserId?: string;
   scraperSourceId?: string;
@@ -312,24 +318,31 @@ export class JobRepository {
 
       let processedJobs = allJobs
         .filter((normalized) => {
-          if (filter.status === 'Approved' && normalized.status !== 'Approved' && normalized.status) return false;
-          if (filter.status === 'Expired' && normalized.status !== 'Expired') return false;
+          const isSusp = Boolean(normalized.isSuspended || normalized.status === 'Suspended');
+          if (!filter.includeSuspended && filter.status !== 'Suspended' && isSusp) return false;
+          if (filter.status === 'Suspended' && !isSusp) return false;
+          if (filter.status === 'Approved' && (isSusp || (normalized.status !== 'Approved' && normalized.status))) return false;
+          if (filter.status === 'Expired' && isSusp) return false;
+          if (filter.status === 'Expired' && normalized.status !== 'Expired' && !checkJobExpired(normalized)) return false;
           if (filter.jobType && filter.jobType !== 'All' && normalized.jobType !== filter.jobType) return false;
+          if (filter.paidCategory && filter.paidCategory !== 'all' && !matchesPaidJobCategory(normalized, filter.paidCategory)) return false;
           return true;
         })
         .map((normalized) => {
+          const isSusp = Boolean(normalized.isSuspended || normalized.status === 'Suspended');
           const isExpired = checkJobExpired(normalized);
           return {
             ...normalized,
             isExpired,
-            status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+            status: isSusp ? 'Suspended' : isExpired ? 'Expired' : (normalized.status || 'Approved')
           };
         })
         .filter((evaluated) => {
           let matchesStatus = true;
-          if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true;
-          else if (filter.status === 'Approved') matchesStatus = evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
-          else if (!filter.includeExpired) matchesStatus = evaluated.isExpired !== true;
+          if (filter.status === 'Suspended') matchesStatus = Boolean(evaluated.isSuspended || evaluated.status === 'Suspended');
+          else if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true && evaluated.status !== 'Suspended';
+          else if (filter.status === 'Approved') matchesStatus = evaluated.status !== 'Suspended' && evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
+          else if (!filter.includeExpired && evaluated.status !== 'Suspended') matchesStatus = evaluated.isExpired !== true;
           if (matchesStatus && filter.earlyAccessPolicy && filter.earlyAccessPolicy.isPremium !== true) {
             matchesStatus = !isEarlyAccessJobLocked(evaluated, filter.earlyAccessPolicy.config, filter.earlyAccessPolicy.now);
           }
@@ -375,11 +388,25 @@ export class JobRepository {
     // Production MongoDB Path
     assertMongoAvailable();
 
-    const query: any = {
-      isSuspended: { $ne: true }
-    };
+    const query: any = {};
 
-    if (filter.status === 'Expired') {
+    if (!filter.includeSuspended && filter.status !== 'Suspended') {
+      query.isSuspended = { $ne: true };
+    }
+
+    if (filter.status === 'Suspended') {
+      const suspendedClause = {
+        $or: [
+          { status: 'Suspended' },
+          { isSuspended: true }
+        ]
+      };
+      if (query.$and) {
+        query.$and.push(suspendedClause);
+      } else {
+        query.$and = [suspendedClause];
+      }
+    } else if (filter.status === 'Expired') {
       const expiredClause = {
         $or: [
           { status: 'Expired' },
@@ -410,13 +437,15 @@ export class JobRepository {
         query.$and = [approvedCandidateClause, notExplicitlyExpiredClause];
       }
     } else {
-      const allStatusClause = {
-        $or: [
-          { status: 'Approved' },
-          { status: 'Expired' },
-          { status: { $exists: false } }
-        ]
-      };
+      const allowedStatuses: any[] = [
+        { status: 'Approved' },
+        { status: 'Expired' },
+        { status: { $exists: false } }
+      ];
+      if (filter.includeSuspended) {
+        allowedStatuses.push({ status: 'Suspended' }, { isSuspended: true });
+      }
+      const allStatusClause = { $or: allowedStatuses };
       if (query.$and) {
         query.$and.push(allStatusClause);
       } else {
@@ -559,6 +588,7 @@ export class JobRepository {
       _id: 1,
       id: 1,
       status: 1,
+      isSuspended: 1,
       isExpired: 1,
       restoredAt: 1,
       deadlineDate: 1,
@@ -566,12 +596,20 @@ export class JobRepository {
       closingDeadline: 1,
       subscriptionSlotFeatureId: 1,
       subscriptionSlotExpiresAt: 1,
+      subscriptionSlotExpired: 1,
       priorityTier: 1,
       urgent: 1,
       featured: 1,
       isPinnedTop: 1,
       vipBundle: 1,
       isFutureJob: 1,
+      paymentStatus: 1,
+      escrowStatus: 1,
+      escrowAmountPkr: 1,
+      paymentTransactionId: 1,
+      walletTxId: 1,
+      transactionRef: 1,
+      paidJobPricingSnapshot: 1,
       sourceType: 1,
       isAdminCreated: 1,
       createdByRole: 1,
@@ -601,17 +639,23 @@ export class JobRepository {
 
     const processDoc = (doc: any) => {
       const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
+      const isSusp = Boolean(normalized.isSuspended || normalized.status === 'Suspended');
       const isExpired = checkJobExpired(normalized);
       const evaluated = {
         ...normalized,
         isExpired,
-        status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+        status: isSusp ? 'Suspended' : isExpired ? 'Expired' : (normalized.status || 'Approved')
       };
 
       let matchesStatus = true;
-      if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true;
-      else if (filter.status === 'Approved') matchesStatus = evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
-      else if (!filter.includeExpired) matchesStatus = evaluated.isExpired !== true;
+      if (filter.status === 'Suspended') matchesStatus = isSusp;
+      else if (filter.status === 'Expired') matchesStatus = evaluated.isExpired === true && !isSusp;
+      else if (filter.status === 'Approved') matchesStatus = !isSusp && evaluated.isExpired !== true && (evaluated.status === 'Approved' || !evaluated.status);
+      else if (!filter.includeExpired && !isSusp) matchesStatus = evaluated.isExpired !== true;
+
+      if (matchesStatus && filter.paidCategory && filter.paidCategory !== 'all') {
+        matchesStatus = matchesPaidJobCategory(evaluated, filter.paidCategory);
+      }
 
       if (matchesStatus && filter.earlyAccessPolicy && filter.earlyAccessPolicy.isPremium !== true) {
         matchesStatus = !isEarlyAccessJobLocked(evaluated, filter.earlyAccessPolicy.config, filter.earlyAccessPolicy.now);
@@ -711,11 +755,12 @@ export class JobRepository {
         .filter(Boolean)
         .map((doc: any) => {
           const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
+          const isSusp = Boolean(normalized.isSuspended || normalized.status === 'Suspended');
           const isExpired = checkJobExpired(normalized);
           return {
             ...normalized,
             isExpired,
-            status: isExpired ? 'Expired' : (normalized.status || 'Approved')
+            status: isSusp ? 'Suspended' : isExpired ? 'Expired' : (normalized.status || 'Approved')
           };
         });
     }
@@ -1431,19 +1476,28 @@ export class JobRepository {
   /**
    * Retrieves pending scraper / user jobs directly from MongoDB pending_jobs.
    */
-  static async getPending(filter?: { page?: number; limit?: number; lightweight?: boolean; search?: string; sourceType?: string; submittedByUserId?: string; scraperSourceId?: string; visibility?: string }): Promise<any[]> {
+  static async getPending(filter?: { page?: number; limit?: number; lightweight?: boolean; search?: string; sourceType?: string; submittedByUserId?: string; scraperSourceId?: string; visibility?: string; paidCategory?: string; paymentState?: string }): Promise<any[]> {
     if (process.env.IS_TEST === 'true' || !isMongoConfigured()) {
       const page = Math.max(1, parseInt(String(filter?.page || 1), 10) || 1);
       const rawLimit = parseInt(String(filter?.limit || 200), 10) || 200;
       const limit = Math.min(500, Math.max(1, rawLimit));
+      const skip = (page - 1) * limit;
       let fallback = [...Database.getPendingJobs()];
-      if (filter?.limit) {
-        fallback = fallback.slice(0, limit);
+      if (filter?.paidCategory && filter.paidCategory !== 'all') {
+        fallback = fallback.filter((j) => matchesPaidJobCategory(j, filter.paidCategory!));
       }
-      Object.defineProperty(fallback, 'total', { value: fallback.length, enumerable: true });
+      if (filter?.paymentState && filter.paymentState !== 'all') {
+        fallback = fallback.filter((j) => matchesPendingPaymentState(j, filter.paymentState!));
+      }
+      const total = fallback.length;
+      if (filter?.limit) {
+        fallback = fallback.slice(skip, skip + limit);
+      }
+      const totalPages = Math.ceil(total / limit) || 1;
+      Object.defineProperty(fallback, 'total', { value: total, enumerable: true });
       Object.defineProperty(fallback, 'page', { value: page, enumerable: true });
       Object.defineProperty(fallback, 'limit', { value: limit, enumerable: true, writable: true });
-      Object.defineProperty(fallback, 'totalPages', { value: 1, enumerable: true });
+      Object.defineProperty(fallback, 'totalPages', { value: totalPages, enumerable: true });
       Object.defineProperty(fallback, 'pendingJobs', { value: fallback, enumerable: true });
       return fallback;
     }
@@ -1524,6 +1578,34 @@ export class JobRepository {
     }
 
     const query = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
+    const hasPaidFilter = Boolean(filter?.paidCategory && filter.paidCategory !== 'all');
+    const hasPaymentStateFilter = Boolean(filter?.paymentState && filter.paymentState !== 'all');
+
+    if (hasPaidFilter || hasPaymentStateFilter) {
+      let allCursor = pendingColl.find(query, { maxTimeMS: 15000 }).sort({ createdAt: -1 });
+      if (typeof (allCursor as any).allowDiskUse === 'function') {
+        allCursor = (allCursor as any).allowDiskUse(true);
+      }
+      const allDocs = await withMongoTimeout(
+        allCursor.toArray(),
+        20000,
+        'getPendingPaidFilterDocs',
+        { cursor: allCursor, collection: 'pending_jobs', slowThresholdMs: 500 }
+      );
+      const matched = (allDocs || [])
+        .map(normalizeMongoJob)
+        .filter((j: any) => (!hasPaidFilter || matchesPaidJobCategory(j, filter!.paidCategory!)) && (!hasPaymentStateFilter || matchesPendingPaymentState(j, filter!.paymentState!)));
+      const total = matched.length;
+      const totalPages = Math.ceil(total / limit) || 1;
+      const paged = matched.slice(skip, skip + limit);
+
+      Object.defineProperty(paged, 'total', { value: total, enumerable: true });
+      Object.defineProperty(paged, 'page', { value: page, enumerable: true });
+      Object.defineProperty(paged, 'limit', { value: limit, enumerable: true });
+      Object.defineProperty(paged, 'totalPages', { value: totalPages, enumerable: true });
+      Object.defineProperty(paged, 'pendingJobs', { value: paged, enumerable: true });
+      return paged;
+    }
 
     const total = await withMongoTimeout(
       pendingColl.countDocuments(query, { maxTimeMS: 12000 }),

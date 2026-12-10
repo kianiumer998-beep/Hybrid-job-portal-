@@ -313,7 +313,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               ...p,
               pricePkr: Math.max(
                 0,
-                Number(p.configuredPricePkr ?? p.displayPricePkr ?? p.pricePkr ?? 0) || 0
+                Number((Array.isArray(p.featureIds) && p.featureIds.some((id: string) => ['whatsapp_alerts', 'email_alerts', 'sms_alerts'].includes(String(id)))) ? (p.configuredPricePkr ?? p.displayPricePkr ?? p.pricePkr ?? 0) : (p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0)) || 0
               )
             }))
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));

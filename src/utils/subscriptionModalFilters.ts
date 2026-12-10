@@ -1154,6 +1154,19 @@ export function findActiveMatchForPackage(
   };
 }
 
+/** Resolve the server-computed price without allowing a stale zero configuredPricePkr to mask catalog pricing. */
+export function resolveCommercialPackagePrice(pkg: any): number {
+  const isAlertPackage = Array.isArray(pkg?.featureIds) &&
+    pkg.featureIds.some((id: any) => ['whatsapp_alerts', 'email_alerts', 'sms_alerts'].includes(String(id)));
+  const candidates = pkg?.pricingMode === 'catalog'
+    ? [pkg?.displayPricePkr, pkg?.pricePkr, pkg?.configuredPricePkr]
+    : isAlertPackage
+      ? [pkg?.configuredPricePkr, pkg?.displayPricePkr, pkg?.pricePkr]
+      : [pkg?.pricePkr, pkg?.displayPricePkr, pkg?.configuredPricePkr];
+  const selected = candidates.find((value) => value !== null && value !== undefined && Number.isFinite(Number(value)));
+  return Math.max(0, Number(selected ?? 0) || 0);
+}
+
 export function buildEligibleCommercialCatalog(
   pricingData: any,
   channelAvailability?: { email?: boolean; whatsapp?: boolean; sms?: boolean },
@@ -1178,10 +1191,7 @@ export function buildEligibleCommercialCatalog(
     .filter((p: any) => isCatalogPackageEligibleByPricing(p, pricingData))
     .map((p: any) => ({
       ...p,
-      pricePkr: Math.max(
-        0,
-        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-      )
+      pricePkr: resolveCommercialPackagePrice(p)
     }))
     .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 

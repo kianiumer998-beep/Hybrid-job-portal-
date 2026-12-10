@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   settlement-recovery:
-    if: github.event.pull_request.head.ref == 'fix/pr103-settlement-recovery-core-2026-12-10'
+    if: github.event.pull_request.head.ref == 'fix/pr103-settlement-recovery-core-2026-12-10' || github.event.pull_request.head.ref == 'integration/pr102-103-104-105-safe-2026-12-10'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

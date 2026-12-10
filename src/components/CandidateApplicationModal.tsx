@@ -274,7 +274,7 @@ export const CandidateApplicationModal: React.FC<CandidateApplicationModalProps>
                 const sourceIsApplyDestination = Boolean(
                   job.isGovtJob || job.isNewspaperAd || (job.applicationType === 'external' || job.applicationType === 'both') ||
                   job.isScraped || job.isPdfScraped || job.sourceType === 'scraped' ||
-                  job.sourceType === 'pdf_scraped' || job.scraperSourceId
+                  job.sourceType === 'pdf_scraped' || (job as any).visibilitySource === 'scraped' || job.scraperSourceId
                 );
                 const externalDestination = settings.allowExternalApplication === false
                   ? undefined

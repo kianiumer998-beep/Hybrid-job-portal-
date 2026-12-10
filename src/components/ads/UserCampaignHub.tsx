@@ -33,6 +33,7 @@ import {
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { getCampaignImageSpec } from './campaignImageSpecs';
+import { CampaignImageCropper } from './CampaignImageCropper';
 import { WalletDepositModal, AttachedDepositPlan } from './WalletDepositModal';
 import { 
   Megaphone, 
@@ -262,6 +263,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formHeadline, setFormHeadline] = useState<string>('');
   const [formBodyText, setFormBodyText] = useState<string>('');
   const [formImageUrl, setFormImageUrl] = useState<string>('');
+  const [cropSource, setCropSource] = useState<string | null>(null);
   const [formImageDimensions, setFormImageDimensions] = useState<{ width: number; height: number } | null>(null);
   const [formCtaText, setFormCtaText] = useState<string>('Learn More');
   const [formCtaUrl, setFormCtaUrl] = useState<string>('#jobs');
@@ -543,7 +545,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     const readAsDataUrl = (blob: Blob) => {
       const reader = new FileReader();
       reader.onload = (event) => {
-        if (event.target?.result) setFormImageUrl(event.target.result as string);
+        if (event.target?.result) setCropSource(event.target.result as string);
       };
       reader.onerror = () => {
         const msg = 'Campaign image could not be read. Please choose the image again.';
@@ -2894,6 +2896,15 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {cropSource && (
+        <CampaignImageCropper
+          source={cropSource}
+          aspectRatio={campaignImageSpec ? campaignImageSpec.width / campaignImageSpec.height : 2}
+          onCancel={() => { setFormImageUrl(cropSource); setCropSource(null); }}
+          onApply={(croppedImage) => { setFormImageUrl(croppedImage); setCropSource(null); }}
+        />
       )}
 
       {/* ========================================================================= */}

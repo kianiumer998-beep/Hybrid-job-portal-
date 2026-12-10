@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   buildDurationFilterOptions,
   buildEligibleCommercialCatalog,
+  resolveCommercialPackagePrice,
   computeAdPlacementOptionCounts,
   computeAdSubGroupCounts,
   computeMegaPackagesSummary,
@@ -53,6 +54,28 @@ function run() {
   // The fix is scoped to subscription package price resolution; other paid products retain legacy pricePkr.
   assert.equal(configuredPrices['job-unchanged'], 1200);
   assert.equal(configuredPrices['ad-unchanged'], 2200);
+
+  // Catalog-mode prices are recomputed by the server; configuredPricePkr may legitimately remain 0.
+  // The computed display/price must win in both dashboard and modal price resolution.
+  const computedCatalogPackage = {
+    id: 'wa-catalog-computed',
+    name: 'WhatsApp Catalog Plan',
+    enabled: true,
+    pricingMode: 'catalog',
+    configuredPricePkr: 0,
+    displayPricePkr: 450,
+    pricePkr: 450,
+    durationDays: 30,
+    featureIds: ['whatsapp_alerts']
+  };
+  assert.equal(resolveCommercialPackagePrice(computedCatalogPackage), 450);
+  const computedCatalog = buildEligibleCommercialCatalog({
+    subscriptionFeatureCatalog: [
+      { id: 'whatsapp_alerts', label: 'WhatsApp', enabled: true, pricePkr: 450, durationDays: 30, unlimitedMessages: true }
+    ],
+    subscriptionPackages: [computedCatalogPackage]
+  });
+  assert.equal(computedCatalog.eligiblePackages.find((pkg) => pkg.id === 'wa-catalog-computed')?.pricePkr, 450);
 
   // Checkout may only resolve a package that remains in the current eligible/visible list.
   const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];

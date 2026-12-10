@@ -1180,7 +1180,7 @@ export function buildEligibleCommercialCatalog(
       ...p,
       pricePkr: Math.max(
         0,
-        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
+        Number(p.configuredPricePkr ?? p.displayPricePkr ?? p.pricePkr ?? 0) || 0
       )
     }))
     .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));

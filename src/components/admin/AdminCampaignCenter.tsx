@@ -110,6 +110,90 @@ export function getCampaignDynamicStatus(ad: Advertisement): DynamicCampaignStat
   return 'Active';
 }
 
+function toLocalDateTimeInput(value?: string): string {
+  const date = value ? new Date(value.replace(' ', 'T')) : new Date();
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function addPackageDuration(startMs: number, unit: string, value: number): number {
+  const date = new Date(startMs);
+  switch (String(unit || 'days').toLowerCase()) {
+    case 'hours':
+      date.setTime(startMs + value * 60 * 60 * 1000);
+      break;
+    case 'weeks':
+      date.setTime(startMs + value * 7 * 24 * 60 * 60 * 1000);
+      break;
+    case 'months':
+      date.setUTCMonth(date.getUTCMonth() + value);
+      break;
+    default:
+      date.setTime(startMs + value * 24 * 60 * 60 * 1000);
+      break;
+  }
+  return date.getTime();
+}
+
+function findNextAvailableCampaignStart(
+  ads: Advertisement[],
+  campaign: Advertisement,
+  maxSlots: number,
+  nowMs = Date.now()
+): number | null {
+  const capacity = Number.isInteger(maxSlots) && maxSlots > 0 ? Math.min(50, maxSlots) : 1;
+  const unit = campaign.durationUnit || 'days';
+  const rawValue = Number(campaign.durationValue || 1);
+  const durationValue = Number.isFinite(rawValue) && rawValue > 0 ? rawValue : 1;
+  const occupied = (ads || [])
+    .filter((ad) =>
+      ad.id !== campaign.id &&
+      ad.placement === campaign.placement &&
+      String(ad.status || '').toLowerCase() === 'active' &&
+      String(ad.approvalStatus || '').toLowerCase() !== 'rejected' &&
+      String(ad.paymentStatus || '').toLowerCase() !== 'refunded'
+    )
+    .map((ad) => {
+      const start = ad.scheduledStartAt || (ad as any).startDate;
+      const end = ad.scheduledEndAt || (ad as any).endDate;
+      const parsedStart = start ? new Date(String(start).replace(' ', 'T')).getTime() : Number.NEGATIVE_INFINITY;
+      const parsedEnd = end ? new Date(String(end).replace(' ', 'T')).getTime() : Number.POSITIVE_INFINITY;
+      return { startMs: Number.isFinite(parsedStart) ? parsedStart : Number.NEGATIVE_INFINITY, endMs: Number.isFinite(parsedEnd) ? parsedEnd : Number.POSITIVE_INFINITY };
+    })
+    .filter((range) => range.startMs < range.endMs);
+
+  let candidateStart = nowMs;
+  for (let attempt = 0; attempt <= occupied.length + 1; attempt += 1) {
+    const candidateEnd = addPackageDuration(candidateStart, unit, durationValue);
+    if (!Number.isFinite(candidateEnd) || candidateEnd <= candidateStart) return null;
+    const events: Array<{ at: number; delta: number }> = [
+      { at: candidateStart, delta: 1 },
+      { at: candidateEnd, delta: -1 }
+    ];
+    for (const range of occupied) {
+      const overlapStart = Math.max(candidateStart, range.startMs);
+      const overlapEnd = Math.min(candidateEnd, range.endMs);
+      if (overlapStart < overlapEnd) {
+        events.push({ at: overlapStart, delta: 1 }, { at: overlapEnd, delta: -1 });
+      }
+    }
+    events.sort((a, b) => a.at - b.at || a.delta - b.delta);
+    let concurrent = 0;
+    let fits = true;
+    for (const event of events) {
+      concurrent += event.delta;
+      if (concurrent > capacity) { fits = false; break; }
+    }
+    if (fits) return candidateStart;
+    const overlapping = occupied.filter((range) => candidateStart < range.endMs && candidateEnd > range.startMs);
+    const nextStart = Math.min(...overlapping.map((range) => range.endMs));
+    if (!Number.isFinite(nextStart) || nextStart <= candidateStart) return null;
+    candidateStart = nextStart;
+  }
+  return null;
+}
+
 export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   ads,
   isLoading = false,
@@ -201,41 +285,40 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     });
   };
 
+  const getPackageEndInput = (ad: Advertisement, startInput: string) => {
+    const startMs = new Date(startInput).getTime();
+    if (!Number.isFinite(startMs)) return '';
+    const value = Number(ad.durationValue || 1);
+    const endMs = addPackageDuration(startMs, ad.durationUnit || 'days', Number.isFinite(value) && value > 0 ? value : 1);
+    return Number.isFinite(endMs) ? toLocalDateTimeInput(new Date(endMs).toISOString()) : '';
+  };
+
   const handleOpenDateModal = (ad: Advertisement) => {
     if (!canManageCampaignOperations) return;
     setEditingDateAd(ad);
-    setEditStartDate(
-      ad.scheduledStartAt
-        ? ad.scheduledStartAt.slice(0, 16).replace(' ', 'T')
-        : new Date().toISOString().slice(0, 16)
-    );
-    setEditEndDate(
-      ad.scheduledEndAt
-        ? ad.scheduledEndAt.slice(0, 16).replace(' ', 'T')
-        : new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16)
-    );
+    const startInput = toLocalDateTimeInput(ad.scheduledStartAt);
+    const resolvedStart = startInput || toLocalDateTimeInput();
+    setEditStartDate(resolvedStart);
+    setEditEndDate(getPackageEndInput(ad, resolvedStart));
   };
 
   const handleSaveDateRange = () => {
     if (!canManageCampaignOperations || !editingDateAd) return;
-
     const startMs = new Date(editStartDate).getTime();
-    const endMs = new Date(editEndDate).getTime();
+    const calculatedEndInput = getPackageEndInput(editingDateAd, editStartDate);
+    const endMs = new Date(calculatedEndInput).getTime();
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-      alert('Please enter a valid campaign start and end date.');
+      alert('Please enter a valid campaign start date and time. The package duration could not be calculated.');
       return;
     }
     if (endMs <= startMs) {
-      alert('Campaign end date and time must be later than the start date and time.');
+      alert('The selected package duration produced an invalid end date. Please review the package settings.');
       return;
     }
-
-    const cleanStart = editStartDate.replace('T', ' ');
-    const cleanEnd = editEndDate.replace('T', ' ');
     onUpdateAd({
       ...editingDateAd,
-      scheduledStartAt: cleanStart,
-      scheduledEndAt: cleanEnd
+      scheduledStartAt: new Date(startMs).toISOString(),
+      scheduledEndAt: new Date(endMs).toISOString()
     });
     setEditingDateAd(null);
   };
@@ -1182,8 +1265,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       {/* 1. CAMPAIGN SUBMISSION DETAILS & VERIFIED SUBMITTER PROFILE MODAL         */}
       {/* ========================================================================= */}
       {detailsAd && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-3 bg-slate-950/85 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 max-w-2xl w-full max-h-[92vh] overflow-y-auto space-y-3 shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
               <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-black text-white truncate">
@@ -1202,8 +1285,28 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+            <section className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 space-y-2">
+              <div className="text-[10px] uppercase tracking-wider font-black text-slate-400">Campaign timeline</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div><span className="block text-slate-500">Submitted</span><strong className="text-slate-200">{detailsAd.createdAt || 'Not recorded'}</strong></div>
+                {detailsAd.approvalStatus === 'Approved' ? (
+                  <>
+                    <div><span className="block text-emerald-400">Accepted</span><strong className="text-slate-200">{detailsAd.approvedAt || 'Not recorded'}</strong></div>
+                    <div><span className="block text-slate-500">Start</span><strong className="text-slate-200">{detailsAd.scheduledStartAt || 'Not set'}</strong></div>
+                    <div><span className="block text-slate-500">End</span><strong className="text-slate-200">{detailsAd.scheduledEndAt || 'Not set'}</strong></div>
+                  </>
+                ) : detailsAd.approvalStatus === 'Rejected' ? (
+                  <div><span className="block text-rose-400">Rejected</span><strong className="text-slate-200">{detailsAd.rejectedAt || 'Not recorded'}</strong></div>
+                ) : (
+                  <div><span className="block text-amber-400">Review</span><strong className="text-slate-200">Awaiting decision</strong></div>
+                )}
+              </div>
+              {detailsAd.approvalStatus === 'Rejected' && detailsAd.rejectionReason && (
+                <p className="text-[11px] text-rose-300 border-t border-slate-800 pt-2">Reason: {detailsAd.rejectionReason}</p>
+              )}
+            </section>
+            <div className="grid grid-cols-2 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Campaign Title</span>
                 <div className="text-white font-bold mt-0.5">
                   {detailsAd.title || detailsAd.headline}
@@ -1228,7 +1331,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   {detailsAd.paymentStatus || 'Not specified'}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 sm:col-span-2">
+              <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 sm:col-span-2">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Target Pages</span>
                 <div className="text-white font-bold mt-0.5">
                   {(detailsAd.targetPages || []).map(getPageDisplayName).join(', ') || 'Not specified'}
@@ -1271,12 +1374,12 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 <img
                   src={detailsAd.imageUrl}
                   alt="Submitted campaign creative"
-                  className="max-h-56 max-w-full rounded-lg object-contain mx-auto"
+                  className="max-h-40 sm:max-h-48 max-w-full rounded-lg object-contain mx-auto"
                 />
               </div>
             )}
 
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-1.5">
               <h4 className="text-xs font-black text-white uppercase tracking-wider">
                 Advertiser Profile
               </h4>
@@ -1877,8 +1980,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       {/* 5. GRANULAR DATE RANGE EDIT MODAL                                         */}
       {/* ========================================================================= */}
       {editingDateAd && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 max-w-md w-full shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-purple-400" />
@@ -1906,22 +2009,45 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 <input
                   type="datetime-local"
                   value={editStartDate}
-                  onChange={(e) => setEditStartDate(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
+                  onChange={(e) => {
+                    setEditStartDate(e.target.value);
+                    setEditEndDate(getPackageEndInput(editingDateAd, e.target.value));
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
                 />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-400 block mb-1">
-                  Granular End Date &amp; Time:
+                  Package End Date &amp; Time (automatic):
                 </label>
                 <input
                   type="datetime-local"
                   value={editEndDate}
-                  onChange={(e) => setEditEndDate(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
+                  readOnly
+                  aria-readonly="true"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-emerald-200 font-mono text-xs cursor-not-allowed"
                 />
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Based on purchased duration: {editingDateAd.durationDisplay || `${editingDateAd.durationValue || 1} ${editingDateAd.durationUnit || 'days'}`}.
+                </p>
               </div>
+              {(() => {
+                const placementOption = campaignConfig.placementOptions.find((option) => option.id === editingDateAd.placement);
+                const nextAvailable = findNextAvailableCampaignStart(
+                  ads,
+                  editingDateAd,
+                  Number(placementOption?.maxConcurrentSlots || 1)
+                );
+                return (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/80 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold">Next available slot · {Number(placementOption?.maxConcurrentSlots || 1)} concurrent</div>
+                    <div className="text-xs font-bold text-emerald-300 mt-1">
+                      {nextAvailable === null ? 'No safe slot can be calculated. Check active campaigns with missing end dates.' : new Date(nextAvailable).toLocaleString()}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-end space-x-2 pt-2">

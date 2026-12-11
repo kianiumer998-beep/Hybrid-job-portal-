@@ -83,12 +83,12 @@ async function assertMiniBarPlacementCapacity(): Promise<void> {
   }
   const maxSlots = Number(option.maxConcurrentSlots || 0);
   const ads = await AdRepository.getAllAsync(
-    { placement: placementId, statuses: ['active', 'pending', 'pending_approval'] },
+    { placement: placementId, statuses: ['active'] },
     { includeCreativeImage: false }
   );
   const now = Date.now();
   const occupied = ads.filter((ad: any) => {
-    if (ad?.placement !== placementId || !['active', 'pending', 'pending_approval'].includes(String(ad.status))) return false;
+    if (ad?.placement !== placementId || String(ad.status || '').toLowerCase() !== 'active') return false;
     if (ad.approvalStatus === 'Rejected' || ad.paymentStatus === 'Refunded') return false;
     const endValue = ad.scheduledEndAt || ad.endDate;
     if (endValue) {

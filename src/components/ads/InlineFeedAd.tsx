@@ -35,6 +35,7 @@ interface InlineFeedAdProps {
   withinCardCtaPosition?: AdOpportunityWithinCardPosition;
   textLimits?: CampaignCustomizationConfig['textLimits'];
   cardSettings?: PlacementCardSettings;
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
@@ -48,7 +49,8 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   showEachCardCta = false,
   withinCardCtaPosition = 'inline_heading',
   textLimits,
-  cardSettings
+  cardSettings,
+  previewViewport
 }) => {
   const handleAction = () => {
     onAdClick(ad);
@@ -91,13 +93,17 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   const gradient = themeGradients[ad.theme] || themeGradients.emerald;
   const btnStyle = buttonThemes[ad.theme] || buttonThemes.emerald;
 
-  const [isMobile, setIsMobile] = React.useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 640 : false);
+  const [isMobile, setIsMobile] = React.useState<boolean>(() => previewViewport ? previewViewport === 'mobile' : typeof window !== 'undefined' ? window.innerWidth < 640 : false);
 
   React.useEffect(() => {
+    if (previewViewport) {
+      setIsMobile(previewViewport === 'mobile');
+      return;
+    }
     const handleResize = () => setIsMobile(window.innerWidth < 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [previewViewport]);
 
   const targetWidth = isMobile
     ? (bannerDimensions?.mobileWidth && bannerDimensions.mobileWidth !== '100%' ? bannerDimensions.mobileWidth : undefined)

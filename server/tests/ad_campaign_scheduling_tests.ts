@@ -62,7 +62,9 @@ function run() {
     ads: [
       { id: 'rejected', placement: 'top-header', status: 'rejected', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' },
       { id: 'refunded', placement: 'top-header', status: 'active', paymentStatus: 'Refunded', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' },
-      { id: 'other-placement', placement: 'sidebar', status: 'active', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' }
+      { id: 'other-placement', placement: 'sidebar', status: 'active', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' },
+      { id: 'pending-review', placement: 'top-header', status: 'pending', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' },
+      { id: 'pending-approval', placement: 'top-header', status: 'pending_approval', scheduledStartAt: now.toISOString(), scheduledEndAt: '2026-12-02T10:00:00.000Z' }
     ],
     campaign: baseCampaign,
     maxConcurrentSlots: 1,

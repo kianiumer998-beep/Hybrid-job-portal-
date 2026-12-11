@@ -1680,7 +1680,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           {stage === 'categories' && pricingData?.availabilityNotices && (
             <>
               <div className="space-y-2">
-                {(['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as const)
+                {(['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as string[])
                   .concat((Array.isArray(pricingData.campaignCustomizationConfig?.placementOptions) ? pricingData.campaignCustomizationConfig.placementOptions : []).map((placement: any) => `ad_placement_${placement.id}`))
                   .map((id) => (
                   <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" />

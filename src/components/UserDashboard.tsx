@@ -317,6 +317,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       safeLocalStorageGet<'classic' | 'professional' | 'new' | 'classic-new'>(`dashboard_nav_mode_${currentUser.id}`, 'professional')
     )
   );
+  const [isDashboardNavConfigReady, setIsDashboardNavConfigReady] = useState(false);
   const [dashboardNavConfig, setDashboardNavConfig] = useState<any>({
     enabledModes: ['classic', 'professional', 'new', 'classic-new'],
     defaultMode: 'professional',
@@ -353,7 +354,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         if (next.allowModeSwitching !== true || modes.length === 1) return modes.includes(next.defaultMode) ? next.defaultMode : modes[0];
         return modes.includes(current) ? current : (modes.includes(next.defaultMode) ? next.defaultMode : modes[0]);
       });
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (mounted) setIsDashboardNavConfigReady(true);
+    });
     return () => { mounted = false; };
   }, [currentUser.id]);
   const enabledMenuModes = (['classic', 'professional', 'new', 'classic-new'] as const)
@@ -2381,6 +2384,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       : '';
   const hideStickyContainerCompletely =
     navigationMode !== 'classic' && hideTopCompletely;
+
+  if (!navigationOnly && !isDashboardNavConfigReady) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center" role="status" aria-live="polite">
+        <div className="flex flex-col items-center gap-3 text-slate-400">
+          <div className="h-8 w-8 rounded-full border-2 border-slate-700 border-t-emerald-400 animate-spin" />
+          <span className="text-xs font-semibold">Loading your dashboard...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={navigationOnly ? 'contents' : `min-h-screen bg-slate-950 transition-all duration-300 ${navigationMode !== 'classic' ? 'lg:pl-64 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>

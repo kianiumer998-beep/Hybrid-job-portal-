@@ -16,7 +16,9 @@ import {
 } from '../../types/ad';
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
 import { TopBannerAd } from './TopBannerAd';
-import { RotatingPromoBannersSection, RotatingAnnouncementCardsSection } from './RotatingPlacementWidgets';
+import { InlineFeedAd } from './InlineFeedAd';
+import { ToastNotificationAd } from './ToastNotificationAd';
+import { RotatingPromoBannersSection, RotatingAnnouncementCardsSection, RotatingSidebarAds } from './RotatingPlacementWidgets';
 import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   Smartphone,
@@ -65,6 +67,8 @@ export interface CampaignLiveContextPreviewProps {
   bannerAppearance?: CampaignCustomizationConfig['bannerAppearance'];
   bannerBehavior?: CampaignCustomizationConfig['bannerBehavior'];
   adOpportunityDisplay?: CampaignCustomizationConfig['adOpportunityDisplay'];
+  feedCardAppearance?: CampaignCustomizationConfig['feedCardAppearance'];
+  feedInlineSettings?: CampaignCustomizationConfig['feedInlineSettings'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -89,7 +93,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   bannerDimensions,
   bannerAppearance,
   bannerBehavior,
-  adOpportunityDisplay
+  adOpportunityDisplay,
+  feedCardAppearance,
+  feedInlineSettings
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -314,6 +320,70 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
           maxConcurrentSlots={1}
         />
+        </div>
+      );
+    }
+
+    if (placement === 'feed-inline') {
+      const feedRule = adOpportunityDisplay?.adPlacements?.['feed-inline'];
+      const showEachCardCta = feedRule?.enabled !== false && Boolean(
+        feedRule && (feedRule.displayMode === 'each_card' || (feedRule.displayMode === 'manual' && feedRule.showOnEachCard))
+      );
+      return (
+        <div className={highlightClass}>
+          <InlineFeedAd
+            ad={previewAd}
+            onAdClick={() => undefined}
+            bannerDimensions={bannerDimensions}
+            feedCardAppearance={feedCardAppearance}
+            feedInlineSettings={feedInlineSettings}
+            imageLayout={selectedImageLayout}
+            onPaidAdCta={() => undefined}
+            showEachCardCta={showEachCardCta}
+            withinCardCtaPosition={feedRule?.withinCardCtaPosition || 'inline_heading'}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
+            previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          />
+        </div>
+      );
+    }
+
+    if (placement === 'sidebar') {
+      return (
+        <div className={highlightClass}>
+          <RotatingSidebarAds
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            isEnabled
+            maxConcurrentSlots={1}
+            showAdOpportunity
+            adOpportunityDisplay={adOpportunityDisplay}
+            imageLayout={selectedImageLayout}
+            cardSettings={cardSettings || undefined}
+            onAdClick={() => undefined}
+            onPaidAdCta={() => undefined}
+            textLimits={textLimits}
+            previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          />
+        </div>
+      );
+    }
+
+    if (placement === 'toast-float') {
+      return (
+        <div className={highlightClass}>
+          <ToastNotificationAd
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            isEnabled
+            showAdOpportunity
+            adOpportunityDisplay={adOpportunityDisplay}
+            imageLayout={selectedImageLayout}
+            onAdClick={() => undefined}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
+          />
         </div>
       );
     }

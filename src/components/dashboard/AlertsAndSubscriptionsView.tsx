@@ -222,12 +222,12 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
       className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white space-y-3.5 shadow-xl"
     >
       <div className="space-y-2">
-        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="email_alerts" location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="sms_alerts" location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="email_alerts" location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="sms_alerts" location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
+        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
+        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
+        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
       </div>
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">

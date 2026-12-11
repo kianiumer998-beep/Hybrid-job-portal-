@@ -303,7 +303,30 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         </div>
       );
     }
-    const previewAd = campaign as Advertisement;
+    // The campaign form uses the preview before a campaign has been saved, so
+    // `campaign` can legitimately be undefined. Production placement renderers
+    // expect a complete Advertisement (including status), not an undefined cast.
+    // Build a safe, unsaved preview object from the current form values.
+    const previewAd: Advertisement = {
+      ...(campaign || {}),
+      id: campaign?.id || 'campaign-live-preview',
+      title: campaign?.title || headline || 'Campaign Preview',
+      type: campaign?.type || 'banner',
+      targetPages,
+      placement,
+      status: campaign?.status || 'active',
+      headline,
+      bodyText,
+      imageUrl: imageUrl || '',
+      ctaText,
+      ctaUrl,
+      badgeText,
+      theme,
+      dismissable,
+      impressions: campaign?.impressions ?? 0,
+      clicks: campaign?.clicks ?? 0,
+      createdAt: campaign?.createdAt || '1970-01-01T00:00:00.000Z'
+    };
     const currentPreviewPage = (activePreviewPage === 'all' ? 'jobs' : activePreviewPage) as AdTargetPage;
     const selectedImageLayout = isVisualPlacement
       ? resolvePlacementImageLayout(placementImageLayouts, placement as PlacementImageLayoutKey)

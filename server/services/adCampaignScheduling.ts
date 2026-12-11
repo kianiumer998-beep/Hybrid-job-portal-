@@ -101,7 +101,7 @@ export function resolveCampaignSchedule(input: ResolveCampaignScheduleInput): Re
       ad &&
       String(ad.id || '') !== String(input.campaign.id || '') &&
       String(ad.placement || '') === String(input.campaign.placement || '') &&
-      ['active', 'pending', 'pending_approval'].includes(String(ad.status || '').toLowerCase()) &&
+      String(ad.status || '').toLowerCase() === 'active' &&
       String(ad.approvalStatus || '').toLowerCase() !== 'rejected' &&
       String(ad.paymentStatus || '').toLowerCase() !== 'refunded'
     )

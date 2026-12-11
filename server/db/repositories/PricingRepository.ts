@@ -800,8 +800,9 @@ function withComputedSubscriptionPrices(pricing: any): any {
       return {
         ...pkg,
         configuredPricePkr,
+        pricePkr: configuredPricePkr,
         displayPricePkr: configuredPricePkr,
-        undiscountedPricePkr: subtotal,
+        undiscountedPricePkr: configuredPricePkr,
         featureLabels: complete ? buildFeatureLabels(selected) : []
       };
     }

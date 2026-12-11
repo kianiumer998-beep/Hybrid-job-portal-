@@ -1803,8 +1803,9 @@ export function getOccupiedSlotRangesForPlacement(
     .filter(
       (a) =>
         a.placement === placement &&
-        (a.status === 'active' || a.status === 'pending_approval' || a.status === 'pending') &&
-        a.paymentStatus !== 'Refunded' &&
+        String(a.status || '').toLowerCase() === 'active' &&
+        String(a.approvalStatus || '').toLowerCase() !== 'rejected' &&
+        String(a.paymentStatus || '').toLowerCase() !== 'refunded' &&
         a.scheduledStartAt &&
         a.scheduledEndAt
     )

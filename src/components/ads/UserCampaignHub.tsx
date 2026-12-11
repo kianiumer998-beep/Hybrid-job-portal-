@@ -2629,6 +2629,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 bannerAppearance={campaignConfig.bannerAppearance}
                 bannerBehavior={campaignConfig.bannerBehavior}
                 adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                feedCardAppearance={campaignConfig.feedCardAppearance}
+                feedInlineSettings={campaignConfig.feedInlineSettings}
               />
             </div>
           </div>

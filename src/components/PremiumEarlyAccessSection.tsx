@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Crown, LockKeyhole, ArrowRight, Building2, ChevronDown, Sparkles, MapPin, Bookmark, Send } from 'lucide-react';
 import { api } from '../services/api';
+import { ServiceAvailabilityNotice } from './common/ServiceAvailabilityNotice';
 import { retryWithBackoff, readEarlyAccessPublicLkg, writeEarlyAccessPublicLkg } from '../utils/portalResilience';
 
 export interface EarlyAccessJob {
@@ -210,6 +211,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
+      <ServiceAvailabilityNotice serviceId="early_access" location="featurePage" compact />
       <div className="overflow-hidden rounded-xl border border-emerald-500/40 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">

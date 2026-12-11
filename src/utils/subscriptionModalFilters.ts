@@ -338,6 +338,23 @@ export function matchesAllEnabledSubFilter(pkg: any, filter: AllEnabledSubFilter
   return getPackageCategories(pkg).has(filter);
 }
 
+/**
+ * Resolve the customer-facing package price from the authoritative pricing mode.
+ * Fixed/manual plans must prefer configuredPricePkr over stale legacy pricePkr.
+ * Catalog plans must prefer the server-computed pricePkr.
+ */
+export function resolveCommercialPackagePrice(pkg: any): number {
+  const fields = pkg?.pricingMode === 'catalog'
+    ? [pkg?.pricePkr, pkg?.displayPricePkr, pkg?.configuredPricePkr]
+    : [pkg?.configuredPricePkr, pkg?.displayPricePkr, pkg?.pricePkr];
+  for (const value of fields) {
+    if (value === undefined || value === null || value === '') continue;
+    const amount = Number(value);
+    if (Number.isFinite(amount) && amount >= 0) return Math.round(amount);
+  }
+  return 0;
+}
+
 export function deduplicateCommercialPackages(packages: any[]): any[] {
   const list = Array.isArray(packages) ? packages.filter(Boolean) : [];
   const seenIds = new Set<string>();
@@ -349,7 +366,7 @@ export function deduplicateCommercialPackages(packages: any[]): any[] {
       ? pkg.featureIds.map(String).filter((id: string) => id && id !== '__no_features__')
       : [];
     if (fids.length === 1) {
-      const price = Math.round(Number(pkg.pricePkr || 0));
+      const price = resolveCommercialPackagePrice(pkg);
       const days = Math.round(Number(pkg.durationDays || 30));
       explicitSingleFeatureKeys.add(`${fids[0]}::${price}::${days}`);
     }
@@ -362,7 +379,7 @@ export function deduplicateCommercialPackages(packages: any[]): any[] {
 
     if (pkg.isIndividualFeature && pkgId.startsWith('feature:')) {
       const fid = String(pkg.featureIds?.[0] || pkgId.slice('feature:'.length));
-      const price = Math.round(Number(pkg.pricePkr || 0));
+      const price = resolveCommercialPackagePrice(pkg);
       const days = Math.round(Number(pkg.durationDays || 30));
       if (explicitSingleFeatureKeys.has(`${fid}::${price}::${days}`)) {
         continue;
@@ -1178,10 +1195,7 @@ export function buildEligibleCommercialCatalog(
     .filter((p: any) => isCatalogPackageEligibleByPricing(p, pricingData))
     .map((p: any) => ({
       ...p,
-      pricePkr: Math.max(
-        0,
-        Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-      )
+      pricePkr: resolveCommercialPackagePrice(p)
     }))
     .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 
@@ -1249,8 +1263,10 @@ export function buildEligibleCommercialCatalog(
     const discountService = featureIds.length === 1 && featureIds[0] === 'early_access' ? 'earlyAccess' : 'subscriptions';
     const discountConfig = pricingData.paidServiceDiscounts;
     const serviceConfig = discountConfig?.services?.[discountService];
-    const originalPrice = Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0);
-    const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
+    const originalPrice = pkg.pricingMode === 'catalog'
+      ? Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0)
+      : resolveCommercialPackagePrice(pkg);
+    const legacyFinalPrice = Math.max(0, Math.min(originalPrice, resolveCommercialPackagePrice(pkg)));
     const legacyDiscount = originalPrice - legacyFinalPrice;
     const percent =
       discountConfig?.enabled === true && serviceConfig?.enabled === true

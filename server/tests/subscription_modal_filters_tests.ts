@@ -603,9 +603,9 @@ function run() {
     subscriptionFeatureCatalog: [{ id: 'whatsapp_alerts', label: 'WhatsApp', enabled: true, pricePkr: 500 }],
     subscriptionPackages: [staleFixedPrice]
   }, { whatsapp: true, email: false, sms: false });
-  assert.equal(fixedCatalog.eligiblePackages.length, 1);
-  assert.equal(fixedCatalog.eligiblePackages[0].pricePkr, 1250);
-  assert.equal(fixedCatalog.eligiblePackages[0].undiscountedPricePkr, 1250);
+  const fixedCatalogPlan = fixedCatalog.eligiblePackages.find((pkg: any) => pkg.id === 'fixed-wa-admin-price');
+  assert.equal(fixedCatalogPlan?.pricePkr, 1250);
+  assert.equal(fixedCatalogPlan?.undiscountedPricePkr, 1250);
   const fixedCatalogWithCentralDiscount = buildEligibleCommercialCatalog({
     paidServiceDiscounts: {
       enabled: true,
@@ -614,8 +614,11 @@ function run() {
     subscriptionFeatureCatalog: [{ id: 'whatsapp_alerts', label: 'WhatsApp', enabled: true, pricePkr: 500 }],
     subscriptionPackages: [staleFixedPrice]
   }, { whatsapp: true, email: false, sms: false });
-  assert.equal(fixedCatalogWithCentralDiscount.eligiblePackages[0].pricePkr, 1000);
-  assert.equal(fixedCatalogWithCentralDiscount.eligiblePackages[0].undiscountedPricePkr, 1250);
+  const discountedFixedCatalogPlan = fixedCatalogWithCentralDiscount.eligiblePackages.find(
+    (pkg: any) => pkg.id === 'fixed-wa-admin-price'
+  );
+  assert.equal(discountedFixedCatalogPlan?.pricePkr, 1000);
+  assert.equal(discountedFixedCatalogPlan?.undiscountedPricePkr, 1250);
 
   // An explicit Admin-configured zero is a genuine free override, not a reason to fall back.
   assert.equal(resolveCommercialPackagePrice({

@@ -625,7 +625,6 @@ export interface CountryOption {
 }
 
 export const SUPPORTED_COUNTRIES: CountryOption[] = [
-  { code: 'GL', name: 'Global / Worldwide', nameUrdu: 'تمام ممالک (گلوبل)', flag: '🌐', region: 'All', popular: true },
   { code: 'PK', name: 'Pakistan', nameUrdu: 'پاکستان', flag: '🇵🇰', region: 'Pakistan', popular: true },
   { code: 'SA', name: 'Saudi Arabia', nameUrdu: 'سعودی عرب', flag: '🇸🇦', region: 'Saudi Arabia', popular: true },
   { code: 'AE', name: 'United Arab Emirates', nameUrdu: 'متحدہ عرب امارات (UAE)', flag: '🇦🇪', region: 'UAE', popular: true },
@@ -638,4 +637,5 @@ export const SUPPORTED_COUNTRIES: CountryOption[] = [
   { code: 'CA', name: 'Canada', nameUrdu: 'کینیڈا', flag: '🇨🇦', region: 'Canada', popular: true },
   { code: 'AU', name: 'Australia', nameUrdu: 'آسٹریلیا', flag: '🇦🇺', region: 'Australia', popular: true },
   { code: 'DE', name: 'Germany', nameUrdu: 'جرمنی', flag: '🇩🇪', region: 'Europe', popular: true },
+  { code: 'GL', name: 'Global / Worldwide', nameUrdu: 'تمام ممالک (گلوبل)', flag: '🌐', region: 'All', popular: true }
 ];

@@ -1685,7 +1685,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 ))}
               </div>
               <div className="space-y-2">
-                {(['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as const).map((id) => (
+                {(['advertisements', 'ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as const).map((id) => (
                   <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" />
                 ))}
               </div>

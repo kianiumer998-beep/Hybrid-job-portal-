@@ -42,9 +42,9 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
 
   const aspectRatio = outputWidth / outputHeight;
   const cropSize = useMemo(() => {
-    const width = stageSize.width * cropScale;
+    const width = stageSize.width * (fitMode === 'smart-fill' ? 1 : cropScale);
     return { width, height: width / aspectRatio };
-  }, [stageSize.width, cropScale, aspectRatio]);
+  }, [stageSize.width, cropScale, aspectRatio, fitMode]);
 
   useEffect(() => {
     const node = stageRef.current;

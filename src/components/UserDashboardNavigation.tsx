@@ -443,7 +443,7 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
   }
 
   const NavContent = (
-    <div className={`flex flex-col h-full border-r overflow-y-auto w-[264px] sm:w-[276px] lg:w-64 rounded-r-2xl lg:rounded-none shadow-2xl lg:shadow-none ${variant === 'new' ? 'bg-slate-900 border-indigo-500/30' : 'bg-slate-950 border-slate-800'}`}>
+    <div className={`flex h-full min-h-0 flex-col overflow-hidden border-r w-[264px] sm:w-[276px] lg:w-64 rounded-r-2xl lg:rounded-none shadow-2xl lg:shadow-none ${variant === 'new' ? 'bg-slate-900 border-indigo-500/30' : 'bg-slate-950 border-slate-800'}`}>
       <div className="px-3 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shrink-0 shadow-sm shadow-emerald-950/40">
@@ -474,7 +474,7 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
         </div>
       </div>
 
-      <nav aria-label={variant === 'new' ? 'New dashboard menu' : 'Dashboard sections'} className="flex-1 px-2 py-2 space-y-0.5 overflow-y-auto overscroll-contain">
+      <nav aria-label={variant === 'new' ? 'New dashboard menu' : 'Dashboard sections'} className="min-h-0 flex-1 px-2 py-2 space-y-0.5 overflow-y-auto overscroll-contain">
         {variant === 'new' ? (
           <div className="space-y-0.5">
             {menuStructure.map((category) => {
@@ -615,7 +615,7 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
         )}
       </nav>
 
-      <div className="p-2.5 border-t border-slate-800 shrink-0">
+      <div className="shrink-0 border-t border-slate-800 bg-slate-950 p-2.5">
         <button type="button" onClick={onLogout} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer">
           <X className="w-3.5 h-3.5" />
           <span>Log Out</span>

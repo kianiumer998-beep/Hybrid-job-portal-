@@ -39,6 +39,7 @@ import { api } from '../services/api';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { computeAuthoritativeJobTierPricePkr } from '../utils/commercialCatalog';
 import { readAndCompressReceiptImage } from '../utils/imageCompression';
+import { ServiceAvailabilityNotice } from './common/ServiceAvailabilityNotice';
 import {
   computeCycleSelectionEstimate,
   computeWalletAutoRenewCoverage,
@@ -1676,6 +1677,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-2.5 sm:p-4 overflow-y-auto flex-1 space-y-2.5 sm:space-y-3">
+          {stage === 'categories' && pricingData?.availabilityNotices && (
+            <>
+              <div className="space-y-2">
+                {(['whatsapp_alerts', 'email_alerts', 'sms_alerts', 'early_access', 'premium_membership'] as const).map((id) => (
+                  <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="subscriptionAlerts" />
+                ))}
+              </div>
+              <div className="space-y-2">
+                {(['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as const).map((id) => (
+                  <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" />
+                ))}
+              </div>
+            </>
+          )}
           {/* Logged-in Account, Active Count & View Mode Switcher - Single Sleek Strip */}
           {currentUser?.id && stage !== 'activated' && !submittedTx && (
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs shrink-0">

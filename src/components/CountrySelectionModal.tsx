@@ -33,9 +33,14 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
   }, [isOpen]);
 
   const filteredCountries = useMemo(() => {
-    if (!searchQuery.trim()) return SUPPORTED_COUNTRIES;
+    // Reorder only this modal's display; keep the shared country catalog untouched.
+    const orderedCountries = [...SUPPORTED_COUNTRIES].sort((a, b) => {
+      const rank = (country: CountryOption) => country.code === 'GL' ? 0 : country.code === 'PK' ? 1 : 2;
+      return rank(a) - rank(b);
+    });
+    if (!searchQuery.trim()) return orderedCountries;
     const q = searchQuery.toLowerCase();
-    return SUPPORTED_COUNTRIES.filter(
+    return orderedCountries.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.nameUrdu.includes(q) ||

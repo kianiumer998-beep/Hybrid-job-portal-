@@ -233,7 +233,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
         <ServiceAvailabilityNotice serviceId="cv_builder" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
         <ServiceAvailabilityNotice serviceId="premium_membership" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
         <ServiceAvailabilityNotice serviceId="early_access" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNoticeGroup serviceIds={['ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card']} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNoticeGroup serviceIds={['ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card']} config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
       </div>
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">

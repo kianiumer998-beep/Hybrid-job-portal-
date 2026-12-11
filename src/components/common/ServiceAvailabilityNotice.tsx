@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { api } from '../../services/api';
 
 export type ServiceNoticeLocation = 'featurePage' | 'subscriptionAlerts' | 'allPackages';
 export const SERVICE_NOTICE_LABELS: Record<string, string> = {
@@ -17,7 +18,17 @@ export const ServiceAvailabilityNotice: React.FC<{
   serviceId: string;
   location: ServiceNoticeLocation;
   compact?: boolean;
-}> = ({ config, serviceId, location, compact = false }) => {
+}> = ({ config: suppliedConfig, serviceId, location, compact = false }) => {
+  const [loadedConfig, setLoadedConfig] = useState<any>(null);
+  useEffect(() => {
+    if (suppliedConfig) return;
+    let active = true;
+    api.pricing.get().then((result: any) => {
+      if (active && result?.success) setLoadedConfig(result.pricing?.availabilityNotices || null);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [suppliedConfig]);
+  const config = suppliedConfig || loadedConfig;
   const item = config?.services?.[serviceId];
   if (!item || item.locations?.[location] !== true) return null;
   const statusText: Record<string, string> = {

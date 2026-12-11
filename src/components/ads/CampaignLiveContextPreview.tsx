@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Advertisement,
@@ -64,6 +64,7 @@ export interface CampaignLiveContextPreviewProps {
   bannerDimensions?: CampaignCustomizationConfig['bannerDimensions'];
   bannerAppearance?: CampaignCustomizationConfig['bannerAppearance'];
   bannerBehavior?: CampaignCustomizationConfig['bannerBehavior'];
+  adOpportunityDisplay?: CampaignCustomizationConfig['adOpportunityDisplay'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -87,7 +88,8 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   placementCardSettings,
   bannerDimensions,
   bannerAppearance,
-  bannerBehavior
+  bannerBehavior,
+  adOpportunityDisplay
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -277,6 +279,14 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const renderActualAdComponent = (contextLabel: string) => {
+    if (isDismissedInPreview) {
+      return (
+        <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+          <span>Dismissed in preview.</span>
+          <button type="button" onClick={() => setIsDismissedInPreview(false)} className="text-emerald-400 underline font-semibold cursor-pointer">Restore</button>
+        </div>
+      );
+    }
     const previewAd = campaign as Advertisement;
     const currentPreviewPage = (activePreviewPage === 'all' ? 'jobs' : activePreviewPage) as AdTargetPage;
     const selectedImageLayout = isVisualPlacement
@@ -287,30 +297,35 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     // have their own responsive composition, instead of approximating their card.
     if (placement === 'top-header') {
       return (
+        <div className={highlightClass}>
         <TopBannerAd
           ads={[previewAd]}
           currentPage={currentPreviewPage}
           onAdClick={() => undefined}
-          showDemoCardIfEmpty={false}
+          showDemoCardIfEmpty
           suppressEmptyPlaceholder
           bannerDimensions={bannerDimensions}
           bannerAppearance={bannerAppearance}
           bannerBehavior={bannerBehavior}
+          adOpportunityDisplay={adOpportunityDisplay}
           imageLayout={selectedImageLayout}
           cardSettings={cardSettings || undefined}
           textLimits={textLimits}
           previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
           maxConcurrentSlots={1}
         />
+        </div>
       );
     }
 
     if (placement === 'promo-discount-banner') {
       return (
+        <div className={highlightClass}>
         <RotatingPromoBannersSection
           ads={[previewAd]}
           activeBanners={[]}
-          showAdOpportunity={false}
+          showAdOpportunity
+          adOpportunityDisplay={adOpportunityDisplay}
           maxConcurrentSlots={1}
           imageLayout={selectedImageLayout}
           cardSettings={cardSettings || undefined}
@@ -319,17 +334,20 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           textLimits={textLimits}
           previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
         />
+        </div>
       );
     }
 
     if (placement === 'dynamic-announcement-card') {
       return (
+        <div className={highlightClass}>
         <RotatingAnnouncementCardsSection
           activeCards={[]}
           paidAnnouncementAds={[previewAd]}
           showPromoDesktop={false}
           showPromoMobile={false}
-          showAdOpportunity={false}
+          showAdOpportunity
+          adOpportunityDisplay={adOpportunityDisplay}
           maxConcurrentSlots={1}
           imageLayout={selectedImageLayout}
           cardSettings={cardSettings || undefined}
@@ -338,6 +356,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           textLimits={textLimits}
           previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
         />
+        </div>
       );
     }
     if (isDismissedInPreview) {

@@ -133,6 +133,8 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const handlePreviewFrameLoad = (event: React.SyntheticEvent<HTMLIFrameElement>) => {
     const frameDocument = event.currentTarget.contentDocument;
     if (!frameDocument) return;
+    frameDocument.documentElement.className = document.documentElement.className;
+    frameDocument.body.className = document.body.className;
     frameDocument.documentElement.style.background = '#020617';
     frameDocument.body.style.margin = '0';
     frameDocument.body.style.minHeight = '100%';
@@ -1322,6 +1324,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         </div>
       </div>
 
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        Production placement renderer with saved responsive settings. The surrounding portal page is a representative context preview.
+      </p>
       <div className="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
         <iframe
           title={`HybridJobs ${deviceViewport} live campaign preview`}

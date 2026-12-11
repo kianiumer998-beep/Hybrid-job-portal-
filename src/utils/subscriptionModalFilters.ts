@@ -1160,15 +1160,17 @@ export function findActiveMatchForPackage(
  * aliases, while preserving a genuine zero when every available field is zero.
  */
 export function resolveCommercialPackagePrice(pkg: any): number {
+  // Catalog packages are priced from their enabled feature configuration;
+  // fixed packages are priced from the Admin's manual/configured amount.
+  // Do not let a stale legacy pricePkr override that authoritative fixed price.
   const candidates = pkg?.pricingMode === 'catalog'
     ? [pkg?.displayPricePkr, pkg?.pricePkr, pkg?.configuredPricePkr]
-    : [pkg?.pricePkr, pkg?.displayPricePkr, pkg?.configuredPricePkr];
+    : [pkg?.configuredPricePkr, pkg?.displayPricePkr, pkg?.pricePkr];
   const values = candidates
     .filter((value) => value !== null && value !== undefined && value !== '')
     .map((value) => Number(value))
     .filter((value) => Number.isFinite(value) && value >= 0);
-  const positive = values.find((value) => value > 0);
-  return Math.max(0, positive ?? values[0] ?? 0);
+  return Math.max(0, values[0] ?? 0);
 }
 
 export function buildEligibleCommercialCatalog(

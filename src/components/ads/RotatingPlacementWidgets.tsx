@@ -672,6 +672,7 @@ interface RotatingSidebarAdsProps {
   onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
@@ -687,7 +688,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   onAdClick,
   onPaidAdCta,
   onNavigateTab,
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectiveSidebarImageLayout = resolvePlacementImageLayout(
     imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
@@ -849,7 +851,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
           <div
             key={`${ad.id}-${idx}`}
             onClick={() => handleAction(ad)}
-            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
+            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
             className={`relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 ${sidebarCardSettings.contentMode === 'image-only' && sidebarCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5`}
           >
             {showSidebarImage && (

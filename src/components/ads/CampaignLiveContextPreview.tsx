@@ -17,6 +17,7 @@ import {
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
 import { TopBannerAd } from './TopBannerAd';
 import { InlineFeedAd } from './InlineFeedAd';
+import { PopupAdModal } from './PopupAdModal';
 import { ToastNotificationAd } from './ToastNotificationAd';
 import { RotatingPromoBannersSection, RotatingAnnouncementCardsSection, RotatingSidebarAds } from './RotatingPlacementWidgets';
 import { getCampaignImageSpec } from './campaignImageSpecs';
@@ -69,6 +70,8 @@ export interface CampaignLiveContextPreviewProps {
   adOpportunityDisplay?: CampaignCustomizationConfig['adOpportunityDisplay'];
   feedCardAppearance?: CampaignCustomizationConfig['feedCardAppearance'];
   feedInlineSettings?: CampaignCustomizationConfig['feedInlineSettings'];
+  popupSettings?: CampaignCustomizationConfig['popupSettings'];
+  popupAppearance?: CampaignCustomizationConfig['popupAppearance'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -95,7 +98,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   bannerBehavior,
   adOpportunityDisplay,
   feedCardAppearance,
-  feedInlineSettings
+  feedInlineSettings,
+  popupSettings,
+  popupAppearance
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -365,6 +370,26 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             onPaidAdCta={() => undefined}
             textLimits={textLimits}
             previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          />
+        </div>
+      );
+    }
+
+    if (placement === 'popup-modal') {
+      return (
+        <div className={highlightClass}>
+          <PopupAdModal
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            popupSettings={popupSettings}
+            isEnabled
+            showAdOpportunity
+            popupAppearance={popupAppearance}
+            imageLayout={selectedImageLayout}
+            onAdClick={() => undefined}
+            adOpportunityDisplay={adOpportunityDisplay}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
           />
         </div>
       );

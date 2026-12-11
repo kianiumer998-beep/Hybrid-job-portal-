@@ -1980,8 +1980,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       {/* 5. GRANULAR DATE RANGE EDIT MODAL                                         */}
       {/* ========================================================================= */}
       {editingDateAd && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 max-w-md w-full shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-purple-400" />
@@ -2009,22 +2009,45 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 <input
                   type="datetime-local"
                   value={editStartDate}
-                  onChange={(e) => setEditStartDate(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
+                  onChange={(e) => {
+                    setEditStartDate(e.target.value);
+                    setEditEndDate(getPackageEndInput(editingDateAd, e.target.value));
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
                 />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-400 block mb-1">
-                  Granular End Date &amp; Time:
+                  Package End Date &amp; Time (automatic):
                 </label>
                 <input
                   type="datetime-local"
                   value={editEndDate}
-                  onChange={(e) => setEditEndDate(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
+                  readOnly
+                  aria-readonly="true"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-emerald-200 font-mono text-xs cursor-not-allowed"
                 />
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Based on purchased duration: {editingDateAd.durationDisplay || `${editingDateAd.durationValue || 1} ${editingDateAd.durationUnit || 'days'}`}.
+                </p>
               </div>
+              {(() => {
+                const placementOption = campaignConfig.placementOptions.find((option) => option.id === editingDateAd.placement);
+                const nextAvailable = findNextAvailableCampaignStart(
+                  ads,
+                  editingDateAd,
+                  Number(placementOption?.maxConcurrentSlots || 1)
+                );
+                return (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/80 p-2.5">
+                    <div className="text-[10px] uppercase tracking-wide text-slate-500 font-bold">Next available slot · {Number(placementOption?.maxConcurrentSlots || 1)} concurrent</div>
+                    <div className="text-xs font-bold text-emerald-300 mt-1">
+                      {nextAvailable === null ? 'No safe slot can be calculated. Check active campaigns with missing end dates.' : new Date(nextAvailable).toLocaleString()}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-end space-x-2 pt-2">

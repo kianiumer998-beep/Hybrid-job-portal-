@@ -95,6 +95,7 @@ interface UserDashboardNavigationProps {
   quickActions?: Array<{ id: string; label: string; icon: string; destination: string; enabled: boolean; mobile: boolean; desktop: boolean }>;
   userIdentity?: string;
   quickActionsOnly?: boolean;
+  showLogout?: boolean;
 }
 
 export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = ({
@@ -116,7 +117,8 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
   variant = 'professional',
   quickActions = [],
   userIdentity = '',
-  quickActionsOnly = false
+  quickActionsOnly = false,
+  showLogout = false
 }) => {
   const [expandedCategory, setExpandedCategory] = useState<string | null>('dashboard');
   const drawerContentRef = useRef<HTMLDivElement | null>(null);
@@ -380,6 +382,15 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
             </div>
           </div>
         )}
+        {showLogout && (
+          <div className="mx-auto max-w-7xl px-2 pb-2 sm:px-4">
+            <button type="button" onClick={onLogout}
+              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Log Out</span>
+            </button>
+          </div>
+        )}
       {/* Admin-configured fixed quick actions. */}
       <nav aria-label="Classic New mobile quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-slate-950/95 backdrop-blur supports-[backdrop-filter]:bg-slate-950/85 pb-[env(safe-area-inset-bottom)]">
         <div className={"mx-auto grid max-w-xl px-1 " + (quickActions.filter(item => item.enabled && item.mobile).length >= 4 ? "grid-cols-5" : "grid-cols-3")}>
@@ -630,6 +641,13 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
         </div>
       </>}
 
+      {quickActionsOnly && showLogout && (
+        <button type="button" onClick={onLogout}
+          className="fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-500/30 bg-slate-950/95 px-3 py-2 text-xs font-bold text-rose-300 shadow-xl backdrop-blur transition-colors hover:bg-rose-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 lg:bottom-4">
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Log Out</span>
+        </button>
+      )}
       {/* Mobile quick navigation: frequent destinations only; full menu remains in the drawer. */}
       <nav aria-label="Mobile quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-slate-950/95 backdrop-blur supports-[backdrop-filter]:bg-slate-950/85 pb-[env(safe-area-inset-bottom)]">
         <div className={"mx-auto grid max-w-xl px-1 " + (quickActions.filter(item => item.enabled && item.mobile).length >= 4 ? "grid-cols-5" : "grid-cols-3")}>

@@ -27,6 +27,7 @@ import {
   matchesDurationFilter
 } from '../../utils/subscriptionModalFilters';
 import { AutoRenewDropdownPanel, AutoRenewTriggerButton } from './AutoRenewDropdownPanel';
+import { ServiceAvailabilityNotice } from '../common/ServiceAvailabilityNotice';
 
 interface AlertsAndSubscriptionsViewProps {
   currentUser?: UserAccount | null;
@@ -220,6 +221,11 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
       aria-label="Subscription and SMS Alerts"
       className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white space-y-3.5 shadow-xl"
     >
+      <div className="space-y-2">
+        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" location="featurePage" compact />
+        <ServiceAvailabilityNotice serviceId="email_alerts" location="featurePage" compact />
+        <ServiceAvailabilityNotice serviceId="sms_alerts" location="featurePage" compact />
+      </div>
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">
         <div className="min-w-0">

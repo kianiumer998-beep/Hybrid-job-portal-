@@ -448,8 +448,8 @@ export const ADMIN_NAVIGATION_MODULES: AdminNavModuleDefinition[] = [
   },
   {
     id: 'cv-settings',
-    classicCategory: 'payments',
-    proCategory: 'finance-payments',
+    classicCategory: 'ads',
+    proCategory: 'ads-campaigns',
     label: 'CV Management & Entitlements',
     description: 'Manage CV designs, package quotas, export permissions, watermark and subscription CV benefits.',
     urdu: 'سی وی مینجمنٹ',
@@ -771,11 +771,10 @@ export function resolveModuleBadge(
 export const CLASSIC_CATEGORY_MODULE_ORDER: Record<AdminCategory, AdminCanonicalTabId[]> = {
   jobs: ['jobs-ads-control-center', 'jobs', 'pending', 'add-job', 'ai-enhancer'],
   scraper: ['scraper'],
-  ads: ['campaign-center', 'advertisements', 'landing-customizer'],
+  ads: ['campaign-center', 'advertisements', 'landing-customizer', 'cv-settings'],
   payments: [
     'pricing-controller',
     'subscription-studio',
-    'cv-settings',
     'admin-payment-methods',
     'payment-proofs',
     'fee-management',

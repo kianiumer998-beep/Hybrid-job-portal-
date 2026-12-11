@@ -2631,6 +2631,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                 feedCardAppearance={campaignConfig.feedCardAppearance}
                 feedInlineSettings={campaignConfig.feedInlineSettings}
+                popupSettings={campaignConfig.popupSettings}
+                popupAppearance={campaignConfig.popupAppearance}
               />
             </div>
           </div>

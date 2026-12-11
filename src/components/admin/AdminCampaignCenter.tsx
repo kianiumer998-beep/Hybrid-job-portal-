@@ -110,6 +110,90 @@ export function getCampaignDynamicStatus(ad: Advertisement): DynamicCampaignStat
   return 'Active';
 }
 
+function toLocalDateTimeInput(value?: string): string {
+  const date = value ? new Date(value.replace(' ', 'T')) : new Date();
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function addPackageDuration(startMs: number, unit: string, value: number): number {
+  const date = new Date(startMs);
+  switch (String(unit || 'days').toLowerCase()) {
+    case 'hours':
+      date.setTime(startMs + value * 60 * 60 * 1000);
+      break;
+    case 'weeks':
+      date.setTime(startMs + value * 7 * 24 * 60 * 60 * 1000);
+      break;
+    case 'months':
+      date.setUTCMonth(date.getUTCMonth() + value);
+      break;
+    default:
+      date.setTime(startMs + value * 24 * 60 * 60 * 1000);
+      break;
+  }
+  return date.getTime();
+}
+
+function findNextAvailableCampaignStart(
+  ads: Advertisement[],
+  campaign: Advertisement,
+  maxSlots: number,
+  nowMs = Date.now()
+): number | null {
+  const capacity = Number.isInteger(maxSlots) && maxSlots > 0 ? Math.min(50, maxSlots) : 1;
+  const unit = campaign.durationUnit || 'days';
+  const rawValue = Number(campaign.durationValue || 1);
+  const durationValue = Number.isFinite(rawValue) && rawValue > 0 ? rawValue : 1;
+  const occupied = (ads || [])
+    .filter((ad) =>
+      ad.id !== campaign.id &&
+      ad.placement === campaign.placement &&
+      String(ad.status || '').toLowerCase() === 'active' &&
+      String(ad.approvalStatus || '').toLowerCase() !== 'rejected' &&
+      String(ad.paymentStatus || '').toLowerCase() !== 'refunded'
+    )
+    .map((ad) => {
+      const start = ad.scheduledStartAt || (ad as any).startDate;
+      const end = ad.scheduledEndAt || (ad as any).endDate;
+      const parsedStart = start ? new Date(String(start).replace(' ', 'T')).getTime() : Number.NEGATIVE_INFINITY;
+      const parsedEnd = end ? new Date(String(end).replace(' ', 'T')).getTime() : Number.POSITIVE_INFINITY;
+      return { startMs: Number.isFinite(parsedStart) ? parsedStart : Number.NEGATIVE_INFINITY, endMs: Number.isFinite(parsedEnd) ? parsedEnd : Number.POSITIVE_INFINITY };
+    })
+    .filter((range) => range.startMs < range.endMs);
+
+  let candidateStart = nowMs;
+  for (let attempt = 0; attempt <= occupied.length + 1; attempt += 1) {
+    const candidateEnd = addPackageDuration(candidateStart, unit, durationValue);
+    if (!Number.isFinite(candidateEnd) || candidateEnd <= candidateStart) return null;
+    const events: Array<{ at: number; delta: number }> = [
+      { at: candidateStart, delta: 1 },
+      { at: candidateEnd, delta: -1 }
+    ];
+    for (const range of occupied) {
+      const overlapStart = Math.max(candidateStart, range.startMs);
+      const overlapEnd = Math.min(candidateEnd, range.endMs);
+      if (overlapStart < overlapEnd) {
+        events.push({ at: overlapStart, delta: 1 }, { at: overlapEnd, delta: -1 });
+      }
+    }
+    events.sort((a, b) => a.at - b.at || a.delta - b.delta);
+    let concurrent = 0;
+    let fits = true;
+    for (const event of events) {
+      concurrent += event.delta;
+      if (concurrent > capacity) { fits = false; break; }
+    }
+    if (fits) return candidateStart;
+    const overlapping = occupied.filter((range) => candidateStart < range.endMs && candidateEnd > range.startMs);
+    const nextStart = Math.min(...overlapping.map((range) => range.endMs));
+    if (!Number.isFinite(nextStart) || nextStart <= candidateStart) return null;
+    candidateStart = nextStart;
+  }
+  return null;
+}
+
 export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   ads,
   isLoading = false,
@@ -201,41 +285,40 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     });
   };
 
+  const getPackageEndInput = (ad: Advertisement, startInput: string) => {
+    const startMs = new Date(startInput).getTime();
+    if (!Number.isFinite(startMs)) return '';
+    const value = Number(ad.durationValue || 1);
+    const endMs = addPackageDuration(startMs, ad.durationUnit || 'days', Number.isFinite(value) && value > 0 ? value : 1);
+    return Number.isFinite(endMs) ? toLocalDateTimeInput(new Date(endMs).toISOString()) : '';
+  };
+
   const handleOpenDateModal = (ad: Advertisement) => {
     if (!canManageCampaignOperations) return;
     setEditingDateAd(ad);
-    setEditStartDate(
-      ad.scheduledStartAt
-        ? ad.scheduledStartAt.slice(0, 16).replace(' ', 'T')
-        : new Date().toISOString().slice(0, 16)
-    );
-    setEditEndDate(
-      ad.scheduledEndAt
-        ? ad.scheduledEndAt.slice(0, 16).replace(' ', 'T')
-        : new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16)
-    );
+    const startInput = toLocalDateTimeInput(ad.scheduledStartAt);
+    const resolvedStart = startInput || toLocalDateTimeInput();
+    setEditStartDate(resolvedStart);
+    setEditEndDate(getPackageEndInput(ad, resolvedStart));
   };
 
   const handleSaveDateRange = () => {
     if (!canManageCampaignOperations || !editingDateAd) return;
-
     const startMs = new Date(editStartDate).getTime();
-    const endMs = new Date(editEndDate).getTime();
+    const calculatedEndInput = getPackageEndInput(editingDateAd, editStartDate);
+    const endMs = new Date(calculatedEndInput).getTime();
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-      alert('Please enter a valid campaign start and end date.');
+      alert('Please enter a valid campaign start date and time. The package duration could not be calculated.');
       return;
     }
     if (endMs <= startMs) {
-      alert('Campaign end date and time must be later than the start date and time.');
+      alert('The selected package duration produced an invalid end date. Please review the package settings.');
       return;
     }
-
-    const cleanStart = editStartDate.replace('T', ' ');
-    const cleanEnd = editEndDate.replace('T', ' ');
     onUpdateAd({
       ...editingDateAd,
-      scheduledStartAt: cleanStart,
-      scheduledEndAt: cleanEnd
+      scheduledStartAt: new Date(startMs).toISOString(),
+      scheduledEndAt: new Date(endMs).toISOString()
     });
     setEditingDateAd(null);
   };

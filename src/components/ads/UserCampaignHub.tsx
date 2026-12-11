@@ -35,7 +35,7 @@ import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { getCampaignImageSpec } from './campaignImageSpecs';
 import { CampaignImageCropper } from './CampaignImageCropper';
 import { WalletDepositModal, AttachedDepositPlan } from './WalletDepositModal';
-import { ServiceAvailabilityNotice } from '../common/ServiceAvailabilityNotice';
+import { ServiceAvailabilityNotice, ServiceAvailabilityNoticeGroup } from '../common/ServiceAvailabilityNotice';
 import { 
   Megaphone, 
   Plus, 
@@ -876,6 +876,11 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   return (
     <div className="space-y-5 text-white">
       <ServiceAvailabilityNotice serviceId="advertisements" location="featurePage" compact />
+      <ServiceAvailabilityNoticeGroup
+        serviceIds={['ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card']}
+        location="featurePage"
+        compact
+      />
       {/* Clean Executive Header & Wallet Strip */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

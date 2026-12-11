@@ -2625,6 +2625,9 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 textLimits={campaignConfig.textLimits}
                 placementImageLayouts={campaignConfig.placementImageLayouts}
                 placementCardSettings={campaignConfig.placementCardSettings}
+                bannerDimensions={campaignConfig.bannerDimensions}
+                bannerAppearance={campaignConfig.bannerAppearance}
+                bannerBehavior={campaignConfig.bannerBehavior}
               />
             </div>
           </div>

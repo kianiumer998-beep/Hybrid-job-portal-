@@ -9,6 +9,7 @@ import { api } from '../services/api';
 import { User, Building2, Briefcase, Plus, MessageSquare, Send, CheckCircle2, AlertCircle, Clock, ShieldCheck, Sparkles, RefreshCw, X, CreditCard, DollarSign, Calendar, History, Receipt, Lock, Key, FileText, Edit3, Megaphone, Pin, MapPin, Flame, Zap, Crown, Star, ArrowRight, Bookmark, ThumbsUp, Globe, Wallet, Check, Upload, Info, Bell, LayoutDashboard, Menu, Search, ChevronDown } from 'lucide-react';
 import { PublicPaymentSettings, PublicPaymentMethodConfig } from '../types/adminPayment';
 import { JobSeoPreviewModal } from './common/JobSeoPreviewModal';
+import { ServiceAvailabilityNotice } from './common/ServiceAvailabilityNotice';
 
 import { UserDashboardNavigation } from './UserDashboardNavigation';
 import { DashboardSummaryCards } from './dashboard/DashboardSummaryCards';
@@ -5004,6 +5005,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
       {/* TAB 4: POST NEW JOB FORM */}
       {activeTab === 'post-job' && (
+        <div className="max-w-4xl space-y-2">
+          <ServiceAvailabilityNotice serviceId="job_posting" location="featurePage" compact />
         <form onSubmit={handleJobSubmitInitiate} className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3.5 sm:p-8 space-y-4 sm:space-y-6 text-white max-w-4xl shadow-2xl">
           <div className="border-b border-slate-800 pb-3 sm:pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
             <div>
@@ -5825,6 +5828,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </span>
           </button>
         </form>
+        </div>
       )}
 
       {/* TAB 3: MY SUBMITTED JOBS */}

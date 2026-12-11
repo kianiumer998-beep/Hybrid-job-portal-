@@ -627,24 +627,23 @@ export const UserDashboardNavigation: React.FC<UserDashboardNavigationProps> = (
 
   return (
     <>
-      {!quickActionsOnly && <>
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:block fixed left-0 top-0 bottom-0 z-20">
-          {NavContent}
-        </aside>
-        {/* Mobile Drawer is portaled to body so CV Builder and other page wrappers
-            cannot clip its bottom action/footer through overflow or stacking contexts. */}
-        {typeof document !== 'undefined' && createPortal(
+      {!quickActionsOnly && typeof document !== 'undefined' && createPortal(
+        <>
+          {/* Keep both responsive navigation surfaces outside page-specific wrappers.
+              CV Builder can then never clip the menu footer on mobile or desktop. */}
+          <aside className="hidden lg:block fixed left-0 top-0 bottom-0 z-20">
+            {NavContent}
+          </aside>
           <div role="dialog" aria-modal="true" aria-label="Dashboard navigation" aria-hidden={!isOpen} className={`lg:hidden fixed inset-0 z-[100] transition-all duration-200 ${isOpen ? 'visible' : 'invisible pointer-events-none'}`}>
             <button type="button" aria-label="Close dashboard navigation" tabIndex={isOpen ? 0 : -1}
               className={`absolute inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
             <div ref={drawerContentRef} tabIndex={-1} className={`absolute left-0 top-0 bottom-0 h-[100dvh] max-h-[100dvh] transition-transform duration-300 transform ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
               {NavContent}
             </div>
-          </div>,
-          document.body
-        )}
-      </>}
+          </div>
+        </>,
+        document.body
+      )}
 
       {quickActionsOnly && showLogout && (
         <button type="button" onClick={onLogout}

@@ -2343,6 +2343,17 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           <span>Upload</span>
                           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
                         </label>
+                        {formImageUrl.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => { setCropSource(formImageUrl.trim()); setFormErrorNotice(null); }}
+                            className="px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            title="Reopen image editor for the currently selected placement"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>Edit Image</span>
+                          </button>
+                        )}
                       </div>
                       {campaignImageSpec && (
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 px-0.5">

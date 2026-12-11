@@ -36,6 +36,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
   const [cropScale, setCropScale] = useState(0.88);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [quality, setQuality] = useState(0.84);
+  const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
+  const [imageError, setImageError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const aspectRatio = outputWidth / outputHeight;
@@ -56,13 +58,15 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
   }, [aspectRatio]);
 
   const baseScale = imageSize.width && imageSize.height
-    ? Math.max(cropSize.width / imageSize.width, cropSize.height / imageSize.height)
+    ? (fitMode === 'contain'
+      ? Math.min(cropSize.width / imageSize.width, cropSize.height / imageSize.height)
+      : Math.max(cropSize.width / imageSize.width, cropSize.height / imageSize.height))
     : 1;
   const scale = baseScale * zoom;
   const renderedWidth = imageSize.width * scale;
   const renderedHeight = imageSize.height * scale;
-  const maxX = Math.max(0, (renderedWidth - cropSize.width) / 2);
-  const maxY = Math.max(0, (renderedHeight - cropSize.height) / 2);
+  const maxX = fitMode === 'contain' ? 0 : Math.max(0, (renderedWidth - cropSize.width) / 2);
+  const maxY = fitMode === 'contain' ? 0 : Math.max(0, (renderedHeight - cropSize.height) / 2);
   const safeOffset = {
     x: Math.max(-maxX, Math.min(maxX, offset.x)),
     y: Math.max(-maxY, Math.min(maxY, offset.y))
@@ -105,21 +109,30 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
     if (!image || !image.naturalWidth || !image.naturalHeight || !scale) return;
     setBusy(true);
     try {
-      const left = (cropSize.width - renderedWidth) / 2 + safeOffset.x;
-      const top = (cropSize.height - renderedHeight) / 2 + safeOffset.y;
-      const sx = Math.max(0, -left / scale);
-      const sy = Math.max(0, -top / scale);
-      const sw = Math.min(image.naturalWidth - sx, cropSize.width / scale);
-      const sh = Math.min(image.naturalHeight - sy, cropSize.height / scale);
       const canvas = document.createElement('canvas');
       canvas.width = outputWidth;
       canvas.height = outputHeight;
       const ctx = canvas.getContext('2d');
-      if (!ctx || sw <= 0 || sh <= 0) throw new Error('Unable to crop this image.');
-      ctx.drawImage(image, sx, sy, sw, sh, 0, 0, outputWidth, outputHeight);
+      if (!ctx) throw new Error('Unable to prepare the image editor.');
+      if (fitMode === 'contain') {
+        const outputScale = Math.min(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight);
+        const drawWidth = image.naturalWidth * outputScale;
+        const drawHeight = image.naturalHeight * outputScale;
+        ctx.clearRect(0, 0, outputWidth, outputHeight);
+        ctx.drawImage(image, (outputWidth - drawWidth) / 2, (outputHeight - drawHeight) / 2, drawWidth, drawHeight);
+      } else {
+        const left = (cropSize.width - renderedWidth) / 2 + safeOffset.x;
+        const top = (cropSize.height - renderedHeight) / 2 + safeOffset.y;
+        const sx = Math.max(0, -left / scale);
+        const sy = Math.max(0, -top / scale);
+        const sw = Math.min(image.naturalWidth - sx, cropSize.width / scale);
+        const sh = Math.min(image.naturalHeight - sy, cropSize.height / scale);
+        if (sw <= 0 || sh <= 0) throw new Error('The selected crop is outside the image.');
+        ctx.drawImage(image, sx, sy, sw, sh, 0, 0, outputWidth, outputHeight);
+      }
       onApply(canvas.toDataURL('image/webp', quality));
     } catch {
-      onCancel();
+      setImageError('This image could not be exported. If it is an external URL, please re-upload the original image to enable editing.');
     } finally {
       setBusy(false);
     }
@@ -153,9 +166,11 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
             <img
               ref={imageRef}
               src={source}
+              crossOrigin="anonymous"
               alt={`${placementLabel} crop preview`}
               draggable={false}
-              onLoad={(event) => setImageSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+              onLoad={(event) => { setImageError(''); setImageSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }); }}
+              onError={() => setImageError('This image cannot be loaded for editing. Please re-upload the original image file.')} 
               className="pointer-events-none absolute max-w-none select-none"
               style={{
                 width: renderedWidth,
@@ -194,15 +209,20 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
           </div>
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-bold text-slate-300">Image display:</span>
+          <button type="button" onClick={() => { setFitMode('contain'); setZoom(1); setOffset({ x: 0, y: 0 }); }} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'contain' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Auto Fit · Full Image</button>
+          <button type="button" onClick={() => setFitMode('cover')} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'cover' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Crop to Fill</button>
+        </div>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block min-w-0">
             <span className="mb-1 flex justify-between text-xs font-bold text-slate-300"><span>Zoom</span><span>{Math.round(zoom * 100)}%</span></span>
             <input aria-label="Image zoom" type="range" min="1" max="3" step="0.05" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="w-full accent-emerald-400" />
           </label>
-          <label className="block min-w-0">
+          {fitMode === 'cover' && <label className="block min-w-0">
             <span className="mb-1 flex justify-between text-xs font-bold text-slate-300"><span>Crop frame width</span><span>{Math.round(cropScale * 100)}%</span></span>
             <input aria-label="Crop frame width" type="range" min="0.55" max="1" step="0.01" value={cropScale} onChange={(event) => setCropScale(Number(event.target.value))} className="w-full accent-emerald-400" />
-          </label>
+          </label>}
           <label className="block min-w-0 sm:col-span-2">
             <span className="mb-1 flex justify-between text-xs font-bold text-slate-300"><span>Image compression / quality</span><span>{Math.round(quality * 100)}%</span></span>
             <input aria-label="Image output quality" type="range" min="0.55" max="0.95" step="0.05" value={quality} onChange={(event) => setQuality(Number(event.target.value))} className="w-full accent-emerald-400" />
@@ -210,8 +230,9 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
           </label>
         </div>
 
+        {imageError && <p role="alert" className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{imageError}</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onClick={() => { setZoom(1); setCropScale(0.88); setOffset({ x: 0, y: 0 }); setQuality(0.84); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300">Reset adjustments</button>
+          <button type="button" onClick={() => { setZoom(1); setCropScale(0.88); setOffset({ x: 0, y: 0 }); setQuality(0.84); setFitMode('cover'); setImageError(''); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300">Reset adjustments</button>
           <div className="flex gap-2">
             <button type="button" onClick={onCancel} className="rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300">Cancel</button>
             <button type="button" disabled={busy || !imageSize.width} onClick={applyCrop} className="rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{busy ? 'Applying...' : 'Apply Crop'}</button>

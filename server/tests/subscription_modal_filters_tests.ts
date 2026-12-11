@@ -21,7 +21,9 @@ import {
   matchesJobTierPackage,
   matchesMembershipSubOption,
   resolveInitialModalTarget,
-  resolveModalChannelAvailability
+  resolveModalChannelAvailability,
+  resolveCommercialPackagePrice,
+  buildEligibleCommercialCatalog
 } from '../../src/utils/subscriptionModalFilters';
 import type { UserAccount } from '../../src/types/job';
 
@@ -582,6 +584,44 @@ function run() {
   assert.equal(resolvedLines.includes('Priority inbox delivery'), true);
   assert.equal(resolvedLines.includes('120 Email alerts / month'), false);
   assert.equal(resolvedLines.includes('30-day active validity'), false);
+
+  // 17. Fixed/manual plans must use the Admin-configured price, not stale legacy zero.
+  const staleFixedPrice = {
+    id: 'fixed-wa-admin-price',
+    name: 'WhatsApp Admin Fixed Plan',
+    pricingMode: 'fixed',
+    configuredPricePkr: 1250,
+    displayPricePkr: 1250,
+    pricePkr: 0,
+    undiscountedPricePkr: 0,
+    durationDays: 30,
+    featureIds: ['whatsapp_alerts'],
+    enabled: true
+  };
+  assert.equal(resolveCommercialPackagePrice(staleFixedPrice), 1250);
+  const fixedCatalog = buildEligibleCommercialCatalog({
+    subscriptionFeatureCatalog: [{ id: 'whatsapp_alerts', label: 'WhatsApp', enabled: true, pricePkr: 500 }],
+    subscriptionPackages: [staleFixedPrice]
+  }, { whatsapp: true, email: false, sms: false });
+  assert.equal(fixedCatalog.eligiblePackages.length, 1);
+  assert.equal(fixedCatalog.eligiblePackages[0].pricePkr, 1250);
+  assert.equal(fixedCatalog.eligiblePackages[0].undiscountedPricePkr, 1250);
+
+  // An explicit Admin-configured zero is a genuine free override, not a reason to fall back.
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'fixed',
+    configuredPricePkr: 0,
+    displayPricePkr: 950,
+    pricePkr: 950
+  }), 0);
+
+  // Catalog packages retain their computed catalog price even if another field is zero.
+  assert.equal(resolveCommercialPackagePrice({
+    pricingMode: 'catalog',
+    pricePkr: 375,
+    displayPricePkr: 0,
+    configuredPricePkr: 0
+  }), 375);
 
   console.log('subscription_modal_filters_tests passed');
 }

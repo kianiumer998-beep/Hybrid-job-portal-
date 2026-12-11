@@ -14,6 +14,8 @@ import {
   resolvePlacementCardSettings
 } from '../../types/ad';
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
+import { TopBannerAd } from './TopBannerAd';
+import { RotatingPromoBannersSection, RotatingAnnouncementCardsSection } from './RotatingPlacementWidgets';
 import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   Smartphone,
@@ -58,6 +60,9 @@ export interface CampaignLiveContextPreviewProps {
   textLimits?: CampaignCustomizationConfig['textLimits'];
   placementImageLayouts?: CampaignCustomizationConfig['placementImageLayouts'];
   placementCardSettings?: CampaignCustomizationConfig['placementCardSettings'];
+  bannerDimensions?: CampaignCustomizationConfig['bannerDimensions'];
+  bannerAppearance?: CampaignCustomizationConfig['bannerAppearance'];
+  bannerBehavior?: CampaignCustomizationConfig['bannerBehavior'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -78,7 +83,10 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   onSelectPreviewPage,
   textLimits,
   placementImageLayouts,
-  placementCardSettings
+  placementCardSettings,
+  bannerDimensions,
+  bannerAppearance,
+  bannerBehavior
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -246,6 +254,69 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const renderActualAdComponent = (contextLabel: string) => {
+    const previewAd = campaign as Advertisement;
+    const currentPreviewPage = (activePreviewPage === 'all' ? 'jobs' : activePreviewPage) as AdTargetPage;
+    const selectedImageLayout = isVisualPlacement
+      ? resolvePlacementImageLayout(placementImageLayouts, placement as PlacementImageLayoutKey)
+      : undefined;
+
+    // Use the same production renderer for the placements whose live components
+    // have their own responsive composition, instead of approximating their card.
+    if (placement === 'top-header') {
+      return (
+        <TopBannerAd
+          ads={[previewAd]}
+          currentPage={currentPreviewPage}
+          onAdClick={() => undefined}
+          showDemoCardIfEmpty={false}
+          suppressEmptyPlaceholder
+          bannerDimensions={bannerDimensions}
+          bannerAppearance={bannerAppearance}
+          bannerBehavior={bannerBehavior}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          maxConcurrentSlots={1}
+        />
+      );
+    }
+
+    if (placement === 'promo-discount-banner') {
+      return (
+        <RotatingPromoBannersSection
+          ads={[previewAd]}
+          activeBanners={[]}
+          showAdOpportunity={false}
+          maxConcurrentSlots={1}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          onPaidAdCta={() => undefined}
+          onPromoBannerCta={() => undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+        />
+      );
+    }
+
+    if (placement === 'dynamic-announcement-card') {
+      return (
+        <RotatingAnnouncementCardsSection
+          activeCards={[]}
+          paidAnnouncementAds={[previewAd]}
+          showPromoDesktop={false}
+          showPromoMobile={false}
+          showAdOpportunity={false}
+          maxConcurrentSlots={1}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          onPaidAdCta={() => undefined}
+          onAdDestination={() => undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+        />
+      );
+    }
     if (isDismissedInPreview) {
       return (
         <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center gap-2">

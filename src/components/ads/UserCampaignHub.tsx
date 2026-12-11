@@ -2330,30 +2330,32 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       <label className="text-xs font-semibold text-slate-300">
                         Banner Image URL {requiresCampaignImage ? '*' : '(Disabled for Text Only)'}
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <input
                           type="text"
                           value={formImageUrl}
                           onChange={(e) => setFormImageUrl(e.target.value)}
                           placeholder="https://... or upload PNG/JPG/WebP"
-                          className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-w-0 flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
-                        <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Upload</span>
-                          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
-                        </label>
-                        {formImageUrl.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => { setCropSource(formImageUrl.trim()); setFormErrorNotice(null); }}
-                            className="px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                            title="Reopen image editor for the currently selected placement"
-                          >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            <span>Edit Image</span>
-                          </button>
-                        )}
+                        <div className="flex w-full min-w-0 gap-2 sm:w-auto sm:shrink-0">
+                          <label className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700 cursor-pointer whitespace-nowrap sm:flex-none">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
+                          </label>
+                          {formImageUrl.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => { setCropSource(formImageUrl.trim()); setFormErrorNotice(null); }}
+                              className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 whitespace-nowrap hover:bg-emerald-500/20 sm:flex-none"
+                              title="Reopen image editor for the currently selected placement"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              <span>Edit Image</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {campaignImageSpec && (
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 px-0.5">

@@ -5462,6 +5462,7 @@ export default function App() {
         onOpenCountryModal={() => setShowCountryModal(true)}
         dashboardMenuOpen={dashboardMenuOpen}
         onToggleDashboardMenu={() => setDashboardMenuOpen(value => !value)}
+        onOpenDashboardMenu={() => setDashboardMenuOpen(true)}
         belowHeaderSlot={belowNavbarSlot}
       />
 

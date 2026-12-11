@@ -1182,8 +1182,8 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
       {/* 1. CAMPAIGN SUBMISSION DETAILS & VERIFIED SUBMITTER PROFILE MODAL         */}
       {/* ========================================================================= */}
       {detailsAd && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/85 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-3 bg-slate-950/85 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 max-w-2xl w-full max-h-[92vh] overflow-y-auto space-y-3 shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
               <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-black text-white truncate">
@@ -1202,8 +1202,28 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+            <section className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 space-y-2">
+              <div className="text-[10px] uppercase tracking-wider font-black text-slate-400">Campaign timeline</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div><span className="block text-slate-500">Submitted</span><strong className="text-slate-200">{detailsAd.createdAt || 'Not recorded'}</strong></div>
+                {detailsAd.approvalStatus === 'Approved' ? (
+                  <>
+                    <div><span className="block text-emerald-400">Accepted</span><strong className="text-slate-200">{detailsAd.approvedAt || 'Not recorded'}</strong></div>
+                    <div><span className="block text-slate-500">Start</span><strong className="text-slate-200">{detailsAd.scheduledStartAt || 'Not set'}</strong></div>
+                    <div><span className="block text-slate-500">End</span><strong className="text-slate-200">{detailsAd.scheduledEndAt || 'Not set'}</strong></div>
+                  </>
+                ) : detailsAd.approvalStatus === 'Rejected' ? (
+                  <div><span className="block text-rose-400">Rejected</span><strong className="text-slate-200">{detailsAd.rejectedAt || 'Not recorded'}</strong></div>
+                ) : (
+                  <div><span className="block text-amber-400">Review</span><strong className="text-slate-200">Awaiting decision</strong></div>
+                )}
+              </div>
+              {detailsAd.approvalStatus === 'Rejected' && detailsAd.rejectionReason && (
+                <p className="text-[11px] text-rose-300 border-t border-slate-800 pt-2">Reason: {detailsAd.rejectionReason}</p>
+              )}
+            </section>
+            <div className="grid grid-cols-2 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Campaign Title</span>
                 <div className="text-white font-bold mt-0.5">
                   {detailsAd.title || detailsAd.headline}
@@ -1228,7 +1248,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                   {detailsAd.paymentStatus || 'Not specified'}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 sm:col-span-2">
+              <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 sm:col-span-2">
                 <span className="text-[10px] text-slate-500 uppercase font-bold">Target Pages</span>
                 <div className="text-white font-bold mt-0.5">
                   {(detailsAd.targetPages || []).map(getPageDisplayName).join(', ') || 'Not specified'}
@@ -1271,12 +1291,12 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                 <img
                   src={detailsAd.imageUrl}
                   alt="Submitted campaign creative"
-                  className="max-h-56 max-w-full rounded-lg object-contain mx-auto"
+                  className="max-h-40 sm:max-h-48 max-w-full rounded-lg object-contain mx-auto"
                 />
               </div>
             )}
 
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-1.5">
               <h4 className="text-xs font-black text-white uppercase tracking-wider">
                 Advertiser Profile
               </h4>

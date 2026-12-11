@@ -39,6 +39,7 @@ interface PopupAdModalProps {
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   textLimits?: CampaignCustomizationConfig['textLimits'];
   cardSettings?: PlacementCardSettings;
+  previewMode?: boolean;
 }
 
 const DEFAULT_POPUP_SETTINGS: PopupDisplaySettings = {
@@ -62,7 +63,8 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   onNavigateTab,
   adOpportunityDisplay,
   textLimits,
-  cardSettings
+  cardSettings,
+  previewMode = false
 }) => {
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'popup-modal': imageLayout } : { 'popup-modal': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['popup-modal'] },
@@ -86,6 +88,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   const [dismissedSessionIds, setDismissedSessionIds] = useState<string[]>(() => {
+    if (previewMode) return [];
     try {
       const saved = sessionStorage.getItem('hybrid_dismissed_popup_ads');
       return saved ? JSON.parse(saved) : [];
@@ -192,7 +195,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
     // Record dismissed in session
     const updated = Array.from(new Set([...dismissedSessionIds, adId]));
     setDismissedSessionIds(updated);
-    try {
+    if (!previewMode) try {
       sessionStorage.setItem('hybrid_dismissed_popup_ads', JSON.stringify(updated));
     } catch (e) {
       console.error(e);

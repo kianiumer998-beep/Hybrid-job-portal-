@@ -385,6 +385,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             isEnabled
             showAdOpportunity
             popupAppearance={popupAppearance}
+            previewMode
             imageLayout={selectedImageLayout}
             onAdClick={() => undefined}
             adOpportunityDisplay={adOpportunityDisplay}

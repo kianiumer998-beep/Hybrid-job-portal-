@@ -57,6 +57,7 @@ interface TopBannerAdProps {
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
   cardSettings?: PlacementCardSettings;
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const TopBannerAd: React.FC<TopBannerAdProps> = ({
@@ -78,20 +79,25 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
   textLimits,
-  cardSettings
+  cardSettings,
+  previewViewport
 }) => {
   const topCardSettings = resolvePlacementCardSettings({ 'top-header': cardSettings }, 'top-header');
   const showTopCardText = topCardSettings.contentMode !== 'image-only';
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 640 : false);
+  const [isMobile, setIsMobile] = useState<boolean>(() => previewViewport ? previewViewport === 'mobile' : typeof window !== 'undefined' ? window.innerWidth < 640 : false);
 
   useEffect(() => {
+    if (previewViewport) {
+      setIsMobile(previewViewport === 'mobile');
+      return;
+    }
     const handleResize = () => setIsMobile(window.innerWidth < 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [previewViewport]);
 
   // Demo fallback ad if no active banner is available
   const demoBannerAd: Advertisement = useMemo(() => ({

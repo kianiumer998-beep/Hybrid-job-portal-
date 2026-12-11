@@ -33,6 +33,7 @@ import {
 import { UserAccount } from '../../types/job';
 import { CampaignLiveContextPreview } from './CampaignLiveContextPreview';
 import { getCampaignImageSpec } from './campaignImageSpecs';
+import { CampaignImageCropper } from './CampaignImageCropper';
 import { WalletDepositModal, AttachedDepositPlan } from './WalletDepositModal';
 import { 
   Megaphone, 
@@ -262,6 +263,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
   const [formHeadline, setFormHeadline] = useState<string>('');
   const [formBodyText, setFormBodyText] = useState<string>('');
   const [formImageUrl, setFormImageUrl] = useState<string>('');
+  const [cropSource, setCropSource] = useState<string | null>(null);
   const [formImageDimensions, setFormImageDimensions] = useState<{ width: number; height: number } | null>(null);
   const [formCtaText, setFormCtaText] = useState<string>('Learn More');
   const [formCtaUrl, setFormCtaUrl] = useState<string>('#jobs');
@@ -543,7 +545,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
     const readAsDataUrl = (blob: Blob) => {
       const reader = new FileReader();
       reader.onload = (event) => {
-        if (event.target?.result) setFormImageUrl(event.target.result as string);
+        if (event.target?.result) setCropSource(event.target.result as string);
       };
       reader.onerror = () => {
         const msg = 'Campaign image could not be read. Please choose the image again.';
@@ -2328,19 +2330,32 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                       <label className="text-xs font-semibold text-slate-300">
                         Banner Image URL {requiresCampaignImage ? '*' : '(Disabled for Text Only)'}
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <input
                           type="text"
                           value={formImageUrl}
                           onChange={(e) => setFormImageUrl(e.target.value)}
                           placeholder="https://... or upload PNG/JPG/WebP"
-                          className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-w-0 flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
-                        <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Upload</span>
-                          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
-                        </label>
+                        <div className="flex w-full min-w-0 gap-2 sm:w-auto sm:shrink-0">
+                          <label className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700 cursor-pointer whitespace-nowrap sm:flex-none">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
+                          </label>
+                          {formImageUrl.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => { setCropSource(formImageUrl.trim()); setFormErrorNotice(null); }}
+                              className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 whitespace-nowrap hover:bg-emerald-500/20 sm:flex-none"
+                              title="Reopen image editor for the currently selected placement"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              <span>Edit Image</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {campaignImageSpec && (
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 px-0.5">
@@ -2610,6 +2625,14 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 textLimits={campaignConfig.textLimits}
                 placementImageLayouts={campaignConfig.placementImageLayouts}
                 placementCardSettings={campaignConfig.placementCardSettings}
+                bannerDimensions={campaignConfig.bannerDimensions}
+                bannerAppearance={campaignConfig.bannerAppearance}
+                bannerBehavior={campaignConfig.bannerBehavior}
+                adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
+                feedCardAppearance={campaignConfig.feedCardAppearance}
+                feedInlineSettings={campaignConfig.feedInlineSettings}
+                popupSettings={campaignConfig.popupSettings}
+                popupAppearance={campaignConfig.popupAppearance}
               />
             </div>
           </div>
@@ -2894,6 +2917,17 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {cropSource && (
+        <CampaignImageCropper
+          source={cropSource}
+          placementLabel={campaignImageSpec?.label || getPlacementDisplayName(formPlacement)}
+          outputWidth={campaignImageSpec?.width || 1200}
+          outputHeight={campaignImageSpec?.height || 600}
+          onCancel={() => { setFormImageUrl(cropSource); setCropSource(null); }}
+          onApply={(croppedImage) => { setFormImageUrl(croppedImage); setCropSource(null); }}
+        />
       )}
 
       {/* ========================================================================= */}

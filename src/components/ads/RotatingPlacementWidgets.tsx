@@ -40,6 +40,7 @@ interface RotatingPaidPromoAdsProps {
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = ({
@@ -55,7 +56,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   onPromoBannerCta,
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectivePromoImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
@@ -157,10 +159,11 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseLeave={() => setIsPaused(false)}
     >
       {showPromoCategoryCta && promoCtaPosition === 'top' && renderPromoOpportunityRow()}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
-          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-white/20`}
+          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col items-start justify-between gap-3 border border-white/20 h-full`}
         >
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
@@ -187,9 +190,10 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
           </button>
         </div>
       ))}
+      </div>
 
       {visiblePaidAds.length > 0 && (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
           {visiblePaidAds.map((ad) => {
             const hasImage = showPromoImage && Boolean(ad.imageUrl);
             const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');
@@ -216,7 +220,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
             return (
               <div
                 key={ad.id}
-                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
+                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
                 className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
@@ -284,7 +288,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
           })}
 
           {totalPaid > visibleCount && (
-            <div className="flex items-center justify-end gap-2 pt-0.5">
+            <div className="col-span-full flex items-center justify-end gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => setCurrentIndex((prev) => (prev - stepSize + totalPaid) % totalPaid)}
@@ -330,6 +334,7 @@ interface RotatingAnnouncementCardsSectionProps {
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCardsSectionProps> = ({
@@ -348,7 +353,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   onAdDestination,
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectiveAnnouncementLayout = resolvePlacementImageLayout(
     imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
@@ -538,7 +544,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           return (
             <div
               key={`${ad.id}-${idx}`}
-              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
+              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
               className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
             >
               {showAnnouncementImage && (
@@ -666,6 +672,7 @@ interface RotatingSidebarAdsProps {
   onPaidAdCta?: (ad: Advertisement) => void;
   onNavigateTab?: (tab: 'jobs' | 'cv' | 'alerts' | 'dashboard') => void;
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
@@ -681,7 +688,8 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   onAdClick,
   onPaidAdCta,
   onNavigateTab,
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectiveSidebarImageLayout = resolvePlacementImageLayout(
     imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
@@ -843,7 +851,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
           <div
             key={`${ad.id}-${idx}`}
             onClick={() => handleAction(ad)}
-            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
+            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
             className={`relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 ${sidebarCardSettings.contentMode === 'image-only' && sidebarCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5`}
           >
             {showSidebarImage && (

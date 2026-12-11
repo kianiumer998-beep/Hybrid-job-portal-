@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Advertisement,
   AdPlacement,
@@ -14,6 +15,11 @@ import {
   resolvePlacementCardSettings
 } from '../../types/ad';
 import { PlacementBackgroundLayer, PlacementImageBox, getPlacementContentRowClass, getSplitContainerVars } from './PlacementImageFrame';
+import { TopBannerAd } from './TopBannerAd';
+import { InlineFeedAd } from './InlineFeedAd';
+import { PopupAdModal } from './PopupAdModal';
+import { ToastNotificationAd } from './ToastNotificationAd';
+import { RotatingPromoBannersSection, RotatingAnnouncementCardsSection, RotatingSidebarAds } from './RotatingPlacementWidgets';
 import { getCampaignImageSpec } from './campaignImageSpecs';
 import {
   Smartphone,
@@ -33,7 +39,9 @@ import {
   Megaphone,
   Eye,
   Lock,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 
 export interface CampaignLiveContextPreviewProps {
@@ -56,6 +64,14 @@ export interface CampaignLiveContextPreviewProps {
   textLimits?: CampaignCustomizationConfig['textLimits'];
   placementImageLayouts?: CampaignCustomizationConfig['placementImageLayouts'];
   placementCardSettings?: CampaignCustomizationConfig['placementCardSettings'];
+  bannerDimensions?: CampaignCustomizationConfig['bannerDimensions'];
+  bannerAppearance?: CampaignCustomizationConfig['bannerAppearance'];
+  bannerBehavior?: CampaignCustomizationConfig['bannerBehavior'];
+  adOpportunityDisplay?: CampaignCustomizationConfig['adOpportunityDisplay'];
+  feedCardAppearance?: CampaignCustomizationConfig['feedCardAppearance'];
+  feedInlineSettings?: CampaignCustomizationConfig['feedInlineSettings'];
+  popupSettings?: CampaignCustomizationConfig['popupSettings'];
+  popupAppearance?: CampaignCustomizationConfig['popupAppearance'];
 }
 
 export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProps> = ({
@@ -76,7 +92,15 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   onSelectPreviewPage,
   textLimits,
   placementImageLayouts,
-  placementCardSettings
+  placementCardSettings,
+  bannerDimensions,
+  bannerAppearance,
+  bannerBehavior,
+  adOpportunityDisplay,
+  feedCardAppearance,
+  feedInlineSettings,
+  popupSettings,
+  popupAppearance
 }) => {
   const rawHeadline = campaign?.headline ?? propHeadline ?? '';
   const rawBodyText = campaign?.bodyText ?? propBodyText ?? '';
@@ -99,10 +123,35 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const smsAudience = campaign?.smsAudience ?? propSmsAudience ?? 'All Registered Users';
 
   const [deviceViewport, setDeviceViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [isFullScreenPreview, setIsFullScreenPreview] = useState(false);
   const [isHighlightOn, setIsHighlightOn] = useState<boolean>(true);
   const [isDismissedInPreview, setIsDismissedInPreview] = useState<boolean>(false);
   const [failedImageUrl, setFailedImageUrl] = useState<string>('');
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
+  const [previewPortalTarget, setPreviewPortalTarget] = useState<HTMLElement | null>(null);
+  const previewFrameWidth = deviceViewport === 'mobile' ? 360 : deviceViewport === 'tablet' ? 768 : 1280;
+  const handlePreviewFrameLoad = (event: React.SyntheticEvent<HTMLIFrameElement>) => {
+    const frameDocument = event.currentTarget.contentDocument;
+    if (!frameDocument) return;
+    frameDocument.documentElement.className = document.documentElement.className;
+    frameDocument.body.className = document.body.className;
+    frameDocument.documentElement.style.background = '#020617';
+    frameDocument.body.style.margin = '0';
+    frameDocument.body.style.minHeight = '100%';
+    frameDocument.body.style.background = '#020617';
+    Array.from(document.head.querySelectorAll('link[rel="stylesheet"], style')).forEach((node) => {
+      frameDocument.head.appendChild(node.cloneNode(true));
+    });
+    const resetStyle = frameDocument.createElement('style');
+    resetStyle.textContent = 'html,body{margin:0;min-height:100%;background:#020617}body{overflow-x:hidden}';
+    frameDocument.head.appendChild(resetStyle);
+    const portalRoot = frameDocument.createElement('div');
+    portalRoot.id = 'campaign-live-preview-root';
+    portalRoot.style.width = '100%';
+    portalRoot.style.minHeight = '100vh';
+    frameDocument.body.appendChild(portalRoot);
+    setPreviewPortalTarget(portalRoot);
+  };
 
   useEffect(() => {
     setIsDismissedInPreview(false);
@@ -243,423 +292,174 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const renderActualAdComponent = (contextLabel: string) => {
+    // Define shared render state before any placement-specific early return.
+    // The production-renderer branches below use this value too.
+    const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
     if (isDismissedInPreview) {
       return (
         <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center gap-2">
           <span>Dismissed in preview.</span>
-          <button
-            type="button"
-            onClick={() => setIsDismissedInPreview(false)}
-            className="text-emerald-400 underline font-semibold cursor-pointer"
-          >
-            Restore
-          </button>
+          <button type="button" onClick={() => setIsDismissedInPreview(false)} className="text-emerald-400 underline font-semibold cursor-pointer">Restore</button>
         </div>
       );
     }
+    const previewAd = campaign as Advertisement;
+    const currentPreviewPage = (activePreviewPage === 'all' ? 'jobs' : activePreviewPage) as AdTargetPage;
+    const selectedImageLayout = isVisualPlacement
+      ? resolvePlacementImageLayout(placementImageLayouts, placement as PlacementImageLayoutKey)
+      : undefined;
 
-    const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
-    const isPreviewMobile = deviceViewport === 'mobile';
-
-    // Use the exact Admin-saved image layout resolver and shared media frame
-    // for every image-based paid placement. Mini-bar and SMS remain text-only.
-    const imagePlacementKeys: PlacementImageLayoutKey[] = [
-      'top-header', 'feed-inline', 'popup-modal', 'toast-float',
-      'sidebar', 'promo-discount-banner', 'dynamic-announcement-card'
-    ];
-    if (imagePlacementKeys.includes(placement as PlacementImageLayoutKey)) {
-      const imagePlacement = placement as PlacementImageLayoutKey;
-      const imageLayout = resolvePlacementImageLayout(placementImageLayouts, imagePlacement);
-      const imageSlotActive = imageLayout.enabled && imageLayout.layoutMode !== 'hidden' && cardSettings?.contentMode !== 'text-only';
-      const showImage = hasRenderableImage && imageSlotActive;
-      const showText = cardSettings?.contentMode !== 'image-only';
-      const isImageOnly = cardSettings?.contentMode === 'image-only';
-      const isFullBleed = cardSettings?.imageFrameMode === 'full-bleed';
-      const isBackgroundLayout = imageLayout.layoutMode === 'background';
-      const effectiveCardLayout = isImageOnly && !isBackgroundLayout
-        ? { ...imageLayout, layoutMode: 'top' as const }
-        : imageLayout;
-      const isTopLayout = effectiveCardLayout.layoutMode === 'top';
-      const isSideSplit = !isBackgroundLayout && !isTopLayout && effectiveCardLayout.layoutMode !== 'hidden';
-      const spec = getCampaignImageSpec(placement);
-
-      const cardPaddingClass = isImageOnly && isFullBleed
-        ? 'p-0'
-        : placement === 'top-header'
-        ? (isPreviewMobile ? 'p-2.5' : 'p-3')
-        : (isPreviewMobile ? 'p-3' : 'p-4');
-
-      const cardSurfaceClass = placement === 'promo-discount-banner' && theme === 'indigo'
-        ? 'bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 border-white/20 text-white'
-        : themeStyle.bannerBg;
-
-      const cardWidthClass = placement === 'popup-modal'
-        ? (isPreviewMobile ? 'max-w-[330px] mx-auto w-full' : 'max-w-md mx-auto w-full')
-        : placement === 'toast-float'
-        ? (isPreviewMobile ? 'max-w-[290px] ml-auto w-full' : 'max-w-xs ml-auto w-full')
-        : 'w-full';
-
-      const imagePlaceholder = !hasRenderableImage && imageSlotActive && !isBackgroundLayout ? (
-        <div
-          style={
-            isSideSplit
-              ? {
-                  width: `${Math.min(70, Math.max(15, Math.round(Number(effectiveCardLayout.imagePercent) || 25)))}%`,
-                  flexBasis: `${Math.min(70, Math.max(15, Math.round(Number(effectiveCardLayout.imagePercent) || 25)))}%`
-                }
-              : undefined
-          }
-          className={`shrink-0 rounded-lg border border-dashed border-white/25 bg-slate-950/45 flex flex-col items-center justify-center text-center px-2 py-3 ${
-            isImageOnly
-              ? (placement === 'top-header' ? 'min-h-[72px]' : 'min-h-[120px]')
-              : (isSideSplit ? 'min-h-[64px]' : 'min-h-[84px] w-full')
-          }`}
-        >
-          <ImageIcon className="w-4 h-4 text-slate-300/80 mb-1" />
-          <span className="text-[10px] font-semibold text-slate-200/90 leading-tight">
-            {isImageOnly ? 'Image-Only Ad Preview' : 'Image Slot'}
-          </span>
-          {spec && (
-            <span className="text-[9px] text-slate-400 font-mono mt-0.5">
-              {spec.width}×{spec.height} ({spec.aspectRatio})
-            </span>
-          )}
-        </div>
-      ) : null;
-
-      const content = showText ? (
-        <div className="relative z-10 flex-1 min-w-0 space-y-1.5 text-left">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className={`text-[10px] font-bold ${placement === 'promo-discount-banner' && theme === 'indigo' ? 'text-amber-200' : themeStyle.badgeText}`}>
-              {badgeText || 'Sponsored Campaign'}
-            </span>
-            <span className="text-[10px] text-slate-300/80">Sponsored · {contextLabel}</span>
-          </div>
-          <h4 className={`${isPreviewMobile ? 'text-xs' : 'text-sm'} font-bold text-white leading-snug break-words`}>
-            {headline || 'Enter your campaign headline'}
-          </h4>
-          {(bodyText || !headline) && (
-            <p className={`${isPreviewMobile ? 'text-[11px]' : 'text-xs'} text-slate-200/90 leading-relaxed line-clamp-2 break-words`}>
-              {bodyText || 'Your campaign description appears here.'}
-            </p>
-          )}
-          <div className="pt-0.5">
-            <button
-              type="button"
-              onClick={handleSimulateClick}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                placement === 'promo-discount-banner' && theme === 'indigo'
-                  ? 'bg-white text-slate-950 hover:bg-slate-100'
-                  : themeStyle.btnBg
-              }`}
-            >
-              <span>{ctaText || 'Learn More'}</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      ) : null;
-
-      return (
-        <div
-          id={`ad-live-preview-${placement}`}
-          className={`group relative isolate overflow-hidden rounded-xl border ${cardPaddingClass} ${cardWidthClass} shadow-lg transition-all ${cardSurfaceClass} ${highlightClass}`}
-          style={{ ...getSplitContainerVars(effectiveCardLayout.imagePercent), minHeight: previewMinHeight || undefined }}
-        >
-          {isBackgroundLayout && showImage && (
-            <PlacementBackgroundLayer imageUrl={imageUrl} alt={headline || 'Campaign image'} layout={effectiveCardLayout} />
-          )}
-          {isBackgroundLayout || effectiveCardLayout.layoutMode === 'hidden' ? (
-            content || (
-              <div className="relative z-10 min-h-[96px] flex items-center justify-center text-center p-3">
-                <span className="text-[11px] font-medium text-slate-300">
-                  {hasRenderableImage ? '' : 'Upload an image to preview background banner'}
-                </span>
-              </div>
-            )
-          ) : isTopLayout ? (
-            <div className={`relative z-10 flex flex-col ${isImageOnly ? 'gap-0' : 'gap-2.5'}`}>
-              {showImage ? (
-                <PlacementImageBox
-                  imageUrl={imageUrl}
-                  alt={headline || 'Campaign image'}
-                  placement={imagePlacement}
-                  layout={effectiveCardLayout}
-                  frameMode={cardSettings?.imageFrameMode}
-                  bleedInsetPx={isImageOnly && isFullBleed ? 0 : 12}
-                  roundedClass={isImageOnly && isFullBleed ? 'rounded-none' : 'rounded-lg'}
-                  className={isImageOnly ? 'w-full' : ''}
-                />
-              ) : imagePlaceholder}
-              {content}
-            </div>
-          ) : (
-            <div className={`relative z-10 ${getPlacementContentRowClass(effectiveCardLayout.layoutMode, isPreviewMobile ? 'gap-2.5' : 'gap-3', 'items-center')}`}>
-              {showImage ? (
-                <PlacementImageBox
-                  imageUrl={imageUrl}
-                  alt={headline || 'Campaign image'}
-                  placement={imagePlacement}
-                  layout={effectiveCardLayout}
-                  frameMode={cardSettings?.imageFrameMode}
-                  bleedInsetPx={isImageOnly && isFullBleed ? 0 : 12}
-                  roundedClass="rounded-lg"
-                />
-              ) : imagePlaceholder}
-              {content}
-            </div>
-          )}
-          {dismissable && (
-            <button
-              type="button"
-              onClick={() => setIsDismissedInPreview(true)}
-              className="absolute right-2 top-2 z-20 p-1 rounded-md bg-black/40 text-slate-200 hover:text-white cursor-pointer"
-              aria-label="Dismiss campaign preview"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      );
-    }
-
-    // 1. TOP HEADER BANNER
+    // Use the same production renderer for the placements whose live components
+    // have their own responsive composition, instead of approximating their card.
     if (placement === 'top-header') {
       return (
-        <div
-          id="ad-live-preview-top-header"
-          className={`rounded-xl border p-3.5 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0 flex-1">
-              {renderAdGraphic('w-11 h-11 rounded-lg object-contain bg-slate-950/30 border border-white/10 shrink-0')}
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-2 text-[11px] text-slate-300">
-                  <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{contextLabel}</span>
-                </div>
-                <h4 className="text-xs sm:text-sm font-bold text-white leading-snug">
-                  {headline || 'Enter your campaign headline'}
-                </h4>
-                <p className="text-[11px] text-slate-300 line-clamp-1">
-                  {bodyText || 'Your campaign description appears concisely below the headline.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-              <button
-                type="button"
-                onClick={handleSimulateClick}
-                className={`px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
-              >
-                <span>{ctaText || 'Learn More'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              {dismissable && (
-                <button
-                  type="button"
-                  onClick={() => setIsDismissedInPreview(true)}
-                  className="p-1.5 rounded-lg bg-black/25 hover:bg-black/45 text-slate-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Dismiss preview banner"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
+        <div className={highlightClass}>
+        <TopBannerAd
+          ads={[previewAd]}
+          currentPage={currentPreviewPage}
+          onAdClick={() => undefined}
+          showDemoCardIfEmpty
+          suppressEmptyPlaceholder
+          bannerDimensions={bannerDimensions}
+          bannerAppearance={bannerAppearance}
+          bannerBehavior={bannerBehavior}
+          adOpportunityDisplay={adOpportunityDisplay}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          maxConcurrentSlots={1}
+        />
         </div>
       );
     }
 
-    // 2. INLINE FEED CARD
     if (placement === 'feed-inline') {
-      const feedCard = resolvePlacementCardSettings(placementCardSettings, 'feed-inline');
-      const feedImageLayout = resolvePlacementImageLayout(placementImageLayouts, 'feed-inline');
-      const previewImageEnabled = hasRenderableImage && feedImageLayout.enabled && feedImageLayout.layoutMode !== 'hidden' && feedCard.contentMode !== 'text-only';
-      const previewImageOnly = feedCard.contentMode === 'image-only';
-      const previewFullBleed = feedCard.imageFrameMode === 'full-bleed';
-      if (previewImageOnly && !previewImageEnabled) return null;
-      if (previewImageOnly) {
-        return (
-          <div id="ad-live-preview-feed-inline" className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}>
-            {renderAdGraphic(`block w-full ${previewFullBleed ? 'h-auto rounded-none' : 'h-48 rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'}`)}
-          </div>
-        );
-      }
+      const feedRule = adOpportunityDisplay?.adPlacements?.['feed-inline'];
+      const showEachCardCta = feedRule?.enabled !== false && Boolean(
+        feedRule && (feedRule.displayMode === 'each_card' || (feedRule.displayMode === 'manual' && feedRule.showOnEachCard))
+      );
       return (
-        <div
-          id="ad-live-preview-feed-inline"
-          className={`rounded-xl border shadow-lg overflow-hidden transition-all ${previewFullBleed ? 'p-0' : 'p-4'} ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className={`flex flex-col sm:flex-row ${previewFullBleed ? 'gap-0' : 'gap-3.5'} items-start`}>
-            {previewImageEnabled &&
-              renderAdGraphic(`w-full sm:w-32 h-24 ${previewFullBleed ? 'rounded-none' : 'rounded-lg'} object-contain bg-slate-950/30 ${previewFullBleed ? '' : 'border border-white/10'} shrink-0`)}
-            <div className={`flex-1 min-w-0 space-y-1.5 ${previewFullBleed ? 'p-4' : ''}`}>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Employer'}</span>
-                <span className="text-slate-400">Sponsored · {contextLabel}</span>
-              </div>
-              <h4 className="text-sm font-bold text-white leading-snug">
-                {headline || 'Featured Hiring or Training Opportunity'}
-              </h4>
-              <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
-                {bodyText || 'Inline details appear seamlessly between job cards in the main feed.'}
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-white/10 gap-2">
-                <span className="text-[11px] text-slate-400 font-mono truncate">{ctaUrl || '#jobs'}</span>
-                <button
-                  type="button"
-                  onClick={handleSimulateClick}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
-                >
-                  <span>{ctaText || 'Apply Now'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
+        <div className={highlightClass}>
+          <InlineFeedAd
+            ad={previewAd}
+            onAdClick={() => undefined}
+            bannerDimensions={bannerDimensions}
+            feedCardAppearance={feedCardAppearance}
+            feedInlineSettings={feedInlineSettings}
+            imageLayout={selectedImageLayout}
+            onPaidAdCta={() => undefined}
+            showEachCardCta={showEachCardCta}
+            withinCardCtaPosition={feedRule?.withinCardCtaPosition || 'inline_heading'}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
+            previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          />
         </div>
       );
     }
 
-    // 3. FLOATING TOAST NOTIFICATION
-    if (placement === 'toast-float') {
-      return (
-        <div
-          id="ad-live-preview-toast"
-          className={`rounded-xl border p-3.5 shadow-xl transition-all max-w-sm ml-auto ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5 text-white/80" />
-              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Instant Alert'}</span>
-              <span className="text-slate-400">· Corner Toast</span>
-            </div>
-            {dismissable && (
-              <button
-                type="button"
-                onClick={() => setIsDismissedInPreview(true)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-                aria-label="Dismiss toast preview"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-          <h5 className="text-xs font-bold text-white mt-1.5 leading-snug">
-            {headline || 'Instant Job Opportunity Notification'}
-          </h5>
-          <p className="text-[11px] text-slate-300 line-clamp-2 mt-0.5">
-            {bodyText || 'Compact notification shown in the bottom-right corner.'}
-          </p>
-          <div className="mt-2.5 pt-2 border-t border-white/10 flex justify-end">
-            <button
-              type="button"
-              onClick={handleSimulateClick}
-              className={`px-3 py-1 rounded-lg text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${themeStyle.btnBg}`}
-            >
-              <span>{ctaText || 'Check Now'}</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // 4. CENTERED POPUP MODAL
-    if (placement === 'popup-modal') {
-      return (
-        <div
-          id="ad-live-preview-popup"
-          className={`rounded-2xl border p-5 shadow-2xl max-w-md mx-auto my-2 transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className="flex justify-between items-center mb-3">
-            <div className="text-[11px] text-slate-300">
-              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Special Announcement'}</span>
-              <span className="text-slate-400"> · Centered Popup</span>
-            </div>
-            {dismissable && (
-              <button
-                type="button"
-                onClick={() => setIsDismissedInPreview(true)}
-                className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-slate-300 cursor-pointer"
-                aria-label="Close popup preview"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {hasRenderableImage &&
-            renderAdGraphic('w-full h-32 rounded-xl object-contain bg-slate-950/30 border border-white/10 mb-3.5')}
-
-          <div className="space-y-1.5 text-center">
-            <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
-              {headline || 'Special Announcement Title'}
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              {bodyText || 'Centered lightbox modal visible when visitors open selected pages.'}
-            </p>
-          </div>
-
-          <div className="mt-4 space-y-2">
-            <button
-              type="button"
-              onClick={handleSimulateClick}
-              className={`w-full py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer ${themeStyle.btnBg}`}
-            >
-              <span>{ctaText || 'Claim Opportunity'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            {dismissable && (
-              <button
-                type="button"
-                onClick={() => setIsDismissedInPreview(true)}
-                className="w-full py-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
-              >
-                Dismiss
-              </button>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    // 5. SIDEBAR CARD
     if (placement === 'sidebar') {
       return (
-        <div
-          id="ad-live-preview-sidebar"
-          className={`rounded-xl border p-3.5 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className="space-y-2">
-            <div className="text-[11px] text-slate-300 flex items-center justify-between">
-              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Sponsored Service'}</span>
-              <span className="text-slate-400">Sidebar</span>
-            </div>
-            {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
-            <h5 className="text-xs font-bold text-white leading-snug">
-              {headline || 'Career Acceleration Service'}
-            </h5>
-            <p className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
-              {bodyText || 'Displayed neatly beside search filters on desktop & tablet views.'}
-            </p>
-            <button
-              type="button"
-              onClick={handleSimulateClick}
-              className={`w-full py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 cursor-pointer ${themeStyle.btnBg}`}
-            >
-              <span>{ctaText || 'Learn More'}</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
+        <div className={highlightClass}>
+          <RotatingSidebarAds
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            isEnabled
+            maxConcurrentSlots={1}
+            showAdOpportunity
+            adOpportunityDisplay={adOpportunityDisplay}
+            imageLayout={selectedImageLayout}
+            cardSettings={cardSettings || undefined}
+            onAdClick={() => undefined}
+            onPaidAdCta={() => undefined}
+            textLimits={textLimits}
+            previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+          />
         </div>
       );
     }
 
+    if (placement === 'popup-modal') {
+      return (
+        <div className={highlightClass}>
+          <PopupAdModal
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            popupSettings={popupSettings}
+            isEnabled
+            showAdOpportunity
+            popupAppearance={popupAppearance}
+            previewMode
+            imageLayout={selectedImageLayout}
+            onAdClick={() => undefined}
+            adOpportunityDisplay={adOpportunityDisplay}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
+          />
+        </div>
+      );
+    }
+
+    if (placement === 'toast-float') {
+      return (
+        <div className={highlightClass}>
+          <ToastNotificationAd
+            ads={[previewAd]}
+            currentPage={currentPreviewPage}
+            isEnabled
+            showAdOpportunity
+            adOpportunityDisplay={adOpportunityDisplay}
+            imageLayout={selectedImageLayout}
+            onAdClick={() => undefined}
+            textLimits={textLimits}
+            cardSettings={cardSettings || undefined}
+          />
+        </div>
+      );
+    }
+
+    if (placement === 'promo-discount-banner') {
+      return (
+        <div className={highlightClass}>
+        <RotatingPromoBannersSection
+          ads={[previewAd]}
+          activeBanners={[]}
+          showAdOpportunity
+          adOpportunityDisplay={adOpportunityDisplay}
+          maxConcurrentSlots={1}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          onPaidAdCta={() => undefined}
+          onPromoBannerCta={() => undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+        />
+        </div>
+      );
+    }
+
+    if (placement === 'dynamic-announcement-card') {
+      return (
+        <div className={highlightClass}>
+        <RotatingAnnouncementCardsSection
+          activeCards={[]}
+          paidAnnouncementAds={[previewAd]}
+          showPromoDesktop={false}
+          showPromoMobile={false}
+          showAdOpportunity
+          adOpportunityDisplay={adOpportunityDisplay}
+          maxConcurrentSlots={1}
+          imageLayout={selectedImageLayout}
+          cardSettings={cardSettings || undefined}
+          onPaidAdCta={() => undefined}
+          onAdDestination={() => undefined}
+          textLimits={textLimits}
+          previewViewport={deviceViewport === 'mobile' ? 'mobile' : 'desktop'}
+        />
+        </div>
+      );
+    }
     // 6. MINI SCROLLING BAR
     if (placement === 'top-header-mini-bar') {
       return (
@@ -686,59 +486,6 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    // 7. HOME PAGE PROMO BANNER
-    if (placement === 'promo-discount-banner') {
-      return (
-        <div
-          id="ad-live-preview-promo"
-          className={`rounded-xl border p-4 bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${highlightClass}`}
-        >
-          <div className="space-y-1 min-w-0">
-            <span className="text-[10px] font-bold text-white/90">
-              {badgeText || 'Special Offer'} · Promo Banner
-            </span>
-            <h4 className="text-sm font-bold text-white leading-tight">{headline || 'Promotional Offer Headline'}</h4>
-            <p className="text-xs text-white/90 line-clamp-2">{bodyText || 'Displayed prominently on the Jobs & Home page.'}</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleSimulateClick}
-            className="px-3.5 py-1.5 rounded-lg bg-white text-slate-950 font-bold text-xs shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            {ctaText || 'Claim Offer'} →
-          </button>
-        </div>
-      );
-    }
-
-    // 8. HOME PAGE ANNOUNCEMENT CARD
-    if (placement === 'dynamic-announcement-card') {
-      return (
-        <div
-          id="ad-live-preview-announcement"
-          className={`rounded-xl border p-4 shadow-lg transition-all ${themeStyle.bannerBg} ${highlightClass}`}
-        >
-          <div className="space-y-2">
-            {hasRenderableImage &&
-              renderAdGraphic('w-full h-24 rounded-lg object-contain bg-slate-950/30 border border-white/10')}
-            <div className="text-[11px] text-slate-300">
-              <span className={`font-semibold ${themeStyle.badgeText}`}>{badgeText || 'Featured Notice'}</span>
-              <span className="text-slate-400"> · Announcement Card</span>
-            </div>
-            <h4 className="text-sm font-bold text-white leading-snug">{headline || 'Featured Announcement Headline'}</h4>
-            <p className="text-xs text-slate-300 leading-snug">{bodyText || 'Announcement card shown on the Jobs & Home page.'}</p>
-            <button
-              type="button"
-              onClick={handleSimulateClick}
-              className={`px-3.5 py-1.5 rounded-lg text-xs cursor-pointer whitespace-nowrap ${themeStyle.btnBg}`}
-            >
-              {ctaText || 'Learn More'} →
-            </button>
-          </div>
-        </div>
-      );
-    }
-
     // 9. SMS TEXT MESSAGE BROADCAST
     return (
       <div id="ad-live-preview-sms" className="p-4 bg-slate-900 border border-emerald-500/40 rounded-xl space-y-2.5">
@@ -756,120 +503,12 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
     );
   };
 
+
   // When 'all' is selected, show the Jobs & Home layout as representative portal backdrop
   const effectiveRenderPage = activePreviewPage === 'all' ? 'jobs' : activePreviewPage;
 
-  return (
-    <div className="space-y-3 text-white">
-      {/* Top Controls Bar: Display Location (strictly selected) + Highlight + Device */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 mr-1 shrink-0">
-            <Globe className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{placement === 'sms-broadcast' ? 'Delivery:' : 'Display Location:'}</span>
-          </span>
-
-          {placement === 'sms-broadcast' ? (
-            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
-              Mobile SMS Inbox
-            </span>
-          ) : (
-            selectablePreviewPages.map((page) => {
-              const Icon = page.icon;
-              const isCurrent = activePreviewPage === page.id;
-              return (
-                <button
-                  key={page.id}
-                  type="button"
-                  onClick={() => setActivePreviewPage(page.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                    isCurrent
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-800'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{page.label}</span>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsHighlightOn((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 border ${
-              isHighlightOn
-                ? 'bg-slate-800 text-emerald-300 border-emerald-500/40'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-            }`}
-            title="Highlight ad position in preview"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Highlight</span>
-          </button>
-
-          <div className="p-0.5 bg-slate-950 border border-slate-800 rounded-lg flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('desktop')}
-              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                deviceViewport === 'desktop' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
-              }`}
-              aria-label="Desktop preview"
-              title="Desktop view"
-            >
-              <Monitor className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('tablet')}
-              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                deviceViewport === 'tablet' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
-              }`}
-              aria-label="Tablet preview"
-              title="Tablet view"
-            >
-              <Tablet className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeviceViewport('mobile')}
-              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                deviceViewport === 'mobile' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
-              }`}
-              aria-label="Mobile preview"
-              title="Mobile view"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Simulated Click Toast */}
-      {lastActionToast && (
-        <div className="px-3 py-2 bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-lg text-xs font-semibold flex items-center justify-between">
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{lastActionToast}</span>
-          </span>
-          <span className="text-[11px] text-emerald-300">Live Simulation</span>
-        </div>
-      )}
-
-      {/* Live Device Canvas */}
-      <div
-        className={`mx-auto transition-all duration-200 ${
-          deviceViewport === 'mobile'
-            ? 'max-w-[390px]'
-            : deviceViewport === 'tablet'
-            ? 'max-w-[680px]'
-            : 'w-full'
-        }`}
-      >
+  const liveDeviceCanvas = (
+      <div className="w-full">
         <div className="bg-slate-950 border border-slate-800 rounded-xl shadow-xl overflow-hidden">
           {/* Clean Browser Address Bar */}
           <div className="bg-slate-900 px-3.5 py-2 border-b border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-400">
@@ -893,7 +532,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
               </span>
             </div>
             <span className="text-[11px] font-medium text-slate-400 capitalize shrink-0">
-              {deviceViewport}
+              {deviceViewport === 'mobile' ? 'mobile · 360px' : deviceViewport === 'tablet' ? 'tablet · 768px' : 'desktop · 1280px'}
             </span>
           </div>
 
@@ -1116,6 +755,143 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           </div>
         </div>
       </div>
+
+  );
+
+  return (
+    <div className={isFullScreenPreview ? "fixed inset-0 z-[110] overflow-y-auto bg-slate-950 p-3 sm:p-5 text-white" : "space-y-3 text-white"}>
+      {/* Top Controls Bar: Display Location (strictly selected) + Highlight + Device */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 mr-1 shrink-0">
+            <Globe className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{placement === 'sms-broadcast' ? 'Delivery:' : 'Display Location:'}</span>
+          </span>
+
+          {placement === 'sms-broadcast' ? (
+            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+              Mobile SMS Inbox
+            </span>
+          ) : (
+            selectablePreviewPages.map((page) => {
+              const Icon = page.icon;
+              const isCurrent = activePreviewPage === page.id;
+              return (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => setActivePreviewPage(page.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    isCurrent
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{page.label}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsHighlightOn((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 border ${
+              isHighlightOn
+                ? 'bg-slate-800 text-emerald-300 border-emerald-500/40'
+                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+            }`}
+            title="Highlight ad position in preview"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Highlight</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsFullScreenPreview((value) => !value)}
+            className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+            aria-label={isFullScreenPreview ? 'Exit full screen preview' : 'Open full screen preview'}
+            title={isFullScreenPreview ? 'Exit full screen' : 'View full page preview'}
+          >
+            {isFullScreenPreview ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span>{isFullScreenPreview ? 'Exit' : 'Full Screen'}</span>
+          </button>
+          <div className="p-0.5 bg-slate-950 border border-slate-800 rounded-lg flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setDeviceViewport('desktop')}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'desktop' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
+              }`}
+              aria-label="Desktop preview"
+              title="Desktop view"
+            >
+              <Monitor className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeviceViewport('tablet')}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'tablet' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
+              }`}
+              aria-label="Tablet preview"
+              title="Tablet view"
+            >
+              <Tablet className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeviceViewport('mobile')}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                deviceViewport === 'mobile' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400 hover:text-white'
+              }`}
+              aria-label="Mobile preview"
+              title="Mobile view"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        Production placement renderer with saved responsive settings. The surrounding portal page is a representative context preview.
+      </p>
+      <div className="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
+        <iframe
+          title={`HybridJobs ${deviceViewport} live campaign preview`}
+          srcDoc="<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head><body></body></html>"
+          onLoad={handlePreviewFrameLoad}
+          sandbox="allow-same-origin"
+          style={{
+            display: 'block',
+            width: `${previewFrameWidth}px`,
+            maxWidth: 'none',
+            height: isFullScreenPreview ? 'calc(100vh - 190px)' : '620px',
+            border: 0,
+            background: '#020617'
+          }}
+        />
+        {previewPortalTarget && createPortal(liveDeviceCanvas, previewPortalTarget)}
+      </div>
+
+      {/* Simulated Click Toast */}
+      {lastActionToast && (
+        <div className="px-3 py-2 bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-lg text-xs font-semibold flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{lastActionToast}</span>
+          </span>
+          <span className="text-[11px] text-emerald-300">Live Simulation</span>
+        </div>
+      )}
+
+
+
     </div>
   );
 };

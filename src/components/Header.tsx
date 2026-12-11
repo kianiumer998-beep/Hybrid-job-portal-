@@ -23,6 +23,7 @@ interface HeaderProps {
   onOpenCountryModal?: () => void;
   dashboardMenuOpen?: boolean;
   onToggleDashboardMenu?: () => void;
+  onOpenDashboardMenu?: () => void;
   belowHeaderSlot?: React.ReactNode;
 }
 
@@ -47,6 +48,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCountryModal,
   dashboardMenuOpen = false,
   onToggleDashboardMenu,
+  onOpenDashboardMenu,
   belowHeaderSlot
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -213,6 +215,12 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            {currentUser && activeTab === 'cv' && onOpenDashboardMenu && (
+              <button type="button" onClick={() => { setActiveTab('dashboard'); onOpenDashboardMenu(); }} aria-label="Open user navigation menu"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-emerald-300 transition-colors hover:border-emerald-500/50">
+                <LayoutDashboard className="h-4 w-4" /><span>User Menu</span>
+              </button>
+            )}
             {currentUser && activeTab === 'dashboard' && onToggleDashboardMenu && (
               <button type="button" onClick={onToggleDashboardMenu} aria-label="Toggle dashboard navigation" aria-expanded={dashboardMenuOpen}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${dashboardMenuOpen ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-emerald-500/50'}`}>
@@ -353,6 +361,12 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
+            {currentUser && activeTab === 'cv' && onOpenDashboardMenu && (
+              <button type="button" onClick={() => { setMobileMenuOpen(false); setActiveTab('dashboard'); onOpenDashboardMenu(); }} aria-label="Open user navigation menu"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs font-bold text-emerald-300 transition-colors shrink-0 cursor-pointer">
+                <LayoutDashboard className="w-3.5 h-3.5" /><span>User Menu</span>
+              </button>
+            )}
             {currentUser && activeTab === 'dashboard' && onToggleDashboardMenu && (
               <button type="button" onClick={onToggleDashboardMenu} aria-label="Toggle dashboard navigation" aria-expanded={dashboardMenuOpen}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors shrink-0 cursor-pointer ${dashboardMenuOpen ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-emerald-400 hover:border-emerald-500/50'}`}>
@@ -361,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
             {/* Public site menu is hidden inside the authenticated dashboard; that view has its own single navigation toggle. */}
-            {activeTab !== 'dashboard' && (
+            {activeTab !== 'dashboard' && !(currentUser && activeTab === 'cv') && (
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

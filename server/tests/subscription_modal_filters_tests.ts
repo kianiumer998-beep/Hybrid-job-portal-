@@ -30,8 +30,12 @@ function run() {
   // Dashboard and popup share the same fallback: stale zero aliases must not hide
   // a valid admin/server price, while a genuinely free plan remains zero.
   assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 0, displayPricePkr: 450, configuredPricePkr: 450 }), 450);
-  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 725, displayPricePkr: 0, configuredPricePkr: 0 }), 725);
+  // A stale legacy price must never override the current Admin-configured fixed price.
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 725, displayPricePkr: 1250, configuredPricePkr: 1250 }), 1250);
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 725, displayPricePkr: 0, configuredPricePkr: 0 }), 0);
+  // Catalog-priced packages continue to use the computed server display amount.
   assert.equal(resolveCommercialPackagePrice({ pricingMode: 'catalog', pricePkr: 450, displayPricePkr: 0, configuredPricePkr: 0 }), 450);
+  assert.equal(resolveCommercialPackagePrice({ pricingMode: 'catalog', pricePkr: 450, displayPricePkr: 525, configuredPricePkr: 700 }), 525);
   assert.equal(resolveCommercialPackagePrice({ pricingMode: 'fixed', pricePkr: 0, displayPricePkr: 0, configuredPricePkr: 0 }), 0);
   // Checkout may only resolve a package that remains in the current eligible/visible list.
   const checkoutEligible = [{ id: 'visible-plan', enabled: true }, { id: 'visible-bundle', enabled: true }];

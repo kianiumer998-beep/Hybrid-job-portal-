@@ -104,6 +104,7 @@ interface UserDashboardProps {
   dashboardMenuOpen?: boolean;
   onDashboardMenuClose?: () => void;
   onDashboardMenuOpen?: () => void;
+  navigationOnly?: boolean;
   navigationNonce?: number;
   initialJobPriorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle';
   onNotificationsUpdated?: () => void;
@@ -201,6 +202,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   dashboardMenuOpen,
   onDashboardMenuClose,
   onDashboardMenuOpen,
+  navigationOnly = false,
   navigationNonce,
   initialJobPriorityTier,
   onNotificationsUpdated,
@@ -275,6 +277,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [recSortBy, setRecSortBy] = useState<'fit' | 'newest'>('fit');
 
   useEffect(() => {
+    if (navigationOnly) return;
     let active = true;
     const loadOwnSubmissions = () => {
       api.jobs.getMySubmissions().then((result: any) => {
@@ -291,7 +294,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       window.clearInterval(refreshTimer);
       window.removeEventListener('focus', loadOwnSubmissions);
     };
-  }, [currentUser.id]);
+  }, [currentUser.id, navigationOnly]);
 
   const displayUserJobs = useMemo(() => {
     const merged = new Map<string, Job>();
@@ -376,6 +379,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, [navigationMode, currentUser.id]);
 
   useEffect(() => {
+    if (navigationOnly) return;
     let active = true;
     api.pricing.get().then((res: any) => {
       if (!active || !res?.success) return;
@@ -392,7 +396,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       );
     }).catch(() => {});
     return () => { active = false; };
-  }, [currentUser.id]);
+  }, [currentUser.id, navigationOnly]);
 
 
   useEffect(() => {
@@ -422,6 +426,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [kycDocUrl, setKycDocUrl] = useState<string>('');
 
   useEffect(() => {
+    if (navigationOnly) return;
     if (currentUser?.role === 'Employer/Job Poster') {
       let isMounted = true;
       const fetchMyKyc = async () => {
@@ -439,7 +444,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       fetchMyKyc();
       return () => { isMounted = false; };
     }
-  }, [currentUser?.role, currentUser?.id]);
+  }, [currentUser?.role, currentUser?.id, navigationOnly]);
 
   const handleKycSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -512,6 +517,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, [currentUserId]);
 
   useEffect(() => {
+    if (navigationOnly) return;
     // Reset notification state whenever authenticated user changes to prevent cross-user leakage
     setNotifications([]);
     setUnreadNotifCount(0);
@@ -527,7 +533,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [currentUserId, loadNotifications]);
+  }, [currentUserId, loadNotifications, navigationOnly]);
 
   const handleMarkNotificationRead = async (id: string) => {
     if (inFlightNotifIds.current.has(id)) return;
@@ -939,14 +945,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, []);
 
   useEffect(() => {
+    if (navigationOnly) return;
     loadPublicPaymentSettings();
-  }, [loadPublicPaymentSettings]);
+  }, [loadPublicPaymentSettings, navigationOnly]);
 
   useEffect(() => {
+    if (navigationOnly) return;
     if (showFeeInvoiceModal) {
       loadPublicPaymentSettings();
     }
-  }, [showFeeInvoiceModal, loadPublicPaymentSettings]);
+  }, [showFeeInvoiceModal, loadPublicPaymentSettings, navigationOnly]);
 
   // Enabled Payment Methods from Administrator Configuration (canonical methods map first, fallback to customMethods)
   const enabledPaymentMethods = useMemo((): PublicPaymentMethodConfig[] => {
@@ -1238,6 +1246,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   // Authoritative Server-Side Pricing Calculation for All Tiers & Selected Tier
   useEffect(() => {
+    if (navigationOnly) return;
     let active = true;
     const allTiers: Array<'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'> = [
       'standard',
@@ -1279,9 +1288,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return () => {
       active = false;
     };
-  }, [jobCategory, currentUser?.email, currentUser?.id, jobPostingPricing]);
+  }, [jobCategory, currentUser?.email, currentUser?.id, jobPostingPricing, navigationOnly]);
 
   useEffect(() => {
+    if (navigationOnly) return;
     let active = true;
     setIsCalculatingFee(true);
     setCalculationError(null);
@@ -1311,7 +1321,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return () => {
       active = false;
     };
-  }, [priorityTier, jobCategory, currentUser?.email, currentUser?.id, jobPostingPricing]);
+  }, [priorityTier, jobCategory, currentUser?.email, currentUser?.id, jobPostingPricing, navigationOnly]);
 
   const formatServerTierFee = (tier: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle'): string => {
     const val = tier === priorityTier && calculatedPostingFee !== null ? calculatedPostingFee : tierCalculatedFees[tier];
@@ -1917,6 +1927,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       return;
     }
 
+    // The dashboard stays mounted behind CV Builder only to preserve this exact
+    // navigation component. Any non-global destination must return to dashboard.
+    if (navigationOnly) onNavigateGlobalTab?.('dashboard');
+
     if (params.tab) setActiveTab(params.tab);
     if (params.subView) {
       if (params.subView === 'history') {
@@ -2369,7 +2383,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     navigationMode !== 'classic' && hideTopCompletely;
 
   return (
-    <div className={`min-h-screen bg-slate-950 transition-all duration-300 ${navigationMode !== 'classic' ? 'lg:pl-64 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>
+    <div className={navigationOnly ? 'contents' : `min-h-screen bg-slate-950 transition-all duration-300 ${navigationMode !== 'classic' ? 'lg:pl-64 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>
       <UserDashboardNavigation
         quickActionsOnly={navigationMode === 'classic'}
         variant={navigationMode === 'new' ? 'new' : navigationMode === 'classic-new' ? 'classic-new' : 'professional'}
@@ -2404,10 +2418,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         onOpenSubscription={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
         onNavigate={handleProNavigate}
         onLogout={handleLogout}
+        showLogout={navigationOnly}
         isOpen={isProMenuOpen}
         onClose={() => { setIsProMenuOpen(false); onDashboardMenuClose?.(); }}
       />
 
+      {!navigationOnly && (
       <div
         className={`max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 ${
           hideTopMobile ? 'pt-0 pb-2' : 'py-2'
@@ -7703,6 +7719,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       )}
 
       </div>
+      )}
     </div>
   );
 };

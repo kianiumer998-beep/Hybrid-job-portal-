@@ -5935,7 +5935,7 @@ export default function App() {
             )}
 
             {/* REGISTERED USER DASHBOARD TAB */}
-            {activeTab === 'dashboard' && currentUser && (
+            {(activeTab === 'dashboard' || (activeTab === 'cv' && currentUser)) && currentUser && (
               <UserDashboard
                 key={currentUser.id}
                 currentUser={currentUser}
@@ -6018,7 +6018,7 @@ export default function App() {
                 onNavigateGlobalTab={navigateGlobalTab}
                 dashboardMenuOpen={dashboardMenuOpen}
                 onDashboardMenuClose={() => setDashboardMenuOpen(false)}
-                onDashboardMenuOpen={() => setDashboardMenuOpen(true)}
+                navigationOnly={activeTab === 'cv'}
               />
             )}
 

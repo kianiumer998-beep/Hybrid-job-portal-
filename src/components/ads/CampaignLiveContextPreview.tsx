@@ -129,7 +129,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const [failedImageUrl, setFailedImageUrl] = useState<string>('');
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
   const [previewPortalTarget, setPreviewPortalTarget] = useState<HTMLElement | null>(null);
-  const previewFrameWidth = deviceViewport === 'mobile' ? 390 : deviceViewport === 'tablet' ? 768 : 1280;
+  const previewFrameWidth = deviceViewport === 'mobile' ? 360 : deviceViewport === 'tablet' ? 768 : 1280;
   const handlePreviewFrameLoad = (event: React.SyntheticEvent<HTMLIFrameElement>) => {
     const frameDocument = event.currentTarget.contentDocument;
     if (!frameDocument) return;
@@ -996,7 +996,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
               </span>
             </div>
             <span className="text-[11px] font-medium text-slate-400 capitalize shrink-0">
-              {deviceViewport}
+              {deviceViewport === 'mobile' ? 'mobile · 360px' : deviceViewport === 'tablet' ? 'tablet · 768px' : 'desktop · 1280px'}
             </span>
           </div>
 

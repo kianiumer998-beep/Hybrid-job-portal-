@@ -4,6 +4,15 @@ import { api } from '../../services/api';
 export type ServiceNoticeLocation = 'featurePage' | 'subscriptionAlerts' | 'allPackages';
 export const SERVICE_NOTICE_LABELS: Record<string, string> = {
   advertisements: 'Paid Ad Campaigns & Placements',
+  'ad_placement_top-header': 'Top Header Announcement Banner',
+  'ad_placement_top-header-mini-bar': 'Mini Scrolling Bar',
+  'ad_placement_feed-inline': 'Jobs Feed Inline Card',
+  'ad_placement_popup-modal': 'Popup Window Ad',
+  'ad_placement_toast-float': 'Floating Notification',
+  'ad_placement_sidebar': 'Sidebar Ad Card',
+  'ad_placement_sms-broadcast': 'Direct SMS Broadcast',
+  'ad_placement_promo-discount-banner': 'Promotional Discount Banner',
+  'ad_placement_dynamic-announcement-card': 'Dynamic Announcement Card',
   job_posting: 'Paid Job Posting',
   cv_builder: 'CV Builder Paid Features',
   premium_membership: 'Premium Membership',
@@ -46,4 +55,25 @@ export const ServiceAvailabilityNotice: React.FC<{
       <p className="mt-1 text-xs leading-relaxed text-amber-100">{message}</p>
     </div>
   );
+};
+
+export const ServiceAvailabilityNoticeGroup: React.FC<{
+  serviceIds: string[];
+  location: ServiceNoticeLocation;
+  compact?: boolean;
+}> = ({ serviceIds, location, compact = false }) => {
+  const [config, setConfig] = useState<any>(null);
+  useEffect(() => {
+    let active = true;
+    api.pricing.get().then((result: any) => {
+      if (active && result?.success) setConfig(result.pricing?.availabilityNotices || null);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  if (!config) return null;
+  return <div className="space-y-2">
+    {serviceIds.map((serviceId) => (
+      <ServiceAvailabilityNotice key={serviceId} config={config} serviceId={serviceId} location={location} compact={compact} />
+    ))}
+  </div>;
 };

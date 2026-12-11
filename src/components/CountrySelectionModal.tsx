@@ -33,9 +33,14 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
   }, [isOpen]);
 
   const filteredCountries = useMemo(() => {
-    if (!searchQuery.trim()) return SUPPORTED_COUNTRIES;
+    // Reorder only this modal's display; keep the shared country catalog untouched.
+    const orderedCountries = [...SUPPORTED_COUNTRIES].sort((a, b) => {
+      const rank = (country: CountryOption) => country.code === 'GL' ? 0 : country.code === 'PK' ? 1 : 2;
+      return rank(a) - rank(b);
+    });
+    if (!searchQuery.trim()) return orderedCountries;
     const q = searchQuery.toLowerCase();
-    return SUPPORTED_COUNTRIES.filter(
+    return orderedCountries.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.nameUrdu.includes(q) ||
@@ -201,7 +206,7 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
 
           <button
             onClick={() => {
-              const c = SUPPORTED_COUNTRIES.find((x) => x.code === selectedCode) || SUPPORTED_COUNTRIES[0];
+              const c = SUPPORTED_COUNTRIES.find((x) => x.code === selectedCode) || SUPPORTED_COUNTRIES.find((x) => x.code === 'PK') || SUPPORTED_COUNTRIES[0];
               handleConfirm(c);
             }}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all active:scale-95 cursor-pointer flex items-center justify-center space-x-1.5"

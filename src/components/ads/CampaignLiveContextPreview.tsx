@@ -292,6 +292,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   };
 
   const renderActualAdComponent = (contextLabel: string) => {
+    // Define shared render state before any placement-specific early return.
+    // The production-renderer branches below use this value too.
+    const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
     if (isDismissedInPreview) {
       return (
         <div className="p-3 bg-slate-900/60 border border-dashed border-slate-700 rounded-xl text-center text-xs text-slate-400 flex items-center justify-center gap-2">
@@ -472,7 +475,6 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       );
     }
 
-    const highlightClass = isHighlightOn ? themeStyle.highlightRing : '';
     const isPreviewMobile = deviceViewport === 'mobile';
 
     // Use the exact Admin-saved image layout resolver and shared media frame

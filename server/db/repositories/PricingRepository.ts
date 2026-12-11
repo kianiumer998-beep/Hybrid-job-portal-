@@ -797,11 +797,15 @@ function withComputedSubscriptionPrices(pricing: any): any {
     const subtotal = complete ? selected.reduce((sum: number, item: any) => sum + Number(item.pricePkr || 0), 0) : 0;
 
     if (pkg?.pricingMode !== 'catalog') {
+      // Fixed/manual packages must expose the Admin-configured amount as the
+      // canonical checkout and display price. The feature subtotal is not the
+      // selling price for a fixed-price package.
       return {
         ...pkg,
         configuredPricePkr,
+        pricePkr: configuredPricePkr,
         displayPricePkr: configuredPricePkr,
-        undiscountedPricePkr: subtotal,
+        undiscountedPricePkr: configuredPricePkr,
         featureLabels: complete ? buildFeatureLabels(selected) : []
       };
     }

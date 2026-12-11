@@ -17,6 +17,8 @@ import {
   formatTimeRemaining
 } from '../../types/ad';
 import { CampaignLiveContextPreview } from '../ads/CampaignLiveContextPreview';
+import { CampaignImageCropper } from '../ads/CampaignImageCropper';
+import { getCampaignImageSpec } from '../ads/campaignImageSpecs';
 import { api } from '../../services/api';
 import {
   Megaphone,
@@ -164,6 +166,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   const [formHeadline, setFormHeadline] = useState('');
   const [formBodyText, setFormBodyText] = useState('');
   const [formImageUrl, setFormImageUrl] = useState('');
+  const [cropSource, setCropSource] = useState<string | null>(null);
   const [formCtaText, setFormCtaText] = useState('Learn More');
   const [formCtaUrl, setFormCtaUrl] = useState('#jobs');
   const [formBadgeText, setFormBadgeText] = useState('Sponsored');
@@ -176,6 +179,12 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   const [formSmsAudience, setFormSmsAudience] = useState<
     'All Registered Users' | 'Pro Subscribers Only' | 'Job Seekers' | 'Employers'
   >('All Registered Users');
+
+  const adminCampaignImageSpec = getCampaignImageSpec(formPlacement) || {
+    width: 1200,
+    height: 600,
+    label: getPlacementDisplayName(formPlacement)
+  };
 
   // -------------------------------------------------------------
   // QUICK ACTION HANDLERS
@@ -1758,6 +1767,33 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
                       />
                     </label>
                   </div>
+                  {formImageUrl.trim() && (
+                    <div className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 sm:flex-row sm:items-center">
+                      <img
+                        src={formImageUrl}
+                        alt="Campaign artwork"
+                        className="h-20 w-full rounded-lg bg-slate-900 object-contain sm:w-32"
+                        onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-200">Campaign image ready to edit</p>
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          Target: {adminCampaignImageSpec.width} × {adminCampaignImageSpec.height}px
+                          {' · '}
+                          {adminCampaignImageSpec.width === adminCampaignImageSpec.height ? 'Square' : adminCampaignImageSpec.width > adminCampaignImageSpec.height ? 'Horizontal' : 'Vertical'}
+                        </p>
+                        <p className="mt-1 text-[10px] text-slate-500">Smart Fit, Crop to Fill, Zoom, drag positioning aur image compression controls.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCropSource(formImageUrl.trim())}
+                        className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 sm:w-auto"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        Edit / Crop Image
+                      </button>
+                    </div>
+                  )}
                 </div>}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3">
@@ -1906,6 +1942,20 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {cropSource && formPlacement !== 'top-header-mini-bar' && (
+        <CampaignImageCropper
+          source={cropSource}
+          placementLabel={adminCampaignImageSpec.label}
+          outputWidth={adminCampaignImageSpec.width}
+          outputHeight={adminCampaignImageSpec.height}
+          onCancel={() => setCropSource(null)}
+          onApply={(croppedImage) => {
+            setFormImageUrl(croppedImage);
+            setCropSource(null);
+          }}
+        />
       )}
     </div>
   );

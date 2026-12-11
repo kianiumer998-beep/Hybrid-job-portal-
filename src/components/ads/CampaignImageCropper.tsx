@@ -36,7 +36,7 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
   const [cropScale, setCropScale] = useState(0.88);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [quality, setQuality] = useState(0.84);
-  const [fitMode, setFitMode] = useState<'cover' | 'contain'>('cover');
+  const [fitMode, setFitMode] = useState<'cover' | 'smart-fill'>('smart-fill');
   const [imageError, setImageError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -58,15 +58,15 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
   }, [aspectRatio]);
 
   const baseScale = imageSize.width && imageSize.height
-    ? (fitMode === 'contain'
+    ? (fitMode === 'smart-fill'
       ? Math.min(cropSize.width / imageSize.width, cropSize.height / imageSize.height)
       : Math.max(cropSize.width / imageSize.width, cropSize.height / imageSize.height))
     : 1;
   const scale = baseScale * zoom;
   const renderedWidth = imageSize.width * scale;
   const renderedHeight = imageSize.height * scale;
-  const maxX = fitMode === 'contain' ? 0 : Math.max(0, (renderedWidth - cropSize.width) / 2);
-  const maxY = fitMode === 'contain' ? 0 : Math.max(0, (renderedHeight - cropSize.height) / 2);
+  const maxX = fitMode === 'smart-fill' ? 0 : Math.max(0, (renderedWidth - cropSize.width) / 2);
+  const maxY = fitMode === 'smart-fill' ? 0 : Math.max(0, (renderedHeight - cropSize.height) / 2);
   const safeOffset = {
     x: Math.max(-maxX, Math.min(maxX, offset.x)),
     y: Math.max(-maxY, Math.min(maxY, offset.y))
@@ -114,12 +114,20 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
       canvas.height = outputHeight;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Unable to prepare the image editor.');
-      if (fitMode === 'contain') {
-        const outputScale = Math.min(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight);
-        const drawWidth = image.naturalWidth * outputScale;
-        const drawHeight = image.naturalHeight * outputScale;
-        ctx.clearRect(0, 0, outputWidth, outputHeight);
-        ctx.drawImage(image, (outputWidth - drawWidth) / 2, (outputHeight - drawHeight) / 2, drawWidth, drawHeight);
+      if (fitMode === 'smart-fill') {
+        // Fill any aspect-ratio difference with a blurred, enlarged copy of the same artwork.
+        // The full, undistorted image is then drawn on top, so no blank bars appear and no content is lost.
+        const coverScale = Math.max(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight);
+        const coverWidth = image.naturalWidth * coverScale;
+        const coverHeight = image.naturalHeight * coverScale;
+        ctx.save();
+        ctx.filter = 'blur(28px)';
+        ctx.drawImage(image, (outputWidth - coverWidth) / 2 - 36, (outputHeight - coverHeight) / 2 - 36, coverWidth + 72, coverHeight + 72);
+        ctx.restore();
+        const fitScale = Math.min(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight);
+        const fitWidth = image.naturalWidth * fitScale;
+        const fitHeight = image.naturalHeight * fitScale;
+        ctx.drawImage(image, (outputWidth - fitWidth) / 2, (outputHeight - fitHeight) / 2, fitWidth, fitHeight);
       } else {
         const left = (cropSize.width - renderedWidth) / 2 + safeOffset.x;
         const top = (cropSize.height - renderedHeight) / 2 + safeOffset.y;
@@ -163,6 +171,15 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
             style={{ width: cropSize.width, height: cropSize.height, maxWidth: '100%', transform: 'translate(-50%, -50%)' }}
             onPointerDown={(event) => startDrag(event, 'move')}
           >
+            {fitMode === 'smart-fill' && (
+              <img
+                src={source}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-90 blur-xl"
+              />
+            )}
             <img
               ref={imageRef}
               src={source}
@@ -211,8 +228,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="mr-1 text-xs font-bold text-slate-300">Image display:</span>
-          <button type="button" onClick={() => { setFitMode('contain'); setZoom(1); setOffset({ x: 0, y: 0 }); }} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'contain' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Auto Fit · Full Image</button>
-          <button type="button" onClick={() => setFitMode('cover')} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'cover' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Crop to Fill</button>
+          <button type="button" onClick={() => { setFitMode('smart-fill'); setZoom(1); setOffset({ x: 0, y: 0 }); }} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'smart-fill' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Smart Fit · Full Image · No Gaps</button>
+          <button type="button" onClick={() => { setFitMode('cover'); setZoom(1); setOffset({ x: 0, y: 0 }); }} className={`rounded-lg border px-3 py-2 text-xs font-bold ${fitMode === 'cover' ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>Crop to Fill</button>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block min-w-0">
@@ -226,13 +243,13 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
           <label className="block min-w-0 sm:col-span-2">
             <span className="mb-1 flex justify-between text-xs font-bold text-slate-300"><span>Image compression / quality</span><span>{Math.round(quality * 100)}%</span></span>
             <input aria-label="Image output quality" type="range" min="0.55" max="0.95" step="0.05" value={quality} onChange={(event) => setQuality(Number(event.target.value))} className="w-full accent-emerald-400" />
-            <span className="mt-1 block text-[10px] text-slate-500">Lower quality = smaller file. Final image is exported at the exact placement dimensions.</span>
+            <span className="mt-1 block text-[10px] text-slate-500">Lower quality = smaller file. Smart Fit keeps the complete image visible and fills extra space with a soft blurred copy of the same image.</span>
           </label>
         </div>
 
         {imageError && <p role="alert" className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{imageError}</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onClick={() => { setZoom(1); setCropScale(0.88); setOffset({ x: 0, y: 0 }); setQuality(0.84); setFitMode('cover'); setImageError(''); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300">Reset adjustments</button>
+          <button type="button" onClick={() => { setZoom(1); setCropScale(0.88); setOffset({ x: 0, y: 0 }); setQuality(0.84); setFitMode('smart-fill'); setImageError(''); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300">Reset adjustments</button>
           <div className="flex gap-2">
             <button type="button" onClick={onCancel} className="rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300">Cancel</button>
             <button type="button" disabled={busy || !imageSize.width} onClick={applyCrop} className="rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{busy ? 'Applying...' : 'Apply Crop'}</button>

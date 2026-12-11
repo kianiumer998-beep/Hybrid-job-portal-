@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Advertisement,
   AdPlacement,
@@ -114,6 +115,28 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const [isDismissedInPreview, setIsDismissedInPreview] = useState<boolean>(false);
   const [failedImageUrl, setFailedImageUrl] = useState<string>('');
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
+  const [previewPortalTarget, setPreviewPortalTarget] = useState<HTMLElement | null>(null);
+  const previewFrameWidth = deviceViewport === 'mobile' ? 390 : deviceViewport === 'tablet' ? 768 : 1280;
+  const handlePreviewFrameLoad = (event: React.SyntheticEvent<HTMLIFrameElement>) => {
+    const frameDocument = event.currentTarget.contentDocument;
+    if (!frameDocument) return;
+    frameDocument.documentElement.style.background = '#020617';
+    frameDocument.body.style.margin = '0';
+    frameDocument.body.style.minHeight = '100%';
+    frameDocument.body.style.background = '#020617';
+    Array.from(document.head.querySelectorAll('link[rel="stylesheet"], style')).forEach((node) => {
+      frameDocument.head.appendChild(node.cloneNode(true));
+    });
+    const resetStyle = frameDocument.createElement('style');
+    resetStyle.textContent = 'html,body{margin:0;min-height:100%;background:#020617}body{overflow-x:hidden}';
+    frameDocument.head.appendChild(resetStyle);
+    const portalRoot = frameDocument.createElement('div');
+    portalRoot.id = 'campaign-live-preview-root';
+    portalRoot.style.width = '100%';
+    portalRoot.style.minHeight = '100vh';
+    frameDocument.body.appendChild(portalRoot);
+    setPreviewPortalTarget(portalRoot);
+  };
 
   useEffect(() => {
     setIsDismissedInPreview(false);
@@ -933,6 +956,24 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         </div>
       </div>
 
+      <div className="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
+        <iframe
+          title={`HybridJobs ${deviceViewport} live campaign preview`}
+          srcDoc="<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head><body></body></html>"
+          onLoad={handlePreviewFrameLoad}
+          sandbox="allow-same-origin"
+          style={{
+            display: 'block',
+            width: `${previewFrameWidth}px`,
+            maxWidth: 'none',
+            height: isFullScreenPreview ? 'calc(100vh - 190px)' : '620px',
+            border: 0,
+            background: '#020617'
+          }}
+        />
+        {previewPortalTarget && createPortal(liveDeviceCanvas, previewPortalTarget)}
+      </div>
+
       {/* Simulated Click Toast */}
       {lastActionToast && (
         <div className="px-3 py-2 bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-lg text-xs font-semibold flex items-center justify-between">
@@ -944,16 +985,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
         </div>
       )}
 
+  const liveDeviceCanvas = (
       {/* Live Device Canvas */}
-      <div
-        className={`mx-auto transition-all duration-200 ${
-          deviceViewport === 'mobile'
-            ? 'max-w-[390px]'
-            : deviceViewport === 'tablet'
-            ? 'max-w-[680px]'
-            : 'w-full'
-        }`}
-      >
+      <div className="w-full">
         <div className="bg-slate-950 border border-slate-800 rounded-xl shadow-xl overflow-hidden">
           {/* Clean Browser Address Bar */}
           <div className="bg-slate-900 px-3.5 py-2 border-b border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-400">
@@ -1200,6 +1234,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
           </div>
         </div>
       </div>
+
+  );
+
     </div>
   );
 };

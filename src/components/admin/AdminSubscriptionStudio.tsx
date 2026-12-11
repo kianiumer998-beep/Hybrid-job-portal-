@@ -209,7 +209,16 @@ export const AdminSubscriptionStudio: React.FC<{ onPricingSaved?: (pricing: any)
         </div>
         {(() => {
           const services = [
-            ['advertisements', 'Paid Ad Campaigns & All Placements'],
+            ['advertisements', 'Paid Ad Campaigns (General)'],
+            ['ad_placement_top-header', 'Ad Placement: Top Header Banner'],
+            ['ad_placement_top-header-mini-bar', 'Ad Placement: Mini Scrolling Bar'],
+            ['ad_placement_feed-inline', 'Ad Placement: Feed Inline Card'],
+            ['ad_placement_popup-modal', 'Ad Placement: Popup / Modal'],
+            ['ad_placement_toast-float', 'Ad Placement: Floating Notification'],
+            ['ad_placement_sidebar', 'Ad Placement: Sidebar Card'],
+            ['ad_placement_sms-broadcast', 'Ad Placement: SMS Broadcast'],
+            ['ad_placement_promo-discount-banner', 'Ad Placement: Promo Discount Banner'],
+            ['ad_placement_dynamic-announcement-card', 'Ad Placement: Dynamic Announcement Card'],
             ['job_posting', 'Paid Job Posting'],
             ['cv_builder', 'CV Builder Paid Features'],
             ['premium_membership', 'Premium Membership'],

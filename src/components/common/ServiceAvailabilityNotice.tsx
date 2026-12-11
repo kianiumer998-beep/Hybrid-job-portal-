@@ -1,0 +1,38 @@
+import React from 'react';
+
+export type ServiceNoticeLocation = 'featurePage' | 'subscriptionAlerts' | 'allPackages';
+export const SERVICE_NOTICE_LABELS: Record<string, string> = {
+  advertisements: 'Paid Ad Campaigns & Placements',
+  job_posting: 'Paid Job Posting',
+  cv_builder: 'CV Builder Paid Features',
+  premium_membership: 'Premium Membership',
+  early_access: 'Early Access',
+  whatsapp_alerts: 'WhatsApp Alerts',
+  email_alerts: 'Email Alerts',
+  sms_alerts: 'SMS Alerts'
+};
+
+export const ServiceAvailabilityNotice: React.FC<{
+  config?: any;
+  serviceId: string;
+  location: ServiceNoticeLocation;
+  compact?: boolean;
+}> = ({ config, serviceId, location, compact = false }) => {
+  const item = config?.services?.[serviceId];
+  if (!item || item.locations?.[location] !== true) return null;
+  const statusText: Record<string, string> = {
+    coming_soon: 'Coming Soon',
+    in_development: 'In Development',
+    launching_soon: 'Launching Soon',
+    custom: 'Update'
+  };
+  const message = typeof item.customText === 'string' && item.customText.trim()
+    ? item.customText.trim()
+    : (config?.defaultMessage || "We’re working on this service and plan to make it available soon. Stay tuned for updates.");
+  return (
+    <div role="status" className={`rounded-xl border border-amber-400/30 bg-amber-500/10 ${compact ? 'p-2' : 'p-3'}`}>
+      <div className="text-[10px] font-black uppercase tracking-wide text-amber-300">{statusText[item.status] || 'Coming Soon'}</div>
+      <p className="mt-1 text-xs leading-relaxed text-amber-100">{message}</p>
+    </div>
+  );
+};

@@ -216,7 +216,7 @@ export const Header: React.FC<HeaderProps> = ({
             {currentUser && activeTab === 'cv' && onToggleDashboardMenu && (
               <button type="button" onClick={onToggleDashboardMenu} aria-label="Toggle user navigation" aria-expanded={dashboardMenuOpen}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${dashboardMenuOpen ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-emerald-500/50'}`}>
-                <LayoutDashboard className="h-4 w-4" /><span>Dashboard Menu</span>
+                <LayoutDashboard className="h-4 w-4" /><span>Menu</span>
               </button>
             )}
             {currentUser && activeTab === 'dashboard' && onToggleDashboardMenu && (

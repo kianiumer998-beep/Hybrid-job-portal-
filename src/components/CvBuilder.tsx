@@ -414,7 +414,6 @@ export const CvBuilder: React.FC<CvBuilderProps> = ({ isSubscribed, initialCvDat
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       
-      <ServiceAvailabilityNotice serviceId="cv_builder" location="featurePage" compact />
       {cvSaveMessage && <div className={`mb-4 rounded-xl border px-4 py-3 text-xs ${cvSaveMessage.type === 'success' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-rose-500/30 bg-rose-500/10 text-rose-200'}`} role="status">{cvSaveMessage.text}</div>}
       {/* Top Banner */}
       <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-950 border border-indigo-500/30 rounded-2xl p-6 mb-8 text-white flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
@@ -889,6 +888,7 @@ export const CvBuilder: React.FC<CvBuilderProps> = ({ isSubscribed, initialCvDat
               ))}
 
               <div>
+                <ServiceAvailabilityNotice serviceId="cv_builder" location="featurePage" compact />
                 <label className="block text-xs font-semibold text-slate-400 mb-2">Select Template Style</label>
                 <div className="grid grid-cols-2 gap-2">
                   {enabledTemplates.map((t) => {

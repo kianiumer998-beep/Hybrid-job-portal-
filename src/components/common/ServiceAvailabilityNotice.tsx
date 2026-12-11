@@ -61,15 +61,18 @@ export const ServiceAvailabilityNoticeGroup: React.FC<{
   serviceIds: string[];
   location: ServiceNoticeLocation;
   compact?: boolean;
-}> = ({ serviceIds, location, compact = false }) => {
-  const [config, setConfig] = useState<any>(null);
+  config?: any;
+}> = ({ serviceIds, location, compact = false, config: suppliedConfig }) => {
+  const [loadedConfig, setLoadedConfig] = useState<any>(null);
   useEffect(() => {
+    if (suppliedConfig) return;
     let active = true;
     api.pricing.get().then((result: any) => {
-      if (active && result?.success) setConfig(result.pricing?.availabilityNotices || null);
+      if (active && result?.success) setLoadedConfig(result.pricing?.availabilityNotices || null);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [suppliedConfig]);
+  const config = suppliedConfig || loadedConfig;
   if (!config) return null;
   return <div className="space-y-2">
     {serviceIds.map((serviceId) => (

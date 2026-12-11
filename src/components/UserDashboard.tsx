@@ -2418,6 +2418,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         onOpenSubscription={() => onOpenSubscriptionModal({ category: 'membership_plans' })}
         onNavigate={handleProNavigate}
         onLogout={handleLogout}
+        showLogout={navigationOnly}
         isOpen={isProMenuOpen}
         onClose={() => { setIsProMenuOpen(false); onDashboardMenuClose?.(); }}
       />

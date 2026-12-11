@@ -65,8 +65,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
   const scale = baseScale * zoom;
   const renderedWidth = imageSize.width * scale;
   const renderedHeight = imageSize.height * scale;
-  const maxX = fitMode === 'smart-fill' ? 0 : Math.max(0, (renderedWidth - cropSize.width) / 2);
-  const maxY = fitMode === 'smart-fill' ? 0 : Math.max(0, (renderedHeight - cropSize.height) / 2);
+  const maxX = Math.max(0, (renderedWidth - cropSize.width) / 2);
+  const maxY = Math.max(0, (renderedHeight - cropSize.height) / 2);
   const safeOffset = {
     x: Math.max(-maxX, Math.min(maxX, offset.x)),
     y: Math.max(-maxY, Math.min(maxY, offset.y))
@@ -124,10 +124,20 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
         ctx.filter = 'blur(28px)';
         ctx.drawImage(image, (outputWidth - coverWidth) / 2 - 36, (outputHeight - coverHeight) / 2 - 36, coverWidth + 72, coverHeight + 72);
         ctx.restore();
-        const fitScale = Math.min(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight);
-        const fitWidth = image.naturalWidth * fitScale;
-        const fitHeight = image.naturalHeight * fitScale;
-        ctx.drawImage(image, (outputWidth - fitWidth) / 2, (outputHeight - fitHeight) / 2, fitWidth, fitHeight);
+        // Match the editor preview: preserve the full-image blurred background,
+        // then apply the same zoom and drag offset to the foreground artwork.
+        const outputScale = outputWidth / cropSize.width;
+        const drawWidth = renderedWidth * outputScale;
+        const drawHeight = renderedHeight * outputScale;
+        const outputOffsetX = safeOffset.x * outputScale;
+        const outputOffsetY = safeOffset.y * outputScale;
+        ctx.drawImage(
+          image,
+          (outputWidth - drawWidth) / 2 + outputOffsetX,
+          (outputHeight - drawHeight) / 2 + outputOffsetY,
+          drawWidth,
+          drawHeight
+        );
       } else {
         const left = (cropSize.width - renderedWidth) / 2 + safeOffset.x;
         const top = (cropSize.height - renderedHeight) / 2 + safeOffset.y;
@@ -198,6 +208,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
               }}
             />
             <div className="pointer-events-none absolute inset-0 border border-white/25" />
+            {fitMode === 'cover' && (
+              <>
             <div
               role="slider"
               aria-label="Resize crop area from left"
@@ -220,6 +232,8 @@ export const CampaignImageCropper: React.FC<CampaignImageCropperProps> = ({
             >
               <span className="h-10 w-1 rounded-full bg-white shadow" />
             </div>
+              </>
+            )}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="rounded-full bg-black/55 px-3 py-1 text-[10px] font-bold text-white">Selected crop</span>
             </div>

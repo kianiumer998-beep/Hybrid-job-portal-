@@ -2533,6 +2533,23 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
+              {pricingData?.availabilityNotices && (
+                <div className="space-y-2">
+                  {(selectedCategory === 'ads_campaigns'
+                    ? ['advertisements', ...(Array.isArray(pricingData.campaignCustomizationConfig?.placementOptions) ? pricingData.campaignCustomizationConfig.placementOptions.map((p: any) => `ad_placement_${p.id}`) : [])]
+                    : selectedCategory === 'job_posting' ? ['job_posting']
+                    : selectedCategory === 'alerts_early_access' ? ['whatsapp_alerts', 'email_alerts', 'sms_alerts', 'early_access']
+                    : selectedCategory === 'membership_plans' ? ['premium_membership', 'early_access']
+                    : selectedCategory === 'cv_career' ? ['cv_builder']
+                    : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
+                      ? ['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts']
+                      : []
+                  ).map((id: string) => (
+                    <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
+                  ))}
+                </div>
+              )}
+
               {/* Placement Category Filter Bar inside Ads, Banners & Campaigns */}
               {selectedCategory === 'ads_campaigns' && !initialPlacement && enabledAdPlacements.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">

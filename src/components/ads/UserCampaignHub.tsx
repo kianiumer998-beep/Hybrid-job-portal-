@@ -2743,8 +2743,8 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       {/* MODAL: COMPLETE CAMPAIGN DETAILS */}
       {/* ========================================================================= */}
       {detailsAd && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Campaign details">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Campaign details">
+          <div className="bg-slate-900 border border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl space-y-3">
             <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
               <div>
                 <span className="text-[10px] uppercase tracking-wider font-black text-emerald-400">Campaign record</span>
@@ -2753,7 +2753,27 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
               </div>
               <button type="button" onClick={() => setDetailsAd(null)} className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white" aria-label="Close campaign details"><XCircle className="w-5 h-5" /></button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <section className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 sm:p-3 space-y-2">
+              <div className="text-[10px] uppercase tracking-wider font-black text-slate-400">Campaign timeline</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div><span className="block text-slate-500">Submitted</span><strong className="text-slate-200">{detailsAd.createdAt || 'Not recorded'}</strong></div>
+                {detailsAd.approvalStatus === 'Approved' ? (
+                  <>
+                    <div><span className="block text-emerald-400">Accepted</span><strong className="text-slate-200">{detailsAd.approvedAt || 'Not recorded'}</strong></div>
+                    <div><span className="block text-slate-500">Start</span><strong className="text-slate-200">{detailsAd.scheduledStartAt || 'Not set'}</strong></div>
+                    <div><span className="block text-slate-500">End</span><strong className="text-slate-200">{detailsAd.scheduledEndAt || 'Not set'}</strong></div>
+                  </>
+                ) : detailsAd.approvalStatus === 'Rejected' ? (
+                  <div><span className="block text-rose-400">Rejected</span><strong className="text-slate-200">{detailsAd.rejectedAt || 'Not recorded'}</strong></div>
+                ) : (
+                  <div className="col-span-1"><span className="block text-amber-400">Review</span><strong className="text-slate-200">Awaiting admin decision</strong></div>
+                )}
+              </div>
+              {detailsAd.approvalStatus === 'Rejected' && detailsAd.rejectionReason && (
+                <p className="text-[11px] text-rose-300 border-t border-slate-800 pt-2">Reason: {detailsAd.rejectionReason}</p>
+              )}
+            </section>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2 text-[11px]">
               {[
                 ['Campaign status', detailsAd.status],
                 ['Approval status', detailsAd.approvalStatus || 'Not provided'],
@@ -2766,11 +2786,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 ['Renewal / relaunch', 'Completed campaigns can be relaunched as a new campaign; automatic extension is not enabled.'],
                 ['Campaign cost', typeof detailsAd.campaignCostPkr === 'number' ? `PKR ${detailsAd.campaignCostPkr.toLocaleString()}` : 'Not provided'],
                 ['Wallet transaction', detailsAd.walletTxId],
-                ['Created', detailsAd.createdAt],
-                ['Last updated', detailsAd.updatedAt],
-                ['Approved at', detailsAd.approvedAt],
                 ['Approved by', detailsAd.approvedBy],
-                ['Rejected at', detailsAd.rejectedAt],
                 ['SMS status', detailsAd.smsStatus],
                 ['SMS sender ID', detailsAd.smsSenderId],
                 ['SMS audience', detailsAd.smsAudience],
@@ -2782,7 +2798,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 ['Submitter email', detailsAd.submittedByUserEmail],
                 ['Submitter phone', detailsAd.submittedByUserPhone]
               ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([label, value]) => (
-                <div key={label} className="p-3 bg-slate-950 border border-slate-800 rounded-xl min-w-0">
+                <div key={label} className="p-2 sm:p-2.5 bg-slate-950 border border-slate-800 rounded-lg sm:rounded-xl min-w-0">
                   <div className="text-[9px] uppercase tracking-wide text-slate-500 font-bold mb-1">{label}</div>
                   <div className="text-slate-200 font-semibold break-words">{String(value)}</div>
                 </div>

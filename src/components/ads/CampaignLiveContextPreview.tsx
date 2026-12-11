@@ -33,7 +33,9 @@ import {
   Megaphone,
   Eye,
   Lock,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 
 export interface CampaignLiveContextPreviewProps {
@@ -99,6 +101,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const smsAudience = campaign?.smsAudience ?? propSmsAudience ?? 'All Registered Users';
 
   const [deviceViewport, setDeviceViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [isFullScreenPreview, setIsFullScreenPreview] = useState(false);
   const [isHighlightOn, setIsHighlightOn] = useState<boolean>(true);
   const [isDismissedInPreview, setIsDismissedInPreview] = useState<boolean>(false);
   const [failedImageUrl, setFailedImageUrl] = useState<string>('');
@@ -760,7 +763,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
   const effectiveRenderPage = activePreviewPage === 'all' ? 'jobs' : activePreviewPage;
 
   return (
-    <div className="space-y-3 text-white">
+    <div className={isFullScreenPreview ? "fixed inset-0 z-[110] overflow-y-auto bg-slate-950 p-3 sm:p-5 text-white" : "space-y-3 text-white"}>
       {/* Top Controls Bar: Display Location (strictly selected) + Highlight + Device */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -811,6 +814,16 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             <span>Highlight</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setIsFullScreenPreview((value) => !value)}
+            className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+            aria-label={isFullScreenPreview ? 'Exit full screen preview' : 'Open full screen preview'}
+            title={isFullScreenPreview ? 'Exit full screen' : 'View full page preview'}
+          >
+            {isFullScreenPreview ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span>{isFullScreenPreview ? 'Exit' : 'Full Screen'}</span>
+          </button>
           <div className="p-0.5 bg-slate-950 border border-slate-800 rounded-lg flex items-center gap-0.5">
             <button
               type="button"

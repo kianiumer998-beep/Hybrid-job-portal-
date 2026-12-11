@@ -132,6 +132,41 @@ async function runPricingPersistenceTests() {
     const mockColl = createMockPricingCollection();
     PricingRepository.setMockCollection(mockColl);
 
+    // Scenario 0: Authoritative pricing API must expose Admin-configured fixed prices,
+    // even when a stale legacy pricePkr is still zero in the stored document.
+    mockColl.store.set('authoritative_pricing_config', {
+      key: 'authoritative_pricing_config',
+      settings: {
+        subscriptionFeatureCatalog: [
+          { id: 'whatsapp_alerts', label: 'WhatsApp Alerts', enabled: true, pricePkr: 500, durationDays: 30, unlimitedMessages: true }
+        ],
+        subscriptionPackages: [
+          {
+            id: 'fixed-whatsapp-plan',
+            name: 'Fixed WhatsApp Plan',
+            pricingMode: 'fixed',
+            configuredPricePkr: 1350,
+            pricePkr: 0,
+            durationDays: 30,
+            featureIds: ['whatsapp_alerts'],
+            enabled: true
+          }
+        ]
+      }
+    });
+    PricingRepository.clearReadCacheForTests();
+    const fixedPricingRead = await (await fetch(`${baseUrl}/api/pricing`)).json();
+    assert.strictEqual(fixedPricingRead.success, true);
+    const fixedPlanRead = fixedPricingRead.pricing.subscriptionPackages.find((pkg: any) => pkg.id === 'fixed-whatsapp-plan');
+    assert.strictEqual(fixedPlanRead.configuredPricePkr, 1350);
+    assert.strictEqual(fixedPlanRead.pricePkr, 1350);
+    assert.strictEqual(fixedPlanRead.displayPricePkr, 1350);
+    assert.strictEqual(fixedPlanRead.undiscountedPricePkr, 1350);
+    mockColl.store.delete('authoritative_pricing_config');
+    PricingRepository.clearReadCacheForTests();
+    console.log('  OK: Pricing API returns the configured fixed-plan selling price, not stale legacy zero.');
+
+
     // Scenario 1: Global standard fee edit persists & reloads across fresh GET
     console.log('[1/12] Testing global standard fee edit persistence and reload...');
     const put1 = await fetch(`${baseUrl}/api/pricing`, {

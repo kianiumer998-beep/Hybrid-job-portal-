@@ -79,6 +79,7 @@ import {
   packageIncludesPlacement,
   resolveInitialModalTarget,
   resolveModalChannelAvailability,
+  resolveCommercialPackagePrice,
   resolveRequestedFeatureId,
   resolveRequestedJobPriorityTier
 } from '../utils/subscriptionModalFilters';
@@ -311,10 +312,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             .filter((p: any) => isCatalogPackageEligibleByPricing(p, res.pricing))
             .map((p: any) => ({
               ...p,
-              pricePkr: Math.max(
-                0,
-                Number(p.pricePkr ?? p.displayPricePkr ?? p.configuredPricePkr ?? 0) || 0
-              )
+              pricePkr: resolveCommercialPackagePrice(p)
             }))
             .sort((a: any, b: any) => Number(a.pricePkr || 0) - Number(b.pricePkr || 0));
 
@@ -382,8 +380,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             const discountService = featureIds.length === 1 && featureIds[0] === 'early_access' ? 'earlyAccess' : 'subscriptions';
             const discountConfig = res.pricing.paidServiceDiscounts;
             const serviceConfig = discountConfig?.services?.[discountService];
-            const originalPrice = Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0);
-            const legacyFinalPrice = Math.max(0, Math.min(originalPrice, Number(pkg.pricePkr) || 0));
+            const originalPrice = pkg.pricingMode === 'catalog'
+              ? Math.max(0, Number(pkg.undiscountedPricePkr ?? pkg.pricePkr) || 0)
+              : resolveCommercialPackagePrice(pkg);
+            const legacyFinalPrice = Math.max(0, Math.min(originalPrice, resolveCommercialPackagePrice(pkg)));
             const legacyDiscount = originalPrice - legacyFinalPrice;
             const percent = discountConfig?.enabled === true && serviceConfig?.enabled === true
               ? Math.min(99, Math.max(0, Number(serviceConfig.percent) || 0))

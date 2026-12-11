@@ -13,6 +13,9 @@ on:
       - "server/tests/paid_service_discount_tests.ts"
       - "src/components/CvDesignCheckoutModal.tsx"
       - "src/components/SubscriptionModal.tsx"
+      - "src/utils/subscriptionModalFilters.ts"
+      - "server/tests/subscription_modal_filters_tests.ts"
+      - "server/tests/pricing_persistence_tests.ts"
       - "src/components/admin/AdminPricingController.tsx"
       - "src/components/ads/UserCampaignHub.tsx"
       - "package.json"
@@ -46,6 +49,10 @@ jobs:
         run: bun run test:ad-reliability
       - name: Subscription regression tests
         run: bun run test:subscription
+      - name: Subscription modal price regression tests
+        run: bun run test:subscription-modal-filters
+      - name: Pricing API persistence regression tests
+        run: bunx tsx server/tests/pricing_persistence_tests.ts
       - name: Early Access regression tests
         run: bun run test:early-access
       - name: Paid job escrow regression tests

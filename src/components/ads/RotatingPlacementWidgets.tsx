@@ -40,6 +40,7 @@ interface RotatingPaidPromoAdsProps {
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = ({
@@ -55,7 +56,8 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   onPromoBannerCta,
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectivePromoImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
@@ -218,7 +220,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
             return (
               <div
                 key={ad.id}
-                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
+                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
                 className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
@@ -332,6 +334,7 @@ interface RotatingAnnouncementCardsSectionProps {
   inlineMiniBar?: React.ReactNode;
   inlineMiniBarPosition?: 'left' | 'right';
   textLimits?: CampaignCustomizationConfig['textLimits'];
+  previewViewport?: 'desktop' | 'mobile';
 }
 
 export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCardsSectionProps> = ({
@@ -350,7 +353,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   onAdDestination,
   inlineMiniBar,
   inlineMiniBarPosition = 'right',
-  textLimits
+  textLimits,
+  previewViewport
 }) => {
   const effectiveAnnouncementLayout = resolvePlacementImageLayout(
     imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
@@ -540,7 +544,7 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           return (
             <div
               key={`${ad.id}-${idx}`}
-              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
+              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
               className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
             >
               {showAnnouncementImage && (

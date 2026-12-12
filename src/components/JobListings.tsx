@@ -484,23 +484,23 @@ export const JobListings: React.FC<JobListingsProps> = ({
     };
     const customAccentText = getContrastText(customPaidAccent);
     const paidPresetSurfaces: Record<string, { start: string; middle: string; end: string; border: string; text: string; muted: string }> = {
-      vibrant: { start: '#fff8f6', middle: '#f8f5ff', end: '#edf5ff', border: '#cbd5e1', text: '#172033', muted: '#526174' },
-      emerald: { start: '#f5fcf7', middle: '#eaf8ef', end: '#e0f3e7', border: '#a7d8b8', text: '#173b2b', muted: '#496957' },
-      gold: { start: '#fffdf5', middle: '#fff8df', end: '#fff0c2', border: '#e8cf87', text: '#493914', muted: '#75613a' },
-      forest: { start: '#f5fbf4', middle: '#eaf5e8', end: '#deeedb', border: '#afd0a9', text: '#203d25', muted: '#526b55' },
-      ocean: { start: '#f4fbfd', middle: '#eaf7fa', end: '#deeff3', border: '#abd4dc', text: '#173b46', muted: '#4e6c75' },
-      royal: { start: '#fcf9ff', middle: '#f5effb', end: '#eee5f7', border: '#d0bce4', text: '#39264d', muted: '#685678' },
-      sunset: { start: '#fff9f4', middle: '#fff0e5', end: '#fce3d2', border: '#edc1a4', text: '#4b2c1c', muted: '#79543e' },
-      rose: { start: '#fff8fa', middle: '#fdf0f4', end: '#f8e4eb', border: '#e7bdcb', text: '#4a2633', muted: '#795363' },
-      lavender: { start: '#fcf9ff', middle: '#f5f0fd', end: '#ece4fa', border: '#d0c0e8', text: '#38284d', muted: '#665777' },
-      graphite: { start: '#fbfcfd', middle: '#f2f5f8', end: '#e8edf2', border: '#c8d1dc', text: '#202b38', muted: '#596675' }
+      vibrant: { start: '#fff1ec', middle: '#f4eaff', end: '#e3efff', border: '#c5c9df', text: '#172033', muted: '#526174' },
+      emerald: { start: '#e9faef', middle: '#d5f3df', end: '#bce9cc', border: '#91cba5', text: '#173b2b', muted: '#496957' },
+      gold: { start: '#fff8df', middle: '#ffefb8', end: '#f8df88', border: '#dfc16a', text: '#493914', muted: '#75613a' },
+      forest: { start: '#eaf7e7', middle: '#d5edcf', end: '#b8dfb1', border: '#9bc594', text: '#203d25', muted: '#526b55' },
+      ocean: { start: '#e7f8fc', middle: '#cfeef4', end: '#b4e1e9', border: '#91cbd5', text: '#173b46', muted: '#4e6c75' },
+      royal: { start: '#f5eaff', middle: '#ead9fa', end: '#d9c3ef', border: '#c2a6df', text: '#39264d', muted: '#685678' },
+      sunset: { start: '#fff0e2', middle: '#ffdfc6', end: '#f7c6a4', border: '#e5b18e', text: '#4b2c1c', muted: '#79543e' },
+      rose: { start: '#ffedf2', middle: '#f8dce5', end: '#edc1d0', border: '#dfaabd', text: '#4a2633', muted: '#795363' },
+      lavender: { start: '#f4eaff', middle: '#e8dafa', end: '#d6c2f0', border: '#c0a9df', text: '#38284d', muted: '#665777' },
+      graphite: { start: '#f1f5f9', middle: '#e1e8f0', end: '#cbd6e2', border: '#b5c2d0', text: '#202b38', muted: '#596675' }
     };
     const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
     const paidCardInlineStyle = isPaidPriorityCard
       ? paidPalettePreset === 'custom'
         ? {
-            backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 88)}, ${mixCustomColor(customPaidBg, 88 + customGradientStrength / 8)})`,
-            backgroundColor: mixCustomColor(customPaidBg, 90),
+            backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 42 - customGradientStrength * 0.25)}, ${mixCustomColor(customPaidBg, 62 - customGradientStrength * 0.25)})`,
+            backgroundColor: mixCustomColor(customPaidBg, 48 - customGradientStrength * 0.2),
             borderColor: customPaidAccent,
             color: getContrastText(mixCustomColor(customPaidBg, 90))
           }

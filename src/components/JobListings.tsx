@@ -428,31 +428,31 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
 
     if (activeTier === 'vip' || job.priorityTier === 'vip_bundle') {
-      cardBgStyle = 'bg-gradient-to-br from-amber-500/35 via-amber-950/55 to-slate-950 border-2 border-amber-300 shadow-xl shadow-amber-500/25 ring-1 ring-amber-300/20 hover:border-amber-200 hover:shadow-amber-400/30';
+      cardBgStyle = 'bg-[#39290f] border-2 border-amber-300 shadow-xl shadow-amber-500/25 ring-1 ring-amber-300/20 hover:border-amber-200 hover:shadow-amber-400/30';
       if (design.visibility.vipBadge !== false) {
         tierBadgeText = '👑 VIP ULTIMATE PLACEMENT';
         tierBadgeStyle = 'from-amber-500/30 via-amber-500/20 to-slate-900 border-amber-400/80 text-amber-300';
       }
     } else if (activeTier === 'pinned' || job.isPinnedTop || job.priorityTier === 'featured_top') {
-      cardBgStyle = 'bg-gradient-to-br from-blue-500/35 via-blue-950/55 to-slate-950 border-2 border-blue-300 shadow-xl shadow-blue-500/25 ring-1 ring-blue-300/20 hover:border-blue-200 hover:shadow-blue-400/30';
+      cardBgStyle = 'bg-[#172d49] border-2 border-blue-300 shadow-xl shadow-blue-500/25 ring-1 ring-blue-300/20 hover:border-blue-200 hover:shadow-blue-400/30';
       if (design.visibility.pinnedBadge !== false) {
         tierBadgeText = '📌 PINNED TOP PLACEMENT';
         tierBadgeStyle = 'from-blue-500/30 via-blue-500/20 to-slate-900 border-blue-400/80 text-blue-300';
       }
     } else if (activeTier === 'featured' || job.featured || job.priorityTier === 'featured') {
-      cardBgStyle = 'bg-gradient-to-br from-purple-500/40 via-fuchsia-950/55 to-slate-950 border-2 border-fuchsia-300 shadow-xl shadow-purple-500/30 ring-1 ring-fuchsia-300/25 hover:border-fuchsia-200 hover:shadow-fuchsia-400/35';
+      cardBgStyle = 'bg-[#301747] border-2 border-fuchsia-300 shadow-xl shadow-purple-500/30 ring-1 ring-fuchsia-300/25 hover:border-fuchsia-200 hover:shadow-fuchsia-400/35';
       if (design.visibility.featuredBadge !== false) {
         tierBadgeText = '⭐ FEATURED PLACEMENT';
         tierBadgeStyle = 'from-purple-500/30 via-purple-500/20 to-slate-900 border-purple-400/80 text-purple-300';
       }
     } else if (activeTier === 'urgent' || job.urgent) {
-      cardBgStyle = 'bg-gradient-to-br from-rose-500/40 via-rose-950/55 to-slate-950 border-2 border-rose-300 shadow-xl shadow-rose-500/30 ring-1 ring-rose-300/25 hover:border-rose-200 hover:shadow-rose-400/35';
+      cardBgStyle = 'bg-[#3b1925] border-2 border-rose-300 shadow-xl shadow-rose-500/30 ring-1 ring-rose-300/25 hover:border-rose-200 hover:shadow-rose-400/35';
       if (design.visibility.urgentBadge !== false) {
         tierBadgeText = '🔥 URGENT HIRING PLACEMENT';
         tierBadgeStyle = 'from-rose-500/30 via-rose-500/20 to-slate-900 border-rose-400/80 text-rose-300';
       }
     } else if (activeTier === 'future' || (isPriorityCard && job.isFutureJob)) {
-      cardBgStyle = 'bg-gradient-to-br from-indigo-500/35 via-indigo-950/55 to-slate-950 border-2 border-indigo-300 shadow-xl shadow-indigo-500/25 ring-1 ring-indigo-300/20 hover:border-indigo-200 hover:shadow-indigo-400/30';
+      cardBgStyle = 'bg-[#20264b] border-2 border-indigo-300 shadow-xl shadow-indigo-500/25 ring-1 ring-indigo-300/20 hover:border-indigo-200 hover:shadow-indigo-400/30';
       if (design.visibility.futureBadge !== false) {
         tierBadgeText = '🚀 ADVANCE INTAKE PLACEMENT';
         tierBadgeStyle = 'from-indigo-500/30 via-indigo-500/20 to-slate-900 border-indigo-400/80 text-indigo-300';
@@ -463,7 +463,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     // Apply design theme overrides
     const borderRadiusClass = design.theme.borderRadius === 'none' ? 'rounded-none' : design.theme.borderRadius === 'md' ? 'rounded-md' : design.theme.borderRadius === 'xl' ? 'rounded-xl' : 'rounded-3xl';
-  const densityPadding = design.theme.density === 'compact' ? 'p-2 sm:p-3.5' : design.theme.density === 'spacious' ? 'p-4 sm:p-7' : 'p-2 sm:p-5';
+  const densityPadding = isPaidPriorityCard ? 'p-3 sm:p-4' : design.theme.density === 'compact' ? 'p-2 sm:p-3.5' : design.theme.density === 'spacious' ? 'p-4 sm:p-7' : 'p-2 sm:p-5';
+  const paidCardRadius = isPaidPriorityCard ? 'rounded-xl sm:rounded-2xl' : borderRadiusClass;
     
     if (design.theme.cardBgPreset === 'glass' && !isPaidPriorityCard) {
       cardBgStyle = `bg-slate-950/40 backdrop-blur-md border border-white/10 ${accentStyles.hoverBorder}`;
@@ -480,7 +481,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
         return (
             <div
               key={job.id ? `${job.id}-${index}` : `job-${index}`}
-              className={`group relative overflow-hidden ${borderRadiusClass} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
+              className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
             >
                {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
@@ -639,7 +640,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
     return (
       <div
         key={job.id ? `${job.id}-${index}` : `job-${index}`}
-        className={`group relative overflow-hidden ${borderRadiusClass} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${cardBgStyle}`}
+        className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${cardBgStyle}`}
       >
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
         <div>
@@ -863,7 +864,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
           </div>
 
           {/* Skeleton Cards Grid */}
-          <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-3 sm:gap-4`}>
+          <div className="grid w-full grid-cols-1 gap-3 sm:gap-4">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
                 key={`job-skeleton-${idx}`}
@@ -916,7 +917,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
     <div className="space-y-6 sm:space-y-8 mb-8 sm:mb-12">
       {/* 1. PRIORITY PLACEMENT JOBS SECTION (Independent of standard pagination) */}
       {priorityList.length > 0 && (
-        <div className="space-y-3 bg-slate-950/60 p-4 sm:p-6 rounded-2xl border border-amber-500/30 shadow-2xl">
+        <div className="w-full space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-3">
             <div className="flex items-center space-x-2.5">
               <Zap className="w-5 h-5 text-amber-400 animate-pulse" />

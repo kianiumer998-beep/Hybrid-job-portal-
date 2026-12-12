@@ -127,7 +127,8 @@ export async function deliverChannelMessageWithDetails(
   channel: DeliveryChannel,
   subject: string,
   message: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  deliveryContext?: { broadcastCampaignId: string; broadcastSubscriberId: string; broadcastChannel: 'SMS' }
 ): Promise<DirectDeliveryResult> {
   try {
     const config = await CommunicationProviderRepository.getConfig();
@@ -283,8 +284,8 @@ export async function deliverChannelMessageWithDetails(
         const queue = db.collection('android_sms_queue');
         const eventKey = 'premium:' + String(idempotencyKey || crypto.randomUUID()).slice(0, 140);
         try {
-          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim' });
-          return { ok: true, provider: 'android-sim', messageId: eventKey };
+          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext ? { broadcastDelivery: deliveryContext } : {}) });
+          return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) return { ok: true, provider: 'android-sim', messageId: eventKey };
           throw error;

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository } from '../db/repositories';
+import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository, SystemSettingsRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
 import { getSmsOperationsPolicy, getSmsOperationsReport, listSmsOptOuts, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
@@ -8,6 +8,42 @@ import { getSmsOperationsPolicy, getSmsOperationsReport, listSmsOptOuts, saveSms
 export const communicationProviderRouter = Router();
 const providerTestLastSentAt = new Map<string, number>();
 
+
+
+const PHONE_OTP_POLICY_KEY = 'phone_otp_policy';
+const DEFAULT_PHONE_OTP_POLICY = { mode: 'optional' as 'required' | 'optional' | 'disabled' };
+
+communicationProviderRouter.get('/phone-otp-policy', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const policy = await SystemSettingsRepository.getSetting<any>(PHONE_OTP_POLICY_KEY, DEFAULT_PHONE_OTP_POLICY);
+    const mode = ['required', 'optional', 'disabled'].includes(policy?.mode) ? policy.mode : 'optional';
+    return res.json({ success: true, policy: { mode } });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not load phone verification policy.' });
+  }
+});
+
+communicationProviderRouter.put('/phone-otp-policy', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const mode = String(req.body?.mode || '');
+    if (!['required', 'optional', 'disabled'].includes(mode)) {
+      return res.status(400).json({ success: false, message: 'mode must be required, optional, or disabled.' });
+    }
+    await SystemSettingsRepository.saveSetting(PHONE_OTP_POLICY_KEY, { mode, updatedAt: new Date().toISOString(), updatedBy: String(req.user?.userId || req.user?.email || 'admin') });
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: 'Phone OTP Policy Updated',
+      target: 'Registration Phone Verification',
+      status: 'Success',
+      metadata: { mode }
+    }, 'PUT /api/settings/communication/providers/phone-otp-policy');
+    return res.json({ success: true, policy: { mode } });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not save phone verification policy.' });
+  }
+});
 
 /** Admin-managed SMS safety controls: hard pause, UTC daily cap and per-minute throttle. */
 communicationProviderRouter.get('/sms-policy', requireAdminPermission('settings.manage'), async (_req, res) => {

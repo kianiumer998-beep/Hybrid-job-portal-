@@ -234,6 +234,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [title, setTitle] = useState('');
   const [linkedAdId, setLinkedAdId] = useState('');
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
+  const [digestFields, setDigestFields] = useState<string[]>(['title', 'company', 'location', 'jobType', 'category', 'salary', 'deadline', 'applyLink']);
+  const digestFieldLabels: Record<string, string> = { title: 'Job title', company: 'Company', location: 'Location', jobType: 'Job type', category: 'Category', salary: 'Salary', education: 'Education', experience: 'Experience', deadline: 'Apply before', applyLink: 'Apply link' };
+  const toggleDigestField = (field: string) => setDigestFields(prev => prev.includes(field) ? prev.filter(item => item !== field) : [...prev, field]);
+  const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [targetAudience, setTargetAudience] = useState<
@@ -473,24 +477,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
     const first = picked[0];
     setLinkedAdId(picked.map((j) => j.id).join(','));
-    if (picked.length === 1) {
-      const locationLabel = first.city || first.region || first.country || 'Pakistan';
-      setTitle(`Job Alert: ${first.title} (${first.company})`);
-      setSubject(`New Job Opening: ${first.title} at ${first.company} — ${locationLabel}`);
-      setMessageBody(
-        `Hi {{candidate_name}},\n\n*${first.title}* at *${first.company}*\n📍 Location: ${locationLabel}\n💼 Type: ${first.jobType || 'Full-time'} | Category: ${first.jobCategory || 'Jobs'}\n💰 Salary: ${first.salary || 'Competitive'}\n🗓️ Apply Before: ${first.deadlineDate || first.expiryDate || 'Open Now'}\n\nApply now on CareerPak Portal.`
-      );
-    } else {
-      setTitle(`Multi-Job Digest (${picked.length} Openings)`);
-      setSubject(`🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
-      const lines = picked.map(
-        (j, i) =>
-          `${i + 1}. *${j.title}* — ${j.company} (${j.city || j.region || j.country || 'Pakistan'}${j.salary ? ` • ${j.salary}` : ''})`
-      );
-      setMessageBody(
-        `Hi {{candidate_name}},\n\nCheck out these ${picked.length} top opportunities live right now:\n\n${lines.join('\n')}\n\nLog in to CareerPak to view full details & apply!`
-      );
-    }
+    const valueFor = (job: any, field: string): string => {
+      const values: Record<string, unknown> = {
+        title: job.title, company: job.company || job.companyName,
+        location: [job.city, job.region, job.country].filter(Boolean).join(', ') || 'Pakistan',
+        jobType: job.jobType || job.employmentType, category: job.jobCategory || job.category,
+        salary: job.salary || job.salaryRange, education: job.education || job.educationRequired,
+        experience: job.experience || job.experienceRequired,
+        deadline: job.deadlineDate || job.expiryDate || 'Open Now',
+        applyLink: job.applicationUrl || job.applyUrl || job.link
+      };
+      const value = values[field];
+      return value == null || String(value).trim() === '' ? '' : String(value).trim();
+    };
+    const formatJob = (job: any, index: number) => {
+      const fields = digestFields.map(field => {
+        const value = valueFor(job, field);
+        return value ? `${digestFieldLabels[field] || field}: ${value}` : '';
+      }).filter(Boolean);
+      return `${index + 1}. ${fields.join(' | ') || valueFor(job, 'title') || 'Job opening'}`;
+    };
+    setTitle(picked.length === 1 ? `Job Alert: ${first.title} (${first.company})` : `Multi-Job Digest (${picked.length} Openings)`);
+    setSubject(picked.length === 1
+      ? `New Job Opening: ${first.title} at ${first.company}`
+      : `🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
+    setMessageBody(
+      `Hi {{candidate_name}},\\n\\n${picked.length === 1 ? 'A job matching your preferences is available:' : `Check out these ${picked.length} top opportunities live right now:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nLog in to CareerPak to view full details and apply!`
+    );
     setFormError(null);
   };
 
@@ -952,6 +965,26 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                             </label>
                           );
                         })}
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2 space-y-2">
+                        <div className="text-[10px] font-bold text-slate-300">Digest fields — choose fields and set their order</div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                          {Object.entries(digestFieldLabels).map(([field, label]) => (
+                            <label key={field} className="flex items-center gap-1 text-[9px] text-slate-400">
+                              <input type="checkbox" checked={digestFields.includes(field)} onChange={() => toggleDigestField(field)} className="accent-amber-500" />
+                              {label}
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {digestFields.map((field, index) => (
+                            <span key={field} className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-1 text-[9px] text-amber-200">
+                              {index + 1}. {digestFieldLabels[field]}
+                              <button type="button" onClick={() => moveDigestField(field, -1)} disabled={index === 0} aria-label={`Move ${field} up`} className="disabled:opacity-30">↑</button>
+                              <button type="button" onClick={() => moveDigestField(field, 1)} disabled={index === digestFields.length - 1} aria-label={`Move ${field} down`} className="disabled:opacity-30">↓</button>
+                            </span>
+                          ))}
+                        </div>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] text-slate-400">

@@ -476,13 +476,13 @@ export const JobListings: React.FC<JobListingsProps> = ({
       const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16));
       return '#' + rgb.map((channel) => Math.round(channel + (255 - channel) * (amount / 100)).toString(16).padStart(2, '0')).join('');
     };
+    const isDarkPaidPalette = ['emerald_teal','royal_blue','amber_gold','violet_purple','electric_cyan','rose_crimson'].includes(paidPalettePreset);
     const paidTopBarStyle = isPaidPriorityCard
       ? { background: `linear-gradient(90deg, ${paidAccentColor}, ${mixCustomColor(paidAccentColor, 28)})` }
       : undefined;
     const paidSectionStyle = isPaidPriorityCard
-      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42) }
+      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42), color: isDarkPaidPalette ? '#CBD5E1' : '#334155' }
       : undefined;
-    const isDarkPaidPalette = ['emerald_teal','royal_blue','amber_gold','violet_purple','electric_cyan','rose_crimson'].includes(paidPalettePreset);
     const paidMetaTextStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#94A3B8' : '#334155' } : undefined;
     const paidDeadlineStyle = isPaidPriorityCard
       ? { color: deadlineRemaining === 'Deadline passed' ? '#F87171' : (isDarkPaidPalette ? '#CBD5E1' : '#9a3412'), fontWeight: 700 as const }

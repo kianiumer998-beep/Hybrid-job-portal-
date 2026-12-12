@@ -79,6 +79,7 @@ export interface JobCardDesignConfig {
     borderRadius: 'none' | 'md' | 'xl' | '3xl';
     cardBgPreset: 'slate' | 'glass' | 'gradient';
     density: 'compact' | 'normal' | 'spacious';
+    paidThemePreset?: 'vibrant' | 'royal' | 'ocean' | 'warm';
   };
   visibility: {
     title: boolean;
@@ -350,7 +351,8 @@ export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig = {
       accentColor: 'emerald',
       borderRadius: 'xl',
       cardBgPreset: 'slate',
-      density: 'normal'
+      density: 'normal',
+      paidThemePreset: 'vibrant'
     },
     visibility: {
       title: true,

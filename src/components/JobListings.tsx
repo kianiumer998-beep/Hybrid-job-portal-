@@ -431,9 +431,6 @@ export const JobListings: React.FC<JobListingsProps> = ({
       : paidPalettePreset === 'warm'
       ? { card: 'bg-gradient-to-br from-[#fff5f2] via-[#ffefeb] to-[#f8e3dc] border border-rose-300/90 shadow-lg shadow-rose-900/10 hover:shadow-rose-900/15', badge: 'from-rose-100 to-orange-100 border-rose-300 text-rose-900', action: 'border-rose-300 bg-white text-rose-900 hover:bg-rose-50', apply: 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' }
       : { card: activeTier === 'urgent' ? 'bg-gradient-to-br from-[#fff4f2] via-[#ffebe8] to-[#f9dedb] border border-rose-300/90 shadow-lg shadow-rose-900/10' : activeTier === 'pinned' ? 'bg-gradient-to-br from-[#f2f7ff] via-[#eaf2ff] to-[#dce9fb] border border-blue-300/90 shadow-lg shadow-blue-900/10' : activeTier === 'vip' ? 'bg-gradient-to-br from-[#fffaf0] via-[#fff4d9] to-[#f5e7c2] border border-amber-300/90 shadow-lg shadow-amber-900/10' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-br from-[#f4f4ff] via-[#ededff] to-[#e1e5fb] border border-indigo-300/90 shadow-lg shadow-indigo-900/10' : 'bg-gradient-to-br from-[#fbf5ff] via-[#f5edff] to-[#eadcf8] border border-fuchsia-300/90 shadow-lg shadow-purple-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: activeTier === 'urgent' ? 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' : activeTier === 'pinned' ? 'from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700' : activeTier === 'vip' ? 'from-amber-600 to-yellow-500 hover:from-amber-700 hover:to-yellow-600' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700' : 'from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700' };
-    const paidTextTone = 'text-slate-900';
-    const paidMutedTone = 'text-slate-600';
-    const paidInsetTone = 'bg-white/75 border border-white/90 text-slate-700';
     const priorityActionTone = paidPalette.action;
     const priorityApplyTone = paidPalette.apply;
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
@@ -532,7 +529,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                         {design.visibility.saveButton && (
                             <button
                                 onClick={() => onToggleSaveJob(job.id)}
-                                className={`p-1.5 rounded-lg transition-all shrink-0 cursor-pointer ${isSaved ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/80 text-slate-400'}`}
+                                className={`p-1.5 rounded-lg transition-all shrink-0 cursor-pointer ${isSaved ? 'bg-emerald-500 text-slate-950' : isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-slate-200 hover:bg-white' : 'bg-slate-800/80 text-slate-400'}`}
                             >
                                 <Bookmark className="w-3 h-3 fill-current" />
                             </button>

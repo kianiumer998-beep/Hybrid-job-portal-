@@ -232,7 +232,6 @@ export const AdminSubscriptionStudio: React.FC<{ onPricingSaved?: (pricing: any)
                 [id]: {
                   status: 'coming_soon',
                   customText: '',
-                  locations: { featurePage: false, subscriptionAlerts: false, allPackages: false },
                   ...((prev.availabilityNotices || config).services || {})[id],
                   ...patch,
                   locations: {

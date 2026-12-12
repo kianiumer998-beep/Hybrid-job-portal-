@@ -307,6 +307,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [providerTestMessage, setProviderTestMessage] = useState<string | null>(null);
   const [providerTestError, setProviderTestError] = useState<string | null>(null);
   const [deliveryLogs, setDeliveryLogs] = useState<any[]>([]);
+  const [smsPolicy, setSmsPolicy] = useState({ enabled: true, dailyLimit: 2000, perMinuteLimit: 30 });
+  const [smsPolicySaving, setSmsPolicySaving] = useState(false);
+  const [smsPolicyNotice, setSmsPolicyNotice] = useState('');
+  const [smsReport, setSmsReport] = useState<any>(null);
+  const [smsOptOuts, setSmsOptOuts] = useState<any[]>([]);
+  const [optOutPhone, setOptOutPhone] = useState('');
+
+  const handleSaveSmsPolicy = async () => {
+    setSmsPolicySaving(true);
+    setSmsPolicyNotice('');
+    try {
+      const result = await api.communicationProviders.updateSmsPolicy(smsPolicy);
+      if (!result?.success) throw new Error(result?.message || 'SMS policy could not be saved.');
+      setSmsPolicy(result.policy || smsPolicy);
+      setSmsPolicyNotice('SMS safety limits saved.');
+      const report = await api.communicationProviders.getSmsReport(14).catch(() => null);
+      if (report?.success) setSmsReport(report.report || null);
+    } catch (error: any) {
+      setSmsPolicyNotice(error?.message || 'SMS policy save failed.');
+    } finally {
+      setSmsPolicySaving(false);
+    }
+  };
+
+  const handleSmsOptOutChange = async (active: boolean, phone = optOutPhone) => {
+    if (!phone.trim()) { setSmsPolicyNotice('Enter an international phone number first.'); return; }
+    try {
+      const result = await api.communicationProviders.updateSmsOptOut({ phone, active });
+      if (!result?.success) throw new Error(result?.message || 'Opt-out record could not be updated.');
+      setOptOutPhone('');
+      const rows = await api.communicationProviders.getSmsOptOuts(100);
+      if (rows?.success && Array.isArray(rows.optOuts)) setSmsOptOuts(rows.optOuts);
+      setSmsPolicyNotice(result.message || 'SMS opt-out registry updated.');
+    } catch (error: any) {
+      setSmsPolicyNotice(error?.message || 'Opt-out update failed.');
+    }
+  };
 
   // Load authoritative provider config from server
   const loadProviderConfig = async () => {
@@ -314,8 +351,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setProviderSaveError(null);
     try {
       const res = await api.communicationProviders.get();
-      const logsResult = await api.communicationProviders.logs(50).catch(() => null);
+      const [logsResult, policyResult, reportResult, optOutResult] = await Promise.all([
+        api.communicationProviders.logs(50).catch(() => null),
+        api.communicationProviders.getSmsPolicy().catch(() => null),
+        api.communicationProviders.getSmsReport(14).catch(() => null),
+        api.communicationProviders.getSmsOptOuts(100).catch(() => null)
+      ]);
       if (logsResult?.success && Array.isArray(logsResult.logs)) setDeliveryLogs(logsResult.logs);
+      if (policyResult?.success && policyResult.policy) setSmsPolicy({ enabled: policyResult.policy.enabled, dailyLimit: policyResult.policy.dailyLimit, perMinuteLimit: policyResult.policy.perMinuteLimit });
+      if (reportResult?.success) setSmsReport(reportResult.report || null);
+      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
         setEmailProvider(res.config.emailProvider || 'smtp');
@@ -1789,6 +1834,36 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <Lock className="w-3.5 h-3.5" />
               <span>{isProviderSaving ? 'Encrypting & Saving...' : 'Save Provider Settings'}</span>
             </button>
+          </div>
+
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h4 className="text-xs font-black text-amber-200">SMS Operations & Safety Controls</h4><p className="text-[10px] text-slate-400 mt-1">Server-side global pause, UTC daily cap, per-minute throttling and opt-out registry.</p></div>
+              <label className="flex items-center gap-2 text-[10px] text-white"><input type="checkbox" checked={smsPolicy.enabled} onChange={e => setSmsPolicy(p => ({ ...p, enabled: e.target.checked }))} className="accent-amber-500" /> SMS sending enabled</label>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <label className="text-[10px] text-slate-400">Daily SMS cap (UTC)
+                <input type="number" min={1} max={1000000} value={smsPolicy.dailyLimit} onChange={e => setSmsPolicy(p => ({ ...p, dailyLimit: Number(e.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              </label>
+              <label className="text-[10px] text-slate-400">Per-minute cap
+                <input type="number" min={1} max={10000} value={smsPolicy.perMinuteLimit} onChange={e => setSmsPolicy(p => ({ ...p, perMinuteLimit: Number(e.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              </label>
+              <div className="flex items-end"><button type="button" onClick={handleSaveSmsPolicy} disabled={smsPolicySaving} className="w-full rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{smsPolicySaving ? 'Saving…' : 'Save SMS Limits'}</button></div>
+            </div>
+            {smsPolicyNotice && <p className="text-[10px] text-amber-200">{smsPolicyNotice}</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Accepted today</div><div className="text-lg font-black text-white">{Number(smsReport?.todayAccepted || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Active opt-outs</div><div className="text-lg font-black text-white">{Number(smsReport?.activeOptOuts || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android queued</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.queued || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android failed</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.failed || 0).toLocaleString()}</div></div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input type="tel" value={optOutPhone} onChange={e => setOptOutPhone(e.target.value)} placeholder="Phone e.g. +923001234567" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              <button type="button" onClick={() => handleSmsOptOutChange(true)} className="rounded-lg border border-rose-500/40 px-3 py-2 text-[10px] font-bold text-rose-200">Block SMS</button>
+              <button type="button" onClick={() => handleSmsOptOutChange(false)} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-[10px] font-bold text-emerald-200">Clear opt-out</button>
+            </div>
+            {smsOptOuts.length > 0 && <div className="max-h-24 overflow-y-auto space-y-1 text-[10px] text-slate-400">{smsOptOuts.slice(0, 20).map((row, index) => <div key={index} className="flex justify-between rounded bg-slate-950 px-2 py-1"><span>{row.phoneMasked} · {row.source}</span><span>{row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : ''}</span></div>)}</div>}
+            <div className="text-[9px] text-slate-500">STOP/UNSUBSCRIBE keywords are processed only from Twilio-signed inbound webhooks. Configure the exact callback URL and set PUBLIC_API_URL to your backend origin.</div>
           </div>
 
           <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-3">

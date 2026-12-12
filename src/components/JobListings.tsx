@@ -447,13 +447,18 @@ export const JobListings: React.FC<JobListingsProps> = ({
       sunset: { card: 'bg-gradient-to-br from-[#fff5ed] via-[#ffeadb] to-[#f8d9c3] border border-orange-300 shadow-lg shadow-orange-900/10', badge: 'from-orange-100 to-white border-orange-300 text-orange-950', action: 'border-orange-300 bg-white text-orange-950 hover:bg-orange-50', apply: 'from-orange-600 to-rose-600 hover:from-orange-700 hover:to-rose-700' },
       rose: { card: 'bg-gradient-to-br from-[#fff5f7] via-[#ffebef] to-[#f7dce4] border border-rose-300 shadow-lg shadow-rose-900/10', badge: 'from-rose-100 to-white border-rose-300 text-rose-950', action: 'border-rose-300 bg-white text-rose-950 hover:bg-rose-50', apply: 'from-rose-700 to-pink-600 hover:from-rose-800 hover:to-pink-700' },
       lavender: { card: 'bg-gradient-to-br from-[#faf6ff] via-[#f1eaff] to-[#e6dcf8] border border-purple-300 shadow-lg shadow-purple-900/10', badge: 'from-purple-100 to-white border-purple-300 text-purple-950', action: 'border-purple-300 bg-white text-purple-950 hover:bg-purple-50', apply: 'from-purple-700 to-indigo-600 hover:from-purple-800 hover:to-indigo-700' },
-      graphite: { card: 'bg-gradient-to-br from-[#f8fafc] via-[#edf1f5] to-[#dfe5ec] border border-slate-300 shadow-lg shadow-slate-900/10', badge: 'from-slate-200 to-white border-slate-300 text-slate-900', action: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50', apply: 'from-slate-700 to-slate-600 hover:from-slate-800 hover:to-slate-700' }
+      graphite: { card: 'bg-gradient-to-br from-white via-slate-50 to-slate-100 border border-slate-300 shadow-lg shadow-slate-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-900', action: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50', apply: 'from-slate-700 to-slate-600 hover:from-slate-800 hover:to-slate-700' },
+      sage_glow: { card: 'bg-gradient-to-br from-white via-[#f4faf5] to-[#e7f3e9] border border-[#a8cdb0] shadow-lg shadow-emerald-900/10', badge: 'from-emerald-50 to-white border-emerald-200 text-emerald-900', action: 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50', apply: 'from-emerald-700 to-green-600 hover:from-emerald-800 hover:to-green-700' },
+      mint_professional: { card: 'bg-gradient-to-br from-white via-[#f1fbf8] to-[#e0f4ed] border border-[#9dcfc0] shadow-lg shadow-teal-900/10', badge: 'from-teal-50 to-white border-teal-200 text-teal-900', action: 'border-teal-200 bg-white text-teal-900 hover:bg-teal-50', apply: 'from-teal-700 to-emerald-600 hover:from-teal-800 hover:to-emerald-700' },
+      pearl_emerald: { card: 'bg-gradient-to-br from-white via-[#f8fcf8] to-[#e9f5ec] border border-[#8fc7a0] shadow-lg shadow-green-900/10', badge: 'from-green-50 to-white border-green-200 text-green-900', action: 'border-green-200 bg-white text-green-900 hover:bg-green-50', apply: 'from-green-700 to-emerald-600 hover:from-green-800 hover:to-emerald-700' },
+      arctic_slate: { card: 'bg-gradient-to-br from-white via-[#f7fafc] to-[#eaf1f6] border border-[#b8c9d6] shadow-lg shadow-slate-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: 'from-slate-700 to-emerald-600 hover:from-slate-800 hover:to-emerald-700' }
     };
     const paidPalette = paidPalettePresets[paidPalettePreset] || paidPalettePresets.vibrant;
     const paidPaletteAccentColors: Record<string, string> = {
-      vibrant: '#0f9f78', emerald: '#059669', gold: '#d69e18', forest: '#27834a',
-      ocean: '#0e879e', royal: '#7651b5', sunset: '#df7136', rose: '#d45a78',
-      lavender: '#8662bd', graphite: '#64748b'
+      vibrant: '#0f9f78', emerald: '#059669', gold: '#b88918', forest: '#27834a',
+      ocean: '#0e879e', royal: '#7651b5', sunset: '#c66b35', rose: '#c45a76',
+      lavender: '#8060b0', graphite: '#64748b', sage_glow: '#368653',
+      mint_professional: '#258b78', pearl_emerald: '#16834f', arctic_slate: '#527286'
     };
     const paidAccentColor = paidPalettePreset === 'custom'
       ? ((design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669')
@@ -484,23 +489,27 @@ export const JobListings: React.FC<JobListingsProps> = ({
     };
     const customAccentText = getContrastText(customPaidAccent);
     const paidPresetSurfaces: Record<string, { start: string; middle: string; end: string; border: string; text: string; muted: string }> = {
-      vibrant: { start: '#fff1ec', middle: '#f4eaff', end: '#e3efff', border: '#c5c9df', text: '#172033', muted: '#526174' },
-      emerald: { start: '#e9faef', middle: '#d5f3df', end: '#bce9cc', border: '#91cba5', text: '#173b2b', muted: '#496957' },
-      gold: { start: '#fff8df', middle: '#ffefb8', end: '#f8df88', border: '#dfc16a', text: '#493914', muted: '#75613a' },
-      forest: { start: '#eaf7e7', middle: '#d5edcf', end: '#b8dfb1', border: '#9bc594', text: '#203d25', muted: '#526b55' },
-      ocean: { start: '#e7f8fc', middle: '#cfeef4', end: '#b4e1e9', border: '#91cbd5', text: '#173b46', muted: '#4e6c75' },
-      royal: { start: '#f5eaff', middle: '#ead9fa', end: '#d9c3ef', border: '#c2a6df', text: '#39264d', muted: '#685678' },
-      sunset: { start: '#fff0e2', middle: '#ffdfc6', end: '#f7c6a4', border: '#e5b18e', text: '#4b2c1c', muted: '#79543e' },
-      rose: { start: '#ffedf2', middle: '#f8dce5', end: '#edc1d0', border: '#dfaabd', text: '#4a2633', muted: '#795363' },
-      lavender: { start: '#f4eaff', middle: '#e8dafa', end: '#d6c2f0', border: '#c0a9df', text: '#38284d', muted: '#665777' },
-      graphite: { start: '#f1f5f9', middle: '#e1e8f0', end: '#cbd6e2', border: '#b5c2d0', text: '#202b38', muted: '#596675' }
+      vibrant: { start: '#ffffff', middle: '#fbf8ff', end: '#f2f7ff', border: '#cbd5e1', text: '#172033', muted: '#526174' },
+      emerald: { start: '#fbfffc', middle: '#f1fbf4', end: '#e5f6eb', border: '#a8d8b7', text: '#173b2b', muted: '#496957' },
+      gold: { start: '#fffefa', middle: '#fffbee', end: '#fff5d8', border: '#e6d39a', text: '#493914', muted: '#75613a' },
+      forest: { start: '#fcfffb', middle: '#f3faf0', end: '#e7f4e2', border: '#b5d3aa', text: '#203d25', muted: '#526b55' },
+      ocean: { start: '#fcfeff', middle: '#f0f9fb', end: '#e3f3f6', border: '#acd4dc', text: '#173b46', muted: '#4e6c75' },
+      royal: { start: '#fffefe', middle: '#faf6ff', end: '#f0e9fa', border: '#d0bce4', text: '#39264d', muted: '#685678' },
+      sunset: { start: '#fffefd', middle: '#fff7f0', end: '#ffede0', border: '#edc1a4', text: '#4b2c1c', muted: '#79543e' },
+      rose: { start: '#fffefe', middle: '#fff7f9', end: '#fcecf1', border: '#e7bdcb', text: '#4a2633', muted: '#795363' },
+      lavender: { start: '#fffefe', middle: '#faf7ff', end: '#f1eafd', border: '#d0c0e8', text: '#38284d', muted: '#665777' },
+      graphite: { start: '#ffffff', middle: '#f8fafc', end: '#edf2f7', border: '#c8d1dc', text: '#202b38', muted: '#596675' },
+      sage_glow: { start: '#ffffff', middle: '#f4faf5', end: '#e7f3e9', border: '#a8cdb0', text: '#183a28', muted: '#4d6655' },
+      mint_professional: { start: '#ffffff', middle: '#f1fbf8', end: '#e0f4ed', border: '#9dcfc0', text: '#173d35', muted: '#4b6962' },
+      pearl_emerald: { start: '#ffffff', middle: '#f8fcf8', end: '#e9f5ec', border: '#8fc7a0', text: '#173b2b', muted: '#496957' },
+      arctic_slate: { start: '#ffffff', middle: '#f7fafc', end: '#eaf1f6', border: '#b8c9d6', text: '#202f3c', muted: '#586a78' }
     };
     const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
     const paidCardInlineStyle = isPaidPriorityCard
       ? paidPalettePreset === 'custom'
         ? {
-            backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 42 - customGradientStrength * 0.25)}, ${mixCustomColor(customPaidBg, 62 - customGradientStrength * 0.25)})`,
-            backgroundColor: mixCustomColor(customPaidBg, 48 - customGradientStrength * 0.2),
+            backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 88 - customGradientStrength * 0.12)}, ${mixCustomColor(customPaidBg, 96 - customGradientStrength * 0.12)})`,
+            backgroundColor: mixCustomColor(customPaidBg, 92 - customGradientStrength * 0.12),
             borderColor: customPaidAccent,
             color: getContrastText(mixCustomColor(customPaidBg, 90))
           }

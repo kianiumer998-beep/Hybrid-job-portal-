@@ -1,4 +1,5 @@
 import { JobVisibilityRepository, JobSourceType } from '../db/repositories/JobVisibilityRepository';
+import { classifyPaidJob } from '../../src/utils/adminPaidJobs';
 
 export type EarlyAccessDisplayPosition =
   | 'above_filters'
@@ -10,6 +11,8 @@ export type EarlyAccessDisplayPosition =
 export interface EarlyAccessConfig {
   enabled?: boolean;
   sourceTypes?: JobSourceType[];
+  /** When false, paid/priority jobs remain in the regular public feed instead of Early Access. */
+  includePaidJobs?: boolean;
   durationHours?: number;
   showOnLanding?: boolean;
   displayPosition?: EarlyAccessDisplayPosition;
@@ -39,6 +42,7 @@ export function getEarlyAccessReleaseAt(
   config: EarlyAccessConfig | undefined
 ): string | null {
   if (!job || config?.enabled !== true) return null;
+  if (config.includePaidJobs === false && classifyPaidJob(job).isPaid) return null;
   const jobOverride = Array.isArray(config.jobOverrides)
     ? config.jobOverrides.find((item) => item && item.jobId === String(job.id || ''))
     : undefined;
@@ -98,6 +102,7 @@ export function isEarlyAccessJobLocked(
   now: number = Date.now()
 ): boolean {
   if (!job || config?.enabled !== true) return false;
+  if (config.includePaidJobs === false && classifyPaidJob(job).isPaid) return false;
   const jobOverride = Array.isArray(config.jobOverrides)
     ? config.jobOverrides.find((item) => item && item.jobId === String(job.id || ''))
     : undefined;
@@ -150,6 +155,7 @@ export function getEarlyAccessLandingConfig(config: EarlyAccessConfig): Record<s
       : 'above_filters');
   return {
     enabled: config.enabled === true,
+    includePaidJobs: config.includePaidJobs !== false,
     showOnLanding: config.showOnLanding !== false,
     displayPosition: position,
     displayLocation: position,

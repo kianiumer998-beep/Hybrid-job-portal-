@@ -478,8 +478,26 @@ export const JobListings: React.FC<JobListingsProps> = ({
       ? { background: `linear-gradient(90deg, ${paidAccentColor}, ${mixCustomColor(paidAccentColor, 28)})` }
       : undefined;
     const paidSectionStyle = isPaidPriorityCard
-      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.075), borderColor: paidAccentSoft(paidAccentColor, 0.28) }
+      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42) }
       : undefined;
+    const paidMetaTextStyle = isPaidPriorityCard ? { color: '#334155' } : undefined;
+    const paidDeadlineStyle = isPaidPriorityCard
+      ? { color: deadlineRemaining === 'Deadline passed' ? '#be123c' : '#9a3412', fontWeight: 700 as const }
+      : undefined;
+    const paidStatusBadgeStyle = (tone: 'vip' | 'pinned' | 'featured' | 'urgent' | 'future' | 'override' | 'govt' | 'pdf' | 'news') => {
+      const tones: Record<string, { backgroundColor: string; color: string; borderColor: string }> = {
+        vip: { backgroundColor: '#fef3c7', color: '#78350f', borderColor: '#d97706' },
+        pinned: { backgroundColor: '#dbeafe', color: '#1e40af', borderColor: '#60a5fa' },
+        featured: { backgroundColor: '#f3e8ff', color: '#6b21a8', borderColor: '#c084fc' },
+        urgent: { backgroundColor: '#ffe4e6', color: '#9f1239', borderColor: '#fb7185' },
+        future: { backgroundColor: '#cffafe', color: '#155e75', borderColor: '#67e8f9' },
+        override: { backgroundColor: '#fee2e2', color: '#991b1b', borderColor: '#f87171' },
+        govt: { backgroundColor: '#fef3c7', color: '#854d0e', borderColor: '#fbbf24' },
+        pdf: { backgroundColor: '#e0e7ff', color: '#3730a3', borderColor: '#818cf8' },
+        news: { backgroundColor: '#ffedd5', color: '#9a3412', borderColor: '#fdba74' }
+      };
+      return isPaidPriorityCard ? tones[tone] : undefined;
+    };
     const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
     const customPaidAccent = (design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669';
     const customGradientStrength = Math.max(0, Math.min(100, Number((design.theme.paidTierGradientStrength as any)?.[activeTier] ?? 35)));
@@ -659,47 +677,47 @@ export const JobListings: React.FC<JobListingsProps> = ({
                              </span>
                         )}
                         {design.visibility.postedDate && (
-                             <span className="text-[10px] font-medium text-slate-500 flex items-center gap-1">
+                             <span className={`text-[10px] font-medium flex items-center gap-1 ${isPaidPriorityCard ? '' : 'text-slate-500'}`} style={paidMetaTextStyle}>
                                  <Clock className="w-2.5 h-2.5" />
                                  {design.visibility.relativePostedTime !== false && relativePostedTime ? relativePostedTime : design.visibility.exactPostedDate !== false ? exactPostedDate : ''}
                              </span>
                         )}
                     </div>
                     {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-                      <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'} empty:hidden`}>
+                      <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-500'} empty:hidden`} style={paidMetaTextStyle}>
                         {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
                         {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
                         {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}
                         {design.visibility.deadlineDate !== false && deadlineDisplayDate && <span>Deadline: {deadlineDisplayDate}</span>}
-                        {design.visibility.deadlineRemaining !== false && deadlineRemaining && <span className={deadlineRemaining === 'Deadline passed' ? 'text-rose-400' : 'text-amber-400'}>{deadlineRemaining}</span>}
+                        {design.visibility.deadlineRemaining !== false && deadlineRemaining && <span className={deadlineRemaining === 'Deadline passed' ? (isPaidPriorityCard ? 'font-bold' : 'text-rose-400') : (isPaidPriorityCard ? 'font-bold' : 'text-amber-400')} style={paidDeadlineStyle}>{deadlineRemaining}</span>}
                       </div>
                     )}
 
                     {/* Status Badges in Compact */}
                     <div className="flex flex-wrap gap-1 empty:hidden">
                         {(design.visibility.vipBadge !== false) && (activeTier === 'vip' || job.priorityTier === 'vip_bundle') && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">VIP</span>
+                          <span style={paidStatusBadgeStyle('vip')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-amber-500/20 text-amber-300 border-amber-500/40'}`}>VIP</span>
                         )}
                         {(design.visibility.pinnedBadge !== false) && (activeTier === 'pinned' || job.isPinnedTop || job.priorityTier === 'featured_top') && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/40">Pinned</span>
+                          <span style={paidStatusBadgeStyle('pinned')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-blue-500/20 text-blue-300 border-blue-500/40'}`}>Pinned</span>
                         )}
                         {(design.visibility.featuredBadge !== false) && (activeTier === 'featured' || (job.featured && !job.isPinnedTop && job.priorityTier !== 'featured_top' && job.priorityTier !== 'vip_bundle') || job.priorityTier === 'featured') && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">Featured</span>
+                          <span style={paidStatusBadgeStyle('featured')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-purple-500/20 text-purple-300 border-purple-500/40'}`}>Featured</span>
                         )}
                         {design.visibility.duplicateOverrideBadge !== false && job.isDuplicateOverride && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">Override</span>
+                          <span style={paidStatusBadgeStyle('override')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-red-500/20 text-red-300 border-red-500/40'}`}>Override</span>
                         )}
                         {design.visibility.govtBadge && job.isGovtJob && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Govt</span>
+                          <span style={paidStatusBadgeStyle('govt')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>Govt</span>
                         )}
                         {design.visibility.pdfBadge && job.isPdfScraped && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/35">PDF</span>
+                          <span style={paidStatusBadgeStyle('pdf')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/35'}`}>PDF</span>
                         )}
                         {design.visibility.newspaperBadge && job.isNewspaperAd && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40">News</span>
+                          <span style={paidStatusBadgeStyle('news')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-orange-500/20 text-orange-300 border-orange-500/40'}`}>News</span>
                         )}
                         {design.visibility.futureBadge && job.isFutureJob && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Future</span>
+                          <span style={paidStatusBadgeStyle('future')} className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? '' : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'}`}>Future</span>
                         )}
                     </div>
 
@@ -898,7 +916,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             )}
           </div>
           {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-            <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[10px] mb-1.5 empty:hidden ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'}`}>
+            <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[10px] mb-1.5 empty:hidden ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-500'}`} style={paidMetaTextStyle}>
               {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
               {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
               {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}

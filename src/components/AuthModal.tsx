@@ -70,7 +70,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (otpCooldown <= 0) return;
     const timer = window.setInterval(() => setOtpCooldown((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
-  }, [otpCooldown > 0]);
+  }, [otpCooldown]);
 
   const handleSendPhoneOtp = async () => {
     setErrorMessage(null);

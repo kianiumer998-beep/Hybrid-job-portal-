@@ -421,6 +421,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');

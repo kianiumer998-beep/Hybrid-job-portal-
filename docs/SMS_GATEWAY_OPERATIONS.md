@@ -29,6 +29,20 @@ Supported opt-out keywords: STOP, STOPALL, UNSUBSCRIBE, CANCEL, END and QUIT. Re
 
 The backend checks due campaigns once per minute. A campaign waits if a selected, globally enabled provider is not ready. Multi-channel campaigns remain scheduled until every selected and enabled channel becomes ready. A claimed schedule has a five-minute lease so another server process can recover it if the worker crashes.
 
+## Registration phone OTP
+
+The registration phone-verification policy is managed under **Admin → Broadcast Center → Providers → Registration Phone OTP Verification**:
+
+- **Optional (default):** users can register without a code, or verify their phone during registration.
+- **Required:** a phone number must be verified before registration can complete.
+- **Disabled:** the OTP endpoints are unavailable and registration follows the existing flow.
+
+OTP codes are generated using a cryptographically secure random generator, stored only as HMAC digests, expire after five minutes, have a 60-second resend cooldown and allow at most five incorrect attempts per code. Resends invalidate the previous pending code. Requests are throttled per IP and per phone number. A successful verification grant is bound to the exact registration fields and can be consumed once within ten minutes.
+
+OTP messages use the existing SMS delivery service. The global SMS pause, daily and per-minute caps, provider configuration, Android SIM queue and STOP opt-out registry continue to apply. Configure a production JWT_SECRET of at least 32 characters; the application already requires this for production authentication and it also protects OTP digests and registration binding. The admin policy change is recorded in the audit log.
+
+A physical Android SIM delivery test is still required before relying on the Android gateway for live registration traffic. CI verifies code/build behavior only; it cannot verify a real handset, SIM or carrier delivery.
+
 ## Android SIM test
 
 1. Use the successful **Android SMS Gateway APK** workflow artifact to install the private debug APK on the Android test phone.

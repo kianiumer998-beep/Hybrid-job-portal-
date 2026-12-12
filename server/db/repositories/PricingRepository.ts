@@ -253,6 +253,10 @@ function buildAuthoritativeDefaults(): any {
         { id: 'ats', name: 'ATS Plain Text', enabled: true, free: true, pricePkr: 0 }
       ]
     },
+    availabilityNotices: {
+      defaultMessage: "Coming Soon! We’re working on this service and plan to make it available soon. Stay tuned for updates.",
+      services: {}
+    },
     addons: {
       highlightColor: 1000,
       whatsappBlast: 3000,
@@ -750,6 +754,36 @@ function deepMergePricing(base: any, incoming: any): any {
         return mergedLayouts;
       })()
     },
+    availabilityNotices: (() => {
+      const raw = src.availabilityNotices && typeof src.availabilityNotices === 'object' ? src.availabilityNotices : {};
+      const baseNotices = base.availabilityNotices && typeof base.availabilityNotices === 'object' ? base.availabilityNotices : {};
+      const rawServices = raw.services && typeof raw.services === 'object' && !Array.isArray(raw.services) ? raw.services : {};
+      const baseServices = baseNotices.services && typeof baseNotices.services === 'object' ? baseNotices.services : {};
+      const services: Record<string, any> = {};
+      for (const [id, entry] of Object.entries({ ...baseServices, ...rawServices })) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const source: any = entry;
+        const old: any = baseServices[id] || {};
+        const text = typeof source.customText === 'string' ? source.customText.trim().slice(0, 240) : (old.customText || '');
+        const status = ['coming_soon', 'in_development', 'launching_soon', 'custom'].includes(source.status) ? source.status : (old.status || 'coming_soon');
+        const locations = source.locations && typeof source.locations === 'object' ? source.locations : {};
+        services[id] = {
+          status,
+          customText: text,
+          locations: {
+            featurePage: locations.featurePage === true,
+            subscriptionAlerts: locations.subscriptionAlerts === true,
+            allPackages: locations.allPackages === true
+          }
+        };
+      }
+      return {
+        defaultMessage: typeof raw.defaultMessage === 'string' && raw.defaultMessage.trim()
+          ? raw.defaultMessage.trim().slice(0, 240)
+          : (baseNotices.defaultMessage || "Coming Soon! We’re working on this service and plan to make it available soon. Stay tuned for updates."),
+        services
+      };
+    })(),
     addons: {
       ...(base.addons || {}),
       ...(src.addons || {})

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Crown, Layers, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { UserAccount } from '../../types/job';
+import { ServiceAvailabilityNotice } from '../common/ServiceAvailabilityNotice';
 import { api } from '../../services/api';
 import { SubscriptionModalCategory } from '../../utils/membershipHub';
 import {
@@ -159,6 +160,7 @@ export const MembershipPlansView: React.FC<MembershipPlansViewProps> = ({
       aria-label="Membership and Plans"
       className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white space-y-3.5 shadow-xl"
     >
+      <ServiceAvailabilityNotice serviceId="premium_membership" location="featurePage" compact />
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">
         <div className="min-w-0">

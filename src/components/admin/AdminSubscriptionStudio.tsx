@@ -170,7 +170,8 @@ export const AdminSubscriptionStudio: React.FC<{ onPricingSaved?: (pricing: any)
       const result = await api.pricing.update({
         subscriptionPackages: packages,
         subscriptionFeatureCatalog: catalog,
-        subscriptionBundleDiscountPercent: Number(pricing.subscriptionBundleDiscountPercent ?? 0)
+        subscriptionBundleDiscountPercent: Number(pricing.subscriptionBundleDiscountPercent ?? 0),
+        availabilityNotices: pricing.availabilityNotices
       });
       if (!result?.success) throw new Error(result?.message || 'Could not save subscription settings.');
       const authoritative = result.pricing || { ...pricing, subscriptionPackages: packages, subscriptionFeatureCatalog: catalog };
@@ -199,6 +200,87 @@ export const AdminSubscriptionStudio: React.FC<{ onPricingSaved?: (pricing: any)
           <button onClick={handleSave} disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold disabled:opacity-50 cursor-pointer"><Save className="mr-1 inline h-3 w-3" />{saving ? 'Saving...' : 'Save All Changes'}</button>
         </div>
       </div>
+
+      {/* Optional service availability notices; all switches default OFF and never alter purchase eligibility. */}
+      <section className="rounded-2xl border border-sky-500/25 bg-slate-950 p-4 space-y-3">
+        <div>
+          <h3 className="text-sm font-black text-sky-300">Service Availability Notices</h3>
+          <p className="mt-1 text-[11px] text-slate-400">Har service ke 3 locations independent hain. Sab toggles default OFF hain; yeh notices payment ya package eligibility ko change nahi karte.</p>
+        </div>
+        {(() => {
+          const services = [
+            ['advertisements', 'Paid Ad Campaigns (General)'],
+            ...((pricing.campaignCustomizationConfig?.placementOptions || []).map((placement: any) => [
+              `ad_placement_${String(placement.id)}`,
+              `Ad Placement: ${String(placement.name || placement.id)}`
+            ])),
+            ['job_posting', 'Paid Job Posting'],
+            ['cv_builder', 'CV Builder Paid Features'],
+            ['premium_membership', 'Premium Membership'],
+            ['early_access', 'Early Access'],
+            ['whatsapp_alerts', 'WhatsApp Alerts'],
+            ['email_alerts', 'Email Alerts'],
+            ['sms_alerts', 'SMS Alerts'],
+            ...((Array.isArray(pricing.subscriptionFeatureCatalog) ? pricing.subscriptionFeatureCatalog : [])
+              .filter((feature: any) => feature?.enabled === true && String(feature.id || '').trim())
+              .filter((feature: any) => ![
+                'advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access',
+                'whatsapp_alerts', 'email_alerts', 'sms_alerts'
+              ].includes(String(feature.id)))
+              .map((feature: any) => [
+                String(feature.id),
+                `Additional Paid Service: ${String(feature.name || feature.label || feature.id)}`
+              ]))
+          ];
+          const config = pricing.availabilityNotices || { defaultMessage: "Coming Soon! We’re working on this service and plan to make it available soon. Stay tuned for updates.", services: {} };
+          const updateNotice = (id: string, patch: any) => setPricing((prev: any) => ({
+            ...prev,
+            availabilityNotices: {
+              ...(prev.availabilityNotices || config),
+              services: {
+                ...((prev.availabilityNotices || config).services || {}),
+                [id]: {
+                  status: 'coming_soon',
+                  customText: '',
+                  ...((prev.availabilityNotices || config).services || {})[id],
+                  ...patch,
+                  locations: {
+                    featurePage: false, subscriptionAlerts: false, allPackages: false,
+                    ...(((prev.availabilityNotices || config).services || {})[id]?.locations || {}),
+                    ...(patch.locations || {})
+                  }
+                }
+              }
+            }
+          }));
+          return <div className="space-y-3">
+            {services.map(([id, label]) => {
+              const item = config.services?.[id] || { status: 'coming_soon', customText: '', locations: {} };
+              return <div key={id} className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2">
+                <div className="text-xs font-bold text-white">{label}</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className="text-[10px] text-slate-400">Notice Status
+                    <select value={item.status || 'coming_soon'} onChange={e => updateNotice(id, { status: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
+                      <option value="coming_soon">Coming Soon</option><option value="in_development">In Development</option><option value="launching_soon">Launching Soon</option><option value="custom">Custom Text</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-slate-400">Custom Message (max 240 characters)
+                    <input maxLength={240} value={item.customText || ''} onChange={e => updateNotice(id, { customText: e.target.value })} placeholder="Optional custom notice" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {([['featurePage','Feature Page Notice'],['subscriptionAlerts','Subscription & Alerts Notice'],['allPackages','All Packages Notice']] as const).map(([key,title]) =>
+                    <label key={key} className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                      <input type="checkbox" checked={item.locations?.[key] === true} onChange={e => updateNotice(id, { locations: { [key]: e.target.checked } })} />
+                      {title}
+                    </label>
+                  )}
+                </div>
+              </div>;
+            })}
+          </div>;
+        })()}
+      </section>
 
       {/* Studio Sub-Tabs: Master Packages vs Direct Feature Rates */}
       <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { UserAccount } from '../../types/job';
 import { api } from '../../services/api';
-import { SubscriptionModalCategory } from '../../utils/membershipHub';
+import { getPurchasedRenewablePackages, SubscriptionModalCategory } from '../../utils/membershipHub';
 import {
   AlertSubOption,
   buildDurationFilterOptions,
@@ -27,6 +27,7 @@ import {
   matchesDurationFilter
 } from '../../utils/subscriptionModalFilters';
 import { AutoRenewDropdownPanel, AutoRenewTriggerButton } from './AutoRenewDropdownPanel';
+import { ServiceAvailabilityNotice, ServiceAvailabilityNoticeGroup } from '../common/ServiceAvailabilityNotice';
 
 interface AlertsAndSubscriptionsViewProps {
   currentUser?: UserAccount | null;
@@ -120,6 +121,10 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
   );
 
   const enabledAlertChannels = catalogResult.enabledAlertChannels;
+  const selectedAlertNoticeChannel =
+    alertSubOption === 'all' && enabledAlertChannels.length === 1
+      ? enabledAlertChannels[0].id
+      : alertSubOption;
   const enabledAlertFeatureIds = useMemo(
     () => enabledAlertChannels.map((ch) => ch.featureId),
     [enabledAlertChannels]
@@ -137,6 +142,11 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
   const activeSnapshot = useMemo(
     () => getUserActiveCommercialSnapshot(currentUser || null, pricingData),
     [currentUser, pricingData]
+  );
+
+  const purchasedRenewalPackages = useMemo(
+    () => currentUser ? getPurchasedRenewablePackages(currentUser, catalogResult.eligiblePackages, isPlanExpired) : [],
+    [currentUser, catalogResult.eligiblePackages, isPlanExpired]
   );
 
   // Show only alert packages belonging to at least one currently Admin-enabled channel
@@ -217,7 +227,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
 
   return (
     <section
-      aria-label="Subscription and SMS Alerts"
+      aria-label="Subscription and Alerts"
       className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white space-y-3.5 shadow-xl"
     >
       {/* Compact Header */}
@@ -226,7 +236,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0" />
             <h2 className="text-sm sm:text-base font-black text-white truncate">
-              Subscription &amp; SMS Alerts
+              Subscription &amp; Alerts
             </h2>
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
@@ -274,7 +284,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
       </div>
 
       {/* Top Expandable Plan Auto-Renew Panel */}
-      {autoRenewOpen && (
+      {autoRenewOpen && purchasedRenewalPackages.length > 0 && (
         <AutoRenewDropdownPanel
           currentUser={currentUser}
           pricingData={pricingData}
@@ -462,6 +472,13 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
           ))}
         </div>
       )}
+
+      {/* Notices appear with the plans area, not above the page heading. */}
+      <div className="space-y-2">
+        {selectedAlertNoticeChannel === 'whatsapp' && <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {selectedAlertNoticeChannel === 'email' && <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {selectedAlertNoticeChannel === 'sms' && <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+      </div>
 
       {/* Alert Plans Grid */}
       {loading ? (

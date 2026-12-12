@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CvData, CvDocument, CvDesignEntitlement } from '../types/job';
 import { CvToolsPanel } from './CvToolsPanel';
+import { ServiceAvailabilityNotice } from './common/ServiceAvailabilityNotice';
 import { Sparkles, Printer, Download, Plus, Trash2, CheckCircle2, FileText, ChevronRight, ChevronLeft, Palette, User, Briefcase, GraduationCap, Award, Eye } from 'lucide-react';
 
 interface CvBuilderProps {
@@ -887,6 +888,7 @@ export const CvBuilder: React.FC<CvBuilderProps> = ({ isSubscribed, initialCvDat
               ))}
 
               <div>
+                <ServiceAvailabilityNotice serviceId="cv_builder" location="featurePage" compact />
                 <label className="block text-xs font-semibold text-slate-400 mb-2">Select Template Style</label>
                 <div className="grid grid-cols-2 gap-2">
                   {enabledTemplates.map((t) => {

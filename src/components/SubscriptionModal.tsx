@@ -39,6 +39,7 @@ import { api } from '../services/api';
 import { WalletDepositModal, AttachedDepositPlan } from './ads/WalletDepositModal';
 import { computeAuthoritativeJobTierPricePkr } from '../utils/commercialCatalog';
 import { readAndCompressReceiptImage } from '../utils/imageCompression';
+import { ServiceAvailabilityNotice } from './common/ServiceAvailabilityNotice';
 import {
   computeCycleSelectionEstimate,
   computeWalletAutoRenewCoverage,
@@ -2523,6 +2524,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
+
               {/* Placement Category Filter Bar inside Ads, Banners & Campaigns */}
               {selectedCategory === 'ads_campaigns' && !initialPlacement && enabledAdPlacements.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
@@ -2763,6 +2765,52 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     </div>
                   </div>
                 );
+              })()}
+
+              {pricingData?.availabilityNotices && (() => {
+                const registered = pricingData.availabilityNotices.services || {};
+                const dynamicFeatureIds = Array.from(new Set(
+                  (packagesBeforeDurationFilter || []).flatMap((pkg: any) => Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [])
+                )).filter((id: string) => Boolean(registered[id]));
+                const channelFeatureIds = alertSubOption === 'all'
+                  ? []
+                  : dynamicFeatureIds.filter((id: string) => id === `${alertSubOption}_alerts` || id.startsWith(`${alertSubOption}_`));
+                const allEnabledNoticeIds = allSubFilter === 'alerts_early_access'
+                  ? (alertSubOption === 'all' ? [] : [`${alertSubOption}_alerts`])
+                  : allSubFilter === 'ads_campaigns'
+                    ? dynamicFeatureIds.filter((id: string) => id.startsWith('ad_placement_')).concat(['advertisements'])
+                    : allSubFilter === 'job_posting'
+                      ? ['job_posting']
+                      : allSubFilter === 'membership_plans'
+                        ? ['premium_membership']
+                        : allSubFilter === 'cv_career'
+                          ? ['cv_builder']
+                          : (['whatsapp', 'email', 'sms'].includes(String(allSubFilter)) ? [`${allSubFilter}_alerts`] : []);
+                const noticeIds = selectedCategory === 'ads_campaigns'
+                  ? (selectedPlacementId
+                      ? [`ad_placement_${selectedPlacementId}`]
+                      : ['advertisements'])
+                  : selectedCategory === 'alerts_early_access'
+                    ? channelFeatureIds
+                    : selectedCategory === 'job_posting'
+                      ? ['job_posting', ...dynamicFeatureIds]
+                      : selectedCategory === 'membership_plans'
+                        ? ['premium_membership', ...dynamicFeatureIds]
+                        : selectedCategory === 'cv_career'
+                          ? ['cv_builder', ...dynamicFeatureIds]
+                          : selectedCategory === 'all_enabled'
+                            ? allEnabledNoticeIds
+                            : selectedCategory === 'mega_packages'
+                              ? []
+                              : dynamicFeatureIds;
+                const uniqueIds = Array.from(new Set(noticeIds)).filter((id: string) => Boolean(registered[id]));
+                return uniqueIds.length > 0 ? (
+                  <div className="space-y-2">
+                    {uniqueIds.map((id: string) => (
+                      <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
+                    ))}
+                  </div>
+                ) : null;
               })()}
 
               {/* Active Membership Plans Only (2-per-row compact cards with detail dropdowns; never render Not Active cards) */}

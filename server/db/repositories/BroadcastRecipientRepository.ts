@@ -139,7 +139,7 @@ export const BroadcastRecipientRepository = {
     campaignId: string;
     subscriberId: string;
     channel: 'Email' | 'WhatsApp' | 'SMS';
-    outcome: 'Sent' | 'Delivered' | 'Failed';
+    outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped';
     providerMessageId?: string;
     failureReason?: string;
   }) {
@@ -149,8 +149,8 @@ export const BroadcastRecipientRepository = {
     if (!campaignId || !subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(input.channel)) {
       throw new Error('Invalid provider outcome identity.');
     }
-    if (!['Sent', 'Delivered', 'Failed'].includes(input.outcome)) {
-      throw new Error('Provider outcome must be Sent, Delivered, or Failed.');
+    if (!['Sent', 'Delivered', 'Failed', 'Skipped'].includes(input.outcome)) {
+      throw new Error('Provider outcome must be Sent, Delivered, Failed, or Skipped.');
     }
     const id = 'bcr-' + crypto.createHash('sha256').update(campaignId + '|' + subscriberId + '|' + input.channel).digest('hex');
     const now = new Date().toISOString();

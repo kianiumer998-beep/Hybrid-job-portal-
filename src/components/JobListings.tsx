@@ -452,7 +452,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
     };
     const customAccentText = getContrastText(customPaidAccent);
     const paidCardInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { background: `linear-gradient(135deg, ${customPaidBg}, ${mixCustomColor(customPaidBg, customGradientStrength)})`, borderColor: customPaidAccent }
+      ? { background: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 90)}, ${mixCustomColor(customPaidBg, 90 + customGradientStrength / 10)})`, borderColor: customPaidAccent }
       : undefined;
     const paidActionInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
       ? { borderColor: customPaidAccent, color: customAccentText }
@@ -661,6 +661,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                             <button 
                                 onClick={() => onSelectJob(job)}
                                 className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${isPaidPriorityCard ? priorityActionTone : 'bg-slate-800 text-white border-slate-700 hover:bg-slate-700'}`}
+                                style={isPaidPriorityCard ? paidActionInlineStyle : undefined}
                             >
                                 {design.labels.detailsButton || 'Details'}
                             </button>
@@ -669,6 +670,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                             <button 
                                 onClick={() => onApplyClick(job)}
                                 className={`px-3 py-1.5 rounded-lg ${isPaidPriorityCard ? `bg-gradient-to-r ${priorityApplyTone} text-white shadow-md` : `${accentStyles.solidBg} text-slate-950 ${accentStyles.solidHover}`} text-[10px] font-black transition-colors`}
+                                style={isPaidPriorityCard ? paidApplyInlineStyle : undefined}
                             >
                                 {design.labels.applyButton || 'Apply'}
                             </button>

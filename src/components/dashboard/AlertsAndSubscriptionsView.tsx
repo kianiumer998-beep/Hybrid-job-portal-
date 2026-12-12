@@ -471,15 +471,9 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
 
       {/* Notices appear with the plans area, not above the page heading. */}
       <div className="space-y-2">
-        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="advertisements" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="job_posting" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="cv_builder" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="premium_membership" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="early_access" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNoticeGroup serviceIds={(pricingData?.campaignCustomizationConfig?.placementOptions || []).map((p: any) => `ad_placement_${p.id}`)} config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        {alertSubOption === 'whatsapp' && <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {alertSubOption === 'email' && <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {alertSubOption === 'sms' && <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
       </div>
 
       {/* Alert Plans Grid */}

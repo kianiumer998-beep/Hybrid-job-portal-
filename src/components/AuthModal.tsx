@@ -30,6 +30,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [modalSettings, setModalSettings] = useState<any>(null);
+  const [phoneOtpMode, setPhoneOtpMode] = useState<'required' | 'optional' | 'disabled'>('optional');
+  const [otpChallengeId, setOtpChallengeId] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [phoneVerificationToken, setPhoneVerificationToken] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpNotice, setOtpNotice] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
+  const registrationOtpPayload = () => ({ name: name.trim(), email: email.trim().toLowerCase(), password: password.trim(), phone: phone.trim(), role, companyName: companyName.trim() });
+  const clearPhoneVerification = () => { setOtpChallengeId(''); setOtpCode(''); setPhoneVerificationToken(''); setOtpNotice(''); setOtpCooldown(0); };
 
   useEffect(() => {
     if (isOpen) {
@@ -54,6 +64,46 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleDynamicChange = (fieldId: string, val: string) => {
     setDynamicValues(prev => ({ ...prev, [fieldId]: val }));
+  };
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = window.setInterval(() => setOtpCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldown > 0]);
+
+  const handleSendPhoneOtp = async () => {
+    setErrorMessage(null);
+    const payload = registrationOtpPayload();
+    if (!payload.name || !payload.email || payload.password.length < 8 || !payload.phone) {
+      setErrorMessage('OTP bhejne se pehle name, valid email, 8-character password aur phone number enter karein.');
+      return;
+    }
+    setOtpBusy(true);
+    try {
+      const result = await api.auth.sendPhoneOtp({ phone: payload.phone, registration: payload });
+      if (!result?.success || !result.challengeId) throw new Error(result?.message || 'OTP send nahi ho saka.');
+      setOtpChallengeId(result.challengeId);
+      setPhoneVerificationToken('');
+      setOtpCode('');
+      setOtpCooldown(Number(result.retryAfterSeconds || 60));
+      setOtpNotice('Verification code SMS ke zariye bhej diya gaya hai.');
+    } catch (error: any) {
+      setErrorMessage(error?.message || 'OTP send nahi ho saka.');
+    } finally { setOtpBusy(false); }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    if (!otpChallengeId || !/^\\d{6}$/.test(otpCode.trim())) { setErrorMessage('6-digit verification code enter karein.'); return; }
+    setOtpBusy(true);
+    setErrorMessage(null);
+    try {
+      const result = await api.auth.verifyPhoneOtp({ challengeId: otpChallengeId, phone: phone.trim(), code: otpCode.trim(), registration: registrationOtpPayload() });
+      if (!result?.success || !result.verificationToken) throw new Error(result?.message || 'Phone verification failed.');
+      setPhoneVerificationToken(result.verificationToken);
+      setOtpNotice('Phone number successfully verified.');
+    } catch (error: any) { setErrorMessage(error?.message || 'Phone verification failed.'); }
+    finally { setOtpBusy(false); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -216,7 +266,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => { setName(e.target.value); setErrorMessage(null); }}
+                  onChange={(e) => { setName(e.target.value); setErrorMessage(null); clearPhoneVerification(); }}
                   placeholder="Muhammad Ali"
                   className="w-full h-9 px-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
                 />
@@ -233,7 +283,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="email"
                   required
                   value={email}
-                  onChange={(e) => { setEmail(e.target.value); setErrorMessage(null); }}
+                  onChange={(e) => { setEmail(e.target.value); setErrorMessage(null); clearPhoneVerification(); }}
                   placeholder="ali@example.com"
                   className="w-full h-9 pl-8 pr-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
                 />
@@ -248,7 +298,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="password"
                   required
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setErrorMessage(null); }}
+                  onChange={(e) => { setPassword(e.target.value); setErrorMessage(null); clearPhoneVerification(); }}
                   placeholder="••••••••"
                   className="w-full h-9 pl-8 pr-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
                 />
@@ -264,12 +314,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <input
                       type="text"
                       value={phone}
-                      onChange={(e) => { setPhone(e.target.value); setErrorMessage(null); }}
+                      onChange={(e) => { setPhone(e.target.value); setErrorMessage(null); clearPhoneVerification(); }}
                       placeholder="+92 300 1234567"
                       className="w-full h-9 pl-8 pr-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
                     />
                   </div>
                 </div>
+
+                {phoneOtpMode !== 'disabled' && (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-300">{phoneOtpMode === 'required' ? 'Phone verification required' : 'Optional phone verification'}</span>
+                      {phoneVerificationToken && <span className="text-[10px] font-bold text-emerald-400">Verified</span>}
+                    </div>
+                    {!phoneVerificationToken && (
+                      <>
+                        <button type="button" onClick={handleSendPhoneOtp} disabled={otpBusy || otpCooldown > 0} className="w-full rounded-lg bg-slate-800 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">
+                          {otpBusy ? 'Please wait…' : otpCooldown > 0 ? `Resend in ${otpCooldown}s` : otpChallengeId ? 'Resend verification code' : 'Send phone verification code'}
+                        </button>
+                        {otpChallengeId && (
+                          <div className="flex gap-2">
+                            <input type="text" inputMode="numeric" maxLength={6} value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="6-digit code" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+                            <button type="button" onClick={handleVerifyPhoneOtp} disabled={otpBusy || otpCode.length !== 6} className="rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-50">Verify</button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {otpNotice && <p className="text-[10px] text-emerald-300">{otpNotice}</p>}
+                    {phoneOtpMode === 'optional' && <p className="text-[9px] text-slate-500">Aap OTP verify kiye baghair bhi register kar sakte hain.</p>}
+                  </div>
+                )}
 
                 {role === 'Employer/Job Poster' && (
                   <div>

@@ -220,7 +220,17 @@ export const AdminSubscriptionStudio: React.FC<{ onPricingSaved?: (pricing: any)
             ['early_access', 'Early Access'],
             ['whatsapp_alerts', 'WhatsApp Alerts'],
             ['email_alerts', 'Email Alerts'],
-            ['sms_alerts', 'SMS Alerts']
+            ['sms_alerts', 'SMS Alerts'],
+            ...((Array.isArray(pricing.subscriptionFeatureCatalog) ? pricing.subscriptionFeatureCatalog : [])
+              .filter((feature: any) => feature?.enabled === true && String(feature.id || '').trim())
+              .filter((feature: any) => ![
+                'advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access',
+                'whatsapp_alerts', 'email_alerts', 'sms_alerts'
+              ].includes(String(feature.id)))
+              .map((feature: any) => [
+                String(feature.id),
+                `Additional Paid Service: ${String(feature.name || feature.label || feature.id)}`
+              ]))
           ];
           const config = pricing.availabilityNotices || { defaultMessage: "Coming Soon! We’re working on this service and plan to make it available soon. Stay tuned for updates.", services: {} };
           const updateNotice = (id: string, patch: any) => setPricing((prev: any) => ({

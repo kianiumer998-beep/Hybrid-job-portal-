@@ -181,7 +181,10 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     const fingerprint = createRegistrationFingerprint(req.body?.registration || { phone }, otpSecret());
     const db = await getMongoDb();
     const collection = db.collection<any>('phone_otp_challenges');
-    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
+    await Promise.all([
+      collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      collection.createIndex({ phone: 1, registrationFingerprint: 1, status: 1, createdAt: -1 })
+    ]).catch(() => {});
     const previous = await collection.find({ phone, registrationFingerprint: fingerprint, status: 'pending' }).sort({ createdAt: -1 }).limit(1).next();
     if (previous?.resendAfter && new Date(previous.resendAfter).getTime() > now) {
       return res.status(429).json({ success: false, message: 'Please wait before requesting another code.', retryAfterSeconds: Math.ceil((new Date(previous.resendAfter).getTime() - now) / 1000) });
@@ -247,7 +250,7 @@ authRouter.post('/phone-otp/verify', async (req: any, res) => {
     const grantHash = hashPhoneVerificationToken(grant);
     const claimed = await collection.updateOne(
       { _id: challengeId, phone, status: 'pending', otpHash: challenge.otpHash, expiresAt: { $gt: new Date() } },
-      { $set: { status: 'verified', grantHash, verifiedAt: new Date(), grantExpiresAt: new Date(Date.now() + 10 * 60 * 1000) }, $unset: { otpHash: '' } }
+      { $set: { status: 'verified', grantHash, verifiedAt: new Date(), grantExpiresAt: new Date(Date.now() + 10 * 60 * 1000), expiresAt: new Date(Date.now() + 10 * 60 * 1000) }, $unset: { otpHash: '' } }
     );
     if (!claimed.modifiedCount) return res.status(409).json({ success: false, message: 'Code has already been used or expired. Request a new code.' });
     return res.json({ success: true, verificationToken: grant, message: 'Phone number verified.' });

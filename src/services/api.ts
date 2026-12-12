@@ -1545,6 +1545,27 @@ export const api = {
     async logs(limit = 50) {
       const qs = new URLSearchParams({ limit: String(limit) }).toString();
       return safeFetchJson<{ success: boolean; logs?: Array<{ eventId: string; userId: string; featureId: string; channel: string; provider: string; status: string; attempts: number; lastAttemptAt: string }> }>(`${API_BASE}/settings/communication/providers/logs?${qs}`, { headers: getAuthHeader() });
+    },
+    async getSmsPolicy() {
+      return safeFetchJson<{ success: boolean; policy?: { enabled: boolean; dailyLimit: number; perMinuteLimit: number } }>(`${API_BASE}/settings/communication/providers/sms-policy`, { headers: getAuthHeader() });
+    },
+    async updateSmsPolicy(payload: { enabled: boolean; dailyLimit: number; perMinuteLimit: number }) {
+      return safeFetchJson<{ success: boolean; policy?: { enabled: boolean; dailyLimit: number; perMinuteLimit: number }; message?: string }>(`${API_BASE}/settings/communication/providers/sms-policy`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(payload)
+      });
+    },
+    async getSmsReport(days = 14) {
+      const qs = new URLSearchParams({ days: String(days) }).toString();
+      return safeFetchJson<{ success: boolean; report?: any }>(`${API_BASE}/settings/communication/providers/sms-policy/report?${qs}`, { headers: getAuthHeader() });
+    },
+    async getSmsOptOuts(limit = 100) {
+      const qs = new URLSearchParams({ limit: String(limit) }).toString();
+      return safeFetchJson<{ success: boolean; optOuts?: any[] }>(`${API_BASE}/settings/communication/providers/sms-policy/opt-outs?${qs}`, { headers: getAuthHeader() });
+    },
+    async updateSmsOptOut(payload: { phone: string; active: boolean }) {
+      return safeFetchJson<{ success: boolean; message?: string }>(`${API_BASE}/settings/communication/providers/sms-policy/opt-outs`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(payload)
+      });
     }
   },
   chat: {

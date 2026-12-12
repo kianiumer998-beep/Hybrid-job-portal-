@@ -145,6 +145,7 @@ const OTP_RESEND_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_SENDS = 5;
 const otpIpWindows = new Map<string, { count: number; resetAt: number }>();
+const otpPhoneWindows = new Map<string, { count: number; resetAt: number }>();
 
 function otpSecret(): string {
   return String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '').trim();
@@ -329,6 +330,8 @@ authRouter.post('/register', async (req, res) => {
       salt,
       role: safeRegistrationRole,
       phone: (phone || '').toString().trim(),
+      phoneVerified: otpMode !== 'disabled' && Boolean(req.body?.verificationToken),
+      ...(otpMode !== 'disabled' && req.body?.verificationToken ? { phoneVerifiedAt: new Date().toISOString() } : {}),
       smsAlertsEnabled: req.body?.smsAlertsEnabled === true,
       ...(req.body?.smsAlertsEnabled === true ? { smsAlertsConsentAt: new Date().toISOString(), smsAlertsConsentSource: 'registration' } : {}),
       companyName: (companyName || '').toString().trim(),

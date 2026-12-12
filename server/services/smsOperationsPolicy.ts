@@ -79,7 +79,7 @@ async function incrementWindow(key: string, limit: number): Promise<boolean> {
       { $inc: { count: 1 }, $setOnInsert: { createdAt: new Date().toISOString() } },
       { upsert: true, returnDocument: 'after' }
     );
-    return Boolean((result as any)?.value || result);
+    const document = result && typeof result === 'object' && 'value' in (result as any) ? (result as any).value : result;\n    return Boolean(document);
   } catch (error: any) {
     if (error?.code === 11000) return false;
     throw error;

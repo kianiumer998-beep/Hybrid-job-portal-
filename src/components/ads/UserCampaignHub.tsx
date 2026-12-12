@@ -875,9 +875,13 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
 
   return (
     <div className="space-y-5 text-white">
-      <ServiceAvailabilityNotice serviceId="advertisements" location="featurePage" compact />
       <ServiceAvailabilityNoticeGroup
-        serviceIds={['ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card']}
+        serviceIds={[
+          'advertisements',
+          ...(Array.isArray(campaignConfig?.placementOptions)
+            ? campaignConfig.placementOptions.map((placement: any) => `ad_placement_${placement.id}`)
+            : [])
+        ]}
         location="featurePage"
         compact
       />

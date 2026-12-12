@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { getMongoDb } from '../db/mongodb';
 
@@ -125,7 +126,8 @@ export async function deliverChannelMessageWithDetails(
   user: any,
   channel: DeliveryChannel,
   subject: string,
-  message: string
+  message: string,
+  idempotencyKey?: string
 ): Promise<DirectDeliveryResult> {
   try {
     const config = await CommunicationProviderRepository.getConfig();
@@ -279,7 +281,7 @@ export async function deliverChannelMessageWithDetails(
       const ready = await devices.findOne({ active: true });
       if (ready) {
         const queue = db.collection('android_sms_queue');
-        const eventKey = 'premium:' + String(user?.id || rawPhone) + ':' + crypto.createHash('sha256').update(message).digest('hex');
+        const eventKey = 'premium:' + String(idempotencyKey || crypto.randomUUID()).slice(0, 140);
         try {
           await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim' });
           return { ok: true, provider: 'android-sim', messageId: eventKey };
@@ -340,8 +342,8 @@ export async function deliverChannelMessageWithDetails(
   }
 }
 
-async function deliverConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string): Promise<boolean> {
-  const result = await deliverChannelMessageWithDetails(user, channel, subject, message);
+async function deliverConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, idempotencyKey?: string): Promise<boolean> {
+  const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey);
   return result.ok;
 }
 
@@ -368,7 +370,7 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     return false;
   }
   if (!reservation.ok) return false;
-  const delivered = await deliverConfiguredPremiumAlert(user, channel, subject, message);
+  const delivered = await deliverConfiguredPremiumAlert(user, channel, subject, message, cleanEventId);
   try {
     const providerConfig = await CommunicationProviderRepository.getConfig();
     const provider = channel === 'email' ? providerConfig.emailProvider : channel === 'whatsapp' ? providerConfig.whatsappProvider : providerConfig.smsProvider;

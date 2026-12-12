@@ -205,12 +205,13 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   const count = activeCount;
   const earlyHours = Math.max(1, Number(config.durationHours) || 24);
-  const headingText = String(config.heading || '').trim() || `Get selected new jobs ${earlyHours} hours early`;
-  const descriptionText = String(config.description || '').trim() || 'Premium members can view and apply before public release.';
+  // Keep the landing message focused on member value, never internal admin settings.
+  const headingText = `Get a ${earlyHours}-hour head start on new jobs`;
+  const descriptionText = 'See selected opportunities before public release, apply sooner, and get more time to make your next career move.';
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
-      <div className="overflow-hidden rounded-2xl border border-emerald-400/40 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 shadow-xl shadow-indigo-950/40 ring-1 ring-white/5">
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-300/50 bg-gradient-to-br from-emerald-950 via-slate-950 to-indigo-950 shadow-2xl shadow-emerald-950/50 ring-1 ring-cyan-300/15 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-gradient-to-r before:from-amber-300 before:via-emerald-400 before:to-cyan-400">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-violet-500/15 px-3 py-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300/25 via-emerald-400/20 to-cyan-400/20 text-amber-200 ring-1 ring-amber-300/25 shadow-lg shadow-emerald-950/30">
@@ -225,7 +226,12 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                   </span>
                 )}
               </div>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-slate-400">{descriptionText}</p>
+              <p className="mt-1 max-w-3xl text-[10px] sm:text-[11px] leading-relaxed text-slate-200">{descriptionText}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="rounded-full border border-emerald-300/25 bg-emerald-400/15 px-2 py-1 text-[9px] font-bold text-emerald-100">⚡ Apply before public release</span>
+                <span className="rounded-full border border-cyan-300/25 bg-cyan-400/15 px-2 py-1 text-[9px] font-bold text-cyan-100">🎯 Be among the first applicants</span>
+                <span className="rounded-full border border-amber-300/25 bg-amber-400/15 px-2 py-1 text-[9px] font-bold text-amber-100">✨ More time to prepare</span>
+              </div>
             </div>
           </div>
           {!hasEarlyAccess ? (
@@ -435,7 +441,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                   })}
                 </div>
                 <div className="flex items-center justify-between border-t border-white/5 px-3 py-2 text-[10px] text-slate-400 sm:px-4">
-                  <span>All admin-enabled fields are shown above. Highlighted with Early Access in the main job feed as well.</span>
+                  <span>Your early access gives you extra time to explore these opportunities and apply before they open to everyone.</span>
                   <button
                     type="button"
                     onClick={onExplore}
@@ -457,7 +463,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                     <div key={item.slot} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900 px-3 py-2">
                       <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-slate-300">
                         <LockKeyhole className="h-3 w-3 shrink-0 text-emerald-300" />
-                        <span>Premium job #{item.slot}</span>
+                        <span>Early-access opportunity #{item.slot}</span>
                       </span>
                       {config.showCountdown !== false && (
                         <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">

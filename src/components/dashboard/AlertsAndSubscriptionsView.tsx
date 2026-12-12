@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { UserAccount } from '../../types/job';
 import { api } from '../../services/api';
-import { SubscriptionModalCategory } from '../../utils/membershipHub';
+import { getPurchasedRenewablePackages, SubscriptionModalCategory } from '../../utils/membershipHub';
 import {
   AlertSubOption,
   buildDurationFilterOptions,
@@ -140,6 +140,11 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
     [currentUser, pricingData]
   );
 
+  const purchasedRenewalPackages = useMemo(
+    () => getPurchasedRenewablePackages(currentUser, catalogResult.eligiblePackages, isPlanExpired),
+    [currentUser, catalogResult.eligiblePackages, isPlanExpired]
+  );
+
   // Show only alert packages belonging to at least one currently Admin-enabled channel
   const allAlertPackages = useMemo(() => {
     if (enabledAlertChannels.length === 0) return [];
@@ -218,30 +223,16 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
 
   return (
     <section
-      aria-label="Subscription and SMS Alerts"
+      aria-label="Subscription and Alerts"
       className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white space-y-3.5 shadow-xl"
     >
-      <div className="space-y-2">
-        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="featurePage" compact />
-        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="advertisements" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="job_posting" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="cv_builder" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="premium_membership" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNotice serviceId="early_access" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-        <ServiceAvailabilityNoticeGroup serviceIds={['ad_placement_top-header', 'ad_placement_top-header-mini-bar', 'ad_placement_feed-inline', 'ad_placement_popup-modal', 'ad_placement_toast-float', 'ad_placement_sidebar', 'ad_placement_sms-broadcast', 'ad_placement_promo-discount-banner', 'ad_placement_dynamic-announcement-card']} config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
-      </div>
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0" />
             <h2 className="text-sm sm:text-base font-black text-white truncate">
-              Subscription &amp; SMS Alerts
+              Subscription &amp; Alerts
             </h2>
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
@@ -289,7 +280,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
       </div>
 
       {/* Top Expandable Plan Auto-Renew Panel */}
-      {autoRenewOpen && (
+      {autoRenewOpen && purchasedRenewalPackages.length > 0 && (
         <AutoRenewDropdownPanel
           currentUser={currentUser}
           pricingData={pricingData}
@@ -477,6 +468,19 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
           ))}
         </div>
       )}
+
+      {/* Notices appear with the plans area, not above the page heading. */}
+      <div className="space-y-2">
+        <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="advertisements" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="job_posting" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="cv_builder" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="premium_membership" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNotice serviceId="early_access" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+        <ServiceAvailabilityNoticeGroup serviceIds={(pricingData?.campaignCustomizationConfig?.placementOptions || []).map((p: any) => `ad_placement_${p.id}`)} config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />
+      </div>
 
       {/* Alert Plans Grid */}
       {loading ? (

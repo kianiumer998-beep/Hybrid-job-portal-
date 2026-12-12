@@ -422,34 +422,35 @@ export const JobListings: React.FC<JobListingsProps> = ({
     let tierBadgeStyle = '';
 
     const isEarlyAccessJob = job.isEarlyAccess === true;
+    const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
 
     if (activeTier === 'vip' || job.priorityTier === 'vip_bundle') {
-      cardBgStyle = 'bg-gradient-to-b from-amber-500/15 via-amber-950/20 to-slate-900 border-2 border-amber-400 shadow-lg shadow-amber-500/10 hover:border-amber-300';
+      cardBgStyle = 'bg-gradient-to-br from-amber-500/35 via-amber-950/55 to-slate-950 border-2 border-amber-300 shadow-xl shadow-amber-500/25 ring-1 ring-amber-300/20 hover:border-amber-200 hover:shadow-amber-400/30';
       if (design.visibility.vipBadge !== false) {
         tierBadgeText = '👑 VIP ULTIMATE PLACEMENT';
         tierBadgeStyle = 'from-amber-500/30 via-amber-500/20 to-slate-900 border-amber-400/80 text-amber-300';
       }
     } else if (activeTier === 'pinned' || job.isPinnedTop || job.priorityTier === 'featured_top') {
-      cardBgStyle = 'bg-gradient-to-b from-blue-500/15 via-blue-950/20 to-slate-900 border-2 border-blue-400 shadow-lg shadow-blue-500/10 hover:border-blue-300';
+      cardBgStyle = 'bg-gradient-to-br from-blue-500/35 via-blue-950/55 to-slate-950 border-2 border-blue-300 shadow-xl shadow-blue-500/25 ring-1 ring-blue-300/20 hover:border-blue-200 hover:shadow-blue-400/30';
       if (design.visibility.pinnedBadge !== false) {
         tierBadgeText = '📌 PINNED TOP PLACEMENT';
         tierBadgeStyle = 'from-blue-500/30 via-blue-500/20 to-slate-900 border-blue-400/80 text-blue-300';
       }
     } else if (activeTier === 'featured' || job.featured || job.priorityTier === 'featured') {
-      cardBgStyle = 'bg-gradient-to-b from-purple-500/15 via-purple-950/20 to-slate-900 border-2 border-purple-400 shadow-lg shadow-purple-500/10 hover:border-purple-300';
+      cardBgStyle = 'bg-gradient-to-br from-purple-500/40 via-fuchsia-950/55 to-slate-950 border-2 border-fuchsia-300 shadow-xl shadow-purple-500/30 ring-1 ring-fuchsia-300/25 hover:border-fuchsia-200 hover:shadow-fuchsia-400/35';
       if (design.visibility.featuredBadge !== false) {
         tierBadgeText = '⭐ FEATURED PLACEMENT';
         tierBadgeStyle = 'from-purple-500/30 via-purple-500/20 to-slate-900 border-purple-400/80 text-purple-300';
       }
     } else if (activeTier === 'urgent' || job.urgent) {
-      cardBgStyle = 'bg-gradient-to-b from-rose-500/15 via-rose-950/20 to-slate-900 border-2 border-rose-400 shadow-lg shadow-rose-500/10 hover:border-rose-300';
+      cardBgStyle = 'bg-gradient-to-br from-rose-500/40 via-rose-950/55 to-slate-950 border-2 border-rose-300 shadow-xl shadow-rose-500/30 ring-1 ring-rose-300/25 hover:border-rose-200 hover:shadow-rose-400/35';
       if (design.visibility.urgentBadge !== false) {
         tierBadgeText = '🔥 URGENT HIRING PLACEMENT';
         tierBadgeStyle = 'from-rose-500/30 via-rose-500/20 to-slate-900 border-rose-400/80 text-rose-300';
       }
     } else if (activeTier === 'future' || (isPriorityCard && job.isFutureJob)) {
-      cardBgStyle = 'bg-gradient-to-b from-indigo-500/15 via-indigo-950/20 to-slate-900 border-2 border-indigo-400 shadow-lg shadow-indigo-500/10 hover:border-indigo-300';
+      cardBgStyle = 'bg-gradient-to-br from-indigo-500/35 via-indigo-950/55 to-slate-950 border-2 border-indigo-300 shadow-xl shadow-indigo-500/25 ring-1 ring-indigo-300/20 hover:border-indigo-200 hover:shadow-indigo-400/30';
       if (design.visibility.futureBadge !== false) {
         tierBadgeText = '🚀 ADVANCE INTAKE PLACEMENT';
         tierBadgeStyle = 'from-indigo-500/30 via-indigo-500/20 to-slate-900 border-indigo-400/80 text-indigo-300';
@@ -462,9 +463,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const borderRadiusClass = design.theme.borderRadius === 'none' ? 'rounded-none' : design.theme.borderRadius === 'md' ? 'rounded-md' : design.theme.borderRadius === 'xl' ? 'rounded-xl' : 'rounded-3xl';
   const densityPadding = design.theme.density === 'compact' ? 'p-2 sm:p-3.5' : design.theme.density === 'spacious' ? 'p-4 sm:p-7' : 'p-2 sm:p-5';
     
-    if (design.theme.cardBgPreset === 'glass') {
+    if (design.theme.cardBgPreset === 'glass' && !isPaidPriorityCard) {
       cardBgStyle = `bg-slate-950/40 backdrop-blur-md border border-white/10 ${accentStyles.hoverBorder}`;
-    } else if (design.theme.cardBgPreset === 'gradient' && !tierBadgeText && !isEarlyAccessJob) {
+    } else if (design.theme.cardBgPreset === 'gradient' && !tierBadgeText && !isEarlyAccessJob && !isPaidPriorityCard) {
       cardBgStyle = `bg-gradient-to-br from-slate-900 via-slate-900 ${accentStyles.gradientEnd} border border-slate-800 ${accentStyles.hoverBorder}`;
     }
 
@@ -477,8 +478,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
         return (
             <div
               key={job.id ? `${job.id}-${index}` : `job-${index}`}
-              className={`group relative ${borderRadiusClass} ${densityPadding} shadow-xl transition-all duration-300 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
+              className={`group relative overflow-hidden ${borderRadiusClass} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
             >
+               {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
                <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-2' : 'space-y-2'}>
                     {isEarlyAccessJob && (
                       <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-200">
@@ -634,8 +636,9 @@ export const JobListings: React.FC<JobListingsProps> = ({
     return (
       <div
         key={job.id ? `${job.id}-${index}` : `job-${index}`}
-        className={`group relative ${borderRadiusClass} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 flex flex-col justify-between ${cardBgStyle}`}
+        className={`group relative overflow-hidden ${borderRadiusClass} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${cardBgStyle}`}
       >
+        {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
         <div>
           {tierBadgeText && (
             <div className={`mb-1.5 sm:mb-2.5 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border`}>

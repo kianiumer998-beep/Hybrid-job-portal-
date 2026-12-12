@@ -450,6 +450,11 @@ export const JobListings: React.FC<JobListingsProps> = ({
       const value = parseInt(clean, 16);
       return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
     };
+    const mixCustomColor = (hex: string, amount: number) => {
+      const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#e8f5ed';
+      const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16));
+      return '#' + rgb.map((channel) => Math.round(channel + (255 - channel) * (amount / 100)).toString(16).padStart(2, '0')).join('');
+    };
     const paidTopBarStyle = isPaidPriorityCard
       ? { background: `linear-gradient(90deg, ${paidAccentColor}, ${mixCustomColor(paidAccentColor, 28)})` }
       : undefined;
@@ -459,11 +464,6 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
     const customPaidAccent = (design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669';
     const customGradientStrength = Math.max(0, Math.min(100, Number((design.theme.paidTierGradientStrength as any)?.[activeTier] ?? 35)));
-    const mixCustomColor = (hex: string, amount: number) => {
-      const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#e8f5ed';
-      const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16));
-      return '#' + rgb.map((channel) => Math.round(channel + (255 - channel) * (amount / 100)).toString(16).padStart(2, '0')).join('');
-    };
     const getContrastText = (hex: string) => {
       const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#059669';
       const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16) / 255).map((value) => value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));

@@ -218,7 +218,7 @@ export async function deliverChannelMessageWithDetails(
         return { ok: false, provider: 'sms-policy', error: 'SMS blocked: this phone number has opted out. Send START to the SMS number or contact support to re-enable.' };
       }
       const rate = await reserveSmsRateSlot();
-      if (!rate.ok) return { ok: false, provider: 'sms-policy', error: rate.reason };
+      if (rate.ok === false) return { ok: false, provider: 'sms-policy', error: rate.reason };
       smsRateReservation = rate.reservation;
     }
 

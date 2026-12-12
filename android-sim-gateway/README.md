@@ -1,0 +1,23 @@
+# Hybrid SMS Gateway (Android SIM Companion)
+
+This is a native Android companion for the Hybrid Job Portal. It is not a browser/PWA feature.
+
+## Build
+The repository workflow `.github/workflows/android-sms-gateway-apk.yml` builds a debug APK with Gradle 8.9 / JDK 17. Open the workflow's latest successful run in GitHub Actions and download the `hybrid-sms-gateway-debug-apk` artifact. Debug APKs are for controlled testing, not Play Store distribution.
+
+## Pair and activate
+1. Deploy the backend branch to a test environment first. Do not use production until the branch has passed checks and been approved.
+2. In Admin > SMS Gateway, generate a one-time pairing code.
+3. Install the APK on the Android phone. Enter the portal HTTPS base URL (without `/api`) and the pairing code, then tap Pair.
+4. Grant the Android SMS permission and start the foreground service.
+5. Keep the phone powered, connected to the internet, SIM registered, and the app allowed to run without battery optimization.
+6. Confirm the device's last-seen status in Admin before sending a controlled test message.
+
+## Security and operational notes
+- Pairing codes expire after 10 minutes and are single-use. Device tokens are returned once and stored server-side only as SHA-256 hashes; the Android app stores its token in private app preferences.
+- Revoke a paired device from the Admin API if the phone is lost or replaced.
+- The worker polls the queue and applies a bounded retry policy. The server marks a send as accepted when Android's SmsManager accepts the send request; this is **not** proof of carrier delivery. SIM delivery receipts are not implemented yet.
+- Android may stop background work due to battery policy, OS restrictions, permissions, or network loss. Keep the foreground service active and exempt the app from battery optimization for testing.
+- A personal SIM may be rate-limited or blocked by the carrier. Do not use SIM rotation to bypass operator restrictions. For production bulk messaging, use an operator-approved A2P SMS provider and comply with consent/opt-out requirements.
+- Android SMS permission is sensitive and Google Play distribution may require policy review. Distribute privately for controlled tests unless the required policy approval is obtained.
+- This adapter currently sends queued messages only. It does not yet implement SIM selection UI, multi-SIM routing, delivery receipts, automated opt-out handling, campaign-level pause controls, or complete advanced audience segmentation.

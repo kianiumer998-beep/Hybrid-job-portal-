@@ -1,10 +1,81 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
+import { getSmsOperationsPolicy, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
 
 export const communicationProviderRouter = Router();
 const providerTestLastSentAt = new Map<string, number>();
+
+
+/** Admin-managed SMS safety controls: hard pause, UTC daily cap and per-minute throttle. */
+communicationProviderRouter.get('/sms-policy', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, policy: await getSmsOperationsPolicy() });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not load SMS policy.' });
+  }
+});
+
+communicationProviderRouter.put('/sms-policy', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const actor = String(req.user?.userId || req.user?.id || req.user?.email || 'admin');
+    const policy = await saveSmsOperationsPolicy(req.body, actor);
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: 'SMS Operations Policy Updated',
+      target: 'SMS Gateway',
+      status: 'Success',
+      metadata: { enabled: policy.enabled, dailyLimit: policy.dailyLimit, perMinuteLimit: policy.perMinuteLimit }
+    }, 'PUT /api/settings/communication/providers/sms-policy');
+    return res.json({ success: true, policy });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not save SMS policy.' });
+  }
+});
+
+/** Twilio inbound STOP/START webhook. Configure the exact public URL in Twilio Console. */
+communicationProviderRouter.post('/inbound/sms', async (req: any, res) => {
+  try {
+    const authToken = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
+    const publicBase = String(process.env.PUBLIC_API_URL || process.env.FRONTEND_URL || '').trim().replace(/\\/+$/, '');
+    const supplied = String(req.headers['x-twilio-signature'] || '');
+    if (!authToken || !publicBase || !supplied) {
+      return res.status(503).type('text/xml').send('<Response><Message>SMS preference service is temporarily unavailable.</Message></Response>');
+    }
+    const callbackUrl = new URL(String(req.originalUrl || '/api/settings/communication/providers/inbound/sms'), publicBase).toString();
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const canonical = callbackUrl + Object.keys(body).sort().map((key) => key + String(body[key] ?? '')).join('');
+    const expected = crypto.createHmac('sha1', authToken).update(canonical, 'utf8').digest('base64');
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(403).type('text/xml').send('<Response></Response>');
+    }
+    const from = String(body.From || '');
+    const keyword = String(body.Body || '').trim().toUpperCase().split(/\\s+/)[0];
+    let reply = 'Reply STOP to opt out of SMS alerts, or START to re-enable messages.';
+    if (['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT'].includes(keyword)) {
+      const saved = await setSmsOptOut(from, 'twilio-inbound-stop', true);
+      if (!saved) return res.status(400).type('text/xml').send('<Response><Message>We could not process this phone number.</Message></Response>');
+      reply = 'You are unsubscribed and will no longer receive SMS messages from this service. Reply START to opt in again.';
+    } else if (['START', 'UNSTOP'].includes(keyword)) {
+      const saved = await setSmsOptOut(from, 'twilio-inbound-start', false);
+      if (!saved) return res.status(400).type('text/xml').send('<Response><Message>We could not process this phone number.</Message></Response>');
+      reply = 'Your SMS opt-out has been cleared. Promotional alerts still require SMS alerts to be enabled in your account.';
+    } else if (keyword === 'HELP') {
+      reply = 'Hybrid Job Portal SMS support: reply STOP to unsubscribe or START to re-enable. Contact support for help.';
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).type('text/xml').send('<Response><Message>' + reply + '</Message></Response>');
+  } catch (error: any) {
+    console.error('[SMS Inbound Webhook] Could not process preference keyword:', error?.message || error);
+    return res.status(503).type('text/xml').send('<Response><Message>SMS preference service is temporarily unavailable.</Message></Response>');
+  }
+});
 
 // GET /api/settings/communication/providers (Admin only)
 communicationProviderRouter.get('/', requireAdminPermission('settings.manage'), async (req, res) => {

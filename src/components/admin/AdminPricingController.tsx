@@ -1513,6 +1513,27 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             <p className="text-[10px] text-slate-500">Leave either field empty to use the built-in default wording.</p>
           </div>
 
+          <div className="rounded-xl border border-violet-500/25 bg-slate-950/70 p-3 sm:p-3.5 space-y-2">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pricing.earlyAccess?.includePaidJobs !== false}
+                onChange={(e) => setPricing((prev: any) => ({
+                  ...prev,
+                  earlyAccess: { ...prev.earlyAccess, includePaidJobs: e.target.checked }
+                }))}
+                className="mt-0.5 w-4 h-4 rounded border-slate-600 text-violet-500 focus:ring-violet-500"
+              />
+              <span className="min-w-0">
+                <span className="block text-xs font-black text-violet-200">Include Paid Jobs in Early Access</span>
+                <span className="block mt-0.5 text-[10px] leading-relaxed text-slate-400">
+                  ON: approved paid jobs (Urgent, Featured, Pinned Top, VIP, Future and other paid jobs) can enter Early Access according to the selected source rules.
+                  OFF: paid jobs stay in the regular public jobs feed; free, scraper, user-posted and admin-posted job rules remain unchanged.
+                </span>
+              </span>
+            </label>
+          </div>
+
           {/* 1. Early Access Pricing, Pass Validity Days & Timing */}
           {(() => {
             const eaCatalog = getEarlyAccessCatalogEntry(pricing);

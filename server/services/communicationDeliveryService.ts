@@ -284,11 +284,21 @@ export async function deliverChannelMessageWithDetails(
       if (ready) {
         const queue = db.collection('android_sms_queue');
         const eventKey = 'premium:' + String(idempotencyKey || crypto.randomUUID()).slice(0, 140);
+        const resolveExisting = (existing: any): DirectDeliveryResult => {
+          if (existing?.status === 'sent') return { ok: true, provider: 'android-sim', messageId: eventKey };
+          if (existing?.status === 'queued' || existing?.status === 'sending') return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
+          return { ok: false, provider: 'android-sim', messageId: eventKey, error: 'This SMS event already has a ' + String(existing?.status || 'completed') + ' gateway record. Retry it from the SMS Gateway queue.' };
+        };
+        const existing = await queue.findOne({ idempotencyKey: eventKey });
+        if (existing) return resolveExisting(existing);
         try {
           await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext ? { broadcastDelivery: deliveryContext } : {}) });
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
-          if (error?.code === 11000) return { ok: true, provider: 'android-sim', messageId: eventKey };
+          if (error?.code === 11000) {
+            const duplicate = await queue.findOne({ idempotencyKey: eventKey });
+            return duplicate ? resolveExisting(duplicate) : { ok: false, provider: 'android-sim', error: 'Duplicate SMS event could not be reconciled.' };
+          }
           throw error;
         }
       }

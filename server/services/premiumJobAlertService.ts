@@ -21,8 +21,8 @@ export function matchesAlert(alert: any, job: any): boolean {
   // Keep legacy keyword/city/jobType alerts working while supporting richer,
   // additive preferences saved by newer alert forms.
   const keyword = String(alert?.keyword || '').trim().toLowerCase();
-  const city = String(alert?.city || '').trim().toLowerCase();
-  const jobType = String(alert?.jobType || '').trim().toLowerCase();
+  const city = normalizeAlertValues(alert?.city);
+  const jobType = normalizeAlertValues(alert?.jobType);
 
   const searchable = [
     job?.title, job?.company, job?.department, job?.description,
@@ -32,8 +32,8 @@ export function matchesAlert(alert: any, job: any): boolean {
   ].map((value) => String(value || '').toLowerCase()).join(' ');
 
   if (keyword && !searchable.includes(keyword)) return false;
-  if (city && !String(job?.city || job?.location || '').toLowerCase().includes(city)) return false;
-  if (jobType && !String(job?.jobType || '').toLowerCase().includes(jobType)) return false;
+  if (!includesAny(String(job?.city || job?.location || '').toLowerCase(), city)) return false;
+  if (!includesAny(String(job?.jobType || '').toLowerCase(), jobType)) return false;
 
   const province = normalizeAlertValues(alert?.province ?? alert?.provinces);
   const country = normalizeAlertValues(alert?.country ?? alert?.countries);
@@ -59,7 +59,7 @@ export function matchesAlert(alert: any, job: any): boolean {
   if (!includesAny(jobExperience, experience)) return false;
   if (!includesAny(jobEducation, education)) return false;
 
-  return Boolean(keyword || city || jobType || province.length || country.length || category.length || profession.length || skills.length || experience.length || education.length);
+  return Boolean(keyword || city.length || jobType.length || province.length || country.length || category.length || profession.length || skills.length || experience.length || education.length);
 }
 
 export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ matchedUsers: number; deliveredChannels: number }> {

@@ -1332,6 +1332,12 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                           <option value="pearl_emerald">Modern 13 — Pearl Emerald</option>
                           <option value="arctic_slate">Modern 14 — Arctic Slate</option>
                           <option value="site_background">Website Background — Same as Landing Page</option>
+                          <option value="emerald_teal">Emerald Teal — Dark</option>
+                          <option value="royal_blue">Royal Blue — Dark</option>
+                          <option value="amber_gold">Amber Gold — Dark</option>
+                          <option value="violet_purple">Violet Purple — Dark</option>
+                          <option value="electric_cyan">Electric Cyan — Dark</option>
+                          <option value="rose_crimson">Rose Crimson — Dark</option>
                           <option value="custom">Custom / Manual Colors</option>
                         </select>
                         {jobCardDesignForm.theme.paidTierThemes?.[tier] === 'custom' && (

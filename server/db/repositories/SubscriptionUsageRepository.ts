@@ -26,7 +26,7 @@ export class SubscriptionUsageRepository {
   }
 
   /** Mongo-backed provider delivery history with 90-day retention. */
-  static async logMessageDelivery(input: { eventId: string; userId: string; featureId: string; channel: string; provider: string; status: 'SENT' | 'FAILED' }): Promise<boolean> {
+  static async logMessageDelivery(input: { eventId: string; userId: string; featureId: string; channel: string; provider: string; status: 'QUEUED' | 'SENT' | 'FAILED' }): Promise<boolean> {
     if (!isMongoActive()) return false;
     const eventId = String(input.eventId || '').trim();
     const userId = String(input.userId || '').trim();

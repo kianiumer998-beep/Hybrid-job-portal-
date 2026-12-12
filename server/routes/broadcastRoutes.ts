@@ -193,8 +193,8 @@ broadcastRouter.post('/:campaignId/schedule', requireAdminPermission('settings.m
       schedule,
       dispatchEnabled: anyReady,
       message: anyReady
-        ? 'Schedule saved. You can also dispatch immediately from the Compose or Recipient Tracking tab.'
-        : 'Schedule saved. Configure at least one gateway API key before dispatching.'
+        ? 'Schedule saved. The automatic dispatcher will process it at the selected time; manual dispatch remains available.'
+        : 'Schedule saved. It will wait and retry automatically when a selected, enabled gateway becomes ready.'
     });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err?.message || 'Could not save campaign schedule' });

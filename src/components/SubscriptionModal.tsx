@@ -1677,17 +1677,6 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-2.5 sm:p-4 overflow-y-auto flex-1 space-y-2.5 sm:space-y-3">
-          {stage === 'categories' && pricingData?.availabilityNotices && (
-            <>
-              <div className="space-y-2">
-                {(['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts'] as string[])
-                  .concat((Array.isArray(pricingData.campaignCustomizationConfig?.placementOptions) ? pricingData.campaignCustomizationConfig.placementOptions : []).map((placement: any) => `ad_placement_${placement.id}`))
-                  .map((id) => (
-                  <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" />
-                ))}
-              </div>
-            </>
-          )}
           {/* Logged-in Account, Active Count & View Mode Switcher - Single Sleek Strip */}
           {currentUser?.id && stage !== 'activated' && !submittedTx && (
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs shrink-0">
@@ -2535,22 +2524,34 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
-              {pricingData?.availabilityNotices && (
-                <div className="space-y-2">
-                  {(selectedCategory === 'ads_campaigns'
-                    ? ['advertisements', ...(Array.isArray(pricingData.campaignCustomizationConfig?.placementOptions) ? pricingData.campaignCustomizationConfig.placementOptions.map((p: any) => `ad_placement_${p.id}`) : [])]
-                    : selectedCategory === 'job_posting' ? ['job_posting']
-                    : selectedCategory === 'alerts_early_access' ? ['whatsapp_alerts', 'email_alerts', 'sms_alerts', 'early_access']
-                    : selectedCategory === 'membership_plans' ? ['premium_membership', 'early_access']
-                    : selectedCategory === 'cv_career' ? ['cv_builder']
-                    : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
-                      ? ['advertisements', 'job_posting', 'cv_builder', 'premium_membership', 'early_access', 'whatsapp_alerts', 'email_alerts', 'sms_alerts']
-                      : []
-                  ).map((id: string) => (
-                    <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
-                  ))}
-                </div>
-              )}
+              {pricingData?.availabilityNotices && (() => {
+                const registered = pricingData.availabilityNotices.services || {};
+                const dynamicFeatureIds = Array.from(new Set(
+                  (packagesBeforeDurationFilter || []).flatMap((pkg: any) => Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [])
+                )).filter((id: string) => Boolean(registered[id]));
+                const noticeIds = selectedCategory === 'ads_campaigns'
+                  ? (selectedPlacementId
+                      ? [`ad_placement_${selectedPlacementId}`]
+                      : ['advertisements'])
+                  : selectedCategory === 'alerts_early_access'
+                    ? (alertSubOption === 'all' ? [] : [`${alertSubOption}_alerts`])
+                    : selectedCategory === 'job_posting'
+                      ? ['job_posting']
+                      : selectedCategory === 'membership_plans'
+                        ? ['premium_membership']
+                        : selectedCategory === 'cv_career'
+                          ? ['cv_builder']
+                          : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
+                            ? []
+                            : dynamicFeatureIds;
+                return noticeIds.length > 0 ? (
+                  <div className="space-y-2">
+                    {noticeIds.map((id: string) => (
+                      <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
+                    ))}
+                  </div>
+                ) : null;
+              })()}
 
               {/* Placement Category Filter Bar inside Ads, Banners & Campaigns */}
               {selectedCategory === 'ads_campaigns' && !initialPlacement && enabledAdPlacements.length > 0 && (

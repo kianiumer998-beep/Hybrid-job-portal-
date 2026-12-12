@@ -423,6 +423,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     const isEarlyAccessJob = job.isEarlyAccess === true;
     const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
+    const priorityActionTone = activeTier === 'urgent' ? 'border-rose-300/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35' : activeTier === 'pinned' ? 'border-blue-300/70 bg-blue-500/20 text-blue-100 hover:bg-blue-500/35' : activeTier === 'vip' ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35' : activeTier === 'future' || job.isFutureJob ? 'border-indigo-300/70 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35' : 'border-fuchsia-300/70 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/35';
+    const priorityApplyTone = activeTier === 'urgent' ? 'from-rose-400 to-orange-500 hover:from-rose-300 hover:to-orange-400' : activeTier === 'pinned' ? 'from-blue-400 to-cyan-500 hover:from-blue-300 hover:to-cyan-400' : activeTier === 'vip' ? 'from-amber-300 to-yellow-500 hover:from-amber-200 hover:to-yellow-400' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-400 to-cyan-500 hover:from-indigo-300 hover:to-cyan-400' : 'from-purple-400 to-fuchsia-500 hover:from-purple-300 hover:to-fuchsia-400';
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
 
     if (activeTier === 'vip' || job.priorityTier === 'vip_bundle') {
@@ -480,7 +482,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
               key={job.id ? `${job.id}-${index}` : `job-${index}`}
               className={`group relative overflow-hidden ${borderRadiusClass} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
             >
-               {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
+               {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
+        {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
                <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-2' : 'space-y-2'}>
                     {isEarlyAccessJob && (
                       <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-200">
@@ -641,7 +644,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
         <div>
           {tierBadgeText && (
-            <div className={`mb-1.5 sm:mb-2.5 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border`}>
+            <div className={`mb-2 sm:mb-3 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} ${isPaidPriorityCard ? 'px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border-2 shadow-lg' : 'px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border'}`}>
               <span className="text-[9px] sm:text-[11px] font-black flex items-center space-x-1 sm:space-x-1.5 uppercase tracking-wider">
                 <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                 <span>{tierBadgeText}</span>
@@ -735,12 +738,12 @@ export const JobListings: React.FC<JobListingsProps> = ({
           {design.visibility.title && (
             <h3
                 onClick={() => onSelectJob(job)}
-                className="text-xs sm:text-lg font-bold text-white group-hover:text-emerald-400 transition-colors cursor-pointer leading-tight sm:leading-snug line-clamp-1 sm:line-clamp-2 mb-1"
+                className={`text-xs sm:text-lg font-bold text-white ${isPaidPriorityCard ? 'drop-shadow-md tracking-wide' : ''} group-hover:text-emerald-300 transition-colors cursor-pointer leading-tight sm:leading-snug line-clamp-1 sm:line-clamp-2 mb-1`}
             >
                 {cleanTitle}
             </h3>
           )}
-          <div className="flex flex-wrap items-center gap-1.5 text-slate-400 text-xs font-medium mb-3">
+          <div className={`flex flex-wrap items-center gap-1.5 text-xs font-medium mb-3 ${isPaidPriorityCard ? 'text-slate-200' : 'text-slate-400'}`}>
             {design.visibility.company && (
                 <div className="flex items-center space-x-1">
                     <Building2 className="w-3.5 h-3.5 text-slate-500" />
@@ -790,12 +793,12 @@ export const JobListings: React.FC<JobListingsProps> = ({
              </div>
           )}
         </div>
-        <div className="pt-1.5 sm:pt-3 border-t border-slate-800/80 flex items-center justify-between gap-1 sm:gap-2">
+        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-white/20 bg-white/[0.035] -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-2 rounded-b-xl' : 'border-slate-800/80'}`}>
           <div className="min-w-0 pr-1">
             {design.visibility.salary && (
                 <>
-                    <span className="text-[8px] sm:text-[10px] uppercase font-semibold text-slate-500 block truncate">Salary</span>
-                    <span className={`text-[11px] sm:text-sm font-bold ${accentStyles.text} truncate block`}>{job.salary}</span>
+                    <span className={`text-[8px] sm:text-[10px] uppercase font-semibold block truncate ${isPaidPriorityCard ? 'text-slate-300' : 'text-slate-500'}`}>Salary</span>
+                    <span className={`text-[11px] sm:text-sm font-black truncate block ${isPaidPriorityCard ? 'text-white drop-shadow-sm' : accentStyles.text}`}>{job.salary}</span>
                 </>
             )}
           </div>
@@ -813,7 +816,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             {design.visibility.detailsButton && (
                 <button
                     onClick={() => onSelectJob(job)}
-                    className="px-2 sm:px-3.5 py-1 sm:py-2 rounded-lg sm:rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-[10px] sm:text-xs border border-slate-700/60 transition-all cursor-pointer shadow-sm active:scale-95"
+                    className={`px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-bold text-[10px] sm:text-xs border transition-all cursor-pointer shadow-sm active:scale-95 ${isPaidPriorityCard ? priorityActionTone : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700/60'}`}
                 >
                     {design.labels.detailsButton || 'Details'}
                 </button>
@@ -821,7 +824,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             {design.visibility.applyButton && (
                 <button
                     onClick={() => onApplyClick(job)}
-                    className={`px-2.5 sm:px-4 py-1 sm:py-2 rounded-lg sm:rounded-xl bg-gradient-to-r ${accentStyles.gradientFrom} to-teal-600 ${accentStyles.gradientHoverFrom} hover:to-teal-500 text-slate-950 font-extrabold text-[10px] sm:text-xs shadow-md ${accentStyles.shadow} flex items-center space-x-1 sm:space-x-1.5 active:scale-95 transition-all cursor-pointer`}
+                    className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-gradient-to-r ${isPaidPriorityCard ? priorityApplyTone : `${accentStyles.gradientFrom} to-teal-600 ${accentStyles.gradientHoverFrom} hover:to-teal-500`} text-slate-950 font-black text-[10px] sm:text-xs shadow-lg ${isPaidPriorityCard ? 'ring-1 ring-white/30' : accentStyles.shadow} flex items-center space-x-1 sm:space-x-1.5 active:scale-95 transition-all cursor-pointer`}
                 >
                     <Send className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-slate-950" />
                     <span>{design.labels.applyButton || 'Apply'}</span>

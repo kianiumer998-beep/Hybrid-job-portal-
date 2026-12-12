@@ -2,6 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 
 export type ServiceNoticeLocation = 'featurePage' | 'subscriptionAlerts' | 'allPackages';
+
+let cachedNoticeConfig: any = null;
+let noticeConfigPromise: Promise<any> | null = null;
+let noticeConfigFetchedAt = 0;
+
+async function loadNoticeConfig(): Promise<any> {
+  if (cachedNoticeConfig && Date.now() - noticeConfigFetchedAt < 60_000) return cachedNoticeConfig;
+  if (!noticeConfigPromise) {
+    noticeConfigPromise = api.pricing.get()
+      .then((result: any) => {
+        cachedNoticeConfig = result?.success ? result.pricing?.availabilityNotices || null : null;
+        noticeConfigFetchedAt = Date.now();
+        return cachedNoticeConfig;
+      })
+      .catch(() => null)
+      .finally(() => { noticeConfigPromise = null; });
+  }
+  return noticeConfigPromise;
+}
 export const SERVICE_NOTICE_LABELS: Record<string, string> = {
   advertisements: 'Paid Ad Campaigns & Placements',
   'ad_placement_top-header': 'Top Header Announcement Banner',
@@ -32,9 +51,9 @@ export const ServiceAvailabilityNotice: React.FC<{
   useEffect(() => {
     if (suppliedConfig) return;
     let active = true;
-    api.pricing.get().then((result: any) => {
-      if (active && result?.success) setLoadedConfig(result.pricing?.availabilityNotices || null);
-    }).catch(() => undefined);
+    loadNoticeConfig().then((value) => {
+      if (active) setLoadedConfig(value);
+    });
     return () => { active = false; };
   }, [suppliedConfig]);
   const config = suppliedConfig || loadedConfig;
@@ -70,9 +89,9 @@ export const ServiceAvailabilityNoticeGroup: React.FC<{
   useEffect(() => {
     if (suppliedConfig) return;
     let active = true;
-    api.pricing.get().then((result: any) => {
-      if (active && result?.success) setLoadedConfig(result.pricing?.availabilityNotices || null);
-    }).catch(() => undefined);
+    loadNoticeConfig().then((value) => {
+      if (active) setLoadedConfig(value);
+    });
     return () => { active = false; };
   }, [suppliedConfig]);
   const config = suppliedConfig || loadedConfig;

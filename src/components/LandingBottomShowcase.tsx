@@ -166,6 +166,8 @@ export const LandingBottomShowcase: React.FC<LandingBottomShowcaseProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {items.map((item) => {
           const style = getItemAccent(item);
+          // Apply the enhanced contrast treatment only to priority job-tier cards.
+          const isJobTier = item.categoryId === 'job_posting' && item.kind === 'job_tier';
           return (
             <div
               key={item.key}

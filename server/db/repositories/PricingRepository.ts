@@ -1423,7 +1423,7 @@ export class PricingRepository {
     if (updates.earlyAccess !== undefined) {
       const early = updates.earlyAccess;
       if (!early || typeof early !== 'object' || Array.isArray(early)) throw new Error('earlyAccess must be an object.');
-      for (const field of ['enabled', 'showOnLanding', 'showJobCount', 'showCountdown', 'showSource'] as const) {
+      for (const field of ['enabled', 'includePaidJobs', 'showOnLanding', 'showJobCount', 'showCountdown', 'showSource'] as const) {
         if (early[field] !== undefined && typeof early[field] !== 'boolean') throw new Error(`earlyAccess.${field} must be a boolean.`);
       }
       if (early.displayPosition !== undefined && !['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(early.displayPosition)) {

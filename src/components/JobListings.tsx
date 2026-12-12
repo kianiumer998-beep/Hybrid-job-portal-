@@ -484,6 +484,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
       ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42), color: isDarkPaidPalette ? '#CBD5E1' : '#334155' }
       : undefined;
     const paidMetaTextStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#94A3B8' : '#334155' } : undefined;
+    const paidDescriptionStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#E2E8F0' : '#334155' } : undefined;
     const paidDeadlineStyle = isPaidPriorityCard
       ? { color: deadlineRemaining === 'Deadline passed' ? '#F87171' : (isDarkPaidPalette ? '#CBD5E1' : '#9a3412'), fontWeight: 700 as const }
       : undefined;
@@ -732,7 +733,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     </div>
 
                     {design.visibility.description && description && (
-                         <p className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'} line-clamp-2 leading-snug`}>
+                         <p
+                             className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? '' : 'text-slate-400'} line-clamp-2 leading-snug`}
+                             style={paidDescriptionStyle}
+                         >
                              {shortDesc}
                          </p>
                     )}
@@ -936,7 +940,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
           )}
           {design.visibility.description && description && (
             <p className={`text-xs leading-snug line-clamp-2 mb-1 ${isPaidPriorityCard ? '' : 'text-slate-400'}`}
-                style={paidMutedTextStyle}>
+                style={paidDescriptionStyle}>
                 {shortDesc}
             </p>
           )}

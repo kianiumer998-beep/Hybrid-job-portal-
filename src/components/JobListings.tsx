@@ -451,14 +451,15 @@ export const JobListings: React.FC<JobListingsProps> = ({
       sage_glow: { card: 'bg-gradient-to-br from-white via-[#f4faf5] to-[#e7f3e9] border border-[#a8cdb0] shadow-lg shadow-emerald-900/10', badge: 'from-emerald-50 to-white border-emerald-200 text-emerald-900', action: 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50', apply: 'from-emerald-700 to-green-600 hover:from-emerald-800 hover:to-green-700' },
       mint_professional: { card: 'bg-gradient-to-br from-white via-[#f1fbf8] to-[#e0f4ed] border border-[#9dcfc0] shadow-lg shadow-teal-900/10', badge: 'from-teal-50 to-white border-teal-200 text-teal-900', action: 'border-teal-200 bg-white text-teal-900 hover:bg-teal-50', apply: 'from-teal-700 to-emerald-600 hover:from-teal-800 hover:to-emerald-700' },
       pearl_emerald: { card: 'bg-gradient-to-br from-white via-[#f8fcf8] to-[#e9f5ec] border border-[#8fc7a0] shadow-lg shadow-green-900/10', badge: 'from-green-50 to-white border-green-200 text-green-900', action: 'border-green-200 bg-white text-green-900 hover:bg-green-50', apply: 'from-green-700 to-emerald-600 hover:from-green-800 hover:to-emerald-700' },
-      arctic_slate: { card: 'bg-gradient-to-br from-white via-[#f7fafc] to-[#eaf1f6] border border-[#b8c9d6] shadow-lg shadow-slate-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: 'from-slate-700 to-emerald-600 hover:from-slate-800 hover:to-emerald-700' }
+      arctic_slate: { card: 'bg-gradient-to-br from-white via-[#f7fafc] to-[#eaf1f6] border border-[#b8c9d6] shadow-lg shadow-slate-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: 'from-slate-700 to-emerald-600 hover:from-slate-800 hover:to-emerald-700' },
+      site_background: { card: 'bg-transparent border border-emerald-300/70 shadow-lg shadow-slate-900/10', badge: 'from-white/80 to-white/60 border-emerald-300 text-emerald-900', action: 'border-emerald-300 bg-white/80 text-emerald-900 hover:bg-emerald-50', apply: 'from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700' }
     };
     const paidPalette = paidPalettePresets[paidPalettePreset] || paidPalettePresets.vibrant;
     const paidPaletteAccentColors: Record<string, string> = {
       vibrant: '#0f9f78', emerald: '#059669', gold: '#b88918', forest: '#27834a',
       ocean: '#0e879e', royal: '#7651b5', sunset: '#c66b35', rose: '#c45a76',
       lavender: '#8060b0', graphite: '#64748b', sage_glow: '#368653',
-      mint_professional: '#258b78', pearl_emerald: '#16834f', arctic_slate: '#527286'
+      mint_professional: '#258b78', pearl_emerald: '#16834f', arctic_slate: '#527286', site_background: '#0f9f78'
     };
     const paidAccentColor = paidPalettePreset === 'custom'
       ? ((design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669')
@@ -502,11 +503,14 @@ export const JobListings: React.FC<JobListingsProps> = ({
       sage_glow: { start: '#ffffff', middle: '#f4faf5', end: '#e7f3e9', border: '#a8cdb0', text: '#183a28', muted: '#4d6655' },
       mint_professional: { start: '#ffffff', middle: '#f1fbf8', end: '#e0f4ed', border: '#9dcfc0', text: '#173d35', muted: '#4b6962' },
       pearl_emerald: { start: '#ffffff', middle: '#f8fcf8', end: '#e9f5ec', border: '#8fc7a0', text: '#173b2b', muted: '#496957' },
-      arctic_slate: { start: '#ffffff', middle: '#f7fafc', end: '#eaf1f6', border: '#b8c9d6', text: '#202f3c', muted: '#586a78' }
+      arctic_slate: { start: '#ffffff', middle: '#f7fafc', end: '#eaf1f6', border: '#b8c9d6', text: '#202f3c', muted: '#586a78' },
+      site_background: { start: 'transparent', middle: 'transparent', end: 'transparent', border: '#86c9a5', text: '#172033', muted: '#526174' }
     };
     const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
     const paidCardInlineStyle = isPaidPriorityCard
-      ? paidPalettePreset === 'custom'
+      ? paidPalettePreset === 'site_background'
+        ? { backgroundColor: 'transparent', backgroundImage: 'none', borderColor: paidSurface.border, color: paidSurface.text }
+        : paidPalettePreset === 'custom'
         ? {
             backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 88 - customGradientStrength * 0.12)}, ${mixCustomColor(customPaidBg, 96 - customGradientStrength * 0.12)})`,
             backgroundColor: mixCustomColor(customPaidBg, 92 - customGradientStrength * 0.12),

@@ -2775,6 +2775,17 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 const channelFeatureIds = alertSubOption === 'all'
                   ? []
                   : dynamicFeatureIds.filter((id: string) => id === `${alertSubOption}_alerts` || id.startsWith(`${alertSubOption}_`));
+                const allEnabledNoticeIds = allSubFilter === 'alerts_early_access'
+                  ? (alertSubOption === 'all' ? [] : [`${alertSubOption}_alerts`])
+                  : allSubFilter === 'ads_campaigns'
+                    ? dynamicFeatureIds.filter((id: string) => id.startsWith('ad_placement_')).concat(['advertisements'])
+                    : allSubFilter === 'job_posting'
+                      ? ['job_posting']
+                      : allSubFilter === 'membership_plans'
+                        ? ['premium_membership']
+                        : allSubFilter === 'cv_career'
+                          ? ['cv_builder']
+                          : (['whatsapp', 'email', 'sms'].includes(String(allSubFilter)) ? [`${allSubFilter}_alerts`] : []);
                 const noticeIds = selectedCategory === 'ads_campaigns'
                   ? (selectedPlacementId
                       ? [`ad_placement_${selectedPlacementId}`]
@@ -2787,9 +2798,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                         ? ['premium_membership', ...dynamicFeatureIds]
                         : selectedCategory === 'cv_career'
                           ? ['cv_builder', ...dynamicFeatureIds]
-                          : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
-                            ? []
-                            : dynamicFeatureIds;
+                          : selectedCategory === 'all_enabled'
+                            ? allEnabledNoticeIds
+                            : selectedCategory === 'mega_packages'
+                              ? []
+                              : dynamicFeatureIds;
                 const uniqueIds = Array.from(new Set(noticeIds)).filter((id: string) => Boolean(registered[id]));
                 return uniqueIds.length > 0 ? (
                   <div className="space-y-2">

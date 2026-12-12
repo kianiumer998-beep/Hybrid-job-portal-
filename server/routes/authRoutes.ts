@@ -197,7 +197,8 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     }
     if (previous?.sendCount >= OTP_MAX_SENDS) return res.status(429).json({ success: false, message: 'Maximum resend limit reached. Start again later.' });
 
-    if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });\n    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const challengeId = crypto.randomBytes(24).toString('hex');
     const secret = otpSecret();
     if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });

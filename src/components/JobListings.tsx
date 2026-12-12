@@ -424,13 +424,31 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const isEarlyAccessJob = job.isEarlyAccess === true;
     const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
     const paidPalettePreset = (design.theme.paidTierThemes as any)?.[activeTier] || 'vibrant';
-    const paidPalette = paidPalettePreset === 'royal'
-      ? { card: 'bg-gradient-to-br from-[#fffaf0] via-[#fff6e5] to-[#f5e9d2] border border-amber-300/90 shadow-lg shadow-amber-900/10 hover:shadow-amber-900/15', badge: 'from-violet-100 to-amber-100 border-violet-300 text-violet-900', action: 'border-violet-300 bg-white text-violet-900 hover:bg-violet-50', apply: 'from-violet-600 to-amber-500 hover:from-violet-700 hover:to-amber-600' }
-      : paidPalettePreset === 'ocean'
-      ? { card: 'bg-gradient-to-br from-[#f0fbff] via-[#e8f7fb] to-[#dceff2] border border-cyan-300/90 shadow-lg shadow-cyan-900/10 hover:shadow-cyan-900/15', badge: 'from-cyan-100 to-teal-100 border-cyan-300 text-cyan-900', action: 'border-cyan-300 bg-white text-cyan-900 hover:bg-cyan-50', apply: 'from-cyan-700 to-teal-600 hover:from-cyan-800 hover:to-teal-700' }
-      : paidPalettePreset === 'warm'
-      ? { card: 'bg-gradient-to-br from-[#fff5f2] via-[#ffefeb] to-[#f8e3dc] border border-rose-300/90 shadow-lg shadow-rose-900/10 hover:shadow-rose-900/15', badge: 'from-rose-100 to-orange-100 border-rose-300 text-rose-900', action: 'border-rose-300 bg-white text-rose-900 hover:bg-rose-50', apply: 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' }
-      : { card: activeTier === 'urgent' ? 'bg-gradient-to-br from-[#fff4f2] via-[#ffebe8] to-[#f9dedb] border border-rose-300/90 shadow-lg shadow-rose-900/10' : activeTier === 'pinned' ? 'bg-gradient-to-br from-[#f2f7ff] via-[#eaf2ff] to-[#dce9fb] border border-blue-300/90 shadow-lg shadow-blue-900/10' : activeTier === 'vip' ? 'bg-gradient-to-br from-[#fffaf0] via-[#fff4d9] to-[#f5e7c2] border border-amber-300/90 shadow-lg shadow-amber-900/10' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-br from-[#f4f4ff] via-[#ededff] to-[#e1e5fb] border border-indigo-300/90 shadow-lg shadow-indigo-900/10' : 'bg-gradient-to-br from-[#fbf5ff] via-[#f5edff] to-[#eadcf8] border border-fuchsia-300/90 shadow-lg shadow-purple-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: activeTier === 'urgent' ? 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' : activeTier === 'pinned' ? 'from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700' : activeTier === 'vip' ? 'from-amber-600 to-yellow-500 hover:from-amber-700 hover:to-yellow-600' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700' : 'from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700' };
+    const paidPalettePresets: Record<string, { card: string; badge: string; action: string; apply: string }> = {
+      vibrant: { card: 'bg-gradient-to-br from-[#fff4f2] via-[#f7f2ff] to-[#eaf3ff] border border-slate-300 shadow-lg shadow-slate-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: 'from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700' },
+      emerald: { card: 'bg-gradient-to-br from-[#effcf5] via-[#e3f7eb] to-[#d5f0df] border border-emerald-300 shadow-lg shadow-emerald-900/10', badge: 'from-emerald-100 to-white border-emerald-300 text-emerald-900', action: 'border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50', apply: 'from-emerald-700 to-green-600 hover:from-emerald-800 hover:to-green-700' },
+      gold: { card: 'bg-gradient-to-br from-[#fffbed] via-[#fff4cf] to-[#f8e7a9] border border-amber-300 shadow-lg shadow-amber-900/10', badge: 'from-amber-100 to-white border-amber-300 text-amber-950', action: 'border-amber-300 bg-white text-amber-950 hover:bg-amber-50', apply: 'from-amber-600 to-yellow-500 hover:from-amber-700 hover:to-yellow-600' },
+      forest: { card: 'bg-gradient-to-br from-[#eff8ef] via-[#e0efdf] to-[#d1e6d0] border border-green-300 shadow-lg shadow-green-900/10', badge: 'from-green-100 to-white border-green-300 text-green-950', action: 'border-green-300 bg-white text-green-950 hover:bg-green-50', apply: 'from-green-800 to-emerald-700 hover:from-green-900 hover:to-emerald-800' },
+      ocean: { card: 'bg-gradient-to-br from-[#f0fbff] via-[#e8f7fb] to-[#dceff2] border border-cyan-300 shadow-lg shadow-cyan-900/10', badge: 'from-cyan-100 to-white border-cyan-300 text-cyan-950', action: 'border-cyan-300 bg-white text-cyan-950 hover:bg-cyan-50', apply: 'from-cyan-700 to-teal-600 hover:from-cyan-800 hover:to-teal-700' },
+      royal: { card: 'bg-gradient-to-br from-[#fffaf0] via-[#fff6e5] to-[#f5e9d2] border border-violet-300 shadow-lg shadow-violet-900/10', badge: 'from-violet-100 to-amber-100 border-violet-300 text-violet-950', action: 'border-violet-300 bg-white text-violet-950 hover:bg-violet-50', apply: 'from-violet-700 to-amber-600 hover:from-violet-800 hover:to-amber-700' },
+      sunset: { card: 'bg-gradient-to-br from-[#fff5ed] via-[#ffeadb] to-[#f8d9c3] border border-orange-300 shadow-lg shadow-orange-900/10', badge: 'from-orange-100 to-white border-orange-300 text-orange-950', action: 'border-orange-300 bg-white text-orange-950 hover:bg-orange-50', apply: 'from-orange-600 to-rose-600 hover:from-orange-700 hover:to-rose-700' },
+      rose: { card: 'bg-gradient-to-br from-[#fff5f7] via-[#ffebef] to-[#f7dce4] border border-rose-300 shadow-lg shadow-rose-900/10', badge: 'from-rose-100 to-white border-rose-300 text-rose-950', action: 'border-rose-300 bg-white text-rose-950 hover:bg-rose-50', apply: 'from-rose-700 to-pink-600 hover:from-rose-800 hover:to-pink-700' },
+      lavender: { card: 'bg-gradient-to-br from-[#faf6ff] via-[#f1eaff] to-[#e6dcf8] border border-purple-300 shadow-lg shadow-purple-900/10', badge: 'from-purple-100 to-white border-purple-300 text-purple-950', action: 'border-purple-300 bg-white text-purple-950 hover:bg-purple-50', apply: 'from-purple-700 to-indigo-600 hover:from-purple-800 hover:to-indigo-700' },
+      graphite: { card: 'bg-gradient-to-br from-[#f8fafc] via-[#edf1f5] to-[#dfe5ec] border border-slate-300 shadow-lg shadow-slate-900/10', badge: 'from-slate-200 to-white border-slate-300 text-slate-900', action: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50', apply: 'from-slate-700 to-slate-600 hover:from-slate-800 hover:to-slate-700' }
+    };
+    const paidPalette = paidPalettePresets[paidPalettePreset] || paidPalettePresets.vibrant;
+    const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
+    const customPaidAccent = (design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669';
+    const customGradientStrength = Math.max(0, Math.min(100, Number((design.theme.paidTierGradientStrength as any)?.[activeTier] ?? 35)));
+    const paidCardInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
+      ? { background: `linear-gradient(135deg, ${customPaidBg}, color-mix(in srgb, ${customPaidBg} ${100 - customGradientStrength}%, white))`, borderColor: customPaidAccent }
+      : undefined;
+    const paidActionInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
+      ? { borderColor: customPaidAccent, color: customPaidAccent }
+      : undefined;
+    const paidApplyInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
+      ? { background: customPaidAccent, color: '#ffffff', borderColor: customPaidAccent }
+      : undefined;
     const priorityActionTone = paidPalette.action;
     const priorityApplyTone = paidPalette.apply;
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
@@ -495,6 +513,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             <div
               key={job.id ? `${job.id}-${index}` : `job-${index}`}
               className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
+              style={paidCardInlineStyle}
             >
                {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
@@ -654,6 +673,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
       <div
         key={job.id ? `${job.id}-${index}` : `job-${index}`}
         className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${cardBgStyle}`}
+        style={paidCardInlineStyle}
       >
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
         <div>
@@ -831,6 +851,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 <button
                     onClick={() => onSelectJob(job)}
                     className={`px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-bold text-[10px] sm:text-xs border transition-all cursor-pointer shadow-sm active:scale-95 ${isPaidPriorityCard ? priorityActionTone : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700/60'}`}
+                  style={isPaidPriorityCard ? paidActionInlineStyle : undefined}
                 >
                     {design.labels.detailsButton || 'Details'}
                 </button>
@@ -839,6 +860,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 <button
                     onClick={() => onApplyClick(job)}
                     className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-gradient-to-r ${isPaidPriorityCard ? priorityApplyTone : `${accentStyles.gradientFrom} to-teal-600 ${accentStyles.gradientHoverFrom} hover:to-teal-500`} text-slate-950 font-black text-[10px] sm:text-xs shadow-lg ${isPaidPriorityCard ? 'ring-1 ring-white/30' : accentStyles.shadow} flex items-center space-x-1 sm:space-x-1.5 active:scale-95 transition-all cursor-pointer`}
+                  style={isPaidPriorityCard ? paidApplyInlineStyle : undefined}
                 >
                     <Send className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-slate-950" />
                     <span>{design.labels.applyButton || 'Apply'}</span>

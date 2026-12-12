@@ -189,6 +189,11 @@ jobRouter.get('/', async (req, res) => {
 // 1a. Premium Early Access landing data. Job titles/details are returned only to active Premium members.
 jobRouter.get('/early-access', async (req: any, res: any) => {
   try {
+    // Early Access eligibility changes when admins save source/paid-job controls.
+    // Prevent browsers and intermediary caches from serving an outdated job list.
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
     const { pricing, degraded: pricingDegraded, source: pricingSource } = await PricingRepository.getResilientReadOnlyConfig();
     const config = pricing?.earlyAccess || {};
     const landingConfig = getEarlyAccessLandingConfig(config);

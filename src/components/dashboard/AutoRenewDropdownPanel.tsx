@@ -143,24 +143,9 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
     [purchasedRenewable]
   );
 
-  // Build ordered dropdown choices: Active purchased plans first, then other created plans
-  const dropdownPackages = useMemo(() => {
-    let baseList = rawCreatedPackages;
-    if (Array.isArray(filterFeatureIds) && filterFeatureIds.length > 0) {
-      const featureSet = new Set(filterFeatureIds);
-      const filtered = rawCreatedPackages.filter((pkg: any) => {
-        if (purchasedIdSet.has(String(pkg.id))) return true;
-        const fids = Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [];
-        return fids.some((fid) => featureSet.has(fid));
-      });
-      if (filtered.length > 0) {
-        baseList = filtered;
-      }
-    }
-    const activeOnes = baseList.filter((p) => purchasedIdSet.has(String(p.id)));
-    const otherOnes = baseList.filter((p) => !purchasedIdSet.has(String(p.id)));
-    return [...activeOnes, ...otherOnes];
-  }, [rawCreatedPackages, filterFeatureIds, purchasedIdSet]);
+  // Match the SubscriptionModal: only packages the user has actually purchased and that remain renewable are selectable.
+  const dropdownPackages = purchasedRenewable;
+
 
   const selectedPackage = useMemo(() => {
     if (dropdownPackages.length === 0) return null;
@@ -255,7 +240,7 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
           <div className="min-w-0">
             <h3 className="text-xs font-black text-white truncate">Plan Auto-Renewal</h3>
             <p className="text-[10px] text-slate-400">
-              Select a created plan to check cycle cost, balance coverage &amp; auto-renewal.
+              Manage renewal for a plan you have already purchased.
             </p>
           </div>
         </div>
@@ -322,7 +307,7 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                Select Plan for Auto-Renewal
+                Select Your Active Plan
               </label>
               <select
                 value={selectedPackage.id}
@@ -333,7 +318,7 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
                   const isActiveOwned = purchasedIdSet.has(String(pkg.id));
                   return (
                     <option key={pkg.id} value={pkg.id}>
-                      {isActiveOwned ? '[Active] ' : ''}
+                      [Active] 
                       {pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays || 30}d
                     </option>
                   );

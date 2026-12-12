@@ -3,6 +3,7 @@ import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
+import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
@@ -328,7 +329,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           });
         } else if (ch === 'SMS') {
           // Marketing/broadcast SMS must be explicitly opted in by the recipient.
-          if (!phone || person?.smsAlertsEnabled !== true) continue;
+          if (!phone || !hasSmsBroadcastConsent(person)) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || maskPhone(phone),
@@ -378,7 +379,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           provider: 'directory',
           error: 'Matching user/subscriber contact record no longer exists or lacks contact info.'
         };
-      } else if (row.channel === 'SMS' && person.smsAlertsEnabled !== true) {
+      } else if (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) {
         // Re-check consent at dispatch time; prepared recipient rows are not trusted
         // as proof of opt-in because they may be stale or client-submitted.
         result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };

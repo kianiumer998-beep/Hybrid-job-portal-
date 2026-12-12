@@ -29,6 +29,7 @@ import { currencyRouter } from './server/routes/currencyRoutes';
 import { kycRouter } from './server/routes/kycRoutes';
 import { systemSettingsRouter } from './server/routes/systemSettingsRoutes';
 import { communicationProviderRouter } from './server/routes/communicationProviderRoutes';
+import { androidSimGatewayRouter } from './server/routes/androidSimGatewayRoutes';
 import { broadcastRouter } from './server/routes/broadcastRoutes';
 import { feeLogRouter } from './server/routes/feeLogRoutes';
 import { subscriberRouter } from './server/routes/subscriberRoutes';
@@ -245,6 +246,7 @@ async function startServer() {
   app.use('/api/currency', currencyRouter);
   app.use('/api/kyc', kycRouter);
   app.use('/api/settings/communication/providers', communicationProviderRouter);
+  app.use('/api/android-sim-gateway', androidSimGatewayRouter);
   app.use('/api/settings', systemSettingsRouter);
   app.use('/api/broadcasts', broadcastRouter);
   app.use('/api/fee-logs', feeLogRouter);

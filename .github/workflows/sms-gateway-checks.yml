@@ -3,6 +3,11 @@ on:
   push:
     paths:
       - 'server/routes/androidSimGatewayRoutes.ts'
+      - 'server/routes/broadcastRoutes.ts'
+      - 'server/db/repositories/BroadcastRecipientRepository.ts'
+      - 'server/services/smsConsentPolicy.ts'
+      - 'server/tests/sms_consent_policy_tests.ts'
+      - 'src/components/admin/AdminBroadcastCenter.tsx'
       - 'server/services/communicationDeliveryService.ts'
       - 'server/services/premiumJobAlertService.ts'
       - 'src/components/admin/AdminChannelControlHub.tsx'
@@ -23,5 +28,5 @@ jobs:
           node-version: '22'
       - run: npm install --no-package-lock --no-audit --no-fund
       - run: npm run lint
-      - run: npm run test:job-alert-matching
+      - run: npm run test:sms-gateway
       - run: npm run build

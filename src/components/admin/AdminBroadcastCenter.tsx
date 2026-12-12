@@ -1857,6 +1857,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android queued</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.queued || 0).toLocaleString()}</div></div>
               <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android failed</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.failed || 0).toLocaleString()}</div></div>
             </div>
+            {Array.isArray(smsReport?.dailyUsage) && smsReport.dailyUsage.length > 0 && (
+              <div className="rounded-lg bg-slate-950 p-2">
+                <div className="mb-1 text-[10px] font-bold text-slate-300">Daily accepted SMS (last 14 days)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                  {smsReport.dailyUsage.slice(0, 14).map((day: any) => (
+                    <div key={day.date} className="flex justify-between gap-2 rounded bg-slate-900 px-2 py-1 text-[9px]">
+                      <span className="text-slate-400">{day.date}</span><strong className="text-white">{Number(day.accepted || 0).toLocaleString()}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row gap-2">
               <input type="tel" value={optOutPhone} onChange={e => setOptOutPhone(e.target.value)} placeholder="Phone e.g. +923001234567" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
               <button type="button" onClick={() => handleSmsOptOutChange(true)} className="rounded-lg border border-rose-500/40 px-3 py-2 text-[10px] font-bold text-rose-200">Block SMS</button>

@@ -205,9 +205,9 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   const count = activeCount;
   const earlyHours = Math.max(1, Number(config.durationHours) || 24);
-  // Keep the landing message focused on member value, never internal admin settings.
-  const headingText = `Get a ${earlyHours}-hour head start on new jobs`;
-  const descriptionText = 'See selected opportunities before public release, apply sooner, and get more time to make your next career move.';
+  // Admin-editable copy, with the current member-facing wording retained as fallback.
+  const headingText = String(config.heading || '').trim() || `Get a ${earlyHours}-hour head start on new jobs`;
+  const descriptionText = String(config.description || '').trim() || 'See selected opportunities before public release, apply sooner, and get more time to make your next career move.';
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>

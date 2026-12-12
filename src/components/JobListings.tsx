@@ -485,7 +485,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             >
                {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
         {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
-               <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-2' : 'space-y-2'}>
+               <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-1.5' : 'space-y-1.5'}>
                     {isEarlyAccessJob && (
                       <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-200">
                         <span className="inline-flex items-center gap-1">
@@ -523,7 +523,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                         )}
                     </div>
 
-                    <div className="flex flex-wrap gap-1 items-center">
+                    <div className="flex flex-wrap gap-1 items-center empty:hidden">
                         {design.visibility.salary && (
                              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">{job.salary}</span>
                         )}
@@ -544,7 +544,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                         )}
                     </div>
                     {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-                      <div className="flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] text-slate-500">
+                      <div className="flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] text-slate-500 empty:hidden">
                         {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
                         {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
                         {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}
@@ -554,7 +554,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     )}
 
                     {/* Status Badges in Compact */}
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1 empty:hidden">
                         {(design.visibility.vipBadge !== false) && (activeTier === 'vip' || job.priorityTier === 'vip_bundle') && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">VIP</span>
                         )}
@@ -771,7 +771,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             )}
           </div>
           {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-            <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-slate-500 mb-2">
+            <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-slate-500 mb-1.5 empty:hidden">
               {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
               {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
               {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}
@@ -780,12 +780,12 @@ export const JobListings: React.FC<JobListingsProps> = ({
             </div>
           )}
           {design.visibility.description && description && (
-            <p className="text-xs text-slate-400 line-clamp-2 mb-3">
+            <p className="text-xs text-slate-400 line-clamp-2 mb-2">
                 {shortDesc}
             </p>
           )}
           {design.visibility.tags && cleanTags.length > 0 && (
-             <div className="flex flex-wrap gap-1 mb-3">
+             <div className="flex flex-wrap gap-1 mb-2">
                  {cleanTags.slice(0, design.limits.maxTags || 4).map((tag, idx) => (
                      <span key={idx} className={`text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50`}>
                          {tag}
@@ -864,7 +864,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
           </div>
 
           {/* Skeleton Cards Grid */}
-          <div className="grid w-full grid-cols-1 gap-3 sm:gap-4">
+          <div className="grid w-full grid-cols-1 gap-2 sm:gap-3">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
                 key={`job-skeleton-${idx}`}
@@ -941,7 +941,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
               </button>
             )}
           </div>
-          <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-3 sm:gap-4`}>
+          <div className={`grid grid-cols-1 ${design.layout === 'editorial' ? '' : 'md:grid-cols-2 lg:grid-cols-3'} gap-2 sm:gap-3`}>
             {priorityList.map((job, idx) => renderJobCard(job, idx, true))}
           </div>
           {jobTierCtaPosition === 'bottom' && showJobOpportunityCta && availablePaidJobTier && onJobsCta && (
@@ -1244,7 +1244,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
       {/* BOTTOM PAGINATION CONTROLS BAR */}
       {totalPages > 1 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 mt-6 sm:mt-8">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-5 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-2 sm:gap-3 mt-6 sm:mt-8">
           <div className="text-xs text-slate-400">
             Showing <span className="font-bold text-white">{startIndex + 1}–{endIndex}</span> of{' '}
             <span className="font-bold text-emerald-400">{totalStandardJobs}</span> total jobs

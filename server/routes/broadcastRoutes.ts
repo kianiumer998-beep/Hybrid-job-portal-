@@ -385,19 +385,29 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
-        result = await deliverChannelMessageWithDetails(person, chLower, personalizedSubject, personalizedBody);
+        result = await deliverChannelMessageWithDetails(
+          person,
+          chLower,
+          personalizedSubject,
+          personalizedBody,
+          `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}`,
+          row.channel === 'SMS'
+            ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' }
+            : undefined
+        );
       }
 
       await BroadcastRecipientRepository.recordProviderOutcome({
         campaignId: campaign.id,
         subscriberId: row.subscriberId,
         channel: row.channel,
-        outcome: result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
+        outcome: result.queued ? 'Queued' : result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
         providerMessageId: result.messageId,
         failureReason: result.error
       });
 
-      if (result.ok) sentCount++;
+      if (result.queued) { /* Android SIM gateway owns delivery/retry from this point. */ }
+      else if (result.ok) sentCount++;
       else if (result.provider === 'consent') skippedCount++;
       else failedCount++;
     }

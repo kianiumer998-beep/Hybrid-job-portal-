@@ -23,6 +23,19 @@ export interface EarlyAccessJob {
 
 interface EarlyAccessPreview {
   slot: number;
+  title?: string;
+  company?: string;
+  department?: string;
+  city?: string;
+  province?: string;
+  jobType?: string;
+  deadlineDate?: string;
+  salary?: string;
+  totalVacancies?: number | string;
+  experienceLevel?: string;
+  jobCategory?: string;
+  sourceType?: string;
+  sourceLabel?: string;
   earlyAccessEndsAt?: string | null;
 }
 
@@ -467,16 +480,23 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
               {previews.length > 0 ? (
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {previews.map((item) => (
-                    <div key={item.slot} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900 px-3 py-2">
-                      <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-slate-300">
-                        <LockKeyhole className="h-3 w-3 shrink-0 text-emerald-300" />
-                        <span>Upcoming early-access job #{item.slot}</span>
-                      </span>
-                      {config.showCountdown !== false && (
-                        <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">
-                          <Clock3 className="h-3 w-3" />{formatRemaining(item.earlyAccessEndsAt, now)}
+                    <div key={item.slot} className="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-3 py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-slate-200">
+                          <LockKeyhole className="h-3 w-3 shrink-0 text-emerald-300" />
+                          <span className="break-words">{item.title || `Upcoming early-access job #${item.slot}`}</span>
                         </span>
-                      )}
+                        {config.showCountdown !== false && (
+                          <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">
+                            <Clock3 className="h-3 w-3" />{formatRemaining(item.earlyAccessEndsAt, now)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-400">
+                        {[item.company, item.department, item.city, item.province, item.jobType, item.salary, item.totalVacancies ? `${item.totalVacancies} Vacancies` : '', item.experienceLevel, item.jobCategory, item.deadlineDate ? `Deadline: ${item.deadlineDate}` : '', item.sourceLabel].filter(Boolean).map((value, index) => (
+                          <span key={`${item.slot}-${index}`} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5">{value}</span>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>

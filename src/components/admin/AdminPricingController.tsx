@@ -124,7 +124,8 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
       enabled: false, sourceTypes: ['scraped', 'user_posted', 'admin_created'], durationHours: 24,
       showOnLanding: true, displayPosition: 'above_filters', showJobCount: true, showCountdown: true, maxJobs: 10,
       heading: 'Premium Early Access', description: 'Explore selected jobs before they become available to other members.',
-      displayFields: ['title', 'company', 'department', 'city', 'deadlineDate'], showSource: true, jobOverrides: [],
+      displayFields: ['title', 'company', 'department', 'city', 'deadlineDate'], showSource: true,
+      unpaidPreviewFields: [], unpaidShowSource: false, jobOverrides: [],
       reminderSettings: {
         enabled: false,
         notifyOnNewEarlyAccess: false,
@@ -1787,7 +1788,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-200">
-                Fields visible in the Premium Early Access dropdown
+                Fields visible to users (existing paid-user setting)
               </span>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2 py-0.5 rounded">
@@ -1854,6 +1855,83 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
               })}
             </div>
             <p className="text-[10px] text-slate-500">Sensitive internal moderation, payment and scraper-control fields are never selectable here.</p>
+          </div>
+
+          {/* 4. Dropdown Visible Fields */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-200">
+                Fields visible to unpaid users (before purchase)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2 py-0.5 rounded">
+                  {(pricing.earlyAccess?.unpaidPreviewFields || []).length} / 11 Selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPricing((prev: any) => ({
+                    ...prev,
+                    earlyAccess: {
+                      ...prev.earlyAccess,
+                      unpaidPreviewFields: ['title', 'company', 'department', 'city', 'province', 'jobType', 'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory']
+                    }
+                  }))}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 cursor-pointer"
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPricing((prev: any) => ({
+                    ...prev,
+                    earlyAccess: {
+                      ...prev.earlyAccess,
+                      unpaidPreviewFields: ['title', 'company', 'city', 'deadlineDate']
+                    }
+                  }))}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer"
+                >
+                  Minimal
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 sm:gap-2">
+              {[
+                ['title', 'Job title'], ['company', 'Company'], ['department', 'Department'],
+                ['city', 'City'], ['province', 'Province'], ['jobType', 'Job type'],
+                ['deadlineDate', 'Deadline'], ['salary', 'Salary'], ['totalVacancies', 'Vacancies'],
+                ['experienceLevel', 'Experience'], ['jobCategory', 'Job category']
+              ].map(([field, label]) => {
+                const isSelected = (pricing.earlyAccess?.unpaidPreviewFields || []).includes(field);
+                return (
+                  <label
+                    key={field}
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                        : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={(e) => setPricing((prev: any) => {
+                        const current = prev.earlyAccess?.unpaidPreviewFields || [];
+                        const next = e.target.checked ? [...current, field] : current.filter((item: string) => item !== field);
+                        return { ...prev, earlyAccess: { ...prev.earlyAccess, unpaidPreviewFields: next } };
+                      })}
+                      className="w-3.5 h-3.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 shrink-0"
+                    />
+                    <span className="truncate">{label}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={pricing.earlyAccess?.unpaidShowSource === true} onChange={(e) => setPricing((prev: any) => ({ ...prev, earlyAccess: { ...prev.earlyAccess, unpaidShowSource: e.target.checked } }))} className="w-3.5 h-3.5 rounded border-slate-600 text-emerald-500" />
+              <span>Show job source to unpaid users</span>
+            </label>
+            <p className="text-[10px] text-slate-500">Only selected fields are sent to unpaid users. If no fields are selected, the original anonymous numbered slots and countdown remain unchanged. Sensitive internal, payment and scraper-control fields are never selectable.</p>
           </div>
 
           {/* 5. Individual Job Controls */}

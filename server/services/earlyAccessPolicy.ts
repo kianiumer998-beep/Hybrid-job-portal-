@@ -24,6 +24,9 @@ export interface EarlyAccessConfig {
   description?: string;
   displayFields?: string[];
   showSource?: boolean;
+  /** Explicit, independently controlled fields exposed to non-entitled Early Access visitors. */
+  unpaidPreviewFields?: string[];
+  unpaidShowSource?: boolean;
   updatedAt?: string;
   jobOverrides?: Array<{ jobId: string; enabled?: boolean; displayTitle?: string; activatedAt?: string }>;
 }

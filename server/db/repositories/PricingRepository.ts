@@ -543,6 +543,12 @@ function deepMergePricing(base: any, incoming: any): any {
         ? Array.from(new Set(src.earlyAccess.displayFields.filter((value: any) => ['title', 'company', 'department', 'city', 'province', 'jobType', 'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory'].includes(value))))
         : (base.earlyAccess?.displayFields || ['title', 'company', 'department', 'city', 'deadlineDate']),
       showSource: src.earlyAccess?.showSource === undefined ? base.earlyAccess?.showSource !== false : src.earlyAccess.showSource === true,
+      unpaidPreviewFields: Array.isArray(src.earlyAccess?.unpaidPreviewFields)
+        ? Array.from(new Set(src.earlyAccess.unpaidPreviewFields.filter((value: any) => ['title', 'company', 'department', 'city', 'province', 'jobType', 'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory'].includes(value))))
+        : (Array.isArray(base.earlyAccess?.unpaidPreviewFields) ? base.earlyAccess.unpaidPreviewFields : []),
+      unpaidShowSource: src.earlyAccess?.unpaidShowSource === undefined
+        ? base.earlyAccess?.unpaidShowSource === true
+        : src.earlyAccess.unpaidShowSource === true,
       updatedAt: typeof src.earlyAccess?.updatedAt === 'string' ? src.earlyAccess.updatedAt : (typeof src.updatedAt === 'string' ? src.updatedAt : (typeof base.earlyAccess?.updatedAt === 'string' ? base.earlyAccess.updatedAt : (typeof base.updatedAt === 'string' ? base.updatedAt : undefined))),
       jobOverrides: Array.isArray(src.earlyAccess?.jobOverrides)
         ? src.earlyAccess.jobOverrides.slice(0, 1000).filter((item: any) => item && typeof item.jobId === 'string' && item.jobId.trim()).map((item: any) => {

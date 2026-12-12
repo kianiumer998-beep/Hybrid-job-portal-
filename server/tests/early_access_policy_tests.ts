@@ -119,6 +119,19 @@ async function run() {
   assert.equal(display.paymentStatus, undefined, 'internal payment fields are never included in the landing payload');
   assert.equal(display.earlyAccessEndsAt, '2026-11-24T00:00:00.000Z', 'premium job details include the exact individual public release time');
 
+  const unpaidPreview = buildEarlyAccessDisplayJob(scraped, {
+    ...config,
+    displayFields: ['title'],
+    showSource: false
+  });
+  assert.equal(unpaidPreview.title, 'Scraped role', 'unpaid preview exposes the explicitly selected job title');
+  assert.equal(unpaidPreview.department, undefined, 'unselected job fields remain hidden in unpaid preview');
+  assert.equal(unpaidPreview.paymentStatus, undefined, 'unpaid preview excludes internal payment metadata');
+  assert.equal(unpaidPreview.sourceLabel, undefined, 'unpaid preview source remains hidden when its separate toggle is OFF');
+  const unpaidTitleOnly = buildEarlyAccessDisplayJob(scraped, { ...config, displayFields: [], showSource: false });
+  assert.equal(unpaidTitleOnly.title, undefined, 'an empty unpaid field selection preserves anonymous slot-only previews');
+  assert.equal(unpaidTitleOnly.sourceLabel, undefined, 'an empty unpaid field selection does not expose source metadata');
+
   const landing = getEarlyAccessLandingConfig(config);
   assert.equal(landing.maxJobs, 5);
   assert.equal(landing.showCountdown, true);

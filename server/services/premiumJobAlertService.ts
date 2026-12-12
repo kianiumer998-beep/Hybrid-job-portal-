@@ -8,7 +8,8 @@ import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
 function normalizeAlertValues(value: unknown): string[] {
   const values = Array.isArray(value) ? value : value == null ? [] : [value];
   return values
-    .map((item) => String(item || '').trim().toLowerCase())
+    .flatMap((item) => String(item || '').split(','))
+    .map((item) => item.trim().toLowerCase())
     .filter((item) => item.length > 0 && item !== 'all' && item !== 'any');
 }
 
@@ -16,7 +17,7 @@ function includesAny(haystack: string, values: string[]): boolean {
   return !values.length || values.some((value) => haystack.includes(value));
 }
 
-function matchesAlert(alert: any, job: any): boolean {
+export function matchesAlert(alert: any, job: any): boolean {
   // Keep legacy keyword/city/jobType alerts working while supporting richer,
   // additive preferences saved by newer alert forms.
   const keyword = String(alert?.keyword || '').trim().toLowerCase();

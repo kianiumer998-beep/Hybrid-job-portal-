@@ -4,6 +4,10 @@ on:
     paths:
       - 'server/routes/androidSimGatewayRoutes.ts'
       - 'server/routes/broadcastRoutes.ts'
+      - 'server/routes/authRoutes.ts'
+      - 'server/routes/applicationRoutes.ts'
+      - 'server/routes/transactionRoutes.ts'
+      - 'server/services/subscriptionReminderScheduler.ts'
       - 'server/db/repositories/BroadcastRecipientRepository.ts'
       - 'server/services/smsConsentPolicy.ts'
       - 'server/services/smsOperationsPolicy.ts'

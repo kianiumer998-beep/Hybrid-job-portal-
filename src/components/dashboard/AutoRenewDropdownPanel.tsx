@@ -138,11 +138,6 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
     return getPurchasedRenewablePackages(currentUser, rawCreatedPackages, isPlanExpired);
   }, [currentUser, rawCreatedPackages, isPlanExpired]);
 
-  const purchasedIdSet = useMemo(
-    () => new Set(purchasedRenewable.map((p: any) => String(p.id))),
-    [purchasedRenewable]
-  );
-
   // Match the SubscriptionModal: only packages the user has actually purchased and that remain renewable are selectable.
   const dropdownPackages = purchasedRenewable;
 
@@ -314,15 +309,11 @@ export const AutoRenewDropdownPanel: React.FC<AutoRenewDropdownPanelProps> = ({
                 onChange={(e) => setEffectivePackageId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
               >
-                {dropdownPackages.map((pkg: any) => {
-                  const isActiveOwned = purchasedIdSet.has(String(pkg.id));
-                  return (
-                    <option key={pkg.id} value={pkg.id}>
-                      [Active] 
-                      {pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays || 30}d
-                    </option>
-                  );
-                })}
+                {dropdownPackages.map((pkg: any) => (
+                  <option key={pkg.id} value={pkg.id}>
+                    [Active] {pkg.name} — PKR {Number(pkg.pricePkr || 0).toLocaleString()} / {pkg.durationDays || 30}d
+                  </option>
+                ))}
               </select>
             </div>
 

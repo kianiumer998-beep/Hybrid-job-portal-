@@ -12,6 +12,7 @@ export interface BroadcastScheduleRecord {
   createdAt: string;
   updatedAt: string;
   note: string;
+  leaseUntil?: string;
 }
 
 const COLLECTION = 'broadcast_campaign_schedules';
@@ -84,8 +85,11 @@ export const BroadcastScheduleRepository = {
     const collection = await this.collection();
     const nowIso = now.toISOString();
     const result = await collection.findOneAndUpdate(
-      { state: { $in: ['Scheduled', 'WaitingForProvider'] }, scheduledAt: { $lte: nowIso } } as any,
-      { $set: { state: 'Dispatching', updatedAt: nowIso, note: 'Claimed by automatic broadcast scheduler.' } },
+      { $or: [
+        { state: { $in: ['Scheduled', 'WaitingForProvider'] }, scheduledAt: { $lte: nowIso } },
+        { state: 'Dispatching', leaseUntil: { $lte: nowIso } }
+      ] } as any,
+      { $set: { state: 'Dispatching', updatedAt: nowIso, leaseUntil: new Date(now.getTime() + 5 * 60 * 1000).toISOString(), note: 'Claimed by automatic broadcast scheduler.' } },
       { sort: { scheduledAt: 1 }, returnDocument: 'after' }
     );
     const record = result && typeof result === 'object' && 'value' in (result as any) ? (result as any).value : result;
@@ -99,7 +103,7 @@ export const BroadcastScheduleRepository = {
     const id = String(campaignId || '').trim().slice(0, 160);
     const result = await collection.updateOne(
       { campaignId: id, state: 'Dispatching' } as any,
-      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt } : {}) } }
+      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
     );
     return { success: result.modifiedCount > 0, campaignId: id, state };
   }

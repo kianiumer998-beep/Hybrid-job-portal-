@@ -61,7 +61,7 @@ interface LandingPageCustomizerProps {
 const mergeJobCardDesign = (value?: Partial<JobCardDesignConfig>): JobCardDesignConfig => ({
   ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign,
   ...(value || {}),
-  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}), paidThemePreset: value?.theme?.paidThemePreset || DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme.paidThemePreset || 'vibrant' },
+  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}), paidThemePreset: value?.theme?.paidThemePreset || DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme.paidThemePreset || 'vibrant', paidTierThemes: { ...(value?.theme?.paidTierThemes || {}) } },
   visibility: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.visibility, ...(value?.visibility || {}) },
   labels: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.labels, ...(value?.labels || {}) },
   limits: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.limits, ...(value?.limits || {}) }
@@ -1292,22 +1292,38 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 md:col-span-2 rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/5 p-3">
-                    <label className="text-xs font-black text-fuchsia-200">Paid Job Cards — Color Scheme</label>
-                    <p className="text-[10px] text-slate-400">Applies only to paid priority job cards. Standard/free job cards keep their existing colors.</p>
-                    <select
-                      value={jobCardDesignForm.theme.paidThemePreset || 'vibrant'}
-                      onChange={(e) => setJobCardDesignForm({
-                        ...jobCardDesignForm,
-                        theme: { ...jobCardDesignForm.theme, paidThemePreset: e.target.value as any }
-                      })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-fuchsia-500/30 text-xs text-white"
-                    >
-                      <option value="vibrant">Vibrant Tier Colors (Default)</option>
-                      <option value="royal">Royal Purple & Gold</option>
-                      <option value="ocean">Ocean Blue & Teal</option>
-                      <option value="warm">Warm Rose & Amber</option>
-                    </select>
+                  <div className="space-y-3 md:col-span-2 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
+                    <div>
+                      <label className="text-xs font-black text-fuchsia-200">Individual Paid Job Card Designs</label>
+                      <p className="text-[10px] text-slate-400">Har paid placement ka apna color scheme select karein. Standard/free jobs par koi asar nahi hoga.</p>
+                    </div>
+                    {([
+                      ['urgent', 'Urgent Jobs'],
+                      ['vip', 'VIP Jobs'],
+                      ['pinned', 'Pinned / Top Jobs'],
+                      ['featured', 'Featured Jobs'],
+                      ['future', 'Future Jobs']
+                    ] as const).map(([tier, label]) => (
+                      <div key={tier} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-2">
+                        <label className="text-xs font-bold text-slate-200">{label}</label>
+                        <select
+                          value={jobCardDesignForm.theme.paidTierThemes?.[tier] || 'vibrant'}
+                          onChange={(e) => setJobCardDesignForm({
+                            ...jobCardDesignForm,
+                            theme: {
+                              ...jobCardDesignForm.theme,
+                              paidTierThemes: { ...(jobCardDesignForm.theme.paidTierThemes || {}), [tier]: e.target.value as any }
+                            }
+                          })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-fuchsia-500/30 text-xs text-white"
+                        >
+                          <option value="vibrant">Original Tier Color</option>
+                          <option value="royal">Royal Purple & Gold</option>
+                          <option value="ocean">Ocean Blue & Teal</option>
+                          <option value="warm">Warm Rose & Amber</option>
+                        </select>
+                      </div>
+                    ))}
                   </div>
 
                   <div className="space-y-1.5">

@@ -1,4 +1,5 @@
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
+import { getMongoDb } from '../db/mongodb';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -105,7 +106,12 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
     else if (!from) smsReason = 'SMS Sender Number missing';
     else smsReady = true;
   } else {
-    smsReason = 'SMS adapter is Disabled in API Gateway settings';
+    try {
+      const db = await getMongoDb();
+      const paired = await db.collection('android_sms_devices').countDocuments({ active: true });
+      if (paired > 0) { smsReady = true; smsReason = undefined; }
+      else smsReason = 'No Android SIM device is paired. Pair a phone in the Android SIM Gateway.';
+    } catch { smsReason = 'SMS adapter is Disabled and Android SIM gateway is not available.'; }
   }
 
   return {
@@ -265,6 +271,23 @@ export async function deliverChannelMessageWithDetails(
       }
       const data: any = await response.json().catch(() => ({}));
       return { ok: true, provider: 'twilio', messageId: data?.sid ? String(data.sid) : undefined };
+    }
+
+    if (channel === 'sms' && (config.smsProvider || 'disabled') === 'disabled') {
+      const db = await getMongoDb();
+      const devices = db.collection('android_sms_devices');
+      const ready = await devices.findOne({ active: true });
+      if (ready) {
+        const queue = db.collection('android_sms_queue');
+        const eventKey = 'premium:' + String(user?.id || rawPhone) + ':' + crypto.createHash('sha256').update(message).digest('hex');
+        try {
+          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim' });
+          return { ok: true, provider: 'android-sim', messageId: eventKey };
+        } catch (error: any) {
+          if (error?.code === 11000) return { ok: true, provider: 'android-sim', messageId: eventKey };
+          throw error;
+        }
+      }
     }
 
     if (channel === 'sms' && config.smsProvider === 'twilio') {

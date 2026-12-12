@@ -123,6 +123,17 @@ export const BroadcastRecipientRepository = {
     return items.map(({ _id, ...item }: any) => item as BroadcastRecipientRecord);
   },
 
+  async listWaitingForDispatch(campaignId: string, limit = 500): Promise<BroadcastRecipientRecord[]> {
+    const collection = await this.collection();
+    const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
+    const items = await collection
+      .find({ campaignId: safeText(campaignId, 160), status: 'WaitingForProvider' })
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(safeLimit)
+      .toArray();
+    return items.map(({ _id, ...item }: any) => item as BroadcastRecipientRecord);
+  },
+
   async summary(campaignId: string) {
     const collection = await this.collection();
     const rows = await collection.aggregate([

@@ -191,13 +191,13 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     const db = await getMongoDb();
     const collection = db.collection('phone_otp_challenges');
     await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
-    const previous = await collection.findOne({ phone, registrationFingerprint: fingerprint, status: 'pending' });
+    const previous = await collection.find({ phone, registrationFingerprint: fingerprint, status: 'pending' }).sort({ createdAt: -1 }).limit(1).next();
     if (previous?.resendAfter && new Date(previous.resendAfter).getTime() > now) {
       return res.status(429).json({ success: false, message: 'Please wait before requesting another code.', retryAfterSeconds: Math.ceil((new Date(previous.resendAfter).getTime() - now) / 1000) });
     }
     if (previous?.sendCount >= OTP_MAX_SENDS) return res.status(429).json({ success: false, message: 'Maximum resend limit reached. Start again later.' });
 
-    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });\n    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const challengeId = crypto.randomBytes(24).toString('hex');
     const secret = otpSecret();
     if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });

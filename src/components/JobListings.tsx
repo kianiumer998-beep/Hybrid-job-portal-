@@ -481,12 +481,12 @@ export const JobListings: React.FC<JobListingsProps> = ({
       ? { background: `linear-gradient(90deg, ${paidAccentColor}, ${mixCustomColor(paidAccentColor, 28)})` }
       : undefined;
     const paidSectionStyle = isPaidPriorityCard
-      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42), color: isDarkPaidPalette ? '#CBD5E1' : '#334155' }
+      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42), color: isDarkPaidPalette ? '#CBD5E1' : undefined }
       : undefined;
     const paidMetaTextStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#94A3B8' : '#334155' } : undefined;
-    const paidDescriptionStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#E2E8F0' : '#334155' } : undefined;
+    const paidCompactDescriptionStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#E2E8F0' : '#334155' } : undefined;
     const paidDeadlineStyle = isPaidPriorityCard
-      ? { color: deadlineRemaining === 'Deadline passed' ? '#F87171' : (isDarkPaidPalette ? '#CBD5E1' : '#9a3412'), fontWeight: 700 as const }
+      ? { color: deadlineRemaining === 'Deadline passed' ? (isDarkPaidPalette ? '#F87171' : '#be123c') : (isDarkPaidPalette ? '#CBD5E1' : '#9a3412'), fontWeight: 700 as const }
       : undefined;
     const paidStatusBadgeStyle = (tone: 'vip' | 'pinned' | 'featured' | 'urgent' | 'future' | 'override' | 'govt' | 'pdf' | 'news') => {
       const tones: Record<string, { backgroundColor: string; color: string; borderColor: string }> = {
@@ -536,6 +536,13 @@ export const JobListings: React.FC<JobListingsProps> = ({
       rose_crimson: { start: '#2B131D', middle: '#2B131D', end: '#11151C', border: 'rgba(244, 63, 94, 0.35)', text: '#F8FAFC', muted: '#94A3B8' }
     };
     const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
+    const paidDescriptionStyle = isPaidPriorityCard
+      ? { color: isDarkPaidPalette ? '#E2E8F0' : paidPalettePreset === 'custom' ? paidAccentSoft(customPaidAccent, 0.82) : paidSurface.muted }
+      : undefined;
+    const paidTierBadgeTextColors: Record<string, string> = { emerald_teal: '#34D399', royal_blue: '#60A5FA', amber_gold: '#FBBF24', violet_purple: '#A78BFA', electric_cyan: '#22D3EE', rose_crimson: '#FB7185' };
+    const paidTierBadgeInlineStyle = isPaidPriorityCard && isDarkPaidPalette
+      ? { background: `linear-gradient(90deg, ${paidAccentSoft(paidAccentColor, 0.28)}, ${paidAccentSoft(paidAccentColor, 0.12)})`, borderColor: paidAccentSoft(paidAccentColor, 0.65), color: paidTierBadgeTextColors[paidPalettePreset] }
+      : undefined;
     const paidCardInlineStyle = isPaidPriorityCard
       ? paidPalettePreset === 'site_background'
         ? { backgroundColor: 'transparent', backgroundImage: 'none', borderColor: paidSurface.border, color: paidSurface.text }
@@ -735,7 +742,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     {design.visibility.description && description && (
                          <p
                              className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? '' : 'text-slate-400'} line-clamp-2 leading-snug`}
-                             style={paidDescriptionStyle}
+                             style={paidCompactDescriptionStyle}
                          >
                              {shortDesc}
                          </p>
@@ -802,7 +809,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
         {isPaidPriorityCard && <div className="absolute inset-x-0 top-0 h-1.5" style={paidTopBarStyle} />}
         <div>
           {tierBadgeText && (
-            <div className={`mb-2 sm:mb-3 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} ${isPaidPriorityCard ? 'px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border-2 shadow-lg' : 'px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border'}`}>
+            <div className={`mb-2 sm:mb-3 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} ${isPaidPriorityCard ? 'px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border-2 shadow-lg' : 'px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border'}`}
+              style={paidTierBadgeInlineStyle}>
               <span className="text-[9px] sm:text-[11px] font-black flex items-center space-x-1 sm:space-x-1.5 uppercase tracking-wider">
                 <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                 <span>{tierBadgeText}</span>

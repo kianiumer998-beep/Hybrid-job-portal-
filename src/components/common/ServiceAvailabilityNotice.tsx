@@ -41,6 +41,15 @@ export const SERVICE_NOTICE_LABELS: Record<string, string> = {
   sms_alerts: 'SMS Alerts'
 };
 
+function getServiceNoticeLabel(serviceId: string): string {
+  const known = SERVICE_NOTICE_LABELS[serviceId];
+  if (known) return known;
+  return serviceId
+    .replace(/^ad_placement_/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 export const ServiceAvailabilityNotice: React.FC<{
   config?: any;
   serviceId: string;
@@ -71,7 +80,7 @@ export const ServiceAvailabilityNotice: React.FC<{
   return (
     <div role="status" className={`rounded-xl border border-amber-400/30 bg-amber-500/10 ${compact ? 'p-2' : 'p-3'}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-black text-amber-100">{SERVICE_NOTICE_LABELS[serviceId] || serviceId}</span>
+        <span className="text-[10px] font-black text-amber-100">{getServiceNoticeLabel(serviceId)}</span>
         <span className="text-[9px] font-black uppercase tracking-wide text-amber-300">{statusText[item.status] || 'Coming Soon'}</span>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-amber-100">{message}</p>

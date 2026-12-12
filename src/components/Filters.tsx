@@ -91,7 +91,7 @@ export const Filters: React.FC<FiltersProps> = ({
     filters.sortBy !== 'latest';
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-6 shadow-2xl mb-3 sm:mb-8 relative z-20">
+    <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 shadow-2xl mb-2 sm:mb-4 relative z-20">
       
       {/* Top Search Bar */}
       <div className="flex flex-col md:flex-row gap-2 sm:gap-3">
@@ -223,8 +223,8 @@ export const Filters: React.FC<FiltersProps> = ({
         </div>
 
         {/* Dynamic Pakistan Sub-filters container indicator / Reset */}
-        <div className="flex items-end">
-          {hasActiveFilters ? (
+        {hasActiveFilters && (
+          <div className="flex items-end">
             <button
               onClick={onReset}
               className="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium flex items-center justify-center space-x-1 sm:space-x-1.5 transition-colors border border-slate-700"
@@ -232,13 +232,8 @@ export const Filters: React.FC<FiltersProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Filters</span>
             </button>
-          ) : (
-            <div className="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 bg-slate-950/50 rounded-lg text-[11px] sm:text-xs text-slate-500 flex items-center justify-center space-x-1 border border-slate-800/40">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-              <span>Filter instantly</span>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
       </div>
 

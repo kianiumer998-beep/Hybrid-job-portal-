@@ -437,6 +437,25 @@ export const JobListings: React.FC<JobListingsProps> = ({
       graphite: { card: 'bg-gradient-to-br from-[#f8fafc] via-[#edf1f5] to-[#dfe5ec] border border-slate-300 shadow-lg shadow-slate-900/10', badge: 'from-slate-200 to-white border-slate-300 text-slate-900', action: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50', apply: 'from-slate-700 to-slate-600 hover:from-slate-800 hover:to-slate-700' }
     };
     const paidPalette = paidPalettePresets[paidPalettePreset] || paidPalettePresets.vibrant;
+    const paidPaletteAccentColors: Record<string, string> = {
+      vibrant: '#0f9f78', emerald: '#059669', gold: '#d69e18', forest: '#27834a',
+      ocean: '#0e879e', royal: '#7651b5', sunset: '#df7136', rose: '#d45a78',
+      lavender: '#8662bd', graphite: '#64748b'
+    };
+    const paidAccentColor = paidPalettePreset === 'custom'
+      ? ((design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669')
+      : (paidPaletteAccentColors[paidPalettePreset] || paidPaletteAccentColors.vibrant);
+    const paidAccentSoft = (hex: string, alpha: number) => {
+      const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : '059669';
+      const value = parseInt(clean, 16);
+      return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+    };
+    const paidTopBarStyle = isPaidPriorityCard
+      ? { background: `linear-gradient(90deg, ${paidAccentColor}, ${mixCustomColor(paidAccentColor, 28)})` }
+      : undefined;
+    const paidSectionStyle = isPaidPriorityCard
+      ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.075), borderColor: paidAccentSoft(paidAccentColor, 0.28) }
+      : undefined;
     const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
     const customPaidAccent = (design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669';
     const customGradientStrength = Math.max(0, Math.min(100, Number((design.theme.paidTierGradientStrength as any)?.[activeTier] ?? 35)));
@@ -527,7 +546,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
               style={paidCardInlineStyle}
             >
                {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
-        {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
+        {isPaidPriorityCard && <div className="absolute inset-x-0 top-0 h-1.5" style={paidTopBarStyle} />}
                <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-1.5' : 'space-y-1.5'}>
                     {isEarlyAccessJob && (
                       <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-black text-emerald-200">
@@ -568,10 +587,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
                     <div className="flex flex-wrap gap-1 items-center empty:hidden">
                         {design.visibility.salary && (
-                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-emerald-900 bg-emerald-100 border-emerald-300' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'}`}>{job.salary}</span>
+                             <span style={isPaidPriorityCard ? paidSectionStyle : undefined} className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-900' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'}`}>{job.salary}</span>
                         )}
                         {design.visibility.jobType && (
-                             <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-700 bg-white/75 border-white' : 'text-slate-300 bg-slate-800 border-slate-700'}`}>{job.jobType}</span>
+                             <span style={isPaidPriorityCard ? paidSectionStyle : undefined} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-300 bg-slate-800 border-slate-700'}`}>{job.jobType}</span>
                         )}
                         {design.visibility.location && job.city && (
                              <span className={`text-[10px] font-medium ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-400'} flex items-center gap-1`}>
@@ -633,7 +652,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     {design.visibility.tags && cleanTags.length > 0 && (
                        <div className="flex flex-wrap gap-1">
                            {cleanTags.slice(0, design.limits.maxTags || 3).map((tag, idx) => (
-                               <span key={idx} className={`text-[9px] font-medium px-1.5 py-0.2 rounded ${isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-white' : 'bg-slate-800 text-slate-400'}`}>
+                               <span key={idx} style={isPaidPriorityCard ? paidSectionStyle : undefined} className={`text-[9px] font-medium px-1.5 py-0.2 rounded border ${isPaidPriorityCard ? 'text-slate-700' : 'bg-slate-800 text-slate-400 border-slate-700'}`}>
                                    {tag}
                                </span>
                            ))}
@@ -688,7 +707,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
         className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-sm sm:shadow-xl transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${cardBgStyle}`}
         style={paidCardInlineStyle}
       >
-        {isPaidPriorityCard && <div className={`absolute inset-x-0 top-0 h-1.5 ${activeTier === 'urgent' ? 'bg-gradient-to-r from-rose-300 via-rose-500 to-orange-400' : activeTier === 'pinned' ? 'bg-gradient-to-r from-cyan-300 via-blue-500 to-indigo-400' : activeTier === 'vip' ? 'bg-gradient-to-r from-yellow-200 via-amber-400 to-orange-500' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-r from-indigo-300 via-indigo-500 to-cyan-400' : 'bg-gradient-to-r from-violet-300 via-purple-500 to-fuchsia-400'}`} />}
+        {isPaidPriorityCard && <div className="absolute inset-x-0 top-0 h-1.5" style={paidTopBarStyle} />}
         <div>
           {tierBadgeText && (
             <div className={`mb-2 sm:mb-3 flex items-center justify-between bg-gradient-to-r ${tierBadgeStyle} ${isPaidPriorityCard ? 'px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border-2 shadow-lg' : 'px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg border'}`}>
@@ -833,14 +852,14 @@ export const JobListings: React.FC<JobListingsProps> = ({
           {design.visibility.tags && cleanTags.length > 0 && (
              <div className="flex flex-wrap gap-1 mb-1">
                  {cleanTags.slice(0, design.limits.maxTags || 4).map((tag, idx) => (
-                     <span key={idx} className={`text-[10px] font-medium px-2 py-0.5 rounded ${isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-white' : 'bg-slate-800 text-slate-400 border border-slate-700/50'}`}>
+                     <span key={idx} style={isPaidPriorityCard ? paidSectionStyle : undefined} className={`text-[10px] font-medium px-2 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-700' : 'bg-slate-800 text-slate-400 border-slate-700/50'}`}>
                          {tag}
                      </span>
                  ))}
              </div>
           )}
         </div>
-        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-slate-300 bg-white/55 -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-1 rounded-b-xl' : 'border-slate-800/80'}`}>
+        <div style={paidSectionStyle} className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? '-mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-1 rounded-b-xl' : 'border-slate-800/80'}`}>
           <div className="min-w-0 pr-1">
             {design.visibility.salary && (
                 <>

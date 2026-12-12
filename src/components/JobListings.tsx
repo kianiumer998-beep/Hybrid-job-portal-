@@ -440,14 +440,25 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
     const customPaidAccent = (design.theme.paidTierAccentColors as any)?.[activeTier] || '#059669';
     const customGradientStrength = Math.max(0, Math.min(100, Number((design.theme.paidTierGradientStrength as any)?.[activeTier] ?? 35)));
+    const mixCustomColor = (hex: string, amount: number) => {
+      const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#e8f5ed';
+      const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16));
+      return '#' + rgb.map((channel) => Math.round(channel + (255 - channel) * (amount / 100)).toString(16).padStart(2, '0')).join('');
+    };
+    const getContrastText = (hex: string) => {
+      const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#059669';
+      const rgb = [1, 3, 5].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16) / 255).map((value) => value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
+      return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.42 ? '#172033' : '#ffffff';
+    };
+    const customAccentText = getContrastText(customPaidAccent);
     const paidCardInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { background: `linear-gradient(135deg, ${customPaidBg}, color-mix(in srgb, ${customPaidBg} ${100 - customGradientStrength}%, white))`, borderColor: customPaidAccent }
+      ? { background: `linear-gradient(135deg, ${customPaidBg}, ${mixCustomColor(customPaidBg, customGradientStrength)})`, borderColor: customPaidAccent }
       : undefined;
     const paidActionInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { borderColor: customPaidAccent, color: customPaidAccent }
+      ? { borderColor: customPaidAccent, color: customAccentText }
       : undefined;
     const paidApplyInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { background: customPaidAccent, color: '#ffffff', borderColor: customPaidAccent }
+      ? { background: customPaidAccent, color: customAccentText, borderColor: customPaidAccent }
       : undefined;
     const priorityActionTone = paidPalette.action;
     const priorityApplyTone = paidPalette.apply;

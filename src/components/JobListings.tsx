@@ -415,7 +415,20 @@ export const JobListings: React.FC<JobListingsProps> = ({
         ? (job.scraperSourceName || 'Scraper source')
         : 'Employer';
 
-    const activeTier = (job as any).activePriorityTier || (job.priorityTier === 'vip_bundle' ? 'vip' : (job.isPinnedTop || job.priorityTier === 'featured_top' ? 'pinned' : (job.featured || job.priorityTier === 'featured' ? 'featured' : (job.urgent ? 'urgent' : 'standard'))));
+    const rawActiveTier = String((job as any).activePriorityTier || '').toLowerCase();
+    const activeTier = rawActiveTier === 'vip' || rawActiveTier === 'pinned' || rawActiveTier === 'featured' || rawActiveTier === 'urgent' || rawActiveTier === 'future'
+      ? rawActiveTier
+      : rawActiveTier === 'vip_bundle' || job.priorityTier === 'vip_bundle'
+        ? 'vip'
+        : rawActiveTier === 'featured_top' || job.priorityTier === 'featured_top' || job.isPinnedTop
+          ? 'pinned'
+          : rawActiveTier === 'featured' || job.priorityTier === 'featured' || job.featured
+            ? 'featured'
+            : rawActiveTier === 'urgent' || job.priorityTier === 'urgent' || job.urgent
+              ? 'urgent'
+              : rawActiveTier === 'future' || job.isFutureJob || isPriorityCard
+                ? 'future'
+                : 'standard';
 
     let cardBgStyle = 'bg-slate-900/90 border border-slate-800/90 hover:border-emerald-500/50 hover:shadow-emerald-500/10';
     let tierBadgeText = '';
@@ -595,14 +608,16 @@ export const JobListings: React.FC<JobListingsProps> = ({
                             {design.visibility.title && (
                                 <h3 
                                     onClick={() => onSelectJob(job)}
-                                    className={`text-sm sm:text-base font-bold ${isPaidPriorityCard ? 'text-slate-900 group-hover:text-slate-700' : 'text-white group-hover:text-emerald-400'} transition-colors cursor-pointer leading-tight line-clamp-1`}
+                                    className={`text-sm sm:text-base font-bold ${isPaidPriorityCard ? 'group-hover:opacity-80' : 'text-white group-hover:text-emerald-400'} transition-colors cursor-pointer leading-tight line-clamp-1`}
+                                    style={paidPrimaryTextStyle}
                                 >
                                     {cleanTitle}
                                 </h3>
                             )}
                             {design.visibility.company && (
                                 <div className="flex items-center space-x-1 mt-0.5">
-                                    <span className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'} font-medium truncate`}>{cleanCompany}</span>
+                                    <span className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? '' : 'text-slate-400'} font-medium truncate`}
+                                    style={paidMutedTextStyle}>{cleanCompany}</span>
                                 </div>
                             )}
                         </div>
@@ -624,7 +639,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
                              <span style={isPaidPriorityCard ? paidSectionStyle : undefined} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-300 bg-slate-800 border-slate-700'}`}>{job.jobType}</span>
                         )}
                         {design.visibility.location && job.city && (
-                             <span className={`text-[10px] font-medium ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-400'} flex items-center gap-1`}>
+                             <span className={`text-[10px] font-medium ${isPaidPriorityCard ? '' : 'text-slate-400'} flex items-center gap-1`}
+                             style={paidMutedTextStyle}>
                                  <MapPin className="w-2.5 h-2.5" />
                                  {job.city}
                              </span>

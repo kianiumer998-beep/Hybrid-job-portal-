@@ -43,6 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      api.auth.getPhoneOtpMode().then((res) => { if (res?.success && res.mode) setPhoneOtpMode(res.mode); }).catch(() => {});
       api.applySettings.get().then((res) => {
         if (res && res.success && res.settings?.modalSettings) {
           setModalSettings(res.settings.modalSettings);

@@ -80,7 +80,10 @@ export interface JobCardDesignConfig {
     cardBgPreset: 'slate' | 'glass' | 'gradient';
     density: 'compact' | 'normal' | 'spacious';
     paidThemePreset?: 'vibrant' | 'royal' | 'ocean' | 'warm';
-    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'royal' | 'ocean' | 'warm'>>;
+    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'emerald' | 'gold' | 'forest' | 'ocean' | 'royal' | 'sunset' | 'rose' | 'lavender' | 'graphite' | 'custom'>>;
+    paidTierCustomColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
+    paidTierAccentColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
+    paidTierGradientStrength?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', number>>;
   };
   visibility: {
     title: boolean;

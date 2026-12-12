@@ -163,7 +163,7 @@ export const BroadcastRecipientRepository = {
       },
       $inc: { attempts: 1 }
     };
-    if (input.outcome === 'Failed') {
+    if (input.outcome === 'Failed' || input.outcome === 'Skipped') {
       updateOp.$set.failureReason = safeText(input.failureReason, 500) || 'Provider reported delivery failure.';
     } else {
       updateOp.$unset = { failureReason: '' };

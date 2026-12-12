@@ -470,8 +470,39 @@ export const JobListings: React.FC<JobListingsProps> = ({
       return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.42 ? '#172033' : '#ffffff';
     };
     const customAccentText = getContrastText(customPaidAccent);
-    const paidCardInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { background: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 90)}, ${mixCustomColor(customPaidBg, 90 + customGradientStrength / 10)})`, borderColor: customPaidAccent }
+    const paidPresetSurfaces: Record<string, { start: string; middle: string; end: string; border: string; text: string; muted: string }> = {
+      vibrant: { start: '#fff8f6', middle: '#f8f5ff', end: '#edf5ff', border: '#cbd5e1', text: '#172033', muted: '#526174' },
+      emerald: { start: '#f5fcf7', middle: '#eaf8ef', end: '#e0f3e7', border: '#a7d8b8', text: '#173b2b', muted: '#496957' },
+      gold: { start: '#fffdf5', middle: '#fff8df', end: '#fff0c2', border: '#e8cf87', text: '#493914', muted: '#75613a' },
+      forest: { start: '#f5fbf4', middle: '#eaf5e8', end: '#deeedb', border: '#afd0a9', text: '#203d25', muted: '#526b55' },
+      ocean: { start: '#f4fbfd', middle: '#eaf7fa', end: '#deeff3', border: '#abd4dc', text: '#173b46', muted: '#4e6c75' },
+      royal: { start: '#fcf9ff', middle: '#f5effb', end: '#eee5f7', border: '#d0bce4', text: '#39264d', muted: '#685678' },
+      sunset: { start: '#fff9f4', middle: '#fff0e5', end: '#fce3d2', border: '#edc1a4', text: '#4b2c1c', muted: '#79543e' },
+      rose: { start: '#fff8fa', middle: '#fdf0f4', end: '#f8e4eb', border: '#e7bdcb', text: '#4a2633', muted: '#795363' },
+      lavender: { start: '#fcf9ff', middle: '#f5f0fd', end: '#ece4fa', border: '#d0c0e8', text: '#38284d', muted: '#665777' },
+      graphite: { start: '#fbfcfd', middle: '#f2f5f8', end: '#e8edf2', border: '#c8d1dc', text: '#202b38', muted: '#596675' }
+    };
+    const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
+    const paidCardInlineStyle = isPaidPriorityCard
+      ? paidPalettePreset === 'custom'
+        ? {
+            backgroundImage: `linear-gradient(135deg, ${mixCustomColor(customPaidBg, 88)}, ${mixCustomColor(customPaidBg, 88 + customGradientStrength / 8)})`,
+            backgroundColor: mixCustomColor(customPaidBg, 90),
+            borderColor: customPaidAccent,
+            color: getContrastText(mixCustomColor(customPaidBg, 90))
+          }
+        : {
+            backgroundImage: `linear-gradient(135deg, ${paidSurface.start}, ${paidSurface.middle} 55%, ${paidSurface.end})`,
+            backgroundColor: paidSurface.middle,
+            borderColor: paidSurface.border,
+            color: paidSurface.text
+          }
+      : undefined;
+    const paidPrimaryTextStyle = isPaidPriorityCard
+      ? { color: paidPalettePreset === 'custom' ? getContrastText(mixCustomColor(customPaidBg, 90)) : paidSurface.text }
+      : undefined;
+    const paidMutedTextStyle = isPaidPriorityCard
+      ? { color: paidPalettePreset === 'custom' ? paidAccentSoft(customPaidAccent, 0.82) : paidSurface.muted }
       : undefined;
     const paidActionInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
       ? { borderColor: customPaidAccent, color: customAccentText }
@@ -804,16 +835,18 @@ export const JobListings: React.FC<JobListingsProps> = ({
           {design.visibility.title && (
             <h3
                 onClick={() => onSelectJob(job)}
-                className={`text-xs sm:text-lg font-bold text-white ${isPaidPriorityCard ? 'drop-shadow-md tracking-wide' : ''} group-hover:text-emerald-300 transition-colors cursor-pointer leading-tight sm:leading-snug line-clamp-1 sm:line-clamp-2 mb-1`}
+                className={`text-xs sm:text-lg font-bold ${isPaidPriorityCard ? 'drop-shadow-sm tracking-wide' : 'text-white'} group-hover:text-emerald-300 transition-colors cursor-pointer leading-tight sm:leading-snug line-clamp-1 sm:line-clamp-2 mb-1`}
+                style={paidPrimaryTextStyle}
             >
                 {cleanTitle}
             </h3>
           )}
-          <div className={`flex flex-wrap items-center gap-1.5 text-xs font-medium mb-3 ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'}`}>
+          <div className={`flex flex-wrap items-center gap-1.5 text-xs font-medium mb-3 ${isPaidPriorityCard ? '' : 'text-slate-400'}`}
+            style={paidMutedTextStyle}>
             {design.visibility.company && (
                 <div className="flex items-center space-x-1">
                     <Building2 className="w-3.5 h-3.5 text-slate-500" />
-                    <span className={`font-semibold ${isPaidPriorityCard ? 'text-slate-800' : 'text-slate-300'}`}>{cleanCompany}</span>
+                    <span className={`font-semibold ${isPaidPriorityCard ? '' : 'text-slate-300'}`} style={paidPrimaryTextStyle}>{cleanCompany}</span>
                 </div>
             )}
             {design.visibility.location && job.city && (
@@ -845,7 +878,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
             </div>
           )}
           {design.visibility.description && description && (
-            <p className={`text-xs leading-snug line-clamp-2 mb-1 ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'}`}>
+            <p className={`text-xs leading-snug line-clamp-2 mb-1 ${isPaidPriorityCard ? '' : 'text-slate-400'}`}
+                style={paidMutedTextStyle}>
                 {shortDesc}
             </p>
           )}
@@ -863,8 +897,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
           <div className="min-w-0 pr-1">
             {design.visibility.salary && (
                 <>
-                    <span className={`text-[8px] sm:text-[10px] uppercase font-semibold block truncate ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'}`}>Salary</span>
-                    <span className={`text-[11px] sm:text-sm font-black truncate block ${isPaidPriorityCard ? 'text-slate-900' : accentStyles.text}`}>{job.salary}</span>
+                    <span className={`text-[8px] sm:text-[10px] uppercase font-semibold block truncate ${isPaidPriorityCard ? '' : 'text-slate-500'}`}
+                    style={paidMutedTextStyle}>Salary</span>
+                    <span className={`text-[11px] sm:text-sm font-black truncate block ${isPaidPriorityCard ? '' : accentStyles.text}`}
+                    style={paidPrimaryTextStyle}>{job.salary}</span>
                 </>
             )}
           </div>

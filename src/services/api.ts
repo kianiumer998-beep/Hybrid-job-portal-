@@ -150,7 +150,7 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
 export const api = {
   // --- AUTH ---
   auth: {
-    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string }) {
+    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string }) {
       const res = await safeFetchJson(`${getResolvedApiBase()}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,6 +163,19 @@ export const api = {
         } catch {}
       }
       return res;
+    },
+    async getPhoneOtpMode() {
+      return safeFetchJson<{ success: boolean; mode?: 'required' | 'optional' | 'disabled' }>(`${getResolvedApiBase()}/auth/phone-otp/mode`, { cache: 'no-store' });
+    },
+    async sendPhoneOtp(data: { phone: string; registration: { name: string; email: string; password: string; phone: string; role?: string; companyName?: string } }) {
+      return safeFetchJson<{ success: boolean; challengeId?: string; retryAfterSeconds?: number; expiresInSeconds?: number; message?: string }>(`${getResolvedApiBase()}/auth/phone-otp/send`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+      });
+    },
+    async verifyPhoneOtp(data: { challengeId: string; phone: string; code: string; registration: { name: string; email: string; password: string; phone: string; role?: string; companyName?: string } }) {
+      return safeFetchJson<{ success: boolean; verificationToken?: string; message?: string }>(`${getResolvedApiBase()}/auth/phone-otp/verify`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+      });
     },
     async login(data: { email: string; password: string }) {
       const res = await safeFetchJson(`${getResolvedApiBase()}/auth/login`, {
@@ -1545,6 +1558,14 @@ export const api = {
     async logs(limit = 50) {
       const qs = new URLSearchParams({ limit: String(limit) }).toString();
       return safeFetchJson<{ success: boolean; logs?: Array<{ eventId: string; userId: string; featureId: string; channel: string; provider: string; status: string; attempts: number; lastAttemptAt: string }> }>(`${API_BASE}/settings/communication/providers/logs?${qs}`, { headers: getAuthHeader() });
+    },
+    async getPhoneOtpPolicy() {
+      return safeFetchJson<{ success: boolean; policy?: { mode: 'required' | 'optional' | 'disabled' }; message?: string }>(`${API_BASE}/settings/communication/providers/phone-otp-policy`, { headers: getAuthHeader() });
+    },
+    async updatePhoneOtpPolicy(mode: 'required' | 'optional' | 'disabled') {
+      return safeFetchJson<{ success: boolean; policy?: { mode: 'required' | 'optional' | 'disabled' }; message?: string }>(`${API_BASE}/settings/communication/providers/phone-otp-policy`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ mode })
+      });
     },
     async getSmsPolicy() {
       return safeFetchJson<{ success: boolean; policy?: { enabled: boolean; dailyLimit: number; perMinuteLimit: number } }>(`${API_BASE}/settings/communication/providers/sms-policy`, { headers: getAuthHeader() });

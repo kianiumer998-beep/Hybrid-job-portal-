@@ -254,7 +254,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
             <span>
               {hasEarlyAccess
                 ? (count > 0 ? `View available early-access jobs (${count}) & full details` : 'View available early-access jobs and release timers')
-                : 'See how early access works and job release timers'}
+                : 'Get ahead with Early Access benefits'}
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-emerald-300 transition-transform group-open:rotate-180" />
           </summary>
@@ -456,14 +456,21 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
             )
           ) : (
             <div className="border-t border-white/5 p-3">
-              <p className="mb-2 text-[10px] leading-relaxed text-slate-400">Each selected job has its own {earlyHours}-hour early-access period. Its timer starts when approved or published; a new job never resets another job's timer.</p>
+              <div className="mb-3 rounded-xl border border-emerald-300/20 bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-indigo-500/10 p-3">
+                <p className="mb-2 text-xs font-black text-white">Your Early Access advantage</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">⚡</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-emerald-200">See jobs sooner</strong>Explore selected jobs before public release.</span></div>
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">🎯</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-cyan-200">Apply ahead</strong>Be among the first candidates to apply.</span></div>
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">✨</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-amber-200">More preparation time</strong>Review opportunities and prepare your application early.</span></div>
+                </div>
+              </div>
               {previews.length > 0 ? (
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {previews.map((item) => (
                     <div key={item.slot} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900 px-3 py-2">
                       <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-slate-300">
                         <LockKeyhole className="h-3 w-3 shrink-0 text-emerald-300" />
-                        <span>Early-access opportunity #{item.slot}</span>
+                        <span>Upcoming early-access job #{item.slot}</span>
                       </span>
                       {config.showCountdown !== false && (
                         <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">

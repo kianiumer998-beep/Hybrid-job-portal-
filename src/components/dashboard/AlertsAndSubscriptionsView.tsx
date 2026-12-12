@@ -121,6 +121,10 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
   );
 
   const enabledAlertChannels = catalogResult.enabledAlertChannels;
+  const selectedAlertNoticeChannel =
+    alertSubOption === 'all' && enabledAlertChannels.length === 1
+      ? enabledAlertChannels[0].id
+      : alertSubOption;
   const enabledAlertFeatureIds = useMemo(
     () => enabledAlertChannels.map((ch) => ch.featureId),
     [enabledAlertChannels]
@@ -471,9 +475,9 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
 
       {/* Notices appear with the plans area, not above the page heading. */}
       <div className="space-y-2">
-        {alertSubOption === 'whatsapp' && <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
-        {alertSubOption === 'email' && <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
-        {alertSubOption === 'sms' && <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {selectedAlertNoticeChannel === 'whatsapp' && <ServiceAvailabilityNotice serviceId="whatsapp_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {selectedAlertNoticeChannel === 'email' && <ServiceAvailabilityNotice serviceId="email_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
+        {selectedAlertNoticeChannel === 'sms' && <ServiceAvailabilityNotice serviceId="sms_alerts" config={pricingData?.availabilityNotices} location="subscriptionAlerts" compact />}
       </div>
 
       {/* Alert Plans Grid */}

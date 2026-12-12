@@ -210,17 +210,17 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
-      <div className="overflow-hidden rounded-xl border border-emerald-500/40 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+      <div className="overflow-hidden rounded-2xl border border-emerald-400/40 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 shadow-xl shadow-indigo-950/40 ring-1 ring-white/5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-violet-500/15 px-3 py-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300/25 via-emerald-400/20 to-cyan-400/20 text-amber-200 ring-1 ring-amber-300/25 shadow-lg shadow-emerald-950/30">
               <Crown className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-xs sm:text-sm font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
-                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25 tabular-nums">
+                  <span className="rounded-full bg-gradient-to-r from-emerald-400/20 to-cyan-400/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-100 border border-emerald-300/30 tabular-nums">
                     {count > 0 ? `${count} early-access ${count === 1 ? 'job' : 'jobs'}` : 'Early access active'}
                   </span>
                 )}
@@ -229,7 +229,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
             </div>
           </div>
           {!hasEarlyAccess ? (
-            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
+            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 px-3.5 py-2 text-[11px] font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition-all hover:brightness-110 hover:-translate-y-0.5 cursor-pointer">
               <LockKeyhole className="h-3 w-3" /> Buy Now <ArrowRight className="h-3 w-3" />
             </button>
           ) : (
@@ -300,7 +300,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                     return (
                       <div
                         key={job.id}
-                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-500/25 bg-slate-900/95 p-3 text-left transition-colors hover:border-emerald-400/50"
+                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-400/25 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/45 p-3 text-left shadow-md shadow-black/10 transition-all hover:-translate-y-0.5 hover:border-cyan-300/50 hover:shadow-lg"
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex items-start justify-between gap-2">
@@ -315,7 +315,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                             </button>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {config.showCountdown !== false && (
-                                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-300 tabular-nums font-mono">
+                                <span className="flex items-center gap-1 text-[10px] font-black text-cyan-200 tabular-nums font-mono">
                                   <Clock3 className="h-3 w-3 shrink-0" />
                                   <span>{formatRemaining(job.earlyAccessEndsAt, now)}</span>
                                 </span>
@@ -423,7 +423,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => (onApplyEarlyAccessJob ? onApplyEarlyAccessJob(job.id, job) : onExplore())}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-300 to-cyan-300 hover:brightness-110 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             >
                               <Send className="h-2.5 w-2.5" />
                               <span>Apply</span>
@@ -470,7 +470,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
               ) : (
                 <p className="text-[10px] text-slate-500">{count > 0 ? 'Unlock Premium to view the available jobs and their individual release times.' : 'New early-access jobs will appear here when available.'}</p>
               )}
-              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-400 px-3 py-2 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
+              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 px-3.5 py-2.5 text-[11px] font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition-all hover:brightness-110 cursor-pointer">
                 Buy Now to unlock jobs <ArrowRight className="h-3 w-3" />
               </button>
             </div>

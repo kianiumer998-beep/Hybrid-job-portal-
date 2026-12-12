@@ -425,12 +425,15 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
     const paidPalettePreset = (design.theme.paidTierThemes as any)?.[activeTier] || 'vibrant';
     const paidPalette = paidPalettePreset === 'royal'
-      ? { card: 'bg-[#24183d] border-2 border-violet-300 shadow-xl shadow-violet-500/25 ring-1 ring-violet-300/20 hover:border-violet-200', badge: 'from-violet-500/35 to-amber-500/20 border-violet-300/70 text-violet-100', action: 'border-violet-300/70 bg-violet-500/25 text-violet-100 hover:bg-violet-500/40', apply: 'from-violet-400 to-amber-400 hover:from-violet-300 hover:to-amber-300' }
+      ? { card: 'bg-gradient-to-br from-[#fffaf0] via-[#fff6e5] to-[#f5e9d2] border border-amber-300/90 shadow-lg shadow-amber-900/10 hover:shadow-amber-900/15', badge: 'from-violet-100 to-amber-100 border-violet-300 text-violet-900', action: 'border-violet-300 bg-white text-violet-900 hover:bg-violet-50', apply: 'from-violet-600 to-amber-500 hover:from-violet-700 hover:to-amber-600' }
       : paidPalettePreset === 'ocean'
-      ? { card: 'bg-[#123342] border-2 border-cyan-300 shadow-xl shadow-cyan-500/25 ring-1 ring-cyan-300/20 hover:border-cyan-200', badge: 'from-cyan-500/35 to-teal-500/20 border-cyan-300/70 text-cyan-100', action: 'border-cyan-300/70 bg-cyan-500/25 text-cyan-100 hover:bg-cyan-500/40', apply: 'from-cyan-400 to-teal-400 hover:from-cyan-300 hover:to-teal-300' }
+      ? { card: 'bg-gradient-to-br from-[#f0fbff] via-[#e8f7fb] to-[#dceff2] border border-cyan-300/90 shadow-lg shadow-cyan-900/10 hover:shadow-cyan-900/15', badge: 'from-cyan-100 to-teal-100 border-cyan-300 text-cyan-900', action: 'border-cyan-300 bg-white text-cyan-900 hover:bg-cyan-50', apply: 'from-cyan-700 to-teal-600 hover:from-cyan-800 hover:to-teal-700' }
       : paidPalettePreset === 'warm'
-      ? { card: 'bg-[#3d2027] border-2 border-rose-300 shadow-xl shadow-rose-500/25 ring-1 ring-rose-300/20 hover:border-rose-200', badge: 'from-rose-500/35 to-amber-500/20 border-rose-300/70 text-rose-100', action: 'border-rose-300/70 bg-rose-500/25 text-rose-100 hover:bg-rose-500/40', apply: 'from-rose-400 to-amber-400 hover:from-rose-300 hover:to-amber-300' }
-      : { card: activeTier === 'urgent' ? 'bg-[#3b1925] border-2 border-rose-300 shadow-xl shadow-rose-500/25 ring-1 ring-rose-300/20' : activeTier === 'pinned' ? 'bg-[#172d49] border-2 border-blue-300 shadow-xl shadow-blue-500/25 ring-1 ring-blue-300/20' : activeTier === 'vip' ? 'bg-[#39290f] border-2 border-amber-300 shadow-xl shadow-amber-500/25 ring-1 ring-amber-300/20' : activeTier === 'future' || job.isFutureJob ? 'bg-[#20264b] border-2 border-indigo-300 shadow-xl shadow-indigo-500/25 ring-1 ring-indigo-300/20' : 'bg-[#301747] border-2 border-fuchsia-300 shadow-xl shadow-purple-500/25 ring-1 ring-fuchsia-300/20', badge: tierBadgeStyle, action: activeTier === 'urgent' ? 'border-rose-300/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35' : activeTier === 'pinned' ? 'border-blue-300/70 bg-blue-500/20 text-blue-100 hover:bg-blue-500/35' : activeTier === 'vip' ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35' : activeTier === 'future' || job.isFutureJob ? 'border-indigo-300/70 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35' : 'border-fuchsia-300/70 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/35', apply: activeTier === 'urgent' ? 'from-rose-400 to-orange-500 hover:from-rose-300 hover:to-orange-400' : activeTier === 'pinned' ? 'from-blue-400 to-cyan-500 hover:from-blue-300 hover:to-cyan-400' : activeTier === 'vip' ? 'from-amber-300 to-yellow-500 hover:from-amber-200 hover:to-yellow-400' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-400 to-cyan-500 hover:from-indigo-300 hover:to-cyan-400' : 'from-purple-400 to-fuchsia-500 hover:from-purple-300 hover:to-fuchsia-400' };
+      ? { card: 'bg-gradient-to-br from-[#fff5f2] via-[#ffefeb] to-[#f8e3dc] border border-rose-300/90 shadow-lg shadow-rose-900/10 hover:shadow-rose-900/15', badge: 'from-rose-100 to-orange-100 border-rose-300 text-rose-900', action: 'border-rose-300 bg-white text-rose-900 hover:bg-rose-50', apply: 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' }
+      : { card: activeTier === 'urgent' ? 'bg-gradient-to-br from-[#fff4f2] via-[#ffebe8] to-[#f9dedb] border border-rose-300/90 shadow-lg shadow-rose-900/10' : activeTier === 'pinned' ? 'bg-gradient-to-br from-[#f2f7ff] via-[#eaf2ff] to-[#dce9fb] border border-blue-300/90 shadow-lg shadow-blue-900/10' : activeTier === 'vip' ? 'bg-gradient-to-br from-[#fffaf0] via-[#fff4d9] to-[#f5e7c2] border border-amber-300/90 shadow-lg shadow-amber-900/10' : activeTier === 'future' || job.isFutureJob ? 'bg-gradient-to-br from-[#f4f4ff] via-[#ededff] to-[#e1e5fb] border border-indigo-300/90 shadow-lg shadow-indigo-900/10' : 'bg-gradient-to-br from-[#fbf5ff] via-[#f5edff] to-[#eadcf8] border border-fuchsia-300/90 shadow-lg shadow-purple-900/10', badge: 'from-slate-100 to-white border-slate-300 text-slate-800', action: 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50', apply: activeTier === 'urgent' ? 'from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600' : activeTier === 'pinned' ? 'from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700' : activeTier === 'vip' ? 'from-amber-600 to-yellow-500 hover:from-amber-700 hover:to-yellow-600' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700' : 'from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700' };
+    const paidTextTone = 'text-slate-900';
+    const paidMutedTone = 'text-slate-600';
+    const paidInsetTone = 'bg-white/75 border border-white/90 text-slate-700';
     const priorityActionTone = paidPalette.action;
     const priorityApplyTone = paidPalette.apply;
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
@@ -515,14 +518,14 @@ export const JobListings: React.FC<JobListingsProps> = ({
                             {design.visibility.title && (
                                 <h3 
                                     onClick={() => onSelectJob(job)}
-                                    className="text-sm sm:text-base font-bold text-white group-hover:text-emerald-400 transition-colors cursor-pointer leading-tight line-clamp-1"
+                                    className={`text-sm sm:text-base font-bold ${isPaidPriorityCard ? 'text-slate-900 group-hover:text-slate-700' : 'text-white group-hover:text-emerald-400'} transition-colors cursor-pointer leading-tight line-clamp-1`}
                                 >
                                     {cleanTitle}
                                 </h3>
                             )}
                             {design.visibility.company && (
                                 <div className="flex items-center space-x-1 mt-0.5">
-                                    <span className="text-[10px] sm:text-xs text-slate-400 font-medium truncate">{cleanCompany}</span>
+                                    <span className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'} font-medium truncate`}>{cleanCompany}</span>
                                 </div>
                             )}
                         </div>
@@ -538,13 +541,13 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
                     <div className="flex flex-wrap gap-1 items-center empty:hidden">
                         {design.visibility.salary && (
-                             <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">{job.salary}</span>
+                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-emerald-900 bg-emerald-100 border-emerald-300' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'}`}>{job.salary}</span>
                         )}
                         {design.visibility.jobType && (
-                             <span className="text-[10px] font-semibold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">{job.jobType}</span>
+                             <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${isPaidPriorityCard ? 'text-slate-700 bg-white/75 border-white' : 'text-slate-300 bg-slate-800 border-slate-700'}`}>{job.jobType}</span>
                         )}
                         {design.visibility.location && job.city && (
-                             <span className="text-[10px] font-medium text-slate-400 flex items-center gap-1">
+                             <span className={`text-[10px] font-medium ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-400'} flex items-center gap-1`}>
                                  <MapPin className="w-2.5 h-2.5" />
                                  {job.city}
                              </span>
@@ -557,7 +560,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                         )}
                     </div>
                     {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-                      <div className="flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] text-slate-500 empty:hidden">
+                      <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[9px] sm:text-[10px] ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'} empty:hidden`}>
                         {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
                         {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
                         {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}
@@ -595,7 +598,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     </div>
 
                     {design.visibility.description && description && (
-                         <p className="text-[10px] sm:text-xs text-slate-400 line-clamp-2 leading-snug">
+                         <p className={`text-[10px] sm:text-xs ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'} line-clamp-2 leading-snug`}>
                              {shortDesc}
                          </p>
                     )}
@@ -611,7 +614,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     )}
                </div>
 
-               <div className={design.layout === 'editorial' ? 'mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-1.5 lg:mt-0 lg:min-w-[190px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0' : 'mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-1.5'}>
+               <div className={design.layout === 'editorial' ? `mt-1.5 flex items-center justify-between gap-2 border-t ${isPaidPriorityCard ? 'border-slate-300' : 'border-slate-800/50'} pt-1.5 lg:mt-0 lg:min-w-[190px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0` : `mt-1.5 flex items-center justify-between gap-2 border-t ${isPaidPriorityCard ? 'border-slate-300' : 'border-slate-800/50'} pt-1.5`}>
                    <div className="flex items-center gap-2">
                         {design.visibility.urgentBadge && job.urgent && <Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />}
                         {design.visibility.featuredBadge && job.featured && <Sparkles className="w-3.5 h-3.5 text-purple-400" />}
@@ -630,7 +633,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                        {design.visibility.detailsButton && (
                             <button 
                                 onClick={() => onSelectJob(job)}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-[10px] font-bold hover:bg-slate-700 transition-colors"
+                                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${isPaidPriorityCard ? priorityActionTone : 'bg-slate-800 text-white border-slate-700 hover:bg-slate-700'}`}
                             >
                                 {design.labels.detailsButton || 'Details'}
                             </button>
@@ -638,7 +641,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                        {design.visibility.applyButton && (
                             <button 
                                 onClick={() => onApplyClick(job)}
-                                className={`px-3 py-1.5 rounded-lg ${accentStyles.solidBg} text-slate-950 text-[10px] font-black ${accentStyles.solidHover} transition-colors`}
+                                className={`px-3 py-1.5 rounded-lg ${isPaidPriorityCard ? `bg-gradient-to-r ${priorityApplyTone} text-white shadow-md` : `${accentStyles.solidBg} text-slate-950 ${accentStyles.solidHover}`} text-[10px] font-black transition-colors`}
                             >
                                 {design.labels.applyButton || 'Apply'}
                             </button>
@@ -741,7 +744,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 className={`p-1 sm:p-2 rounded-lg sm:rounded-xl transition-all shrink-0 cursor-pointer ${
                     isSaved
                     ? `${accentStyles.solidBg} text-slate-950 font-bold`
-                    : 'bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700'
+                    : isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-slate-200 hover:bg-white' : 'bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700'
                 }`}
                 title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
                 >
@@ -757,11 +760,11 @@ export const JobListings: React.FC<JobListingsProps> = ({
                 {cleanTitle}
             </h3>
           )}
-          <div className={`flex flex-wrap items-center gap-1.5 text-xs font-medium mb-3 ${isPaidPriorityCard ? 'text-slate-200' : 'text-slate-400'}`}>
+          <div className={`flex flex-wrap items-center gap-1.5 text-xs font-medium mb-3 ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'}`}>
             {design.visibility.company && (
                 <div className="flex items-center space-x-1">
                     <Building2 className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="text-slate-300 font-semibold">{cleanCompany}</span>
+                    <span className={`font-semibold ${isPaidPriorityCard ? 'text-slate-800' : 'text-slate-300'}`}>{cleanCompany}</span>
                 </div>
             )}
             {design.visibility.location && job.city && (
@@ -784,7 +787,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
             )}
           </div>
           {(design.visibility.poster !== false || design.visibility.relativePostedTime !== false || design.visibility.exactPostedDate !== false || design.visibility.deadlineDate !== false || design.visibility.deadlineRemaining !== false) && (
-            <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-slate-500 mb-1.5 empty:hidden">
+            <div className={`flex flex-wrap gap-x-2 gap-y-1 text-[10px] mb-1.5 empty:hidden ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'}`}>
               {design.visibility.poster !== false && <span>Posted by: {posterLabel}</span>}
               {design.visibility.postedDate === false && design.visibility.relativePostedTime !== false && relativePostedTime && <span>{relativePostedTime}</span>}
               {design.visibility.postedDate === false && design.visibility.exactPostedDate !== false && exactPostedDate && <span>{exactPostedDate}</span>}
@@ -793,26 +796,26 @@ export const JobListings: React.FC<JobListingsProps> = ({
             </div>
           )}
           {design.visibility.description && description && (
-            <p className="text-xs text-slate-400 leading-snug line-clamp-2 mb-1">
+            <p className={`text-xs leading-snug line-clamp-2 mb-1 ${isPaidPriorityCard ? 'text-slate-700' : 'text-slate-400'}`}>
                 {shortDesc}
             </p>
           )}
           {design.visibility.tags && cleanTags.length > 0 && (
              <div className="flex flex-wrap gap-1 mb-1">
                  {cleanTags.slice(0, design.limits.maxTags || 4).map((tag, idx) => (
-                     <span key={idx} className={`text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50`}>
+                     <span key={idx} className={`text-[10px] font-medium px-2 py-0.5 rounded ${isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-white' : 'bg-slate-800 text-slate-400 border border-slate-700/50'}`}>
                          {tag}
                      </span>
                  ))}
              </div>
           )}
         </div>
-        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-white/20 bg-white/[0.035] -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-1 rounded-b-xl' : 'border-slate-800/80'}`}>
+        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-slate-300 bg-white/55 -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-1 rounded-b-xl' : 'border-slate-800/80'}`}>
           <div className="min-w-0 pr-1">
             {design.visibility.salary && (
                 <>
-                    <span className={`text-[8px] sm:text-[10px] uppercase font-semibold block truncate ${isPaidPriorityCard ? 'text-slate-300' : 'text-slate-500'}`}>Salary</span>
-                    <span className={`text-[11px] sm:text-sm font-black truncate block ${isPaidPriorityCard ? 'text-white drop-shadow-sm' : accentStyles.text}`}>{job.salary}</span>
+                    <span className={`text-[8px] sm:text-[10px] uppercase font-semibold block truncate ${isPaidPriorityCard ? 'text-slate-600' : 'text-slate-500'}`}>Salary</span>
+                    <span className={`text-[11px] sm:text-sm font-black truncate block ${isPaidPriorityCard ? 'text-slate-900' : accentStyles.text}`}>{job.salary}</span>
                 </>
             )}
           </div>

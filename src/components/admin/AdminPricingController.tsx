@@ -1660,7 +1660,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
               <span className="min-w-0">
                 <span className="block text-xs font-black text-violet-200">Paid Jobs (Urgent, Featured, Pinned Top, VIP, Future &amp; Standard Paid)</span>
                 <span className="block mt-0.5 text-[10px] leading-relaxed text-slate-400">
-                  ON: paid jobs can enter Early Access if their original source below is enabled. OFF: paid jobs stay in the regular public jobs feed, even if their source is enabled. This setting overrides individual Early Access job inclusions for paid jobs.
+                  ON: paid jobs follow their original source setting below. OFF: paid jobs stay in the regular feed automatically. Admin can still manually include or remove any individual job, regardless of source or this switch.
                 </span>
               </span>
             </label>

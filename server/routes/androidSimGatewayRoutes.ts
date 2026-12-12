@@ -52,7 +52,7 @@ androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings
   if(!phone)return res.status(400).json({success:false,message:'The saved recipient number is invalid; edit or recreate this SMS.'});
   if(await isSmsNumberOptedOut(phone))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot be retried.'});
   const rate=await reserveSmsRateSlot();
-  if(!rate.ok)return res.status(429).json({success:false,message:rate.reason});
+  if(rate.ok === false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
   const r=await queue.updateOne({_id:id,status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString(),to:phone},$unset:{error:'',deviceId:'',leaseUntil:''}});
   if(!r.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry; refresh the queue.'});}
@@ -75,7 +75,7 @@ androidSimGatewayRouter.post('/queue',requireAdminPermission('settings.manage'),
   const {queue}=await store(),existing=await queue.findOne({idempotencyKey:key});
   if(existing)return res.json({success:true,duplicate:true,jobId:String(existing._id),status:existing.status});
   const rate=await reserveSmsRateSlot();
-  if(!rate.ok)return res.status(429).json({success:false,message:rate.reason});
+  if(rate.ok === false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
   try{
    const result=await queue.insertOne({to,message,idempotencyKey:key,status:'queued',attempts:0,createdAt:new Date().toISOString(),scheduledAt:scheduledDate.toISOString(),createdBy:String((req as any).user?.userId||(req as any).user?.id||'admin')});

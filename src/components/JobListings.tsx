@@ -545,7 +545,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
               className={`group relative overflow-hidden ${paidCardRadius} ${densityPadding} shadow-xl transition-all duration-300 hover:-translate-y-0.5 ${design.layout === 'editorial' ? 'flex flex-col lg:flex-row lg:items-center lg:gap-6' : 'flex flex-col justify-between'} ${cardBgStyle}`}
               style={paidCardInlineStyle}
             >
-               {isPaidPriorityCard && <div className={`pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-25 ${activeTier === 'urgent' ? 'bg-rose-400' : activeTier === 'pinned' ? 'bg-blue-400' : activeTier === 'vip' ? 'bg-amber-300' : activeTier === 'future' || job.isFutureJob ? 'bg-indigo-400' : 'bg-fuchsia-400'}`} />}
+               {isPaidPriorityCard && <div className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-3xl opacity-20" style={{ backgroundColor: paidAccentColor }} />}
         {isPaidPriorityCard && <div className="absolute inset-x-0 top-0 h-1.5" style={paidTopBarStyle} />}
                <div className={design.layout === 'editorial' ? 'min-w-0 flex-1 space-y-1.5' : 'space-y-1.5'}>
                     {isEarlyAccessJob && (

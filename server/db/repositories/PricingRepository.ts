@@ -214,6 +214,7 @@ function buildAuthoritativeDefaults(): any {
     earlyAccess: {
       enabled: false,
       sourceTypes: ['scraped', 'user_posted', 'admin_created'],
+      includePaidJobs: true,
       durationHours: 24,
       showOnLanding: true,
       displayPosition: 'above_filters',
@@ -521,6 +522,7 @@ function deepMergePricing(base: any, incoming: any): any {
       sourceTypes: Array.isArray(src.earlyAccess?.sourceTypes)
         ? Array.from(new Set(src.earlyAccess.sourceTypes.filter((value: any) => ['scraped', 'user_posted', 'admin_created'].includes(value))))
         : (base.earlyAccess?.sourceTypes || ['scraped', 'user_posted', 'admin_created']),
+      includePaidJobs: src.earlyAccess?.includePaidJobs === undefined ? base.earlyAccess?.includePaidJobs !== false : src.earlyAccess.includePaidJobs === true,
       durationHours: Number.isInteger(Number(src.earlyAccess?.durationHours))
         ? Math.min(8760, Math.max(1, Number(src.earlyAccess.durationHours)))
         : (base.earlyAccess?.durationHours || 24),
@@ -1421,7 +1423,7 @@ export class PricingRepository {
     if (updates.earlyAccess !== undefined) {
       const early = updates.earlyAccess;
       if (!early || typeof early !== 'object' || Array.isArray(early)) throw new Error('earlyAccess must be an object.');
-      for (const field of ['enabled', 'showOnLanding', 'showJobCount', 'showCountdown', 'showSource'] as const) {
+      for (const field of ['enabled', 'includePaidJobs', 'showOnLanding', 'showJobCount', 'showCountdown', 'showSource'] as const) {
         if (early[field] !== undefined && typeof early[field] !== 'boolean') throw new Error(`earlyAccess.${field} must be a boolean.`);
       }
       if (early.displayPosition !== undefined && !['above_filters', 'below_filters', 'below_hero', 'above_promo', 'above_announcements'].includes(early.displayPosition)) {

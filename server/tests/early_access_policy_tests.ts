@@ -29,6 +29,80 @@ async function run() {
   assert.equal(isEarlyAccessJobLocked(approvedAfterPending, config, Date.parse('2026-11-24T01:00:00.000Z')), false, 'user job becomes public 24 hours after approval verification');
   assert.equal(isEarlyAccessJobLocked(userPosted, config, now), true, 'selected user source is held during the early window');
 
+  const paidUrgentJob = {
+    id: 'paid-urgent-1',
+    title: 'Paid urgent role',
+    submittedByUserId: 'employer-1',
+    priorityTier: 'urgent',
+    paymentStatus: 'Paid',
+    createdAt: '2026-11-23T00:00:00.000Z'
+  };
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, config, now), true, 'paid jobs remain included by default for backward compatibility');
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: false }, now), false, 'admin can keep paid jobs in the regular public feed');
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: true }, now), true, 'admin can include paid jobs in Early Access');
+  assert.equal(getEarlyAccessReleaseAt(paidUrgentJob, { ...config, includePaidJobs: false }), null, 'excluded paid jobs have no Early Access release timer');
+  assert.equal(
+    isEarlyAccessJobLocked(paidUrgentJob, {
+      ...config,
+      includePaidJobs: false,
+      jobOverrides: [{ jobId: 'paid-urgent-1', enabled: true }]
+    }, now),
+    true,
+    'manual per-job inclusion takes precedence over the paid-jobs OFF switch'
+  );
+  const paidCategories = [
+    { id: 'paid-featured', priorityTier: 'featured' },
+    { id: 'paid-pinned', priorityTier: 'featured_top' },
+    { id: 'paid-vip', priorityTier: 'vip_bundle' },
+    { id: 'paid-future', priorityTier: 'future_job' },
+    { id: 'paid-standard', paymentStatus: 'Paid', paymentTransactionId: 'tx-standard' }
+  ];
+  for (const paidJob of paidCategories) {
+    const candidate = {
+      ...paidUrgentJob,
+      ...paidJob,
+      createdAt: '2026-11-23T00:00:00.000Z'
+    };
+    assert.equal(
+      isEarlyAccessJobLocked(candidate, { ...config, includePaidJobs: false }, now),
+      false,
+      `paid category ${paidJob.id} remains in the regular feed when paid inclusion is OFF`
+    );
+    assert.equal(
+      isEarlyAccessJobLocked(candidate, { ...config, includePaidJobs: true }, now),
+      true,
+      `paid category ${paidJob.id} follows its source rule when paid inclusion is ON`
+    );
+  }
+
+  const manuallyIncludedSources = [
+    { id: 'manual-scraper', isScraped: true },
+    { id: 'manual-user', submittedByUserId: 'user-2' },
+    { id: 'manual-admin', isAdminCreated: true },
+    { id: 'manual-paid', priorityTier: 'urgent', paymentStatus: 'Paid', submittedByUserId: 'employer-1' }
+  ];
+  for (const job of manuallyIncludedSources) {
+    const candidate = { ...job, createdAt: '2026-11-23T00:00:00.000Z' };
+    assert.equal(
+      isEarlyAccessJobLocked(candidate, {
+        ...config,
+        sourceTypes: [],
+        includePaidJobs: false,
+        jobOverrides: [{ jobId: String(job.id), enabled: true }]
+      }, now),
+      true,
+      `manual inclusion overrides global source and paid-job switches for ${job.id}`
+    );
+  }
+  assert.equal(
+    isEarlyAccessJobLocked(scraped, {
+      ...config,
+      jobOverrides: [{ jobId: 's1', enabled: false }]
+    }, now),
+    false,
+    'manual removal keeps a job out even when its source is enabled'
+  );
+
   const staggeredJob = { id: 's2', title: 'Later job', isScraped: true, createdAt: '2026-11-23T06:00:00.000Z' };
   assert.equal(getEarlyAccessReleaseAt(scraped, config), '2026-11-24T00:00:00.000Z', 'first job has its own 24-hour release timestamp');
   assert.equal(getEarlyAccessReleaseAt(staggeredJob, config), '2026-11-24T06:00:00.000Z', 'later job receives a separate release timestamp');
@@ -130,7 +204,7 @@ async function run() {
   assert.equal(displayNonPremiumEa.salary, '🔒 Unlock with Premium Subscription', 'Premium-locked fields remain locked for Early-Access-only users');
   assert.equal(filteredNonPremiumEa.applicationUrl, '🔒 Unlock with Premium Subscription', 'Premium-locked apply URL remains locked for Early-Access-only users');
 
-  console.log('Premium early access policy tests passed (29 assertions).');
+  console.log('Premium early access policy tests passed (34+ assertions).');
 }
 
 run().catch((error) => {

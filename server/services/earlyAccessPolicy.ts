@@ -1,4 +1,5 @@
 import { JobVisibilityRepository, JobSourceType } from '../db/repositories/JobVisibilityRepository';
+import { classifyPaidJob } from '../../src/utils/adminPaidJobs';
 
 export type EarlyAccessDisplayPosition =
   | 'above_filters'
@@ -10,6 +11,8 @@ export type EarlyAccessDisplayPosition =
 export interface EarlyAccessConfig {
   enabled?: boolean;
   sourceTypes?: JobSourceType[];
+  /** When false, paid/priority jobs remain in the regular public feed instead of Early Access. */
+  includePaidJobs?: boolean;
   durationHours?: number;
   showOnLanding?: boolean;
   displayPosition?: EarlyAccessDisplayPosition;
@@ -45,6 +48,7 @@ export function getEarlyAccessReleaseAt(
   if (jobOverride?.enabled === false) return null;
 
   const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
+  if (!explicitlyIncluded && config.includePaidJobs === false && classifyPaidJob(job).isPaid) return null;
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
   if (!explicitlyIncluded && !selectedSources.includes(source)) return null;
@@ -103,6 +107,7 @@ export function isEarlyAccessJobLocked(
     : undefined;
   if (jobOverride?.enabled === false) return false;
   const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
+  if (!explicitlyIncluded && config.includePaidJobs === false && classifyPaidJob(job).isPaid) return false;
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
   if (!explicitlyIncluded && !selectedSources.includes(source)) return false;
@@ -150,6 +155,7 @@ export function getEarlyAccessLandingConfig(config: EarlyAccessConfig): Record<s
       : 'above_filters');
   return {
     enabled: config.enabled === true,
+    includePaidJobs: config.includePaidJobs !== false,
     showOnLanding: config.showOnLanding !== false,
     displayPosition: position,
     displayLocation: position,

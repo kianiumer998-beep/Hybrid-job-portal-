@@ -61,7 +61,7 @@ interface LandingPageCustomizerProps {
 const mergeJobCardDesign = (value?: Partial<JobCardDesignConfig>): JobCardDesignConfig => ({
   ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign,
   ...(value || {}),
-  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}) },
+  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}), paidThemePreset: value?.theme?.paidThemePreset || DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme.paidThemePreset || 'vibrant' },
   visibility: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.visibility, ...(value?.visibility || {}) },
   labels: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.labels, ...(value?.labels || {}) },
   limits: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.limits, ...(value?.limits || {}) }
@@ -1289,6 +1289,24 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                       <option value="rose">Rose Red</option>
                       <option value="amber">Amber Orange</option>
                       <option value="sky">Sky Blue</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 md:col-span-2 rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/5 p-3">
+                    <label className="text-xs font-black text-fuchsia-200">Paid Job Cards — Color Scheme</label>
+                    <p className="text-[10px] text-slate-400">Applies only to paid priority job cards. Standard/free job cards keep their existing colors.</p>
+                    <select
+                      value={jobCardDesignForm.theme.paidThemePreset || 'vibrant'}
+                      onChange={(e) => setJobCardDesignForm({
+                        ...jobCardDesignForm,
+                        theme: { ...jobCardDesignForm.theme, paidThemePreset: e.target.value as any }
+                      })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-fuchsia-500/30 text-xs text-white"
+                    >
+                      <option value="vibrant">Vibrant Tier Colors (Default)</option>
+                      <option value="royal">Royal Purple & Gold</option>
+                      <option value="ocean">Ocean Blue & Teal</option>
+                      <option value="warm">Warm Rose & Amber</option>
                     </select>
                   </div>
 

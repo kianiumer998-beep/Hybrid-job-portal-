@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Database } from '../db/database';
-import { UserRepository, AuditRepository, NotificationRepository } from '../db/repositories';
+import { UserRepository, AuditRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { 
   hashPassword, 
   verifyPassword, 
@@ -9,6 +9,7 @@ import {
   requireAdminPermission,
   getPermissionsForRole
 } from '../auth/authManager';
+import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
 
 export const authRouter = Router();
 
@@ -176,12 +177,51 @@ authRouter.post('/register', async (req, res) => {
       salt,
       role: safeRegistrationRole,
       phone: (phone || '').toString().trim(),
+      smsAlertsEnabled: req.body?.smsAlertsEnabled === true,
+      ...(req.body?.smsAlertsEnabled === true ? { smsAlertsConsentAt: new Date().toISOString(), smsAlertsConsentSource: 'registration' } : {}),
       companyName: (companyName || '').toString().trim(),
       plan: 'Free',
       walletBalance: 0,
       membershipStatus: 'Active',
       autoRenew: false
     });
+
+    // Welcome notification and optional channel messages use a stable event ID to prevent duplicates.
+    try {
+      const welcomeEventId = `welcome-registration:${String(newUser.id)}`;
+      await NotificationRepository.createAsync({
+        userId: String(newUser.id),
+        title: 'Welcome to CareerPak',
+        message: 'Your account is ready. Complete your profile and set your job preferences to receive relevant opportunities.',
+        type: 'success',
+        channel: 'in-app',
+        eventId: welcomeEventId,
+        idempotencyKey: welcomeEventId
+      }, 'System - User Registration');
+      void (async () => {
+        try {
+          const flags = await FeatureFlagsRepository.getFlags();
+          if (flags.enableEmailAlerts === true && String(newUser.email || '').trim()) {
+            await deliverChannelMessageWithDetails(
+              newUser, 'email', 'Welcome to CareerPak',
+              'Welcome! Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.',
+              welcomeEventId + ':email'
+            );
+          }
+          if (newUser.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(newUser.phone || '').trim()) {
+            await deliverChannelMessageWithDetails(
+              newUser, 'sms', 'Welcome to CareerPak',
+              'Welcome! Your CareerPak account is ready. Manage your SMS preferences anytime from your account settings. Reply STOP to opt out.',
+              welcomeEventId + ':sms'
+            );
+          }
+        } catch (deliveryError: any) {
+          console.warn('[Welcome Message] Optional delivery failed:', deliveryError?.message || deliveryError);
+        }
+      })();
+    } catch (welcomeError: any) {
+      console.warn('[Welcome Notification] Could not create in-app welcome:', welcomeError?.message || welcomeError);
+    }
 
     const token = createToken({
       userId: newUser.id,

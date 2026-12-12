@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   createRegistrationFingerprint,
+  decryptSensitiveSmsPayload,
+  encryptSensitiveSmsPayload,
   generatePhoneOtp,
   hashPhoneOtp,
   hashPhoneVerificationToken,
@@ -48,6 +50,12 @@ assert.notEqual(
   createRegistrationFingerprint({ ...registration, password: 'different-password' }, secret),
   'registration binding must include the password'
 );
+
+const secretMessage = 'Your verification code is 123456.';
+const encryptedMessage = encryptSensitiveSmsPayload(secretMessage, secret);
+assert.equal(JSON.stringify(encryptedMessage).includes('123456'), false, 'sensitive OTP text must not be persisted in plaintext');
+assert.equal(decryptSensitiveSmsPayload(encryptedMessage, secret), secretMessage, 'only the server should decrypt queued sensitive SMS content');
+assert.throws(() => decryptSensitiveSmsPayload(encryptedMessage, 'wrong-secret-that-is-also-long-enough'), 'tampered or wrong-key payload must not decrypt');
 
 const grant = 'c'.repeat(64);
 assert.match(hashPhoneVerificationToken(grant), /^[a-f0-9]{64}$/);

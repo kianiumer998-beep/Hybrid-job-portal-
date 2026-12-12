@@ -327,7 +327,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             contactMask: maskPhone(phone)
           });
         } else if (ch === 'SMS') {
-          if (!phone) continue;
+          // Marketing/broadcast SMS must be explicitly opted in by the recipient.
+          if (!phone || person?.smsAlertsEnabled !== true) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || maskPhone(phone),
@@ -360,6 +361,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     let sentCount = 0;
     let failedCount = 0;
+    let skippedCount = 0;
 
     for (const row of channelQueue) {
       const person = personById.get(row.subscriberId);
@@ -376,6 +378,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           provider: 'directory',
           error: 'Matching user/subscriber contact record no longer exists or lacks contact info.'
         };
+      } else if (row.channel === 'SMS' && person.smsAlertsEnabled !== true) {
+        // Re-check consent at dispatch time; prepared recipient rows are not trusted
+        // as proof of opt-in because they may be stale or client-submitted.
+        result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
         result = await deliverChannelMessageWithDetails(person, chLower, personalizedSubject, personalizedBody);
@@ -385,12 +391,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         campaignId: campaign.id,
         subscriberId: row.subscriberId,
         channel: row.channel,
-        outcome: result.ok ? 'Sent' : 'Failed',
+        outcome: result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
         providerMessageId: result.messageId,
         failureReason: result.error
       });
 
       if (result.ok) sentCount++;
+      else if (result.provider === 'consent') skippedCount++;
       else failedCount++;
     }
 
@@ -414,6 +421,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       processedCount: channelQueue.length,
       sentCount,
       failedCount,
+      skippedCount,
       activeChannels,
       readiness,
       summary,

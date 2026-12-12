@@ -42,13 +42,13 @@ export function getEarlyAccessReleaseAt(
   config: EarlyAccessConfig | undefined
 ): string | null {
   if (!job || config?.enabled !== true) return null;
-  if (config.includePaidJobs === false && classifyPaidJob(job).isPaid) return null;
   const jobOverride = Array.isArray(config.jobOverrides)
     ? config.jobOverrides.find((item) => item && item.jobId === String(job.id || ''))
     : undefined;
   if (jobOverride?.enabled === false) return null;
 
   const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
+  if (!explicitlyIncluded && config.includePaidJobs === false && classifyPaidJob(job).isPaid) return null;
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
   if (!explicitlyIncluded && !selectedSources.includes(source)) return null;
@@ -102,12 +102,12 @@ export function isEarlyAccessJobLocked(
   now: number = Date.now()
 ): boolean {
   if (!job || config?.enabled !== true) return false;
-  if (config.includePaidJobs === false && classifyPaidJob(job).isPaid) return false;
   const jobOverride = Array.isArray(config.jobOverrides)
     ? config.jobOverrides.find((item) => item && item.jobId === String(job.id || ''))
     : undefined;
   if (jobOverride?.enabled === false) return false;
   const explicitlyIncluded = isExplicitlyIncludedOverride(jobOverride);
+  if (!explicitlyIncluded && config.includePaidJobs === false && classifyPaidJob(job).isPaid) return false;
   const source: JobSourceType = JobVisibilityRepository.deriveJobSource(job);
   const selectedSources = Array.isArray(config.sourceTypes) ? config.sourceTypes : [];
   if (!explicitlyIncluded && !selectedSources.includes(source)) return false;

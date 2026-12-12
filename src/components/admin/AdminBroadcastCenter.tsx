@@ -239,6 +239,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [targetAudience, setTargetAudience] = useState<
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
+  const [audienceFilters, setAudienceFilters] = useState({
+    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
+  });
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
@@ -611,7 +614,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: 'All Categories',
+      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
+        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+        : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
 
@@ -1058,6 +1063,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {([
+                    ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
+                    ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
+                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="text-[10px] text-slate-400">
+                      {label}
+                      <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                        placeholder={`Any ${label.toLowerCase()} (optional)`}
+                        className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

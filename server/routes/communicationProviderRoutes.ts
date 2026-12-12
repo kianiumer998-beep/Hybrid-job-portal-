@@ -41,7 +41,7 @@ communicationProviderRouter.put('/sms-policy', requireAdminPermission('settings.
 communicationProviderRouter.post('/inbound/sms', async (req: any, res) => {
   try {
     const authToken = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
-    const publicBase = String(process.env.PUBLIC_API_URL || process.env.FRONTEND_URL || '').trim().replace(/\\/+$/, '');
+    const publicBase = String(process.env.PUBLIC_API_URL || process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
     const supplied = String(req.headers['x-twilio-signature'] || '');
     if (!authToken || !publicBase || !supplied) {
       return res.status(503).type('text/xml').send('<Response><Message>SMS preference service is temporarily unavailable.</Message></Response>');

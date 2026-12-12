@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { getMongoDb } from '../db/mongodb';
+import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
 import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
@@ -130,7 +131,7 @@ export async function deliverChannelMessageWithDetails(
   subject: string,
   message: string,
   idempotencyKey?: string,
-  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string } }
+  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean }
 ): Promise<DirectDeliveryResult> {
   let smsRateReservation: SmsRateReservation | null = null;
   const releaseSmsReservation = async () => {
@@ -310,7 +311,10 @@ export async function deliverChannelMessageWithDetails(
         const existing = await queue.findOne({ idempotencyKey: eventKey });
         if (existing) { await releaseSmsReservation(); return resolveExisting(existing); }
         try {
-          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
+          const messagePayload = deliveryContext?.sensitiveMessage
+            ? { messageEncrypted: encryptSensitiveSmsPayload(String(message).slice(0, 1200), String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '')) }
+            : { message: String(message).slice(0, 1200) };
+          await queue.insertOne({ to: rawPhone, ...messagePayload, idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) {

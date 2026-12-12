@@ -129,7 +129,7 @@ export async function deliverChannelMessageWithDetails(
   subject: string,
   message: string,
   idempotencyKey?: string,
-  deliveryContext?: { broadcastCampaignId: string; broadcastSubscriberId: string; broadcastChannel: 'SMS' }
+  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string } }
 ): Promise<DirectDeliveryResult> {
   try {
     const config = await CommunicationProviderRepository.getConfig();
@@ -292,7 +292,7 @@ export async function deliverChannelMessageWithDetails(
         const existing = await queue.findOne({ idempotencyKey: eventKey });
         if (existing) return resolveExisting(existing);
         try {
-          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext ? { broadcastDelivery: deliveryContext } : {}) });
+          await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) {
@@ -382,17 +382,23 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     return false;
   }
   if (!reservation.ok) return false;
-  const delivered = await deliverConfiguredPremiumAlert(user, channel, subject, message, cleanEventId);
+  const delivery = await deliverChannelMessageWithDetails(
+    user,
+    channel,
+    subject,
+    message,
+    cleanEventId,
+    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : undefined
+  );
+  const delivered = delivery.ok;
   try {
-    const providerConfig = await CommunicationProviderRepository.getConfig();
-    const provider = channel === 'email' ? providerConfig.emailProvider : channel === 'whatsapp' ? providerConfig.whatsappProvider : providerConfig.smsProvider;
     await SubscriptionUsageRepository.logMessageDelivery({
       eventId: cleanEventId,
       userId: String(user.id),
       featureId,
       channel,
-      provider: String(provider || 'disabled'),
-      status: delivered ? 'SENT' : 'FAILED'
+      provider: String(delivery.provider || 'disabled'),
+      status: delivery.queued ? 'QUEUED' : delivered ? 'SENT' : 'FAILED'
     });
   } catch (logError: any) {
     console.error('[Communication Delivery] Could not persist provider delivery log:', logError?.message || logError);

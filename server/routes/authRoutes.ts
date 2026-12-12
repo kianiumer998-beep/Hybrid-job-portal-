@@ -208,7 +208,6 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
       { phone, smsAlertsEnabled: true }, 'sms', 'Phone verification code',
       'Your verification code is ' + code + '. It expires in 5 minutes. Do not share this code.',
       'phone-otp:' + challengeId,
-      undefined,
       { sensitiveMessage: true }
     );
     if (!delivery.ok) {

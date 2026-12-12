@@ -2524,34 +2524,6 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </div>
               </div>
 
-              {pricingData?.availabilityNotices && (() => {
-                const registered = pricingData.availabilityNotices.services || {};
-                const dynamicFeatureIds = Array.from(new Set(
-                  (packagesBeforeDurationFilter || []).flatMap((pkg: any) => Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [])
-                )).filter((id: string) => Boolean(registered[id]));
-                const noticeIds = selectedCategory === 'ads_campaigns'
-                  ? (selectedPlacementId
-                      ? [`ad_placement_${selectedPlacementId}`]
-                      : ['advertisements'])
-                  : selectedCategory === 'alerts_early_access'
-                    ? (alertSubOption === 'all' ? [] : [`${alertSubOption}_alerts`])
-                    : selectedCategory === 'job_posting'
-                      ? ['job_posting']
-                      : selectedCategory === 'membership_plans'
-                        ? ['premium_membership']
-                        : selectedCategory === 'cv_career'
-                          ? ['cv_builder']
-                          : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
-                            ? []
-                            : dynamicFeatureIds;
-                return noticeIds.length > 0 ? (
-                  <div className="space-y-2">
-                    {noticeIds.map((id: string) => (
-                      <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
-                    ))}
-                  </div>
-                ) : null;
-              })()}
 
               {/* Placement Category Filter Bar inside Ads, Banners & Campaigns */}
               {selectedCategory === 'ads_campaigns' && !initialPlacement && enabledAdPlacements.length > 0 && (
@@ -2793,6 +2765,39 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                     </div>
                   </div>
                 );
+              })()}
+
+              {pricingData?.availabilityNotices && (() => {
+                const registered = pricingData.availabilityNotices.services || {};
+                const dynamicFeatureIds = Array.from(new Set(
+                  (packagesBeforeDurationFilter || []).flatMap((pkg: any) => Array.isArray(pkg.featureIds) ? pkg.featureIds.map(String) : [])
+                )).filter((id: string) => Boolean(registered[id]));
+                const channelFeatureIds = alertSubOption === 'all'
+                  ? []
+                  : dynamicFeatureIds.filter((id: string) => id === `${alertSubOption}_alerts` || id.startsWith(`${alertSubOption}_`));
+                const noticeIds = selectedCategory === 'ads_campaigns'
+                  ? (selectedPlacementId
+                      ? [`ad_placement_${selectedPlacementId}`]
+                      : ['advertisements'])
+                  : selectedCategory === 'alerts_early_access'
+                    ? channelFeatureIds
+                    : selectedCategory === 'job_posting'
+                      ? ['job_posting', ...dynamicFeatureIds]
+                      : selectedCategory === 'membership_plans'
+                        ? ['premium_membership', ...dynamicFeatureIds]
+                        : selectedCategory === 'cv_career'
+                          ? ['cv_builder', ...dynamicFeatureIds]
+                          : selectedCategory === 'mega_packages' || selectedCategory === 'all_enabled'
+                            ? []
+                            : dynamicFeatureIds;
+                const uniqueIds = Array.from(new Set(noticeIds)).filter((id: string) => Boolean(registered[id]));
+                return uniqueIds.length > 0 ? (
+                  <div className="space-y-2">
+                    {uniqueIds.map((id: string) => (
+                      <ServiceAvailabilityNotice key={id} config={pricingData.availabilityNotices} serviceId={id} location="allPackages" compact />
+                    ))}
+                  </div>
+                ) : null;
               })()}
 
               {/* Active Membership Plans Only (2-per-row compact cards with detail dropdowns; never render Not Active cards) */}

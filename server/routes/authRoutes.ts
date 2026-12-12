@@ -167,6 +167,9 @@ authRouter.get('/phone-otp/mode', async (_req, res) => {
 
 authRouter.post('/phone-otp/send', async (req: any, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = otpSecret();
+    if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });
     const mode = await getPhoneOtpMode();
     if (mode === 'disabled') return res.status(403).json({ success: false, message: 'Phone verification is currently disabled.' });
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 100);
@@ -194,8 +197,6 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });
     const code = generatePhoneOtp();
     const challengeId = crypto.randomBytes(24).toString('hex');
-    const secret = otpSecret();
-    if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });
     const otpHash = hashPhoneOtp(challengeId, code, secret);
     const doc = {
       _id: challengeId, phone, registrationFingerprint: fingerprint, otpHash,
@@ -223,6 +224,7 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
 
 authRouter.post('/phone-otp/verify', async (req: any, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store');
     if (await getPhoneOtpMode() === 'disabled') return res.status(403).json({ success: false, message: 'Phone verification is currently disabled.' });
     const challengeId = String(req.body?.challengeId || '').trim();
     const code = String(req.body?.code || '').trim();

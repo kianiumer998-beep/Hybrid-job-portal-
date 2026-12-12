@@ -53,14 +53,16 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     campaign.channel === 'WhatsApp' ? ['WhatsApp'] :
     campaign.channel === 'SMS' ? ['SMS'] :
     campaign.channel === 'Multi-Channel' ? ['Email', 'WhatsApp', 'SMS'] : [];
-  const active = requested.filter((channel) => {
-    const enabled = channel === 'Email' ? flags.enableEmailAlerts === true :
-      channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
-    const ready = channel === 'Email' ? readiness.email.ready :
-      channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
-    return enabled && ready;
-  });
-  if (!active.length) return { complete: false, note: 'Waiting for at least one selected, globally enabled communication provider to become ready.' };
+  const enabledRequested = requested.filter((channel) =>
+    channel === 'Email' ? flags.enableEmailAlerts === true :
+      channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true
+  );
+  const active = enabledRequested.filter((channel) =>
+    channel === 'Email' ? readiness.email.ready :
+      channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready
+  );
+  const waitingChannels = enabledRequested.filter((channel) => !active.includes(channel));
+  if (!active.length) return { complete: false, note: 'Waiting for a selected, globally enabled communication provider to become ready.' };
 
   const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
   const personById = new Map<string, any>();
@@ -121,8 +123,10 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     sentCount: sent,
     failedCount: failed
   });
-  return waiting > 0
-    ? { complete: false, note: `Processed a batch; ${waiting} recipients remain queued for the next scheduler tick.` }
+  return waiting > 0 || waitingChannels.length > 0
+    ? { complete: false, note: waitingChannels.length
+        ? `Processed ready channels; waiting for provider readiness: ${waitingChannels.join(', ')}. Remaining recipient rows: ${waiting}.`
+        : `Processed a batch; ${waiting} recipients remain queued for the next scheduler tick.` }
     : { complete: true, note: `Automatic dispatch finished: ${sent} sent, ${queued} queued, ${failed} failed.` };
 }
 

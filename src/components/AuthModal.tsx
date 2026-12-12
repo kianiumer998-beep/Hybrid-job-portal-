@@ -321,6 +321,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </div>
 
+
+                {role === 'Employer/Job Poster' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-0.5">Company / Organization Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={companyName}
+                      onChange={(e) => { setCompanyName(e.target.value); clearPhoneVerification(); }}
+                      placeholder="Techlogix Pakistan"
+                      className="w-full h-9 px-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
+                    />
+                  </div>
+                )}
+
                 {phoneOtpMode !== 'disabled' && (
                   <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-2 space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -342,20 +357,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     )}
                     {otpNotice && <p className="text-[10px] text-emerald-300">{otpNotice}</p>}
                     {phoneOtpMode === 'optional' && <p className="text-[9px] text-slate-500">Aap OTP verify kiye baghair bhi register kar sakte hain.</p>}
-                  </div>
-                )}
-
-                {role === 'Employer/Job Poster' && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-0.5">Company / Organization Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="Techlogix Pakistan"
-                      className="w-full h-9 px-3 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs sm:text-[13px] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500"
-                    />
                   </div>
                 )}
 

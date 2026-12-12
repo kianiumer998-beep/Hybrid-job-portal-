@@ -293,10 +293,22 @@ jobRouter.get('/early-access', async (req: any, res: any) => {
         return bStart - aStart;
       });
     const maxJobs = landingConfig.maxJobs;
-    const previewJobs = earlyJobs.slice(0, maxJobs).map((job: any, index: number) => ({
-      slot: index + 1,
-      earlyAccessEndsAt: getEarlyAccessReleaseAt(job, config)
-    }));
+    const previewJobs = earlyJobs.slice(0, maxJobs).map((job: any, index: number) => {
+      // Keep anonymous slots as the default. Only expose explicitly selected preview fields;
+      // never send the job ID or unselected job properties to non-entitled visitors.
+      const previewConfig = {
+        ...config,
+        displayFields: Array.isArray(config.unpaidPreviewFields) ? config.unpaidPreviewFields : [],
+        showSource: config.unpaidShowSource === true
+      };
+      const safePreview = buildEarlyAccessDisplayJob(job, previewConfig);
+      delete safePreview.id;
+      return {
+        ...safePreview,
+        slot: index + 1,
+        earlyAccessEndsAt: getEarlyAccessReleaseAt(job, config)
+      };
+    });
     const releaseTimes = previewJobs
       .map((item: any) => item.earlyAccessEndsAt ? new Date(item.earlyAccessEndsAt).getTime() : Number.NaN)
       .filter((value: number) => Number.isFinite(value) && value > Date.now())

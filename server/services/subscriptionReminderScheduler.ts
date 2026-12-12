@@ -9,7 +9,7 @@ import {
   UserRepository
 } from '../db/repositories';
 import { hasActiveSubscriptionFeature, resolveSubscriptionPackage } from './subscriptionEntitlements';
-import { sendConfiguredPremiumAlert } from './communicationDeliveryService';
+import { sendConfiguredPremiumAlert, deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
@@ -214,15 +214,28 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
       : nextRemainingCycles > 0
         ? ` Remaining auto-renewal cycles: ${nextRemainingCycles}.`
         : ' Your selected auto-renewal cycle limit is now complete and auto-renewal has been switched off.';
+    const renewalEventId = `subscription-auto-renew-success:${String(user.id)}:${expiryIso}:${String(pkg.id)}`;
+    const renewalMessage = `Your ${String(pkg.name || 'subscription')} renewed successfully. PKR ${packagePrice.toLocaleString()} was deducted from your wallet; remaining balance: PKR ${Number(updatedUser.walletBalance).toLocaleString()}.${cycleNote}`;
     await NotificationRepository.createAsync({
       userId: String(user.id),
       title: 'Subscription Automatically Renewed',
-      message: `Your ${String(pkg.name || 'subscription')} renewed successfully. PKR ${packagePrice.toLocaleString()} was deducted from your wallet; remaining balance: PKR ${Number(updatedUser.walletBalance).toLocaleString()}.${cycleNote}`,
+      message: renewalMessage,
       type: 'success',
       channel: 'in-app',
-      eventId: `subscription-auto-renew-success:${String(user.id)}:${expiryIso}:${String(pkg.id)}`,
+      eventId: renewalEventId,
       metadata: { transactionId: tx.id, packageId: pkg.id, balanceAfter: updatedUser.walletBalance, subscriptionExpiresAt: renewedExpiry }
     });
+    try {
+      const flags = await FeatureFlagsRepository.getFlags();
+      if (user.emailAlertsEnabled === true && flags.enableEmailAlerts === true && String(user.email || '').trim()) {
+        await deliverChannelMessageWithDetails(user, 'email', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':email');
+      }
+      if (user.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(user.phone || '').trim()) {
+        await deliverChannelMessageWithDetails(user, 'sms', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':sms');
+      }
+    } catch (deliveryError: any) {
+      console.warn('[Subscription Lifecycle] Renewal message delivery failed:', deliveryError?.message || deliveryError);
+    }
     renewed += 1;
   }
   return renewed;

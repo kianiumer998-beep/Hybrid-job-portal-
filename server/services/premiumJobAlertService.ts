@@ -5,15 +5,60 @@ import { sendConfiguredPremiumAlert } from './communicationDeliveryService';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
 
+function normalizeAlertValues(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : value == null ? [] : [value];
+  return values
+    .map((item) => String(item || '').trim().toLowerCase())
+    .filter((item) => item.length > 0 && item !== 'all' && item !== 'any');
+}
+
+function includesAny(haystack: string, values: string[]): boolean {
+  return !values.length || values.some((value) => haystack.includes(value));
+}
+
 function matchesAlert(alert: any, job: any): boolean {
+  // Keep legacy keyword/city/jobType alerts working while supporting richer,
+  // additive preferences saved by newer alert forms.
   const keyword = String(alert?.keyword || '').trim().toLowerCase();
   const city = String(alert?.city || '').trim().toLowerCase();
   const jobType = String(alert?.jobType || '').trim().toLowerCase();
-  const searchable = [job?.title, job?.company, job?.department, job?.description, job?.jobCategory].map((v) => String(v || '').toLowerCase()).join(' ');
+
+  const searchable = [
+    job?.title, job?.company, job?.department, job?.description,
+    job?.jobCategory, job?.category, job?.qualificationSummary,
+    ...(Array.isArray(job?.tags) ? job.tags : []),
+    ...(Array.isArray(job?.requirements) ? job.requirements : [])
+  ].map((value) => String(value || '').toLowerCase()).join(' ');
+
   if (keyword && !searchable.includes(keyword)) return false;
   if (city && !String(job?.city || job?.location || '').toLowerCase().includes(city)) return false;
   if (jobType && !String(job?.jobType || '').toLowerCase().includes(jobType)) return false;
-  return Boolean(keyword || city || jobType);
+
+  const province = normalizeAlertValues(alert?.province ?? alert?.provinces);
+  const country = normalizeAlertValues(alert?.country ?? alert?.countries);
+  const category = normalizeAlertValues(alert?.category ?? alert?.categories ?? alert?.department);
+  const profession = normalizeAlertValues(alert?.profession ?? alert?.professions);
+  const skills = normalizeAlertValues(alert?.skills ?? alert?.skill);
+  const experience = normalizeAlertValues(alert?.experienceLevel ?? alert?.experience ?? alert?.experienceLevels);
+  const education = normalizeAlertValues(alert?.education ?? alert?.qualification ?? alert?.degree);
+
+  const jobProvince = String(job?.province || '').toLowerCase();
+  const jobCountry = String(job?.country || job?.region || '').toLowerCase();
+  const jobCategory = [job?.jobCategory, job?.category, job?.department].map((value) => String(value || '').toLowerCase()).join(' ');
+  const jobProfession = [job?.title, job?.department, job?.jobCategory, job?.category].map((value) => String(value || '').toLowerCase()).join(' ');
+  const jobSkills = [job?.title, job?.description, ...(Array.isArray(job?.tags) ? job.tags : []), ...(Array.isArray(job?.requirements) ? job.requirements : [])].map((value) => String(value || '').toLowerCase()).join(' ');
+  const jobExperience = String(job?.experienceLevel || job?.experience || '').toLowerCase();
+  const jobEducation = [job?.qualificationSummary, job?.education, job?.requirements, job?.description].flat().map((value) => String(value || '').toLowerCase()).join(' ');
+
+  if (!includesAny(jobProvince, province)) return false;
+  if (!includesAny(jobCountry, country)) return false;
+  if (!includesAny(jobCategory, category)) return false;
+  if (!includesAny(jobProfession, profession)) return false;
+  if (!includesAny(jobSkills, skills)) return false;
+  if (!includesAny(jobExperience, experience)) return false;
+  if (!includesAny(jobEducation, education)) return false;
+
+  return Boolean(keyword || city || jobType || province.length || country.length || category.length || profession.length || skills.length || experience.length || education.length);
 }
 
 export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ matchedUsers: number; deliveredChannels: number }> {

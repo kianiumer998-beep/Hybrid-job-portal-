@@ -7,6 +7,7 @@ on:
       - 'server/db/repositories/BroadcastRecipientRepository.ts'
       - 'server/services/smsConsentPolicy.ts'
       - 'server/services/smsOperationsPolicy.ts'
+      - 'server/routes/communicationProviderRoutes.ts'
       - 'server/services/broadcastScheduleWorker.ts'
       - 'server/db/repositories/BroadcastScheduleRepository.ts'
       - 'server/tests/sms_operations_policy_tests.ts'

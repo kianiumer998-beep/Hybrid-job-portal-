@@ -61,7 +61,7 @@ interface LandingPageCustomizerProps {
 const mergeJobCardDesign = (value?: Partial<JobCardDesignConfig>): JobCardDesignConfig => ({
   ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign,
   ...(value || {}),
-  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}) },
+  theme: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme, ...(value?.theme || {}), paidThemePreset: value?.theme?.paidThemePreset || DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.theme.paidThemePreset || 'vibrant', paidTierThemes: { ...(value?.theme?.paidTierThemes || {}) }, paidTierCustomColors: { ...(value?.theme?.paidTierCustomColors || {}) }, paidTierAccentColors: { ...(value?.theme?.paidTierAccentColors || {}) }, paidTierGradientStrength: { ...(value?.theme?.paidTierGradientStrength || {}) } },
   visibility: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.visibility, ...(value?.visibility || {}) },
   labels: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.labels, ...(value?.labels || {}) },
   limits: { ...DEFAULT_LANDING_PAGE_CONFIG.jobCardDesign.limits, ...(value?.limits || {}) }
@@ -1290,6 +1290,68 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                       <option value="amber">Amber Orange</option>
                       <option value="sky">Sky Blue</option>
                     </select>
+                  </div>
+
+                  <div className="space-y-3 md:col-span-2 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
+                    <div>
+                      <label className="text-xs font-black text-fuchsia-200">Individual Paid Job Card Designs</label>
+                      <p className="text-[10px] text-slate-400">Har paid placement ka apna theme choose karein. 14 professional presets ya custom background, button color aur gradient strength set karein. Standard/free jobs par koi asar nahi hoga.</p>
+                    </div>
+                    {([
+                      ['urgent', 'Urgent Jobs'],
+                      ['vip', 'VIP Jobs'],
+                      ['pinned', 'Pinned / Top Jobs'],
+                      ['featured', 'Featured Jobs'],
+                      ['future', 'Future Jobs']
+                    ] as const).map(([tier, label]) => (
+                      <div key={tier} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-2">
+                        <label className="text-xs font-bold text-slate-200">{label}</label>
+                        <select
+                          value={jobCardDesignForm.theme.paidTierThemes?.[tier] || 'vibrant'}
+                          onChange={(e) => setJobCardDesignForm({
+                            ...jobCardDesignForm,
+                            theme: {
+                              ...jobCardDesignForm.theme,
+                              paidTierThemes: { ...(jobCardDesignForm.theme.paidTierThemes || {}), [tier]: e.target.value as any }
+                            }
+                          })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-fuchsia-500/30 text-xs text-white"
+                        >
+                          <option value="vibrant">Original Tier Color</option>
+                          <option value="emerald">Emerald Green</option>
+                          <option value="gold">Premium Gold & Yellow</option>
+                          <option value="forest">Forest Green</option>
+                          <option value="ocean">Ocean Blue & Teal</option>
+                          <option value="royal">Royal Purple & Gold</option>
+                          <option value="sunset">Sunset Orange</option>
+                          <option value="rose">Soft Rose</option>
+                          <option value="lavender">Lavender</option>
+                          <option value="graphite">Graphite Silver</option>
+                          <option value="sage_glow">Modern 11 — Sage Glow</option>
+                          <option value="mint_professional">Modern 12 — Mint Professional</option>
+                          <option value="pearl_emerald">Modern 13 — Pearl Emerald</option>
+                          <option value="arctic_slate">Modern 14 — Arctic Slate</option>
+                          <option value="site_background">Website Background — Same as Landing Page</option>
+                          <option value="custom">Custom / Manual Colors</option>
+                        </select>
+                        {jobCardDesignForm.theme.paidTierThemes?.[tier] === 'custom' && (
+                          <div className="col-span-2 grid grid-cols-2 gap-2 rounded-lg border border-sky-500/20 bg-slate-950/70 p-2">
+                            <label className="space-y-1 text-[10px] text-slate-300">
+                              <span className="block font-semibold">Card Background</span>
+                              <input type="color" aria-label={`${label} card background color`} value={jobCardDesignForm.theme.paidTierCustomColors?.[tier] || '#e8f5ed'} onChange={(e) => setJobCardDesignForm({ ...jobCardDesignForm, theme: { ...jobCardDesignForm.theme, paidTierCustomColors: { ...(jobCardDesignForm.theme.paidTierCustomColors || {}), [tier]: e.target.value } } })} className="h-9 w-full cursor-pointer rounded-md border border-slate-600 bg-slate-900 p-1" />
+                            </label>
+                            <label className="space-y-1 text-[10px] text-slate-300">
+                              <span className="block font-semibold">Accent / Button Color</span>
+                              <input type="color" aria-label={`${label} accent color`} value={jobCardDesignForm.theme.paidTierAccentColors?.[tier] || '#059669'} onChange={(e) => setJobCardDesignForm({ ...jobCardDesignForm, theme: { ...jobCardDesignForm.theme, paidTierAccentColors: { ...(jobCardDesignForm.theme.paidTierAccentColors || {}), [tier]: e.target.value } } })} className="h-9 w-full cursor-pointer rounded-md border border-slate-600 bg-slate-900 p-1" />
+                            </label>
+                            <label className="col-span-2 space-y-1 text-[10px] text-slate-300">
+                              <span className="flex justify-between"><span className="font-semibold">Gradient Strength</span><span>{jobCardDesignForm.theme.paidTierGradientStrength?.[tier] ?? 35}%</span></span>
+                              <input type="range" min="0" max="100" step="5" value={jobCardDesignForm.theme.paidTierGradientStrength?.[tier] ?? 35} onChange={(e) => setJobCardDesignForm({ ...jobCardDesignForm, theme: { ...jobCardDesignForm.theme, paidTierGradientStrength: { ...(jobCardDesignForm.theme.paidTierGradientStrength || {}), [tier]: Number(e.target.value) } } })} className="w-full accent-emerald-500" />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
 
                   <div className="space-y-1.5">

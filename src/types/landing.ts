@@ -79,6 +79,11 @@ export interface JobCardDesignConfig {
     borderRadius: 'none' | 'md' | 'xl' | '3xl';
     cardBgPreset: 'slate' | 'glass' | 'gradient';
     density: 'compact' | 'normal' | 'spacious';
+    paidThemePreset?: 'vibrant' | 'royal' | 'ocean' | 'warm';
+    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'emerald' | 'gold' | 'forest' | 'ocean' | 'royal' | 'sunset' | 'rose' | 'lavender' | 'graphite' | 'sage_glow' | 'mint_professional' | 'pearl_emerald' | 'arctic_slate' | 'site_background' | 'custom'>>;
+    paidTierCustomColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
+    paidTierAccentColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
+    paidTierGradientStrength?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', number>>;
   };
   visibility: {
     title: boolean;
@@ -350,7 +355,8 @@ export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig = {
       accentColor: 'emerald',
       borderRadius: 'xl',
       cardBgPreset: 'slate',
-      density: 'normal'
+      density: 'normal',
+      paidThemePreset: 'vibrant'
     },
     visibility: {
       title: true,

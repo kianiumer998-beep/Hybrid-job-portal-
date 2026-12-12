@@ -205,31 +205,37 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
 
   const count = activeCount;
   const earlyHours = Math.max(1, Number(config.durationHours) || 24);
-  const headingText = String(config.heading || '').trim() || `Get selected new jobs ${earlyHours} hours early`;
-  const descriptionText = String(config.description || '').trim() || 'Premium members can view and apply before public release.';
+  // Admin-editable copy, with the current member-facing wording retained as fallback.
+  const headingText = String(config.heading || '').trim() || `Get a ${earlyHours}-hour head start on new jobs`;
+  const descriptionText = String(config.description || '').trim() || 'See selected opportunities before public release, apply sooner, and get more time to make your next career move.';
 
   return (
     <section aria-label="Premium early access jobs" className={className || "mx-auto w-full max-w-7xl px-2 sm:px-6 lg:px-8"}>
-      <div className="overflow-hidden rounded-xl border border-emerald-500/40 bg-slate-950/95 shadow-lg shadow-emerald-950/30">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-300/50 bg-gradient-to-br from-emerald-950 via-slate-950 to-indigo-950 shadow-2xl shadow-emerald-950/50 ring-1 ring-cyan-300/15 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-gradient-to-r before:from-amber-300 before:via-emerald-400 before:to-cyan-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-violet-500/15 px-3 py-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300/25 via-emerald-400/20 to-cyan-400/20 text-amber-200 ring-1 ring-amber-300/25 shadow-lg shadow-emerald-950/30">
               <Crown className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-xs sm:text-sm font-black text-white">{headingText}</span>
                 {config.showJobCount !== false && (
-                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 border border-emerald-400/25 tabular-nums">
+                  <span className="rounded-full bg-gradient-to-r from-emerald-400/20 to-cyan-400/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-100 border border-emerald-300/30 tabular-nums">
                     {count > 0 ? `${count} early-access ${count === 1 ? 'job' : 'jobs'}` : 'Early access active'}
                   </span>
                 )}
               </div>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-slate-400">{descriptionText}</p>
+              <p className="mt-1 max-w-3xl text-[10px] sm:text-[11px] leading-relaxed text-slate-200">{descriptionText}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="rounded-full border border-emerald-300/25 bg-emerald-400/15 px-2 py-1 text-[9px] font-bold text-emerald-100">⚡ Apply before public release</span>
+                <span className="rounded-full border border-cyan-300/25 bg-cyan-400/15 px-2 py-1 text-[9px] font-bold text-cyan-100">🎯 Be among the first applicants</span>
+                <span className="rounded-full border border-amber-300/25 bg-amber-400/15 px-2 py-1 text-[9px] font-bold text-amber-100">✨ More time to prepare</span>
+              </div>
             </div>
           </div>
           {!hasEarlyAccess ? (
-            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
+            <button type="button" onClick={onUpgrade} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 px-3.5 py-2 text-[11px] font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition-all hover:brightness-110 hover:-translate-y-0.5 cursor-pointer">
               <LockKeyhole className="h-3 w-3" /> Buy Now <ArrowRight className="h-3 w-3" />
             </button>
           ) : (
@@ -248,7 +254,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
             <span>
               {hasEarlyAccess
                 ? (count > 0 ? `View available early-access jobs (${count}) & full details` : 'View available early-access jobs and release timers')
-                : 'See how early access works and job release timers'}
+                : 'Get ahead with Early Access benefits'}
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-emerald-300 transition-transform group-open:rotate-180" />
           </summary>
@@ -300,7 +306,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                     return (
                       <div
                         key={job.id}
-                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-500/25 bg-slate-900/95 p-3 text-left transition-colors hover:border-emerald-400/50"
+                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-400/25 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/45 p-3 text-left shadow-md shadow-black/10 transition-all hover:-translate-y-0.5 hover:border-cyan-300/50 hover:shadow-lg"
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex items-start justify-between gap-2">
@@ -315,7 +321,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                             </button>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {config.showCountdown !== false && (
-                                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-300 tabular-nums font-mono">
+                                <span className="flex items-center gap-1 text-[10px] font-black text-cyan-200 tabular-nums font-mono">
                                   <Clock3 className="h-3 w-3 shrink-0" />
                                   <span>{formatRemaining(job.earlyAccessEndsAt, now)}</span>
                                 </span>
@@ -423,7 +429,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => (onApplyEarlyAccessJob ? onApplyEarlyAccessJob(job.id, job) : onExplore())}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-300 to-cyan-300 hover:brightness-110 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                             >
                               <Send className="h-2.5 w-2.5" />
                               <span>Apply</span>
@@ -435,7 +441,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
                   })}
                 </div>
                 <div className="flex items-center justify-between border-t border-white/5 px-3 py-2 text-[10px] text-slate-400 sm:px-4">
-                  <span>All admin-enabled fields are shown above. Highlighted with Early Access in the main job feed as well.</span>
+                  <span>Your early access gives you extra time to explore these opportunities and apply before they open to everyone.</span>
                   <button
                     type="button"
                     onClick={onExplore}
@@ -450,14 +456,21 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
             )
           ) : (
             <div className="border-t border-white/5 p-3">
-              <p className="mb-2 text-[10px] leading-relaxed text-slate-400">Each selected job has its own {earlyHours}-hour early-access period. Its timer starts when approved or published; a new job never resets another job's timer.</p>
+              <div className="mb-3 rounded-xl border border-emerald-300/20 bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-indigo-500/10 p-3">
+                <p className="mb-2 text-xs font-black text-white">Your Early Access advantage</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">⚡</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-emerald-200">See jobs sooner</strong>Explore selected jobs before public release.</span></div>
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">🎯</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-cyan-200">Apply ahead</strong>Be among the first candidates to apply.</span></div>
+                  <div className="flex items-start gap-2 rounded-lg bg-white/[0.04] p-2"><span className="text-base">✨</span><span className="text-[10px] leading-relaxed text-slate-200"><strong className="block text-amber-200">More preparation time</strong>Review opportunities and prepare your application early.</span></div>
+                </div>
+              </div>
               {previews.length > 0 ? (
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {previews.map((item) => (
                     <div key={item.slot} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900 px-3 py-2">
                       <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-slate-300">
                         <LockKeyhole className="h-3 w-3 shrink-0 text-emerald-300" />
-                        <span>Premium job #{item.slot}</span>
+                        <span>Upcoming early-access job #{item.slot}</span>
                       </span>
                       {config.showCountdown !== false && (
                         <span className="flex shrink-0 items-center gap-1 text-[10px] font-bold text-emerald-200 tabular-nums font-mono">
@@ -470,7 +483,7 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
               ) : (
                 <p className="text-[10px] text-slate-500">{count > 0 ? 'Unlock Premium to view the available jobs and their individual release times.' : 'New early-access jobs will appear here when available.'}</p>
               )}
-              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-400 px-3 py-2 text-[11px] font-black text-slate-950 hover:bg-emerald-300 cursor-pointer">
+              <button type="button" onClick={onUpgrade} className="mt-3 inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 px-3.5 py-2.5 text-[11px] font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition-all hover:brightness-110 cursor-pointer">
                 Buy Now to unlock jobs <ArrowRight className="h-3 w-3" />
               </button>
             </div>

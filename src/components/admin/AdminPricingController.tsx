@@ -1480,6 +1480,39 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             </div>
           </div>
 
+          {/* Landing page copy is saved with the existing Early Access pricing configuration. */}
+          <div className="rounded-xl border border-cyan-500/25 bg-slate-950/70 p-3 sm:p-3.5 space-y-2.5">
+            <div>
+              <h4 className="text-xs font-black text-cyan-300">Landing Page Heading & Description</h4>
+              <p className="mt-0.5 text-[10px] text-slate-500">These fields control the text shown in the Premium Early Access card.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-slate-300">Card Heading</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={pricing.earlyAccess?.heading ?? ''}
+                  onChange={(e) => setPricing((prev: any) => ({ ...prev, earlyAccess: { ...prev.earlyAccess, heading: e.target.value } }))}
+                  placeholder="Get a 24-hour head start on new jobs"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500/60 focus:outline-none"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-slate-300">Card Description</span>
+                <textarea
+                  rows={2}
+                  maxLength={300}
+                  value={pricing.earlyAccess?.description ?? ''}
+                  onChange={(e) => setPricing((prev: any) => ({ ...prev, earlyAccess: { ...prev.earlyAccess, description: e.target.value } }))}
+                  placeholder="See selected opportunities before public release, apply sooner, and get more time to make your next career move."
+                  className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500/60 focus:outline-none"
+                />
+              </label>
+            </div>
+            <p className="text-[10px] text-slate-500">Leave either field empty to use the built-in default wording.</p>
+          </div>
+
           {/* 1. Early Access Pricing, Pass Validity Days & Timing */}
           {(() => {
             const eaCatalog = getEarlyAccessCatalogEntry(pricing);

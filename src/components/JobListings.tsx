@@ -423,7 +423,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     const isEarlyAccessJob = job.isEarlyAccess === true;
     const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
-    const paidPalettePreset = design.theme.paidThemePreset || 'vibrant';
+    const paidPalettePreset = (design.theme.paidTierThemes as any)?.[activeTier] || 'vibrant';
     const paidPalette = paidPalettePreset === 'royal'
       ? { card: 'bg-[#24183d] border-2 border-violet-300 shadow-xl shadow-violet-500/25 ring-1 ring-violet-300/20 hover:border-violet-200', badge: 'from-violet-500/35 to-amber-500/20 border-violet-300/70 text-violet-100', action: 'border-violet-300/70 bg-violet-500/25 text-violet-100 hover:bg-violet-500/40', apply: 'from-violet-400 to-amber-400 hover:from-violet-300 hover:to-amber-300' }
       : paidPalettePreset === 'ocean'

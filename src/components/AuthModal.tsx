@@ -61,17 +61,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
-  const handleDynamicChange = (fieldId: string, val: string) => {
-    setDynamicValues(prev => ({ ...prev, [fieldId]: val }));
-  };
-
   useEffect(() => {
     if (otpCooldown <= 0) return;
     const timer = window.setInterval(() => setOtpCooldown((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
   }, [otpCooldown]);
+
+  if (!isOpen) return null;
+
+  const handleDynamicChange = (fieldId: string, val: string) => {
+    setDynamicValues(prev => ({ ...prev, [fieldId]: val }));
+  };
 
   const handleSendPhoneOtp = async () => {
     setErrorMessage(null);

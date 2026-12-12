@@ -8,17 +8,17 @@ export const androidSimGatewayRouter = Router();
 const DEVICES = 'android_sms_devices', QUEUE = 'android_sms_queue';
 const hash = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 async function store() {
- const db = await getMongoDb(), devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection('android_sms_gateway_settings');
+ const db = await getMongoDb(), devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
  await Promise.all([devices.createIndex({tokenHash:1},{unique:true}), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
  return {devices,queue,settings};
 }
 async function deviceAuth(req:any,res:any) {
  const token=String(req.headers['x-device-token']||'');
  if(token.length<32){res.status(401).json({success:false,message:'Device token required.'});return null;}
- const {devices,queue}=await store(), device=await devices.findOne({tokenHash:hash(token),active:true});
+ const {devices,queue,settings}=await store(), device=await devices.findOne({tokenHash:hash(token),active:true});
  if(!device){res.status(401).json({success:false,message:'Invalid or revoked device.'});return null;}
  await devices.updateOne({_id:device._id},{$set:{lastSeenAt:new Date().toISOString()}});
- return {devices,queue,device};
+ return {devices,queue,settings,device};
 }
 androidSimGatewayRouter.get('/status',requireAdminPermission('settings.manage'),async(_req,res)=>{
  try{const {devices,queue,settings}=await store();const [list,queued,sending,sent,failed,control]=await Promise.all([devices.find({},{projection:{tokenHash:0,pairingCodeHash:0}}).sort({createdAt:-1}).limit(30).toArray(),queue.countDocuments({status:'queued'}),queue.countDocuments({status:'sending'}),queue.countDocuments({status:'sent'}),queue.countDocuments({status:'failed'}),settings.findOne({_id:'control'})]);res.setHeader('Cache-Control','no-store');res.json({success:true,paused:control?.paused===true,devices:list,queue:{queued,sending,sent,failed}});}catch(e:any){res.status(503).json({success:false,message:e.message||'Gateway unavailable.'});}
@@ -43,7 +43,7 @@ androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings
  try{if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false,message:'Invalid queue id.'});const {queue}=await store();const r=await queue.updateOne({_id:new ObjectId(req.params.id),status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString()},$unset:{error:'',deviceId:'',leaseUntil:''}});res.json({success:r.modifiedCount>0,message:r.modifiedCount?'SMS queued for retry.':'Only failed items can be retried.'});}catch(e:any){res.status(503).json({success:false,message:e.message||'Retry failed.'});}
 });
 androidSimGatewayRouter.post('/queue',requireAdminPermission('settings.manage'),async(req,res)=>{
- try{const to=String(req.body?.to||'').replace(/[^0-9+]/g,''),message=String(req.body?.message||'').trim(),key=String(req.body?.idempotencyKey||crypto.randomUUID()).slice(0,160),scheduledAt=req.body?.scheduledAt?new Date(req.body.scheduledAt).toISOString():new Date().toISOString();if(!/^\+?[1-9][0-9]{7,14}$/.test(to))return res.status(400).json({success:false,message:'Use an international phone number.'});if(!message||message.length>1200)return res.status(400).json({success:false,message:'Message must be 1–1200 characters.'});const {queue}=await store(),existing=await queue.findOne({idempotencyKey:key});if(existing)return res.json({success:true,duplicate:true,jobId:String(existing._id)});const result=await queue.insertOne({to,message,idempotencyKey:key,status:'queued',attempts:0,createdAt:new Date().toISOString(),scheduledAt,createdBy:String(req.user?.userId||req.user?.id||'admin')});res.status(201).json({success:true,jobId:String(result.insertedId),status:'queued'});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not queue SMS.'});}
+ try{const to=String(req.body?.to||'').replace(/[^0-9+]/g,''),message=String(req.body?.message||'').trim(),key=String(req.body?.idempotencyKey||crypto.randomUUID()).slice(0,160),scheduledAt=req.body?.scheduledAt?new Date(req.body.scheduledAt).toISOString():new Date().toISOString();if(!/^\+?[1-9][0-9]{7,14}$/.test(to))return res.status(400).json({success:false,message:'Use an international phone number.'});if(!message||message.length>1200)return res.status(400).json({success:false,message:'Message must be 1–1200 characters.'});const {queue}=await store(),existing=await queue.findOne({idempotencyKey:key});if(existing)return res.json({success:true,duplicate:true,jobId:String(existing._id)});const result=await queue.insertOne({to,message,idempotencyKey:key,status:'queued',attempts:0,createdAt:new Date().toISOString(),scheduledAt,createdBy:String((req as any).user?.userId||(req as any).user?.id||'admin')});res.status(201).json({success:true,jobId:String(result.insertedId),status:'queued'});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not queue SMS.'});}
 });
 androidSimGatewayRouter.post('/devices/:id/revoke',requireAdminPermission('settings.manage'),async(req,res)=>{try{if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false});const {devices}=await store();const r=await devices.updateOne({_id:new ObjectId(req.params.id)},{$set:{active:false,revokedAt:new Date().toISOString()},$unset:{tokenHash:''}});res.json({success:r.modifiedCount>0});}catch{res.status(400).json({success:false,message:'Invalid device.'});}});
 

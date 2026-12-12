@@ -136,3 +136,18 @@ export async function getSmsOperationsReport(days = 14): Promise<any> {
     activeOptOuts: optOutCount
   };
 }
+
+export async function listSmsOptOuts(limit = 100): Promise<any[]> {
+  const db = await getMongoDb();
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(Number(limit) || 100)));
+  const rows = await db.collection('sms_opt_outs').find({ active: true }).sort({ updatedAt: -1 }).limit(safeLimit).toArray();
+  return rows.map((row: any) => {
+    const phone = String(row.phone || '');
+    return {
+      phoneMasked: phone.length > 4 ? '***' + phone.slice(-4) : '***',
+      source: String(row.source || 'unknown'),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt
+    };
+  });
+}

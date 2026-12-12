@@ -21,7 +21,7 @@ import {
   Sparkles,
   Trash2
 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, safeFetchJson, getResolvedApiBase } from '../../services/api';
 import { AdminFeatureFlags, Job, Subscriber, UserAccount } from '../../types/job';
 import {
   Advertisement,
@@ -156,6 +156,29 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [broadcastInitialTab, setBroadcastInitialTab] = useState<'compose' | 'history'>('compose');
   const [isTogglingFlag, setIsTogglingFlag] = useState(false);
   const [gatewayChannelChoice, setGatewayChannelChoice] = useState<SingleChannelKey>('whatsapp');
+  const [simGatewayStatus, setSimGatewayStatus] = useState<any>(null);
+  const [simPairingCode, setSimPairingCode] = useState('');
+  const [simGatewayError, setSimGatewayError] = useState('');
+  const [simGatewayBusy, setSimGatewayBusy] = useState(false);
+  const simGatewayRequest = async (path: string, method = 'GET', body?: any) => {
+    const token = localStorage.getItem('hybrid_auth_token') || '';
+    return safeFetchJson<any>(getResolvedApiBase() + '/android-sim-gateway' + path, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+  };
+  const refreshSimGateway = async () => {
+    setSimGatewayBusy(true); setSimGatewayError('');
+    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Gateway request failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+  const createSimPairingCode = async () => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimPairingCode('');
+    try { const result = await simGatewayRequest('/pairing', 'POST', { label: 'Hybrid Portal Android SIM' }); if (!result?.success) throw new Error(result?.message || 'Pairing code failed.'); setSimPairingCode(result.pairingCode); await refreshSimGateway(); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Pairing code request failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
 
   // Reset invalid sub-tab when switching channels
   useEffect(() => {
@@ -1720,6 +1743,21 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
             </div>
           ) : (
             <>
+              {(activeChannel === 'sms' || activeChannel === 'combined') && (
+                <section className="rounded-2xl border border-indigo-500/30 bg-slate-950 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><h4 className="text-sm font-black text-white flex items-center gap-2"><Smartphone className="w-4 h-4 text-indigo-300"/> Android SIM Gateway</h4><p className="text-[11px] text-slate-400">Pair an Android phone to send queued SMS through its SIM.</p></div>
+                    <button type="button" onClick={refreshSimGateway} disabled={simGatewayBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white disabled:opacity-50"><RefreshCw className="inline w-3 h-3 mr-1"/>Refresh</button>
+                  </div>
+                  <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>
+                  {simPairingCode && <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><div className="text-[10px] uppercase text-emerald-300">Enter this code in Android app</div><div className="font-mono text-2xl font-black tracking-widest text-white">{simPairingCode}</div></div>}
+                  {simGatewayError && <p role="alert" className="text-xs text-rose-300">{simGatewayError}</p>}
+                  {simGatewayStatus && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">{Object.entries(simGatewayStatus.queue || {}).map(([key,value]) => <div key={key} className="rounded-lg bg-slate-900 p-2"><div className="text-lg font-black text-white">{String(value)}</div><div className="text-[10px] uppercase text-slate-400">{key}</div></div>)}</div>}
+                  <div className="space-y-1">{(simGatewayStatus?.devices || []).map((device: any) => <div key={String(device._id)} className="rounded-lg bg-slate-900 p-2 text-[11px] text-white">{device.deviceName || device.label || 'Android SIM'} · {device.active ? 'Active' : 'Revoked'} · {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'Not connected'}</div>)}</div>
+                  <p className="text-[10px] text-slate-500">Carrier delivery receipts are not yet supported by this SIM adapter.</p>
+                </section>
+              )}
+
               {/* Channel Selector when inside Broadcast & Notifications Gateway Tab */}
               {activeChannel === 'combined' && (
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

@@ -14,6 +14,7 @@ import {
   getPermissionsForRole
 } from '../auth/authManager';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { createRegistrationFingerprint, generatePhoneOtp, hashPhoneOtp, hashPhoneVerificationToken, safeEqualHex } from '../services/phoneOtpSecurity';
 
 export const authRouter = Router();
 
@@ -150,17 +151,6 @@ const otpPhoneWindows = new Map<string, { count: number; resetAt: number }>();
 function otpSecret(): string {
   return String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '').trim();
 }
-function registrationFingerprint(input: any): string {
-  const payload = JSON.stringify({
-    name: String(input?.name || '').trim(),
-    email: String(input?.email || '').trim().toLowerCase(),
-    phone: normalizeSmsE164(input?.phone),
-    role: String(input?.role || 'Job Seeker').trim(),
-    companyName: String(input?.companyName || '').trim(),
-    password: String(input?.password || '')
-  });
-  return crypto.createHmac('sha256', otpSecret()).update(payload).digest('hex');
-}
 async function getPhoneOtpMode(): Promise<'required' | 'optional' | 'disabled'> {
   const saved = await SystemSettingsRepository.getSetting<any>(OTP_POLICY_KEY, DEFAULT_PHONE_OTP_POLICY);
   return ['required', 'optional', 'disabled'].includes(saved?.mode) ? saved.mode : 'optional';
@@ -188,7 +178,7 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
 
     const phone = normalizeSmsE164(req.body?.phone);
     if (!phone || !/^\+[1-9][0-9]{7,14}$/.test(phone)) return res.status(400).json({ success: false, message: 'Enter a valid international phone number, e.g. +923001234567.' });
-    const fingerprint = registrationFingerprint(req.body?.registration || { phone });
+    const fingerprint = createRegistrationFingerprint(req.body?.registration || { phone }, otpSecret());
     const db = await getMongoDb();
     const collection = db.collection('phone_otp_challenges');
     await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
@@ -199,11 +189,11 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     if (previous?.sendCount >= OTP_MAX_SENDS) return res.status(429).json({ success: false, message: 'Maximum resend limit reached. Start again later.' });
 
     if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });
-    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const code = generatePhoneOtp();
     const challengeId = crypto.randomBytes(24).toString('hex');
     const secret = otpSecret();
     if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });
-    const otpHash = crypto.createHmac('sha256', secret).update(challengeId + ':' + code).digest('hex');
+    const otpHash = hashPhoneOtp(challengeId, code, secret);
     const doc = {
       _id: challengeId, phone, registrationFingerprint: fingerprint, otpHash,
       status: 'pending', attempts: 0, sendCount: Number(previous?.sendCount || 0) + 1,
@@ -242,9 +232,8 @@ authRouter.post('/phone-otp/verify', async (req: any, res) => {
       await collection.updateOne({ _id: challengeId, status: 'pending' }, { $set: { status: 'locked' } });
       return res.status(429).json({ success: false, message: 'Too many incorrect attempts. Request a new code.' });
     }
-    const expected = Buffer.from(String(challenge.otpHash || ''), 'hex');
-    const actual = Buffer.from(crypto.createHmac('sha256', otpSecret()).update(challengeId + ':' + code).digest('hex'), 'hex');
-    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    const actualHash = hashPhoneOtp(challengeId, code, otpSecret());
+    if (!safeEqualHex(challenge.otpHash, actualHash)) {
       const attempts = Number(challenge.attempts || 0) + 1;
       await collection.updateOne({ _id: challengeId, status: 'pending', attempts: Number(challenge.attempts || 0) }, { $set: { attempts, ...(attempts >= OTP_MAX_ATTEMPTS ? { status: 'locked' } : {}) } });
       return res.status(400).json({ success: false, message: attempts >= OTP_MAX_ATTEMPTS ? 'Too many incorrect attempts. Request a new code.' : 'Incorrect verification code.' });
@@ -253,7 +242,7 @@ authRouter.post('/phone-otp/verify', async (req: any, res) => {
     const fingerprint = registrationFingerprint(registration);
     if (fingerprint !== challenge.registrationFingerprint) return res.status(400).json({ success: false, message: 'Verification request does not match the registration details.' });
     const grant = crypto.randomBytes(32).toString('hex');
-    const grantHash = crypto.createHash('sha256').update(grant).digest('hex');
+    const grantHash = hashPhoneVerificationToken(grant);
     const claimed = await collection.updateOne(
       { _id: challengeId, phone, status: 'pending', otpHash: challenge.otpHash, expiresAt: { $gt: new Date() } },
       { $set: { status: 'verified', grantHash, verifiedAt: new Date(), grantExpiresAt: new Date(Date.now() + 10 * 60 * 1000) }, $unset: { otpHash: '' } }
@@ -290,8 +279,8 @@ authRouter.post('/register', async (req, res) => {
       if (!/^[a-f0-9]{64}$/.test(verificationToken) || !normalizedPhone) {
         return res.status(400).json({ success: false, message: 'Please verify your phone number before completing registration.' });
       }
-      const grantHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
-      const fingerprint = registrationFingerprint({ name, email, password, phone, role, companyName });
+      const grantHash = hashPhoneVerificationToken(verificationToken);
+      const fingerprint = createRegistrationFingerprint({ name, email, password, phone, role, companyName }, otpSecret());
       const db = await getMongoDb();
       const consumed = await db.collection('phone_otp_challenges').updateOne(
         { phone: normalizedPhone, registrationFingerprint: fingerprint, grantHash, status: 'verified', grantExpiresAt: { $gt: new Date() } },

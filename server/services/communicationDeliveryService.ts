@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { getMongoDb } from '../db/mongodb';
+import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -131,6 +132,13 @@ export async function deliverChannelMessageWithDetails(
   idempotencyKey?: string,
   deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string } }
 ): Promise<DirectDeliveryResult> {
+  let smsRateReservation: SmsRateReservation | null = null;
+  const releaseSmsReservation = async () => {
+    if (smsRateReservation) {
+      await releaseSmsRateSlot(smsRateReservation).catch((error: any) => console.error('[SMS Policy] Could not release reserved rate slot:', error?.message || error));
+      smsRateReservation = null;
+    }
+  };
   try {
     const config = await CommunicationProviderRepository.getConfig();
     if (channel === 'email') {
@@ -205,6 +213,15 @@ export async function deliverChannelMessageWithDetails(
       return { ok: false, provider, error: `Recipient ${channel.toUpperCase()} phone number is missing.` };
     }
 
+    if (channel === 'sms') {
+      if (await isSmsNumberOptedOut(rawPhone)) {
+        return { ok: false, provider: 'sms-policy', error: 'SMS blocked: this phone number has opted out. Send START to the SMS number or contact support to re-enable.' };
+      }
+      const rate = await reserveSmsRateSlot();
+      if (!rate.ok) return { ok: false, provider: 'sms-policy', error: rate.reason };
+      smsRateReservation = rate.reservation;
+    }
+
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
       const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
       if (!token || !config.whatsappPhoneNumberId) {
@@ -245,6 +262,7 @@ export async function deliverChannelMessageWithDetails(
       const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
       const from = String(config.twilioPhoneNumber || '').trim();
       if (!sid || !token || !from) {
+        await releaseSmsReservation();
         return {
           ok: false,
           provider: 'twilio',
@@ -290,13 +308,14 @@ export async function deliverChannelMessageWithDetails(
           return { ok: false, provider: 'android-sim', messageId: eventKey, error: 'This SMS event already has a ' + String(existing?.status || 'completed') + ' gateway record. Retry it from the SMS Gateway queue.' };
         };
         const existing = await queue.findOne({ idempotencyKey: eventKey });
-        if (existing) return resolveExisting(existing);
+        if (existing) { await releaseSmsReservation(); return resolveExisting(existing); }
         try {
           await queue.insertOne({ to: rawPhone, message: String(message).slice(0, 1200), idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) {
             const duplicate = await queue.findOne({ idempotencyKey: eventKey });
+            await releaseSmsReservation();
             return duplicate ? resolveExisting(duplicate) : { ok: false, provider: 'android-sim', error: 'Duplicate SMS event could not be reconciled.' };
           }
           throw error;
@@ -329,6 +348,7 @@ export async function deliverChannelMessageWithDetails(
         }
       );
       if (!response.ok) {
+        await releaseSmsReservation();
         return {
           ok: false,
           provider: 'twilio',
@@ -339,12 +359,14 @@ export async function deliverChannelMessageWithDetails(
       return { ok: true, provider: 'twilio', messageId: data?.sid ? String(data.sid) : undefined };
     }
 
+    if (channel === 'sms') await releaseSmsReservation();
     return {
       ok: false,
       provider: channel === 'sms' ? config.smsProvider || 'disabled' : 'disabled',
       error: `${channel.toUpperCase()} gateway provider is disabled or not configured.`
     };
   } catch (error: any) {
+    await releaseSmsReservation();
     console.error('[Communication Delivery] Delivery attempt failed:', error?.message || error);
     return {
       ok: false,

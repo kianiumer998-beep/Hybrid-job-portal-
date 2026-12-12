@@ -449,7 +449,7 @@ export const ADMIN_NAVIGATION_MODULES: AdminNavModuleDefinition[] = [
   {
     id: 'cv-settings',
     classicCategory: 'ads',
-    proCategory: 'ads-campaigns',
+    proCategory: 'jobs-ads-control-center',
     label: 'CV Management & Entitlements',
     description: 'Manage CV designs, package quotas, export permissions, watermark and subscription CV benefits.',
     urdu: 'سی وی مینجمنٹ',

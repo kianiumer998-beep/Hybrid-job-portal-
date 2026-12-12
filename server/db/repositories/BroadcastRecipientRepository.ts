@@ -114,7 +114,7 @@ export const BroadcastRecipientRepository = {
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed', 'WaitingForProvider']
-      : ['WaitingForProvider', 'Queued', 'Failed'];
+      : ['WaitingForProvider', 'Failed'];
     const items = await collection
       .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })
       .sort({ createdAt: 1, _id: 1 })
@@ -139,7 +139,7 @@ export const BroadcastRecipientRepository = {
     campaignId: string;
     subscriberId: string;
     channel: 'Email' | 'WhatsApp' | 'SMS';
-    outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped';
+    outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped' | 'Queued';
     providerMessageId?: string;
     failureReason?: string;
   }) {
@@ -149,8 +149,8 @@ export const BroadcastRecipientRepository = {
     if (!campaignId || !subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(input.channel)) {
       throw new Error('Invalid provider outcome identity.');
     }
-    if (!['Sent', 'Delivered', 'Failed', 'Skipped'].includes(input.outcome)) {
-      throw new Error('Provider outcome must be Sent, Delivered, Failed, or Skipped.');
+    if (!['Sent', 'Delivered', 'Failed', 'Skipped', 'Queued'].includes(input.outcome)) {
+      throw new Error('Provider outcome must be Sent, Delivered, Failed, Skipped, or Queued.');
     }
     const id = 'bcr-' + crypto.createHash('sha256').update(campaignId + '|' + subscriberId + '|' + input.channel).digest('hex');
     const now = new Date().toISOString();

@@ -1513,27 +1513,6 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             <p className="text-[10px] text-slate-500">Leave either field empty to use the built-in default wording.</p>
           </div>
 
-          <div className="rounded-xl border border-violet-500/25 bg-slate-950/70 p-3 sm:p-3.5 space-y-2">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pricing.earlyAccess?.includePaidJobs !== false}
-                onChange={(e) => setPricing((prev: any) => ({
-                  ...prev,
-                  earlyAccess: { ...prev.earlyAccess, includePaidJobs: e.target.checked }
-                }))}
-                className="mt-0.5 w-4 h-4 rounded border-slate-600 text-violet-500 focus:ring-violet-500"
-              />
-              <span className="min-w-0">
-                <span className="block text-xs font-black text-violet-200">Include Paid Jobs in Early Access</span>
-                <span className="block mt-0.5 text-[10px] leading-relaxed text-slate-400">
-                  ON: approved paid jobs (Urgent, Featured, Pinned Top, VIP, Future and other paid jobs) can enter Early Access according to the selected source rules.
-                  OFF: paid jobs stay in the regular public jobs feed; free, scraper, user-posted and admin-posted job rules remain unchanged.
-                </span>
-              </span>
-            </label>
-          </div>
-
           {/* 1. Early Access Pricing, Pass Validity Days & Timing */}
           {(() => {
             const eaCatalog = getEarlyAccessCatalogEntry(pricing);
@@ -1658,13 +1637,33 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
           })()}
 
           {/* 2. Apply Early Access to Job Sources */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:p-3.5 space-y-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-200">Apply Early Access to Job Sources</span>
-              <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded">
-                {(pricing.earlyAccess?.sourceTypes || []).length} / 3 Selected
+              <div>
+                <span className="block text-xs font-bold text-slate-200">Apply Early Access to Job Sources</span>
+                <span className="block mt-0.5 text-[10px] text-slate-500">All four source controls are managed together. Paid status and original job source are checked independently.</span>
+              </div>
+              <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded shrink-0">
+                {(pricing.earlyAccess?.sourceTypes || []).length} / 3 Sources
               </span>
             </div>
+            <label className={`flex items-start gap-2.5 rounded-lg border px-2.5 py-2 cursor-pointer transition-colors ${pricing.earlyAccess?.includePaidJobs !== false ? 'border-violet-500/40 bg-violet-500/10' : 'border-slate-800 bg-slate-900/70'}`}>
+              <input
+                type="checkbox"
+                checked={pricing.earlyAccess?.includePaidJobs !== false}
+                onChange={(e) => setPricing((prev: any) => ({
+                  ...prev,
+                  earlyAccess: { ...prev.earlyAccess, includePaidJobs: e.target.checked }
+                }))}
+                className="mt-0.5 w-4 h-4 rounded border-slate-600 text-violet-500 focus:ring-violet-500 shrink-0"
+              />
+              <span className="min-w-0">
+                <span className="block text-xs font-black text-violet-200">Paid Jobs (Urgent, Featured, Pinned Top, VIP, Future &amp; Standard Paid)</span>
+                <span className="block mt-0.5 text-[10px] leading-relaxed text-slate-400">
+                  ON: paid jobs can enter Early Access if their original source below is enabled. OFF: paid jobs stay in the regular public jobs feed, even if their source is enabled. This setting overrides individual Early Access job inclusions for paid jobs.
+                </span>
+              </span>
+            </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
                 { id: 'scraped', label: 'Scraper jobs', hint: 'Automated feed' },

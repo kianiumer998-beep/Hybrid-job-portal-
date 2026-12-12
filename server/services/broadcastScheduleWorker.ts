@@ -41,6 +41,7 @@ function maskContact(value: string, channel: 'Email' | 'WhatsApp' | 'SMS'): stri
 async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete: boolean; note: string }> {
   const campaign = await BroadcastRepository.getById(campaignId);
   if (!campaign) return { complete: true, note: 'Campaign no longer exists; schedule closed.' };
+  if (campaign.status !== 'Scheduled') return { complete: true, note: 'Campaign is no longer scheduled; automatic dispatch skipped.' };
   const [flags, readiness, users, subscribers] = await Promise.all([
     FeatureFlagsRepository.getFlags(),
     getCommunicationChannelReadiness(),

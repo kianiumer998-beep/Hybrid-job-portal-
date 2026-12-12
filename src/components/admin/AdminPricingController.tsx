@@ -1861,7 +1861,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="block text-xs font-bold text-slate-200">Individual job controls</span>
-                <p className="text-[10px] text-slate-500">Select a live job to hide it from Early Access or set a custom title for the Premium dropdown.</p>
+                <p className="text-[10px] text-slate-500">Select any approved live job to manually include or remove it from Early Access, regardless of its source or global source settings.</p>
               </div>
               <span className="text-[10px] font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2 py-0.5 rounded shrink-0">
                 Overrides: {(pricing.earlyAccess?.jobOverrides || []).length}
@@ -1968,7 +1968,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                           ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
                           : 'bg-amber-500/10 text-amber-300 border-amber-500/25'
                       }`}>
-                        {sourceEligible ? 'Source eligible' : 'Source excluded'}
+                        {currentOverride?.enabled === true ? 'Manual include' : currentOverride?.enabled === false ? 'Manual exclude' : sourceEligible ? 'Automatic source enabled' : 'Automatic source disabled'}
                       </span>
                     </div>
                     {currentOverride && (
@@ -1989,7 +1989,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
                         onChange={(e) => updateOverride({ enabled: e.target.checked })}
                         className="w-3.5 h-3.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 shrink-0"
                       />
-                      <span>Include this job in Premium Early Access</span>
+                      <span>Force include this job in Premium Early Access</span>
                     </label>
                     <label className="block text-[11px] font-semibold text-slate-400">
                       Custom display title (optional)

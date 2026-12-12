@@ -80,6 +80,7 @@ export interface JobCardDesignConfig {
     cardBgPreset: 'slate' | 'glass' | 'gradient';
     density: 'compact' | 'normal' | 'spacious';
     paidThemePreset?: 'vibrant' | 'royal' | 'ocean' | 'warm';
+    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'royal' | 'ocean' | 'warm'>>;
   };
   visibility: {
     title: boolean;

@@ -29,6 +29,19 @@ async function run() {
   assert.equal(isEarlyAccessJobLocked(approvedAfterPending, config, Date.parse('2026-11-24T01:00:00.000Z')), false, 'user job becomes public 24 hours after approval verification');
   assert.equal(isEarlyAccessJobLocked(userPosted, config, now), true, 'selected user source is held during the early window');
 
+  const paidUrgentJob = {
+    id: 'paid-urgent-1',
+    title: 'Paid urgent role',
+    submittedByUserId: 'employer-1',
+    priorityTier: 'urgent',
+    paymentStatus: 'Paid',
+    createdAt: '2026-11-23T00:00:00.000Z'
+  };
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, config, now), true, 'paid jobs remain included by default for backward compatibility');
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: false }, now), false, 'admin can keep paid jobs in the regular public feed');
+  assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: true }, now), true, 'admin can include paid jobs in Early Access');
+  assert.equal(getEarlyAccessReleaseAt(paidUrgentJob, { ...config, includePaidJobs: false }), null, 'excluded paid jobs have no Early Access release timer');
+
   const staggeredJob = { id: 's2', title: 'Later job', isScraped: true, createdAt: '2026-11-23T06:00:00.000Z' };
   assert.equal(getEarlyAccessReleaseAt(scraped, config), '2026-11-24T00:00:00.000Z', 'first job has its own 24-hour release timestamp');
   assert.equal(getEarlyAccessReleaseAt(staggeredJob, config), '2026-11-24T06:00:00.000Z', 'later job receives a separate release timestamp');

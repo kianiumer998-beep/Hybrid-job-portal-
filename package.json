@@ -25,7 +25,8 @@
     "test:paid-service-discounts": "tsx server/tests/paid_service_discount_tests.ts",
     "test:ad-review-settlement-claims": "tsx server/tests/ad_review_settlement_claim_tests.ts",
     "test:job-alert-matching": "tsx server/tests/premium_job_alert_matching_tests.ts",
-    "test:sms-gateway": "tsx server/tests/sms_consent_policy_tests.ts && npm run test:job-alert-matching"
+    "test:sms-gateway": "tsx server/tests/sms_consent_policy_tests.ts && npm run test:job-alert-matching && npm run test:broadcast-audience",
+    "test:broadcast-audience": "tsx server/tests/broadcast_audience_policy_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

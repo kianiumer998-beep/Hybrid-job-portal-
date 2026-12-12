@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
-import { getSmsOperationsPolicy, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
+import { getSmsOperationsPolicy, getSmsOperationsReport, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
 
 export const communicationProviderRouter = Router();
 const providerTestLastSentAt = new Map<string, number>();
@@ -34,6 +34,16 @@ communicationProviderRouter.put('/sms-policy', requireAdminPermission('settings.
     return res.json({ success: true, policy });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not save SMS policy.' });
+  }
+});
+
+communicationProviderRouter.get('/sms-policy/report', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const days = Number(req.query.days || 14);
+    return res.json({ success: true, report: await getSmsOperationsReport(days) });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not load SMS report.' });
   }
 });
 

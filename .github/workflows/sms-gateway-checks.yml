@@ -1,0 +1,28 @@
+name: SMS Gateway Code Checks
+on:
+  push:
+    paths:
+      - 'server/routes/androidSimGatewayRoutes.ts'
+      - 'server/services/communicationDeliveryService.ts'
+      - 'server/services/premiumJobAlertService.ts'
+      - 'src/components/admin/AdminChannelControlHub.tsx'
+      - 'server.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/sms-gateway-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:job-alert-matching
+      - run: npm run build

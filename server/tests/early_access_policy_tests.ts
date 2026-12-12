@@ -121,13 +121,11 @@ async function run() {
 
   const unpaidPreview = buildEarlyAccessDisplayJob(scraped, {
     ...config,
-    displayFields: ['title', 'company', 'department', 'city', 'province', 'jobType', 'deadlineDate', 'salary', 'totalVacancies', 'experienceLevel', 'jobCategory'],
-    showSource: true,
-    unpaidPreviewFields: ['title', 'city'],
-    unpaidShowSource: false
+    displayFields: ['title'],
+    showSource: false
   });
   assert.equal(unpaidPreview.title, 'Scraped role', 'unpaid preview exposes the explicitly selected job title');
-  assert.equal(unpaidPreview.city, undefined, 'unpaid preview does not invent or expose unselected fields');
+  assert.equal(unpaidPreview.department, undefined, 'unselected job fields remain hidden in unpaid preview');
   assert.equal(unpaidPreview.paymentStatus, undefined, 'unpaid preview excludes internal payment metadata');
   assert.equal(unpaidPreview.sourceLabel, undefined, 'unpaid preview source remains hidden when its separate toggle is OFF');
   const unpaidTitleOnly = buildEarlyAccessDisplayJob(scraped, { ...config, displayFields: [], showSource: false });

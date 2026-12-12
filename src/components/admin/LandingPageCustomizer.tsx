@@ -1295,7 +1295,7 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                   <div className="space-y-3 md:col-span-2 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
                     <div>
                       <label className="text-xs font-black text-fuchsia-200">Individual Paid Job Card Designs</label>
-                      <p className="text-[10px] text-slate-400">Har paid placement ka apna theme choose karein. 10 presets ya custom background, button color aur gradient strength set karein. Standard/free jobs par koi asar nahi hoga.</p>
+                      <p className="text-[10px] text-slate-400">Har paid placement ka apna theme choose karein. 14 professional presets ya custom background, button color aur gradient strength set karein. Standard/free jobs par koi asar nahi hoga.</p>
                     </div>
                     {([
                       ['urgent', 'Urgent Jobs'],
@@ -1327,6 +1327,10 @@ export const LandingPageCustomizer: React.FC<LandingPageCustomizerProps> = ({
                           <option value="rose">Soft Rose</option>
                           <option value="lavender">Lavender</option>
                           <option value="graphite">Graphite Silver</option>
+                          <option value="sage_glow">Modern 11 — Sage Glow</option>
+                          <option value="mint_professional">Modern 12 — Mint Professional</option>
+                          <option value="pearl_emerald">Modern 13 — Pearl Emerald</option>
+                          <option value="arctic_slate">Modern 14 — Arctic Slate</option>
                           <option value="custom">Custom / Manual Colors</option>
                         </select>
                         {jobCardDesignForm.theme.paidTierThemes?.[tier] === 'custom' && (

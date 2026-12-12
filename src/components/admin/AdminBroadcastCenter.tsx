@@ -371,12 +371,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         api.communicationProviders.logs(50).catch(() => null),
         api.communicationProviders.getSmsPolicy().catch(() => null),
         api.communicationProviders.getSmsReport(14).catch(() => null),
-        api.communicationProviders.getSmsOptOuts(100).catch(() => null)
+        api.communicationProviders.getSmsOptOuts(100).catch(() => null),
+        api.communicationProviders.getPhoneOtpPolicy().catch(() => null)
       ]);
       if (logsResult?.success && Array.isArray(logsResult.logs)) setDeliveryLogs(logsResult.logs);
       if (policyResult?.success && policyResult.policy) setSmsPolicy({ enabled: policyResult.policy.enabled, dailyLimit: policyResult.policy.dailyLimit, perMinuteLimit: policyResult.policy.perMinuteLimit });
       if (reportResult?.success) setSmsReport(reportResult.report || null);
-      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);\n      if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
+      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);
+      if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
         setEmailProvider(res.config.emailProvider || 'smtp');

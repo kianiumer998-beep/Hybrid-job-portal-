@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { matchesAlert } from '../services/premiumJobAlertService';
+process.env.IS_TEST = 'true';
 
+async function run() {
+const { matchesAlert } = await import('../services/premiumJobAlertService');
 const accountantJob = {
   id: 'job-accountant-1',
   title: 'Senior Accountant',
@@ -37,3 +39,6 @@ assert.equal(matchesAlert({ country: 'UAE' }, accountantJob), false,
   'country mismatch is excluded');
 
 console.log('Premium job alert matching tests passed (10 assertions).');
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

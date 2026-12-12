@@ -471,7 +471,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     if (isPaidPriorityCard) {
       cardBgStyle = paidPalette.card;
-      if (tierBadgeText) tierBadgeStyle = paidPalette.badge;
+      if (tierBadgeText && paidPalettePreset !== 'vibrant') tierBadgeStyle = paidPalette.badge;
     }
 
     // Apply design theme overrides
@@ -611,7 +611,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     )}
                </div>
 
-               <div className={design.layout === 'editorial' ? 'mt-3 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-2 lg:mt-0 lg:min-w-[190px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0' : 'mt-3 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-2'}>
+               <div className={design.layout === 'editorial' ? 'mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-1.5 lg:mt-0 lg:min-w-[190px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0' : 'mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/50 pt-1.5'}>
                    <div className="flex items-center gap-2">
                         {design.visibility.urgentBadge && job.urgent && <Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />}
                         {design.visibility.featuredBadge && job.featured && <Sparkles className="w-3.5 h-3.5 text-purple-400" />}

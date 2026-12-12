@@ -457,6 +457,8 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const paidPalette = paidPalettePresets[paidPalettePreset] || paidPalettePresets.vibrant;
     const paidPaletteAccentColors: Record<string, string> = {
       vibrant: '#0f9f78', emerald: '#059669', gold: '#b88918', forest: '#27834a',
+      emerald_teal: '#10B981', royal_blue: '#3B82F6', amber_gold: '#F59E0B',
+      violet_purple: '#8B5CF6', electric_cyan: '#06B6D4', rose_crimson: '#F43F5E',
       ocean: '#0e879e', royal: '#7651b5', sunset: '#c66b35', rose: '#c45a76',
       lavender: '#8060b0', graphite: '#64748b', sage_glow: '#368653',
       mint_professional: '#258b78', pearl_emerald: '#16834f', arctic_slate: '#527286', site_background: '#0f9f78'
@@ -480,9 +482,10 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const paidSectionStyle = isPaidPriorityCard
       ? { backgroundColor: paidAccentSoft(paidAccentColor, 0.12), borderColor: paidAccentSoft(paidAccentColor, 0.42) }
       : undefined;
-    const paidMetaTextStyle = isPaidPriorityCard ? { color: '#334155' } : undefined;
+    const isDarkPaidPalette = ['emerald_teal','royal_blue','amber_gold','violet_purple','electric_cyan','rose_crimson'].includes(paidPalettePreset);
+    const paidMetaTextStyle = isPaidPriorityCard ? { color: isDarkPaidPalette ? '#94A3B8' : '#334155' } : undefined;
     const paidDeadlineStyle = isPaidPriorityCard
-      ? { color: deadlineRemaining === 'Deadline passed' ? '#be123c' : '#9a3412', fontWeight: 700 as const }
+      ? { color: deadlineRemaining === 'Deadline passed' ? '#F87171' : (isDarkPaidPalette ? '#CBD5E1' : '#9a3412'), fontWeight: 700 as const }
       : undefined;
     const paidStatusBadgeStyle = (tone: 'vip' | 'pinned' | 'featured' | 'urgent' | 'future' | 'override' | 'govt' | 'pdf' | 'news') => {
       const tones: Record<string, { backgroundColor: string; color: string; borderColor: string }> = {
@@ -496,6 +499,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
         pdf: { backgroundColor: '#e0e7ff', color: '#3730a3', borderColor: '#818cf8' },
         news: { backgroundColor: '#ffedd5', color: '#9a3412', borderColor: '#fdba74' }
       };
+      if (isDarkPaidPalette) return { backgroundColor: paidAccentSoft(paidAccentColor, 0.15), color: ({emerald_teal:'#34D399',royal_blue:'#60A5FA',amber_gold:'#FBBF24',violet_purple:'#A78BFA',electric_cyan:'#22D3EE',rose_crimson:'#FB7185'} as Record<string,string>)[paidPalettePreset], borderColor: paidAccentSoft(paidAccentColor, 0.4) };
       return isPaidPriorityCard ? tones[tone] : undefined;
     };
     const customPaidBg = (design.theme.paidTierCustomColors as any)?.[activeTier] || '#e8f5ed';
@@ -522,7 +526,13 @@ export const JobListings: React.FC<JobListingsProps> = ({
       mint_professional: { start: '#ffffff', middle: '#f1fbf8', end: '#e0f4ed', border: '#9dcfc0', text: '#173d35', muted: '#4b6962' },
       pearl_emerald: { start: '#ffffff', middle: '#f8fcf8', end: '#e9f5ec', border: '#8fc7a0', text: '#173b2b', muted: '#496957' },
       arctic_slate: { start: '#ffffff', middle: '#f7fafc', end: '#eaf1f6', border: '#b8c9d6', text: '#202f3c', muted: '#586a78' },
-      site_background: { start: 'transparent', middle: 'transparent', end: 'transparent', border: '#86c9a5', text: '#172033', muted: '#526174' }
+      site_background: { start: 'transparent', middle: 'transparent', end: 'transparent', border: '#86c9a5', text: '#172033', muted: '#526174' },
+      emerald_teal: { start: '#0D2622', middle: '#0D2622', end: '#101920', border: 'rgba(16, 185, 129, 0.35)', text: '#F8FAFC', muted: '#94A3B8' },
+      royal_blue: { start: '#0F1E36', middle: '#0F1E36', end: '#101920', border: 'rgba(59, 130, 246, 0.35)', text: '#F8FAFC', muted: '#94A3B8' },
+      amber_gold: { start: '#291D12', middle: '#291D12', end: '#101920', border: 'rgba(245, 158, 11, 0.35)', text: '#F8FAFC', muted: '#94A3B8' },
+      violet_purple: { start: '#1E1633', middle: '#1E1633', end: '#11151C', border: 'rgba(139, 92, 246, 0.35)', text: '#F8FAFC', muted: '#94A3B8' },
+      electric_cyan: { start: '#0D252C', middle: '#0D252C', end: '#11151C', border: 'rgba(6, 182, 212, 0.35)', text: '#F8FAFC', muted: '#94A3B8' },
+      rose_crimson: { start: '#2B131D', middle: '#2B131D', end: '#11151C', border: 'rgba(244, 63, 94, 0.35)', text: '#F8FAFC', muted: '#94A3B8' }
     };
     const paidSurface = paidPresetSurfaces[paidPalettePreset] || paidPresetSurfaces.vibrant;
     const paidCardInlineStyle = isPaidPriorityCard
@@ -548,11 +558,11 @@ export const JobListings: React.FC<JobListingsProps> = ({
     const paidMutedTextStyle = isPaidPriorityCard
       ? { color: paidPalettePreset === 'custom' ? paidAccentSoft(customPaidAccent, 0.82) : paidSurface.muted }
       : undefined;
-    const paidActionInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { borderColor: customPaidAccent, color: customAccentText }
+    const paidActionInlineStyle = isPaidPriorityCard && (paidPalettePreset === 'custom' || ['emerald_teal','royal_blue','amber_gold','violet_purple','electric_cyan','rose_crimson'].includes(paidPalettePreset))
+      ? { borderColor: paidPalettePreset === 'custom' ? customPaidAccent : paidAccentColor, color: paidPalettePreset === 'custom' ? customAccentText : '#E2E8F0', backgroundColor: paidPalettePreset === 'custom' ? undefined : 'rgba(30, 41, 59, 0.9)' }
       : undefined;
-    const paidApplyInlineStyle = isPaidPriorityCard && paidPalettePreset === 'custom'
-      ? { background: customPaidAccent, color: customAccentText, borderColor: customPaidAccent }
+    const paidApplyInlineStyle = isPaidPriorityCard && (paidPalettePreset === 'custom' || ['emerald_teal','royal_blue','amber_gold','violet_purple','electric_cyan','rose_crimson'].includes(paidPalettePreset))
+      ? { background: paidPalettePreset === 'custom' ? customPaidAccent : `linear-gradient(90deg, ${paidAccentColor}, ${({emerald_teal:'#059669',royal_blue:'#2563EB',amber_gold:'#D97706',violet_purple:'#7C3AED',electric_cyan:'#0891B2',rose_crimson:'#E11D48'} as Record<string,string>)[paidPalettePreset]})`, color: '#FFFFFF', borderColor: paidPalettePreset === 'custom' ? customPaidAccent : paidAccentColor }
       : undefined;
     const priorityActionTone = paidPalette.action;
     const priorityApplyTone = paidPalette.apply;

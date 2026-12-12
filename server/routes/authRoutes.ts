@@ -180,7 +180,7 @@ authRouter.post('/phone-otp/send', async (req: any, res) => {
     if (!phone || !/^\+[1-9][0-9]{7,14}$/.test(phone)) return res.status(400).json({ success: false, message: 'Enter a valid international phone number, e.g. +923001234567.' });
     const fingerprint = createRegistrationFingerprint(req.body?.registration || { phone }, otpSecret());
     const db = await getMongoDb();
-    const collection = db.collection('phone_otp_challenges');
+    const collection = db.collection<any>('phone_otp_challenges');
     await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
     const previous = await collection.find({ phone, registrationFingerprint: fingerprint, status: 'pending' }).sort({ createdAt: -1 }).limit(1).next();
     if (previous?.resendAfter && new Date(previous.resendAfter).getTime() > now) {
@@ -225,7 +225,7 @@ authRouter.post('/phone-otp/verify', async (req: any, res) => {
     const phone = normalizeSmsE164(req.body?.phone);
     if (!/^[a-f0-9]{48}$/.test(challengeId) || !/^\d{6}$/.test(code) || !phone) return res.status(400).json({ success: false, message: 'Verification details are invalid.' });
     const db = await getMongoDb();
-    const collection = db.collection('phone_otp_challenges');
+    const collection = db.collection<any>('phone_otp_challenges');
     const challenge = await collection.findOne({ _id: challengeId, phone, status: 'pending', expiresAt: { $gt: new Date() } });
     if (!challenge) return res.status(400).json({ success: false, message: 'Code expired or invalid. Request a new code.' });
     if (Number(challenge.attempts || 0) >= OTP_MAX_ATTEMPTS) {
@@ -239,7 +239,7 @@ authRouter.post('/phone-otp/verify', async (req: any, res) => {
       return res.status(400).json({ success: false, message: attempts >= OTP_MAX_ATTEMPTS ? 'Too many incorrect attempts. Request a new code.' : 'Incorrect verification code.' });
     }
     const registration = req.body?.registration || { phone };
-    const fingerprint = registrationFingerprint(registration);
+    const fingerprint = createRegistrationFingerprint(registration, otpSecret());
     if (fingerprint !== challenge.registrationFingerprint) return res.status(400).json({ success: false, message: 'Verification request does not match the registration details.' });
     const grant = crypto.randomBytes(32).toString('hex');
     const grantHash = hashPhoneVerificationToken(grant);
@@ -282,7 +282,7 @@ authRouter.post('/register', async (req, res) => {
       const grantHash = hashPhoneVerificationToken(verificationToken);
       const fingerprint = createRegistrationFingerprint({ name, email, password, phone, role, companyName }, otpSecret());
       const db = await getMongoDb();
-      const consumed = await db.collection('phone_otp_challenges').updateOne(
+      const consumed = await db.collection<any>('phone_otp_challenges').updateOne(
         { phone: normalizedPhone, registrationFingerprint: fingerprint, grantHash, status: 'verified', grantExpiresAt: { $gt: new Date() } },
         { $set: { status: 'consumed', consumedAt: new Date() }, $unset: { grantHash: '' } }
       );

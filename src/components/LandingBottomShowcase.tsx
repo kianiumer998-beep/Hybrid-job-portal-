@@ -18,7 +18,18 @@ interface LandingBottomShowcaseProps {
   onViewAllPlans: () => void;
 }
 
-const getItemAccent = (item: ActivatedCommercialItem) => {
+interface ItemAccentStyle {
+  border: string;
+  badge: string;
+  button: string;
+  icon: React.ReactNode;
+  cta: string;
+  card?: string;
+  accentBar?: string;
+  price?: string;
+}
+
+const getItemAccent = (item: ActivatedCommercialItem): ItemAccentStyle => {
   if (item.categoryId === 'ads_campaigns') {
     return {
       border: 'border-amber-500/30 hover:border-amber-400/70',

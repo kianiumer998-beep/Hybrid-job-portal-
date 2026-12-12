@@ -313,6 +313,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smsReport, setSmsReport] = useState<any>(null);
   const [smsOptOuts, setSmsOptOuts] = useState<any[]>([]);
   const [optOutPhone, setOptOutPhone] = useState('');
+  const [phoneOtpPolicy, setPhoneOtpPolicy] = useState<'required' | 'optional' | 'disabled'>('optional');
+  const [phoneOtpPolicySaving, setPhoneOtpPolicySaving] = useState(false);
+  const [phoneOtpPolicyNotice, setPhoneOtpPolicyNotice] = useState('');
 
   const handleSaveSmsPolicy = async () => {
     setSmsPolicySaving(true);
@@ -329,6 +332,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     } finally {
       setSmsPolicySaving(false);
     }
+  };
+
+  const handleSavePhoneOtpPolicy = async () => {
+    setPhoneOtpPolicySaving(true);
+    setPhoneOtpPolicyNotice('');
+    try {
+      const result = await api.communicationProviders.updatePhoneOtpPolicy(phoneOtpPolicy);
+      if (!result?.success) throw new Error(result?.message || 'Phone OTP policy could not be saved.');
+      setPhoneOtpPolicy(result.policy?.mode || phoneOtpPolicy);
+      setPhoneOtpPolicyNotice('Phone verification policy saved.');
+    } catch (error: any) {
+      setPhoneOtpPolicyNotice(error?.message || 'Could not save phone verification policy.');
+    } finally { setPhoneOtpPolicySaving(false); }
   };
 
   const handleSmsOptOutChange = async (active: boolean, phone = optOutPhone) => {
@@ -351,7 +367,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setProviderSaveError(null);
     try {
       const res = await api.communicationProviders.get();
-      const [logsResult, policyResult, reportResult, optOutResult] = await Promise.all([
+      const [logsResult, policyResult, reportResult, optOutResult, otpPolicyResult] = await Promise.all([
         api.communicationProviders.logs(50).catch(() => null),
         api.communicationProviders.getSmsPolicy().catch(() => null),
         api.communicationProviders.getSmsReport(14).catch(() => null),
@@ -360,7 +376,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (logsResult?.success && Array.isArray(logsResult.logs)) setDeliveryLogs(logsResult.logs);
       if (policyResult?.success && policyResult.policy) setSmsPolicy({ enabled: policyResult.policy.enabled, dailyLimit: policyResult.policy.dailyLimit, perMinuteLimit: policyResult.policy.perMinuteLimit });
       if (reportResult?.success) setSmsReport(reportResult.report || null);
-      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);
+      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);\n      if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
         setEmailProvider(res.config.emailProvider || 'smtp');
@@ -1876,6 +1892,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
             {smsOptOuts.length > 0 && <div className="max-h-24 overflow-y-auto space-y-1 text-[10px] text-slate-400">{smsOptOuts.slice(0, 20).map((row, index) => <div key={index} className="flex justify-between rounded bg-slate-950 px-2 py-1"><span>{row.phoneMasked} · {row.source}</span><span>{row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : ''}</span></div>)}</div>}
             <div className="text-[9px] text-slate-500">STOP/UNSUBSCRIBE keywords are processed only from Twilio-signed inbound webhooks. Configure the exact callback URL and set PUBLIC_API_URL to your backend origin.</div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-3">
+            <div><h4 className="text-xs font-black text-emerald-200">Registration Phone OTP Verification</h4><p className="mt-1 text-[10px] text-slate-400">Control whether new accounts must verify their phone number before registration.</p></div>
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <select value={phoneOtpPolicy} onChange={e => setPhoneOtpPolicy(e.target.value as 'required' | 'optional' | 'disabled')} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
+                <option value="optional">Optional — default; user may verify or skip</option>
+                <option value="required">Required — verify before registration</option>
+                <option value="disabled">Disabled — turn off phone OTP</option>
+              </select>
+              <button type="button" onClick={handleSavePhoneOtpPolicy} disabled={phoneOtpPolicySaving} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}</button>
+            </div>
+            {phoneOtpPolicyNotice && <p role="status" className="text-[10px] text-emerald-200">{phoneOtpPolicyNotice}</p>}
+            <p className="text-[9px] text-slate-500">Codes expire after 5 minutes; resend cooldown is 60 seconds; maximum 5 incorrect attempts per code. SMS global pause, daily cap and opt-out controls still apply.</p>
           </div>
 
           <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-3">

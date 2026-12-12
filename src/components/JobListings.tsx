@@ -423,8 +423,16 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     const isEarlyAccessJob = job.isEarlyAccess === true;
     const isPaidPriorityCard = activeTier !== 'standard' || (isPriorityCard && Boolean(job.isFutureJob));
-    const priorityActionTone = activeTier === 'urgent' ? 'border-rose-300/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35' : activeTier === 'pinned' ? 'border-blue-300/70 bg-blue-500/20 text-blue-100 hover:bg-blue-500/35' : activeTier === 'vip' ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35' : activeTier === 'future' || job.isFutureJob ? 'border-indigo-300/70 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35' : 'border-fuchsia-300/70 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/35';
-    const priorityApplyTone = activeTier === 'urgent' ? 'from-rose-400 to-orange-500 hover:from-rose-300 hover:to-orange-400' : activeTier === 'pinned' ? 'from-blue-400 to-cyan-500 hover:from-blue-300 hover:to-cyan-400' : activeTier === 'vip' ? 'from-amber-300 to-yellow-500 hover:from-amber-200 hover:to-yellow-400' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-400 to-cyan-500 hover:from-indigo-300 hover:to-cyan-400' : 'from-purple-400 to-fuchsia-500 hover:from-purple-300 hover:to-fuchsia-400';
+    const paidPalettePreset = design.theme.paidThemePreset || 'vibrant';
+    const paidPalette = paidPalettePreset === 'royal'
+      ? { card: 'bg-[#24183d] border-2 border-violet-300 shadow-xl shadow-violet-500/25 ring-1 ring-violet-300/20 hover:border-violet-200', badge: 'from-violet-500/35 to-amber-500/20 border-violet-300/70 text-violet-100', action: 'border-violet-300/70 bg-violet-500/25 text-violet-100 hover:bg-violet-500/40', apply: 'from-violet-400 to-amber-400 hover:from-violet-300 hover:to-amber-300' }
+      : paidPalettePreset === 'ocean'
+      ? { card: 'bg-[#123342] border-2 border-cyan-300 shadow-xl shadow-cyan-500/25 ring-1 ring-cyan-300/20 hover:border-cyan-200', badge: 'from-cyan-500/35 to-teal-500/20 border-cyan-300/70 text-cyan-100', action: 'border-cyan-300/70 bg-cyan-500/25 text-cyan-100 hover:bg-cyan-500/40', apply: 'from-cyan-400 to-teal-400 hover:from-cyan-300 hover:to-teal-300' }
+      : paidPalettePreset === 'warm'
+      ? { card: 'bg-[#3d2027] border-2 border-rose-300 shadow-xl shadow-rose-500/25 ring-1 ring-rose-300/20 hover:border-rose-200', badge: 'from-rose-500/35 to-amber-500/20 border-rose-300/70 text-rose-100', action: 'border-rose-300/70 bg-rose-500/25 text-rose-100 hover:bg-rose-500/40', apply: 'from-rose-400 to-amber-400 hover:from-rose-300 hover:to-amber-300' }
+      : { card: activeTier === 'urgent' ? 'bg-[#3b1925] border-2 border-rose-300 shadow-xl shadow-rose-500/25 ring-1 ring-rose-300/20' : activeTier === 'pinned' ? 'bg-[#172d49] border-2 border-blue-300 shadow-xl shadow-blue-500/25 ring-1 ring-blue-300/20' : activeTier === 'vip' ? 'bg-[#39290f] border-2 border-amber-300 shadow-xl shadow-amber-500/25 ring-1 ring-amber-300/20' : activeTier === 'future' || job.isFutureJob ? 'bg-[#20264b] border-2 border-indigo-300 shadow-xl shadow-indigo-500/25 ring-1 ring-indigo-300/20' : 'bg-[#301747] border-2 border-fuchsia-300 shadow-xl shadow-purple-500/25 ring-1 ring-fuchsia-300/20', badge: tierBadgeStyle, action: activeTier === 'urgent' ? 'border-rose-300/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35' : activeTier === 'pinned' ? 'border-blue-300/70 bg-blue-500/20 text-blue-100 hover:bg-blue-500/35' : activeTier === 'vip' ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35' : activeTier === 'future' || job.isFutureJob ? 'border-indigo-300/70 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35' : 'border-fuchsia-300/70 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/35', apply: activeTier === 'urgent' ? 'from-rose-400 to-orange-500 hover:from-rose-300 hover:to-orange-400' : activeTier === 'pinned' ? 'from-blue-400 to-cyan-500 hover:from-blue-300 hover:to-cyan-400' : activeTier === 'vip' ? 'from-amber-300 to-yellow-500 hover:from-amber-200 hover:to-yellow-400' : activeTier === 'future' || job.isFutureJob ? 'from-indigo-400 to-cyan-500 hover:from-indigo-300 hover:to-cyan-400' : 'from-purple-400 to-fuchsia-500 hover:from-purple-300 hover:to-fuchsia-400' };
+    const priorityActionTone = paidPalette.action;
+    const priorityApplyTone = paidPalette.apply;
     const earlyAccessCountdown = isEarlyAccessJob ? formatEarlyAccessCardCountdown(job.earlyAccessEndsAt, clockNow) : '';
 
     if (activeTier === 'vip' || job.priorityTier === 'vip_bundle') {
@@ -459,6 +467,11 @@ export const JobListings: React.FC<JobListingsProps> = ({
       }
     } else if (isEarlyAccessJob) {
       cardBgStyle = 'bg-gradient-to-b from-emerald-500/12 via-emerald-950/15 to-slate-900 border-2 border-emerald-500/50 shadow-lg shadow-emerald-500/10 hover:border-emerald-400';
+    }
+
+    if (isPaidPriorityCard) {
+      cardBgStyle = paidPalette.card;
+      if (tierBadgeText) tierBadgeStyle = paidPalette.badge;
     }
 
     // Apply design theme overrides
@@ -780,12 +793,12 @@ export const JobListings: React.FC<JobListingsProps> = ({
             </div>
           )}
           {design.visibility.description && description && (
-            <p className="text-xs text-slate-400 line-clamp-2 mb-2">
+            <p className="text-xs text-slate-400 leading-snug line-clamp-2 mb-1">
                 {shortDesc}
             </p>
           )}
           {design.visibility.tags && cleanTags.length > 0 && (
-             <div className="flex flex-wrap gap-1 mb-2">
+             <div className="flex flex-wrap gap-1 mb-1">
                  {cleanTags.slice(0, design.limits.maxTags || 4).map((tag, idx) => (
                      <span key={idx} className={`text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50`}>
                          {tag}
@@ -794,7 +807,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
              </div>
           )}
         </div>
-        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-white/20 bg-white/[0.035] -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-2 rounded-b-xl' : 'border-slate-800/80'}`}>
+        <div className={`pt-2 sm:pt-3 border-t flex items-center justify-between gap-1 sm:gap-2 ${isPaidPriorityCard ? 'border-white/20 bg-white/[0.035] -mx-2.5 sm:-mx-5 px-2.5 sm:px-5 pb-1.5 sm:pb-2 mt-1 rounded-b-xl' : 'border-slate-800/80'}`}>
           <div className="min-w-0 pr-1">
             {design.visibility.salary && (
                 <>

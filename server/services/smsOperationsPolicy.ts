@@ -1,5 +1,7 @@
 import { getMongoDb } from '../db/mongodb';
 
+let rateCounterTtlReady = false;
+
 export interface SmsOperationsPolicy {
   enabled: boolean;
   dailyLimit: number;
@@ -73,6 +75,10 @@ export async function setSmsOptOut(phone: unknown, source: string, active = true
 async function incrementWindow(key: string, limit: number): Promise<boolean> {
   const db = await getMongoDb();
   const coll = db.collection('sms_rate_counters');
+  if (!rateCounterTtlReady) {
+    await coll.createIndex({ createdAt: 1 }, { expireAfterSeconds: 45 * 24 * 60 * 60, name: 'ttl_sms_rate_counters_45d' });
+    rateCounterTtlReady = true;
+  }
   try {
     const result = await coll.findOneAndUpdate(
       { _id: key, count: { $lt: limit } } as any,
@@ -107,4 +113,26 @@ export async function releaseSmsRateSlot(reservation: SmsRateReservation): Promi
     { _id: { $in: [reservation.dayKey, reservation.minuteKey] } } as any,
     { $inc: { count: -1 } }
   );
+}
+
+export async function getSmsOperationsReport(days = 14): Promise<any> {
+  const db = await getMongoDb();
+  const safeDays = Math.max(1, Math.min(30, Math.floor(Number(days) || 14)));
+  const start = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [dailyUsage, queueRows, optOutCount, todayMinuteRows] = await Promise.all([
+    db.collection('sms_rate_counters').find({ _id: { $regex: '^day:' + start } } as any).sort({ _id: -1 }).limit(safeDays).toArray(),
+    db.collection('android_sms_queue').aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]).toArray().catch(() => []),
+    db.collection('sms_opt_outs').countDocuments({ active: true }),
+    db.collection('sms_rate_counters').find({ _id: { $regex: '^minute:' + new Date().toISOString().slice(0, 10) } } as any).toArray()
+  ]);
+  const queueCounts: Record<string, number> = {};
+  for (const row of queueRows) queueCounts[String(row._id || 'unknown')] = Number(row.count) || 0;
+  return {
+    generatedAt: new Date().toISOString(),
+    windowDays: safeDays,
+    dailyUsage: dailyUsage.map((row: any) => ({ date: String(row._id).replace(/^day:/, ''), accepted: Number(row.count) || 0 })),
+    todayAccepted: todayMinuteRows.reduce((sum: number, row: any) => sum + (Number(row.count) || 0), 0),
+    androidQueue: queueCounts,
+    activeOptOuts: optOutCount
+  };
 }

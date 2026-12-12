@@ -41,6 +41,39 @@ async function run() {
   assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: false }, now), false, 'admin can keep paid jobs in the regular public feed');
   assert.equal(isEarlyAccessJobLocked(paidUrgentJob, { ...config, includePaidJobs: true }, now), true, 'admin can include paid jobs in Early Access');
   assert.equal(getEarlyAccessReleaseAt(paidUrgentJob, { ...config, includePaidJobs: false }), null, 'excluded paid jobs have no Early Access release timer');
+  assert.equal(
+    isEarlyAccessJobLocked(paidUrgentJob, {
+      ...config,
+      includePaidJobs: false,
+      jobOverrides: [{ jobId: 'paid-urgent-1', enabled: true }]
+    }, now),
+    false,
+    'the paid-jobs OFF switch takes precedence over a manual per-job Early Access inclusion'
+  );
+  const paidCategories = [
+    { id: 'paid-featured', priorityTier: 'featured' },
+    { id: 'paid-pinned', priorityTier: 'featured_top' },
+    { id: 'paid-vip', priorityTier: 'vip_bundle' },
+    { id: 'paid-future', priorityTier: 'future_job' },
+    { id: 'paid-standard', paymentStatus: 'Paid', paymentTransactionId: 'tx-standard' }
+  ];
+  for (const paidJob of paidCategories) {
+    const candidate = {
+      ...paidUrgentJob,
+      ...paidJob,
+      createdAt: '2026-11-23T00:00:00.000Z'
+    };
+    assert.equal(
+      isEarlyAccessJobLocked(candidate, { ...config, includePaidJobs: false }, now),
+      false,
+      `paid category ${paidJob.id} remains in the regular feed when paid inclusion is OFF`
+    );
+    assert.equal(
+      isEarlyAccessJobLocked(candidate, { ...config, includePaidJobs: true }, now),
+      true,
+      `paid category ${paidJob.id} follows its source rule when paid inclusion is ON`
+    );
+  }
 
   const staggeredJob = { id: 's2', title: 'Later job', isScraped: true, createdAt: '2026-11-23T06:00:00.000Z' };
   assert.equal(getEarlyAccessReleaseAt(scraped, config), '2026-11-24T00:00:00.000Z', 'first job has its own 24-hour release timestamp');

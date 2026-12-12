@@ -471,7 +471,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
 
     if (isPaidPriorityCard) {
       cardBgStyle = paidPalette.card;
-      if (tierBadgeText && paidPalettePreset !== 'vibrant') tierBadgeStyle = paidPalette.badge;
+      if (tierBadgeText) tierBadgeStyle = paidPalette.badge;
     }
 
     // Apply design theme overrides
@@ -603,7 +603,7 @@ export const JobListings: React.FC<JobListingsProps> = ({
                     {design.visibility.tags && cleanTags.length > 0 && (
                        <div className="flex flex-wrap gap-1">
                            {cleanTags.slice(0, design.limits.maxTags || 3).map((tag, idx) => (
-                               <span key={idx} className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
+                               <span key={idx} className={`text-[9px] font-medium px-1.5 py-0.2 rounded ${isPaidPriorityCard ? 'bg-white/80 text-slate-700 border border-white' : 'bg-slate-800 text-slate-400'}`}>
                                    {tag}
                                </span>
                            ))}

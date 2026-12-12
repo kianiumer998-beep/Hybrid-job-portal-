@@ -141,7 +141,7 @@ export const AlertsAndSubscriptionsView: React.FC<AlertsAndSubscriptionsViewProp
   );
 
   const purchasedRenewalPackages = useMemo(
-    () => getPurchasedRenewablePackages(currentUser, catalogResult.eligiblePackages, isPlanExpired),
+    () => currentUser ? getPurchasedRenewablePackages(currentUser, catalogResult.eligiblePackages, isPlanExpired) : [],
     [currentUser, catalogResult.eligiblePackages, isPlanExpired]
   );
 

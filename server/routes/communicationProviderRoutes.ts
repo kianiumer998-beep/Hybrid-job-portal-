@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
-import { getSmsOperationsPolicy, getSmsOperationsReport, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
+import { getSmsOperationsPolicy, getSmsOperationsReport, listSmsOptOuts, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
 
 export const communicationProviderRouter = Router();
 const providerTestLastSentAt = new Map<string, number>();
@@ -44,6 +44,35 @@ communicationProviderRouter.get('/sms-policy/report', requireAdminPermission('se
     return res.json({ success: true, report: await getSmsOperationsReport(days) });
   } catch (error: any) {
     return res.status(503).json({ success: false, message: error?.message || 'Could not load SMS report.' });
+  }
+});
+
+communicationProviderRouter.get('/sms-policy/opt-outs', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, optOuts: await listSmsOptOuts(Number(req.query.limit || 100)) });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not load SMS opt-out records.' });
+  }
+});
+
+communicationProviderRouter.post('/sms-policy/opt-outs', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    if (typeof req.body?.active !== 'boolean') return res.status(400).json({ success: false, message: 'active must be true (opt out) or false (clear opt out).' });
+    const phone = String(req.body?.phone || '');
+    const saved = await setSmsOptOut(phone, 'admin-managed', req.body.active);
+    if (!saved) return res.status(400).json({ success: false, message: 'Enter a valid international phone number.' });
+    const digits = phone.replace(/[^0-9]/g, '');
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: req.body.active ? 'SMS Number Opted Out' : 'SMS Opt-out Cleared',
+      target: '***' + digits.slice(-4),
+      status: 'Success'
+    }, 'POST /api/settings/communication/providers/sms-policy/opt-outs');
+    return res.json({ success: true, active: req.body.active, message: req.body.active ? 'Number blocked from SMS delivery.' : 'Opt-out block cleared; account-level SMS preference still applies.' });
+  } catch (error: any) {
+    return res.status(503).json({ success: false, message: error?.message || 'Could not update SMS opt-out record.' });
   }
 });
 

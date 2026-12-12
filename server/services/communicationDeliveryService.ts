@@ -8,6 +8,7 @@ export interface DirectDeliveryResult {
   ok: boolean;
   provider: string;
   messageId?: string;
+  queued?: boolean;
   error?: string;
 }
 

@@ -6,6 +6,8 @@ on:
       - 'server/routes/broadcastRoutes.ts'
       - 'server/db/repositories/BroadcastRecipientRepository.ts'
       - 'server/services/smsConsentPolicy.ts'
+      - 'server/services/broadcastAudiencePolicy.ts'
+      - 'server/tests/broadcast_audience_policy_tests.ts'
       - 'server/tests/sms_consent_policy_tests.ts'
       - 'src/components/admin/AdminBroadcastCenter.tsx'
       - 'server/services/communicationDeliveryService.ts'

@@ -11,7 +11,7 @@ Set these environment variables on the backend service (Render or the active API
 
 The Super Admin can also configure the sending switch, daily cap and per-minute cap under **Admin → Broadcast Center → Providers → SMS Operations & Safety Controls**. Saved database policy values take precedence over the default numeric environment values; the emergency environment pause always wins.
 
-Rate counters are shared in MongoDB, so multiple backend instances use the same limits. Counters are retained for 45 days. A queued Android SMS consumes a rate slot when accepted into the gateway queue, not when the handset later reports its result.
+Rate counters are shared in MongoDB, so multiple backend instances use the same limits. Counters are retained for 45 days. A queued Android SMS consumes a rate slot when accepted into the gateway queue, not when the handset later reports its result. Manual Admin queue sends and manual retries use the same opt-out registry and SMS rate limits. The global SMS pause is checked again by the Android device poller, so already-queued messages remain held while the pause is active.
 
 ## Twilio STOP / START webhook
 

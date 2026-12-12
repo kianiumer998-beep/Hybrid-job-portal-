@@ -80,7 +80,7 @@ export interface JobCardDesignConfig {
     cardBgPreset: 'slate' | 'glass' | 'gradient';
     density: 'compact' | 'normal' | 'spacious';
     paidThemePreset?: 'vibrant' | 'royal' | 'ocean' | 'warm';
-    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'emerald' | 'gold' | 'forest' | 'ocean' | 'royal' | 'sunset' | 'rose' | 'lavender' | 'graphite' | 'sage_glow' | 'mint_professional' | 'pearl_emerald' | 'arctic_slate' | 'site_background' | 'custom'>>;
+    paidTierThemes?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', 'vibrant' | 'emerald' | 'gold' | 'forest' | 'ocean' | 'royal' | 'sunset' | 'rose' | 'lavender' | 'graphite' | 'sage_glow' | 'mint_professional' | 'pearl_emerald' | 'arctic_slate' | 'site_background' | 'emerald_teal' | 'royal_blue' | 'amber_gold' | 'violet_purple' | 'electric_cyan' | 'rose_crimson' | 'custom'>>;
     paidTierCustomColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
     paidTierAccentColors?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', string>>;
     paidTierGradientStrength?: Partial<Record<'urgent' | 'pinned' | 'featured' | 'vip' | 'future', number>>;

@@ -5589,7 +5589,7 @@ export default function App() {
           <>
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
-              <div className="space-y-6">
+              <div className="space-y-3 sm:space-y-4">
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
                 {(landingConfig.sections || [])
                   .filter((sec) => sec.isEnabled)
@@ -5811,7 +5811,7 @@ export default function App() {
                         activeFeedAdsForSync === 0 &&
                         feedSlotLimit > 0;
                       return (
-                        <div key="section-jobs-feed" id="jobs-section" className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+                        <div key="section-jobs-feed" id="jobs-section" className="scroll-mt-24 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-2.5 sm:space-y-4">
                           {renderMiniBarAt('before-job-feed')}
                           {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}

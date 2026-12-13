@@ -86,7 +86,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
   const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider'>('ALL');
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
@@ -1537,7 +1537,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             )}
 
             <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
-              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered'] as const).map((st) => (
+              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -1591,6 +1591,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
                         {item.failureReason ? (
                           <span className="text-rose-300">{item.failureReason}</span>
+                        ) : item.status === 'Queued' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (
@@ -1605,7 +1607,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </table>
               {!recipientHistory.length && (
                 <div className="text-xs text-slate-500 text-center py-5">
-                  No matching recipient records. Click &quot;Dispatch Pending&quot; to send through active gateways.
+                  No matching recipient records. Click &quot;Dispatch Pending&quot; to prepare provider delivery or manual WhatsApp links.
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 pt-2 text-[11px] text-slate-400">
@@ -2175,6 +2177,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                       <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>

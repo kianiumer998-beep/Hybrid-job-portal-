@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
+    "test:subscribed-members": "tsx server/tests/subscribed_member_policy_tests.ts",
     "test:subscription": "tsx server/tests/subscription_entitlements_tests.ts",
     "test:subscription-modal-filters": "tsx server/tests/subscription_modal_filters_tests.ts",
     "test:early-access": "tsx server/tests/early_access_policy_tests.ts",

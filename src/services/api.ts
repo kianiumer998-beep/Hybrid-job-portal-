@@ -1583,6 +1583,10 @@ export const api = {
       const qs = new URLSearchParams({ limit: String(limit) }).toString();
       return safeFetchJson<{ success: boolean; optOuts?: any[] }>(`${API_BASE}/settings/communication/providers/sms-policy/opt-outs?${qs}`, { headers: getAuthHeader() });
     },
+    async getAndroidSmsHistory(limit = 100, status = '') {
+      const qs = new URLSearchParams({ limit: String(limit), ...(status ? { status } : {}) }).toString();
+      return safeFetchJson<{ success: boolean; items?: Array<{ id: string; recipientMasked: string; messagePreview: string; status: string; attempts: number; error: string; createdAt?: string | null; completedAt?: string | null; scheduledAt?: string | null; lastRetryAt?: string | null; providerMessageId?: string }> ; message?: string }>(`${API_BASE}/android-sim-gateway/history?${qs}`, { headers: getAuthHeader() });
+    },
     async updateSmsOptOut(payload: { phone: string; active: boolean }) {
       return safeFetchJson<{ success: boolean; message?: string }>(`${API_BASE}/settings/communication/providers/sms-policy/opt-outs`, {
         method: 'POST', headers: getAuthHeader(), body: JSON.stringify(payload)

@@ -42,6 +42,35 @@ androidSimGatewayRouter.post('/device/heartbeat',async(req,res)=>{const a=await 
 androidSimGatewayRouter.get('/queue',requireAdminPermission('settings.manage'),async(req,res)=>{
  try{const {queue}=await store();const limit=Math.max(1,Math.min(100,Number(req.query.limit)||50));const items=await queue.find({}).sort({createdAt:-1}).limit(limit).project({to:1,message:1,status:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1}).toArray();res.setHeader('Cache-Control','no-store');res.json({success:true,items});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not read queue.'});}
 });
+/** Read-only, privacy-filtered SMS history. Queue documents are retained after completion. */
+androidSimGatewayRouter.get('/history',requireAdminPermission('settings.manage'),async(req,res)=>{
+ try{
+  const {queue}=await store();
+  const limit=Math.max(1,Math.min(200,Number(req.query.limit)||100));
+  const status=String(req.query.status||'').trim().toLowerCase();
+  const allowedStatuses=['queued','sending','sent','failed','cancelled'];
+  const filter=status&&allowedStatuses.includes(status)?{status}:{};
+  const rows=await queue.find(filter).sort({createdAt:-1}).limit(limit).project({
+   to:1,message:1,status:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
+  }).toArray();
+  const items=rows.map((row:any)=>({
+   id:String(row._id),
+   recipientMasked: (()=>{const digits=String(row.to||'').replace(/\\D/g,'');return digits.length>=4?'***'+digits.slice(-4):'***';})(),
+   messagePreview:String(row.message||'').replace(/\\b\\d{4,8}\\b/g,'••••').slice(0,120),
+   status:String(row.status||'unknown'),
+   attempts:Number(row.attempts)||0,
+   error:row.error?String(row.error).slice(0,240):'',
+   createdAt:row.createdAt||null,
+   completedAt:row.completedAt||null,
+   scheduledAt:row.scheduledAt||null,
+   lastRetryAt:row.lastRetryAt||null,
+   providerMessageId:row.providerMessageId?String(row.providerMessageId).slice(0,120):''
+  }));
+  res.setHeader('Cache-Control','private, no-store, no-cache, max-age=0, must-revalidate');
+  return res.json({success:true,items});
+ }catch(e:any){return res.status(503).json({success:false,message:e.message||'Could not read SMS delivery history.'});}
+});
+
 androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings.manage'),async(req,res)=>{
  let reservation:any=null;
  try{

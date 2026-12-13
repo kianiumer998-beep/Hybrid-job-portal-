@@ -369,8 +369,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setIsLoadingProviders(true);
     setProviderSaveError(null);
     try {
-      const res = await api.communicationProviders.get();
-      const [logsResult, policyResult, reportResult, optOutResult, otpPolicyResult] = await Promise.all([
+      const [res, logsResult, policyResult, reportResult, optOutResult, otpPolicyResult] = await Promise.all([
+        api.communicationProviders.get().catch(() => null),
         api.communicationProviders.logs(50).catch(() => null),
         api.communicationProviders.getSmsPolicy().catch(() => null),
         api.communicationProviders.getSmsReport(14).catch(() => null),
@@ -1880,7 +1880,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h3 className="text-base font-black text-white">Android SIM SMS Delivery History</h3><p className="mt-1 text-xs text-slate-400">Completed messages remain visible here after leaving the active queue. Phone numbers and OTP-like digit sequences are masked.</p></div>
-            <button type="button" onClick={() => setActiveTab('sms-history')} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-white">Refresh History</button>
+            <button type="button" onClick={async () => { setAndroidSmsHistoryLoading(true); setAndroidSmsHistoryError(''); try { const result: any = await api.communicationProviders.getAndroidSmsHistory(100); if (!result?.success) throw new Error(result?.message || 'Could not load SMS history.'); setAndroidSmsHistory(Array.isArray(result.items) ? result.items : []); } catch (error: any) { setAndroidSmsHistoryError(error?.message || 'SMS history could not be loaded.'); } finally { setAndroidSmsHistoryLoading(false); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-white">Refresh History</button>
           </div>
           {androidSmsHistoryError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{androidSmsHistoryError}</p>}
           {androidSmsHistoryLoading ? <p className="py-6 text-center text-xs text-slate-400">Loading SMS history…</p> :

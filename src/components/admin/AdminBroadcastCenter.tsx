@@ -2175,8 +2175,17 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
+
+                  {whatsappProvider === 'android-assisted' && (
+                    <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
+                      <div className="font-bold text-sky-200">Android Assisted Mode</div>
+                      <p className="text-xs leading-relaxed text-slate-300">Broadcast dispatch sirf individual WhatsApp compose links queue karega. Android phone par har recipient ka WhatsApp chat open karein, message review karein aur Send khud manually press karein. Server background mein message send nahi karta. Link open hona delivery ya Send confirmation ka proof nahi hai.</p>
+                      <p className="text-[11px] text-sky-200/90">Best use: admin is page ko Android phone par open kare. Recipient consent aur opt-out requests ka khayal rakhein.</p>
+                    </div>
+                  )}
 
                   {whatsappProvider === 'qr-gateway' && (
                     <div className="sm:col-span-2 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-3">

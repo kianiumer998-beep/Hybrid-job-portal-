@@ -51,12 +51,12 @@ androidSimGatewayRouter.get('/history',requireAdminPermission('settings.manage')
   const allowedStatuses=['queued','sending','sent','failed','cancelled'];
   const filter=status&&allowedStatuses.includes(status)?{status}:{};
   const rows=await queue.find(filter).sort({createdAt:-1}).limit(limit).project({
-   to:1,message:1,status:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
+   to:1,message:1,messageEncrypted:1,status:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
   }).toArray();
   const items=rows.map((row:any)=>({
    id:String(row._id),
    recipientMasked: (()=>{const digits=String(row.to||'').replace(/\\D/g,'');return digits.length>=4?'***'+digits.slice(-4):'***';})(),
-   messagePreview:String(row.message||'').replace(/\\b\\d{4,8}\\b/g,'••••').slice(0,120),
+   messagePreview:row.messageEncrypted?'Sensitive message — content hidden':String(row.message||'').replace(/\\b\\d{4,8}\\b/g,'••••').slice(0,120),
    status:String(row.status||'unknown'),
    attempts:Number(row.attempts)||0,
    error:row.error?String(row.error).slice(0,240):'',

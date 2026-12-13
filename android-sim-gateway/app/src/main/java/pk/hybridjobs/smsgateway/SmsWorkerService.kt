@@ -15,7 +15,7 @@ class SmsWorkerService:Service(){
   val id="hybrid_sms";if(android.os.Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"SMS Gateway",NotificationManager.IMPORTANCE_LOW))
   val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
   startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connected to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
-  if(wakeLock==null){wakeLock=(getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,\"HybridSmsGateway:Worker\").apply{setReferenceCounted(false)}}
+  if(wakeLock==null){wakeLock=(getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"HybridSmsGateway:Worker").apply{setReferenceCounted(false)}}
   if(wakeLock?.isHeld!=true)wakeLock?.acquire()
   if(!running){running=true;Thread{poll()}.start()};return START_STICKY
  }

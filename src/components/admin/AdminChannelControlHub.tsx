@@ -2079,6 +2079,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                       >
                         <option value="meta-cloud">Meta WhatsApp Cloud API</option>
                         <option value="twilio">Twilio WhatsApp</option>
+                        <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       </select>
                     </div>
                     <div>

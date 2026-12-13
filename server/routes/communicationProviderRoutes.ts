@@ -198,7 +198,7 @@ communicationProviderRouter.put('/', requireAdminPermission('settings.manage'), 
       });
     }
 
-    if (body.whatsappProvider && !['meta-cloud', 'twilio'].includes(body.whatsappProvider)) {
+    if (body.whatsappProvider && !['meta-cloud', 'twilio', 'qr-gateway'].includes(body.whatsappProvider)) {
       return res.status(400).json({
         success: false,
         message: 'Validation Error: whatsappProvider must be one of "meta-cloud" or "twilio".'

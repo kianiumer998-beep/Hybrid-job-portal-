@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
+import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
 import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
@@ -85,7 +86,11 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   const whatsappProvider = config.whatsappProvider || 'meta-cloud';
   let whatsappReady = false;
   let whatsappReason: string | undefined;
-  if (whatsappProvider === 'meta-cloud') {
+  if (whatsappProvider === 'qr-gateway') {
+    const qrStatus = getWhatsAppQrGatewayStatus();
+    whatsappReady = qrStatus.status === 'connected';
+    if (!whatsappReady) whatsappReason = qrStatus.lastError || 'Scan the QR code from WhatsApp Gateway Settings.';
+  } else if (whatsappProvider === 'meta-cloud') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
     if (!token) whatsappReason = 'Meta Cloud API token missing';
     else if (!config.whatsappPhoneNumberId) whatsappReason = 'WhatsApp Phone Number ID missing';
@@ -221,6 +226,17 @@ export async function deliverChannelMessageWithDetails(
       const rate = await reserveSmsRateSlot();
       if (rate.ok === false) return { ok: false, provider: 'sms-policy', error: rate.reason };
       smsRateReservation = rate.reservation;
+    }
+
+    if (channel === 'whatsapp' && config.whatsappProvider === 'qr-gateway') {
+      const qrStatus = getWhatsAppQrGatewayStatus();
+      if (qrStatus.status !== 'connected') return { ok: false, provider: 'qr-gateway', error: 'WhatsApp QR gateway is not connected. Scan the QR code in Gateway Settings.' };
+      try {
+        const sent = await sendWhatsAppViaQr(rawPhone, message);
+        return { ok: true, provider: 'qr-gateway', messageId: sent.messageId };
+      } catch (error: any) {
+        return { ok: false, provider: 'qr-gateway', error: String(error?.message || 'WhatsApp QR delivery failed.').slice(0, 220) };
+      }
     }
 
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {

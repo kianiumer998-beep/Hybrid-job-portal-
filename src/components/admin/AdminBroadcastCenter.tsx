@@ -281,6 +281,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
   const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [qrGatewayStatus, setQrGatewayStatus] = useState<any>({ status: 'disconnected' });
+  const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
+  const [qrGatewayNotice, setQrGatewayNotice] = useState('');
+
+  const refreshQrGatewayStatus = async () => {
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/status', { credentials: 'include', cache: 'no-store' });
+      const data = await response.json();
+      if (response.ok && data.success) setQrGatewayStatus(data);
+    } catch { /* status will be retried when settings are opened */ }
+  };
+
+  const runQrGatewayAction = async (action: 'start' | 'disconnect', clearSession = false) => {
+    setQrGatewayBusy(true);
+    setQrGatewayNotice('');
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/' + action, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearSession })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'WhatsApp QR action failed.');
+      setQrGatewayStatus(data);
+      setQrGatewayNotice(action === 'start' ? 'Gateway started. Scan the QR code with WhatsApp > Linked devices.' : 'WhatsApp gateway disconnected.');
+    } catch (error: any) {
+      setQrGatewayNotice(error?.message || 'Could not update WhatsApp QR gateway.');
+      await refreshQrGatewayStatus();
+    } finally { setQrGatewayBusy(false); }
+  };
+
+  useEffect(() => {
+    if (whatsappProvider !== 'qr-gateway') return;
+    void refreshQrGatewayStatus();
+    const timer = window.setInterval(() => { void refreshQrGatewayStatus(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [whatsappProvider]);
+
   const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
@@ -2137,9 +2174,29 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     >
                       <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
+                      <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'qr-gateway' && (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-amber-200">QR-Based WhatsApp Session</div>
+                          <div className="text-[11px] text-slate-400">Status: {String(qrGatewayStatus.status || 'disconnected').replace('_', ' ').toUpperCase()}{qrGatewayStatus.connectedNumber ? ' · +' + qrGatewayStatus.connectedNumber : ''}</div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('start')} className="px-3 py-2 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-50">{qrGatewayBusy ? 'Please wait…' : 'Start / Get QR'}</button>
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('disconnect')} className="px-3 py-2 rounded-lg bg-slate-800 text-white font-bold disabled:opacity-50">Disconnect</button>
+                        </div>
+                      </div>
+                      {qrGatewayStatus.qrDataUrl && <img src={qrGatewayStatus.qrDataUrl} alt="WhatsApp QR pairing code" className="w-56 h-56 bg-white p-2 rounded-xl mx-auto" />}
+                      {qrGatewayNotice && <p className="text-xs text-slate-200">{qrGatewayNotice}</p>}
+                      {qrGatewayStatus.lastError && <p className="text-xs text-rose-300">{qrGatewayStatus.lastError}</p>}
+                      <p className="text-[11px] leading-relaxed text-amber-200/90">Risk notice: QR mode uses an unofficial WhatsApp Web connection, not the official WhatsApp Business API. WhatsApp may restrict or block the linked account. Use a dedicated account; never pair a personal or critical business account. Keep broadcasts consent-based and respect opt-outs. QR mode requires the backend process to remain running. Session encryption needs an existing JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY of at least 32 characters.</p>
+                      <button type="button" disabled={qrGatewayBusy} onClick={() => { if (window.confirm('This will log out the linked WhatsApp account and permanently clear its saved pairing session. Continue?')) void runQrGatewayAction('disconnect', true); }} className="text-xs text-rose-300 underline disabled:opacity-40">Clear saved pairing session</button>
+                    </div>
+                  )}
                   <div>
                     <label className="block font-bold text-slate-300 mb-1">WhatsApp Phone Number ID</label>
                     <input

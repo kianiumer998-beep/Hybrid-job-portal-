@@ -6,7 +6,7 @@ const COLLECTION_NAME = 'system_settings';
 const DOC_KEY = 'communication_provider_config';
 
 export type EmailProviderType = 'smtp' | 'sendgrid' | 'resend';
-export type WhatsAppProviderType = 'meta-cloud' | 'twilio';
+export type WhatsAppProviderType = 'meta-cloud' | 'twilio' | 'qr-gateway';
 export type SmsProviderType = 'disabled' | 'twilio';
 
 export interface EncryptedSecretEnvelope {

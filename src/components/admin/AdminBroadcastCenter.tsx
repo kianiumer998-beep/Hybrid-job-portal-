@@ -50,7 +50,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;

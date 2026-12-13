@@ -90,6 +90,9 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
     const qrStatus = getWhatsAppQrGatewayStatus();
     whatsappReady = qrStatus.status === 'connected';
     if (!whatsappReady) whatsappReason = qrStatus.lastError || 'Scan the QR code from WhatsApp Gateway Settings.';
+  } else if (whatsappProvider === 'android-assisted') {
+    whatsappReady = true;
+    whatsappReason = 'Manual mode: dispatch creates WhatsApp links; an admin must open each link on an Android phone and tap Send.';
   } else if (whatsappProvider === 'meta-cloud') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
     if (!token) whatsappReason = 'Meta Cloud API token missing';
@@ -237,6 +240,14 @@ export async function deliverChannelMessageWithDetails(
       } catch (error: any) {
         return { ok: false, provider: 'qr-gateway', error: String(error?.message || 'WhatsApp QR delivery failed.').slice(0, 220) };
       }
+    }
+
+    if (channel === 'whatsapp' && config.whatsappProvider === 'android-assisted') {
+      // Never send from the server in assisted mode. Return a WhatsApp deep link for a human to review and tap Send on the Android device.
+      const digits = rawPhone.replace(/[^0-9]/g, '');
+      if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message).slice(0, 4000));
+      return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
     }
 
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {

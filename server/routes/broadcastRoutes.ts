@@ -4,6 +4,7 @@ import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
+import { isUserActiveSubscribedMember } from '../services/subscribedMemberPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
@@ -42,7 +43,7 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
     case 'Overseas / Gulf Candidates':
       return Boolean(user?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(user.address));
     case 'Subscribed Members':
-      return false;
+      return isUserActiveSubscribedMember(user);
     default:
       return true;
   }
@@ -50,7 +51,12 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
   if (targetAudience === 'Subscribed Members') {
-    return sub?.status === 'Active' || sub?.status === 'Expiring Soon';
+    const statusIsActive = sub?.status === 'Active' || sub?.status === 'Expiring Soon';
+    const expiryValue = sub?.expiryDate || sub?.subscriptionExpiresAt || sub?.expiresAt;
+    if (!statusIsActive) return false;
+    if (!expiryValue) return true;
+    const expiry = new Date(String(expiryValue));
+    return Number.isFinite(expiry.getTime()) && expiry.getTime() > Date.now();
   }
   if (targetAudience === 'All Users') return true;
   if (targetAudience === 'Unpaid / Expired Users') {

@@ -365,6 +365,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let sentCount = 0;
     let failedCount = 0;
     let skippedCount = 0;
+    let queuedCount = 0;
 
     for (const row of channelQueue) {
       const person = personById.get(row.subscriberId);
@@ -408,7 +409,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         failureReason: result.error
       });
 
-      if (result.queued) { /* Android SIM gateway owns delivery/retry from this point. */ }
+      if (result.queued) queuedCount++;
       else if (result.ok) sentCount++;
       else if (result.provider === 'consent') skippedCount++;
       else failedCount++;
@@ -435,6 +436,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       sentCount,
       failedCount,
       skippedCount,
+      queuedCount,
       activeChannels,
       readiness,
       summary,
@@ -444,7 +446,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       message:
         channelQueue.length === 0
           ? 'No eligible pending or failed recipients matched active channels and audience.'
-          : `Dispatch finished: ${sentCount} sent, ${failedCount} failed across ${activeChannels.join(', ')}.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);

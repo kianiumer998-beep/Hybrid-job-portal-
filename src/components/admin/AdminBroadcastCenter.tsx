@@ -2178,7 +2178,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
-                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
 

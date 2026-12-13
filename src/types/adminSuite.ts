@@ -78,7 +78,7 @@ export interface BroadcastCampaign {
 }
 
 export type EmailProviderType = 'smtp' | 'sendgrid' | 'resend';
-export type WhatsAppProviderType = 'meta-cloud' | 'twilio' | 'qr-gateway';
+export type WhatsAppProviderType = 'meta-cloud' | 'twilio' | 'qr-gateway' | 'android-assisted';
 export type SmsProviderType = 'disabled' | 'twilio';
 
 export interface CommunicationProviderConfig {

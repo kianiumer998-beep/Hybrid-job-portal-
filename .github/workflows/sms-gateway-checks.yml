@@ -20,6 +20,11 @@ on:
       - 'server/tests/sms_consent_policy_tests.ts'
       - 'src/components/admin/AdminBroadcastCenter.tsx'
       - 'server/services/communicationDeliveryService.ts'
+      - 'server/services/whatsappQrGateway.ts'
+      - 'server/routes/whatsappQrGatewayRoutes.ts'
+      - 'server/tests/whatsapp_qr_gateway_tests.ts'
+      - 'server/db/repositories/CommunicationProviderRepository.ts'
+      - 'src/types/adminSuite.ts'
       - 'server/services/premiumJobAlertService.ts'
       - 'src/components/admin/AdminChannelControlHub.tsx'
       - 'server.ts'
@@ -40,6 +45,7 @@ jobs:
       - run: npm install --no-package-lock --no-audit --no-fund
       - run: npm run lint
       - run: npm run test:sms-gateway
+      - run: npm run test:whatsapp-qr
       - run: npm run test:portal-regression
       - run: npm run test:subscription
       - run: npm run build

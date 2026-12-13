@@ -47,7 +47,7 @@ import { AdminMasterRuleEngine } from './AdminMasterRuleEngine';
 
 export type AdminChannelKey = 'whatsapp' | 'email' | 'sms' | 'combined';
 type SingleChannelKey = 'whatsapp' | 'email' | 'sms';
-type ChannelSubTab = 'pricing' | 'broadcast' | 'widget' | 'gateway' | 'rule-engine';
+type ChannelSubTab = 'pricing' | 'broadcast' | 'widget' | 'gateway' | 'rule-engine' | 'phone-otp' | 'sms-history';
 
 interface AdminChannelControlHubProps {
   activeChannel: AdminChannelKey;
@@ -825,7 +825,9 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     ? [
         { id: 'rule-engine', label: '⚡ Master Expiry & Usage Rule Engine' },
         { id: 'broadcast', label: '📣 Broadcast & Multi-Channel Center' },
-        { id: 'gateway', label: '🔌 Channel Gateways & Delivery Logs' }
+        { id: 'gateway', label: '🔌 Channel Gateways & Delivery Logs' },
+        { id: 'phone-otp', label: '🔐 Registration Phone OTP' },
+        { id: 'sms-history', label: '📜 Android SMS History' }
       ]
     : [
         {
@@ -834,7 +836,8 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
         },
         { id: 'broadcast', label: 'Broadcast Center' },
         ...(activeChannel === 'whatsapp' ? [{ id: 'widget' as const, label: 'Chat Widget' }] : []),
-        { id: 'gateway', label: 'Gateway & Logs' }
+        { id: 'gateway', label: 'Gateway & Logs' },
+        ...(activeChannel === 'sms' ? [{ id: 'phone-otp' as const, label: 'Registration Phone OTP' }, { id: 'sms-history' as const, label: 'Android SMS History' }] : [])
       ];
 
   const openEmbeddedBroadcast = (tab: 'compose' | 'history') => {
@@ -1732,6 +1735,52 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
           hideProvidersTab
           lockedChannel={activeChannel === 'combined' ? undefined : channelLabelCaps}
           initialTab={broadcastInitialTab}
+          campaigns={broadcastCampaigns}
+          users={users}
+          subscribers={subscribers}
+          jobs={jobs}
+          ads={ads}
+          commConfig={commConfig}
+          featureFlags={featureFlags}
+          isLoading={isBroadcastLoading}
+          loadError={broadcastLoadError}
+          migrationError={broadcastMigrationError}
+          onSendCampaign={onSendBroadcastCampaign}
+          onCampaignUpdated={onCampaignUpdated}
+          onRefreshCampaigns={onRefreshBroadcastCampaigns}
+          onUpdateCommConfig={onUpdateCommConfig}
+        />
+      )}
+
+      {/* SUB-TAB: REGISTRATION PHONE OTP — surfaced at the Control Hub level */}
+      {subTab === 'phone-otp' && (
+        <AdminBroadcastCenter
+          embedded
+          hideProvidersTab
+          initialTab="phone-otp"
+          campaigns={broadcastCampaigns}
+          users={users}
+          subscribers={subscribers}
+          jobs={jobs}
+          ads={ads}
+          commConfig={commConfig}
+          featureFlags={featureFlags}
+          isLoading={isBroadcastLoading}
+          loadError={broadcastLoadError}
+          migrationError={broadcastMigrationError}
+          onSendCampaign={onSendBroadcastCampaign}
+          onCampaignUpdated={onCampaignUpdated}
+          onRefreshCampaigns={onRefreshBroadcastCampaigns}
+          onUpdateCommConfig={onUpdateCommConfig}
+        />
+      )}
+
+      {/* SUB-TAB: ANDROID SIM SMS DELIVERY HISTORY */}
+      {subTab === 'sms-history' && (
+        <AdminBroadcastCenter
+          embedded
+          hideProvidersTab
+          initialTab="sms-history"
           campaigns={broadcastCampaigns}
           users={users}
           subscribers={subscribers}

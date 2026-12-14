@@ -30,34 +30,11 @@ function maskPhone(phone: string): string {
 }
 
 function matchesAudienceUser(user: any, targetAudience: string): boolean {
-  const role = String(user?.role || '').toLowerCase();
-  switch (targetAudience) {
-    case 'Job Seekers Only':
-      return !role.includes('employer') && !user?.companyName;
-    case 'Employers / Posters':
-      return role.includes('employer') || Boolean(user?.companyName);
-    case 'Unpaid / Expired Users':
-      return user?.plan === 'Free' || user?.membershipStatus === 'Expired';
-    case 'Government Job Seekers':
-      return Array.isArray(user?.skills) && user.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
-    case 'Overseas / Gulf Candidates':
-      return Boolean(user?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(user.address));
-    case 'Subscribed Members':
-      return matchesSubscribedMemberAudience(user, 'user');
-    default:
-      return true;
-  }
+  return matchesBroadcastTargetAudience(user, targetAudience, 'user');
 }
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
-  if (targetAudience === 'Subscribed Members') {
-    return matchesSubscribedMemberAudience(sub, 'subscriber');
-  }
-  if (targetAudience === 'All Users') return true;
-  if (targetAudience === 'Unpaid / Expired Users') {
-    return sub?.status === 'Expired' || sub?.status === 'Pending';
-  }
-  return false;
+  return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
 }
 
 // GET /api/broadcasts/channel-readiness - Check flags + encrypted provider gateway configuration

@@ -31,6 +31,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/sms-gateway-checks.yml'
+  pull_request:
+    branches:
+      - 'fix/sms-audience-membership-and-delivery-status-2026-12-14'
   workflow_dispatch:
 permissions:
   contents: read

@@ -515,7 +515,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         )}
       </div>
 
-      {/* STEP 1: ONE-CLICK AUTOMATION PRESETS (ایزی ٹو یوز اٹومیٹک پروفائل) */}
+      {/* STEP 1: ONE-CLICK AUTOMATION PRESETS */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
@@ -550,7 +550,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 20%, 30%, 50%, 80%, 100% + Repeat every 10% usage + In-App, WhatsApp &amp; Email.
               </p>
             </div>
-            <span className="mt-2 text-[9px] font-bold text-amber-300">خودکار بہترین سیٹنگ</span>
+            <span className="mt-2 text-[9px] font-bold text-amber-300">Recommended preset</span>
           </button>
 
           {/* Profile: High Urgency */}
@@ -630,7 +630,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         </div>
       </div>
 
-      {/* STEP 2: MONITORED COMMERCIAL SCOPES (مانیٹر سکوپ: واٹس ایپ، ای میل، ایس ایم ایس، سی وی، جابز، ارجنٹ جابز، پی ایل سی، ایس آئی سی) */}
+      {/* STEP 2: MONITORED COMMERCIAL SCOPES */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
@@ -775,7 +775,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Briefcase className="w-4 h-4 text-teal-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">Job Posting Packages</span>
-                <span className="text-[10px] text-slate-400 block truncate">جاب پوسٹنگ کوٹہ و سٹینڈرڈ پیکجز</span>
+                <span className="text-[10px] text-slate-400 block truncate">Job posting quota and standard packages</span>
               </div>
             </div>
             <input
@@ -799,7 +799,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Flame className="w-4 h-4 text-rose-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">Urgent &amp; Featured Jobs</span>
-                <span className="text-[10px] text-slate-400 block truncate">ارجنٹ اور فیچرڈ جاب ٹیگز</span>
+                <span className="text-[10px] text-slate-400 block truncate">Urgent and featured job listings</span>
               </div>
             </div>
             <input
@@ -823,7 +823,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Megaphone className="w-4 h-4 text-orange-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">PLC &amp; SIC Ad Campaigns</span>
-                <span className="text-[10px] text-slate-400 block truncate">پی ایل سی اور ایس آئی سی ایڈ کمپینز</span>
+                <span className="text-[10px] text-slate-400 block truncate">PLC and SIC ad campaigns</span>
               </div>
             </div>
             <input
@@ -847,7 +847,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Zap className="w-4 h-4 text-yellow-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">Early Access Job Pass</span>
-                <span className="text-[10px] text-slate-400 block truncate">ارلی ایکسس جاب پاس (24 گھنٹے قبل)</span>
+                <span className="text-[10px] text-slate-400 block truncate">Early Access job pass (24 hours early)</span>
               </div>
             </div>
             <input
@@ -871,7 +871,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <ShieldCheck className="w-4 h-4 text-violet-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">Employer Subscriptions</span>
-                <span className="text-[10px] text-slate-400 block truncate">مین ایمپلائر رکنیت و سبسکرپشنز</span>
+                <span className="text-[10px] text-slate-400 block truncate">Employer memberships and subscriptions</span>
               </div>
             </div>
             <input
@@ -985,15 +985,15 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         {/* Repeat Follow-Up Cadence */}
         <div className="space-y-1.5 pt-2 border-t border-slate-800">
           <label className="text-[11px] font-bold text-slate-300">
-            Repeat Cadence (فالو اپ نوٹیفیکیشن کتنے وقفے بعد دوبارہ بھیجی جائے):
+            Repeat interval (when follow-up reminders should be sent again):
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs">
             {[
-              { id: 'none', label: 'No Repeat (Once)', desc: 'صرف مائل سٹون پر' },
-              { id: 'percent-5', label: 'Every 5% Usage', desc: 'ہر 5 فیصد پر' },
-              { id: 'percent-10', label: 'Every 10% Usage', desc: 'ہر 10 فیصد پر' },
-              { id: 'days-2', label: 'Every 2 Days', desc: 'ہر 2 دن بعد' },
-              { id: 'days-3', label: 'Every 3 Days', desc: 'ہر 3 دن بعد' }
+              { id: 'none', label: 'No Repeat (Once)', desc: 'Only at selected milestones' },
+              { id: 'percent-5', label: 'Every 5% Usage', desc: 'After every additional 5% usage' },
+              { id: 'percent-10', label: 'Every 10% Usage', desc: 'After every additional 10% usage' },
+              { id: 'days-2', label: 'Every 2 Days', desc: 'Every 2 days' },
+              { id: 'days-3', label: 'Every 3 Days', desc: 'Every 3 days' }
             ].map((item) => {
               const isSelected = repeatMode === item.id;
               return (
@@ -1020,7 +1020,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         </div>
       </div>
 
-      {/* STEP 4: MULTI-CHANNEL SELECTION (صرف سلیکٹ کرنے پر اس کے آپشنز نظر آئیں گے) */}
+      {/* STEP 4: MULTI-CHANNEL SELECTION */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex items-center justify-between border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
@@ -1053,7 +1053,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 <Bell className={`w-4 h-4 ${inAppEnabled ? 'text-amber-400' : 'text-slate-500'}`} />
                 <div>
                   <span className="text-xs font-bold text-white block">In-App Dashboard Alerts</span>
-                  <span className="text-[10px] text-slate-400 block">پورٹل گھنٹی نوٹیفیکیشن</span>
+                  <span className="text-[10px] text-slate-400 block">In-app notification</span>
                 </div>
               </div>
               <button
@@ -1109,7 +1109,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 <MessageCircle className={`w-4 h-4 ${whatsappEnabled ? 'text-emerald-400' : 'text-slate-500'}`} />
                 <div>
                   <span className="text-xs font-bold text-white block">WhatsApp Automated Message</span>
-                  <span className="text-[10px] text-slate-400 block">واٹس ایپ کلاؤڈ یا ٹویلیو الرٹس</span>
+                  <span className="text-[10px] text-slate-400 block">WhatsApp Cloud API or Twilio</span>
                 </div>
               </div>
               <button
@@ -1165,7 +1165,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 <Mail className={`w-4 h-4 ${emailEnabled ? 'text-sky-400' : 'text-slate-500'}`} />
                 <div>
                   <span className="text-xs font-bold text-white block">Email Direct Notifications</span>
-                  <span className="text-[10px] text-slate-400 block">ای میل ان باکس الرٹ (SMTP / SendGrid / Resend)</span>
+                  <span className="text-[10px] text-slate-400 block">Email inbox alert (SMTP / SendGrid / Resend)</span>
                 </div>
               </div>
               <button
@@ -1221,7 +1221,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 <Smartphone className={`w-4 h-4 ${smsEnabled ? 'text-indigo-400' : 'text-slate-500'}`} />
                 <div>
                   <span className="text-xs font-bold text-white block">Direct SMS Blast</span>
-                  <span className="text-[10px] text-slate-400 block">براہِ راست موبائل ایس ایم ایس الرٹ</span>
+                  <span className="text-[10px] text-slate-400 block">Direct mobile SMS alert</span>
                 </div>
               </div>
               <button
@@ -1266,7 +1266,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         </div>
       </div>
 
-      {/* STEP 5: COLLAPSIBLE TEMPLATE & TOKENS (صرف ضرورت پڑنے پر کھولیں تاکہ پیج بوجھل نہ ہو) */}
+      {/* STEP 5: COLLAPSIBLE TEMPLATE & TOKENS */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         <button
           type="button"

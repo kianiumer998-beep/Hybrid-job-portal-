@@ -130,8 +130,11 @@ export function matchesBroadcastAudienceFilters(
     return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value)));
   })) return false;
 
-  const selectedIds = source === 'subscriber' ? filters.selectedSubscriberIds : filters.selectedUserIds;
-  if (selectedIds?.length && !selectedIds.includes(String(person?.id || person?._id || ''))) return false;
+  const hasExplicitSelection = Boolean(filters.selectedUserIds?.length || filters.selectedSubscriberIds?.length);
+  if (hasExplicitSelection) {
+    const selectedIds = source === 'subscriber' ? (filters.selectedSubscriberIds || []) : (filters.selectedUserIds || []);
+    if (!selectedIds.includes(String(person?.id || person?._id || ''))) return false;
+  }
 
   if (filters.membershipStatus?.length) {
     const actual = String(source === 'subscriber' ? person?.status : person?.membershipStatus || '').trim().toLowerCase();

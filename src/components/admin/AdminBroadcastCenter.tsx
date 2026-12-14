@@ -1411,8 +1411,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
               <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
               <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
               <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">

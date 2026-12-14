@@ -454,6 +454,19 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
   }
 });
 
+// Explicit admin confirmation after Android Assisted Mode user manually taps Send.
+broadcastRouter.post('/:campaignId/recipients/:subscriberId/whatsapp-assisted-confirm', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+    const result = await BroadcastRecipientRepository.confirmAndroidAssistedSend(campaign.id, String(req.params.subscriberId || ''));
+    return res.json({ success: true, ...result });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not confirm manual WhatsApp send.' });
+  }
+});
+
 broadcastRouter.get('/:campaignId/recipients', requireAdminPermission('settings.manage'), async (req, res) => {
   if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
   try {

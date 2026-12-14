@@ -321,7 +321,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
 
   const buildManualRecipientRows = () => {
-    const lines = manualContactLines.split(/[\\n,;]+/).map(value => value.trim()).filter(Boolean);
+    const lines = manualContactLines.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean);
     const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = channel === 'Multi-Channel'
       ? selectedMultiChannels
       : channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' ? [channel] : [];
@@ -1262,7 +1262,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
               <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
-              <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\\n+923111234567\\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+              <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
               <label className="flex items-start gap-2 text-[10px] text-amber-200">
                 <input type="checkbox" checked={manualContactsConsent} onChange={e => setManualContactsConsent(e.target.checked)} className="mt-0.5 accent-amber-400" />
                 <span>I confirm these manually entered contacts have agreed to receive the selected SMS, Email or WhatsApp messages. Opt-out and provider safety checks still apply.</span>

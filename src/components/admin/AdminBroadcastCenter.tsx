@@ -1891,10 +1891,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <td className="p-2 font-mono">{item.recipientMasked}</td><td className="p-2 max-w-[220px] whitespace-normal">{item.messagePreview || '—'}</td>
                 <td className="p-2"><span className={`rounded px-2 py-1 font-bold ${item.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : item.status === 'failed' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-200'}`}>{String(item.status || '').toUpperCase()}</span></td>
                 <td className="p-2">{item.attempts}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2 whitespace-nowrap">{item.completedAt ? new Date(item.completedAt).toLocaleString() : '—'}</td>
-                <td className="p-2 max-w-[180px] whitespace-normal text-rose-300">{item.error || (item.providerMessageId ? `Ref: ${item.providerMessageId}` : '—')}</td>
+                <td className="p-2 max-w-[180px] whitespace-normal"><div className="text-slate-300">{item.error || (item.providerMessageId ? `Ref: ${item.providerMessageId}` : '—')}</div><div className={`mt-1 text-[10px] font-bold ${item.deliveryStatus === 'delivered' ? 'text-emerald-300' : item.deliveryStatus === 'delivery_failed' || item.deliveryStatus === 'submission_failed' ? 'text-rose-300' : 'text-amber-300'}`}>Carrier: {String(item.deliveryStatus || 'pending').replaceAll('_',' ').toUpperCase()}</div>{item.deliveryError && <div className="text-[10px] text-rose-300">{item.deliveryError}</div>}</td>
               </tr>)}</tbody>
             </table></div>}
-          <p className="text-[10px] text-slate-500">“SENT” means Android reported successful SMS submission. Carrier delivery confirmation is shown only if a provider supplies a delivery receipt.</p>
+          <p className="text-[10px] text-slate-500">“SENT” means Android accepted the SMS submission. “Carrier: DELIVERED” appears only after the mobile network returns delivery receipts; pending means no final receipt has arrived.</p>
         </section>
       )}
 

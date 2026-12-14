@@ -139,6 +139,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   }, [campaignList, scheduleCampaignId]);
 
   useEffect(() => {
+    if (activeTab === 'templates') void loadSavedTemplates();
+  }, [activeTab]);
+
+  useEffect(() => {
     if (activeTab !== 'schedule') return;
     let cancelled = false;
     setScheduleLoading(true);
@@ -319,6 +323,39 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [manualContactLines, setManualContactLines] = useState('');
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
+  const [templateName, setTemplateName] = useState('');
+  const [templateChannel, setTemplateChannel] = useState<'SMS' | 'Email' | 'WhatsApp' | 'Multi-Channel'>('SMS');
+  const [templateAudience, setTemplateAudience] = useState('All Users');
+  const [templateSubject, setTemplateSubject] = useState('');
+  const [templateBody, setTemplateBody] = useState('');
+  const [templateNotice, setTemplateNotice] = useState('');
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const loadSavedTemplates = async () => {
+    try {
+      const result = await api.broadcasts.getTemplates();
+      if (result?.success) setSavedTemplates(Array.isArray(result.templates) ? result.templates : []);
+    } catch { setTemplateNotice('Could not load saved templates.'); }
+  };
+  const handleSaveTemplate = async () => {
+    setTemplateBusy(true); setTemplateNotice('');
+    try {
+      const result = await api.broadcasts.createTemplate({ name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody });
+      if (!result?.success) throw new Error(result?.message || 'Template save failed.');
+      setTemplateName(''); setTemplateNotice('Template saved and available for reuse.');
+      await loadSavedTemplates();
+    } catch (error: any) { setTemplateNotice(error?.message || 'Template save failed.'); }
+    finally { setTemplateBusy(false); }
+  };
+  const handleDeleteSavedTemplate = async (id: string) => {
+    setTemplateBusy(true);
+    try {
+      const result = await api.broadcasts.deleteTemplate(id);
+      if (!result?.success) throw new Error(result?.message || 'Template delete failed.');
+      await loadSavedTemplates(); setTemplateNotice('Template deleted.');
+    } catch (error: any) { setTemplateNotice(error?.message || 'Template delete failed.'); }
+    finally { setTemplateBusy(false); }
+  };
 
   const buildManualRecipientRows = () => {
     const lines = manualContactLines.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean);
@@ -1960,6 +1997,42 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
       {/* TAB 3: PRE-BUILT TEMPLATES */}
       {activeTab === 'templates' && (
+        <>
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-black text-white">Create / Edit Reusable Message Template</h3>
+            <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Supported placeholder: {{candidate_name}}.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+            <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
+              <option value="SMS">SMS</option><option value="Email">Email</option><option value="WhatsApp">WhatsApp</option><option value="Multi-Channel">Multi-Channel</option>
+            </select>
+            <select value={templateAudience} onChange={e => setTemplateAudience(e.target.value)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
+              <option>All Users</option><option>Job Seekers Only</option><option>Employers / Posters</option><option>Subscribed Members</option><option>Unpaid / Expired Users</option><option>Government Job Seekers</option><option>Overseas / Gulf Candidates</option>
+            </select>
+            <input value={templateSubject} onChange={e => setTemplateSubject(e.target.value)} placeholder="Subject / SMS title" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+          </div>
+          <textarea rows={4} value={templateBody} onChange={e => setTemplateBody(e.target.value)} placeholder="Write your welcome, job alert, renewal or ad promotion message..." className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-500">{templateBody.length} characters · Emoji/Unicode may increase SMS segments.</span>
+            <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : 'Save Template'}</button>
+          </div>
+          {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {savedTemplates.map(tpl => (
+              <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.channel}</span></div>
+                <div className="text-[10px] text-slate-400">{tpl.subject}</div>
+                <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use Template</button>
+                  <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           
           {/* Template 1 */}
@@ -2079,6 +2152,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           )}
 
         </div>
+        </>
       )}
 
       {activeTab === 'phone-otp' && (

@@ -1349,12 +1349,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {[...safeUsers, ...safeSubscribers]
                     .filter((person, index, all) => person?.id && all.findIndex(item => String(item?.id) === String(person.id)) === index)
-                    .filter(person => !recipientSearch.trim() || [person.name, person.username, person.email, person.phone, person.phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
+                    .filter(person => !recipientSearch.trim() || [(person as any).name, (person as any).username, (person as any).email, (person as any).phone, (person as any).phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
                     .slice(0, 80)
                     .map(person => (
                       <label key={person.id} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px]">
                         <input type="checkbox" checked={selectedRecipientIds.includes(String(person.id))} onChange={() => setSelectedRecipientIds(prev => prev.includes(String(person.id)) ? prev.filter(id => id !== String(person.id)) : [...prev, String(person.id)])} />
-                        <span className="min-w-0 truncate text-slate-200">{person.name || person.username || person.email || person.phone}</span>
+                        <span className="min-w-0 truncate text-slate-200">{person.name || (person as any).username || person.email || person.phone}</span>
                         <span className="shrink-0 text-slate-500">{person.phone ? String(person.phone).slice(-4) : ''}</span>
                       </label>
                     ))}

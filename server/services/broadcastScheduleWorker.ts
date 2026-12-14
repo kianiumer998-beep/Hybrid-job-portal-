@@ -6,7 +6,7 @@ import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipi
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
-import { matchesSubscribedMemberAudience } from './subscribedMemberAudiencePolicy';
+import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;

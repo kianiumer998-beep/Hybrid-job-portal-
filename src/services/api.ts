@@ -859,6 +859,11 @@ export const api = {
         method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
+    async updateTemplate(templateId: string, data: { name: string; channel: string; audience: string; subject: string; body: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates/${encodeURIComponent(templateId)}`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
     async deleteTemplate(templateId: string) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/templates/${encodeURIComponent(templateId)}`, {
         method: 'DELETE', headers: getAuthHeader()

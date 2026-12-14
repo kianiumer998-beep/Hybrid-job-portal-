@@ -119,6 +119,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     if (!recipientCampaignId && campaignList.length > 0) setRecipientCampaignId(campaignList[0].id);
   }, [campaignList, recipientCampaignId]);
 
+  useEffect(() => { void handleLoadAudienceGroups(); }, []);
+
   useEffect(() => {
     api.broadcasts.getChannelReadiness()
       .then((res) => {
@@ -246,6 +248,69 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
   });
+  const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
+  const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
+  const [paidFeatureIds, setPaidFeatureIds] = useState<string[]>([]);
+  const [featureStatus, setFeatureStatus] = useState<'active' | 'expired' | 'never_purchased' | 'all'>('active');
+  const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
+  const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
+  const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
+  const [audienceGroupBusy, setAudienceGroupBusy] = useState(false);
+  const buildStructuredAudienceFilters = () => ({
+    ...Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])),
+    ...(smsAlertPackageStatus !== 'all' ? { smsAlertPackageStatus } : {}),
+    ...(membershipStatusFilter !== 'all' ? { membershipStatus: [membershipStatusFilter] } : {}),
+    ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {})
+  });
+  const handleLoadAudienceGroups = async () => {
+    try {
+      const result = await api.broadcasts.getAudienceGroups();
+      if (result?.success) setAudienceGroups(Array.isArray(result.groups) ? result.groups : []);
+    } catch { /* groups can be refreshed when the tab is reopened */ }
+  };
+  const handleSaveDynamicAudienceGroup = async () => {
+    const filters = buildStructuredAudienceFilters();
+    if (!newAudienceGroupName.trim()) { setAudienceGroupNotice('Enter a group name first.'); return; }
+    if (!Object.keys(filters).length) { setAudienceGroupNotice('Choose at least one filter before saving a dynamic group.'); return; }
+    setAudienceGroupBusy(true);
+    setAudienceGroupNotice('');
+    try {
+      const result = await api.broadcasts.createAudienceGroup({ name: newAudienceGroupName.trim(), targetAudience, filters });
+      if (!result?.success) throw new Error(result?.message || 'Could not save dynamic group.');
+      setNewAudienceGroupName('');
+      setAudienceGroupNotice(`Dynamic group saved. Current matching audience: ${result.estimatedRecipients ?? 0}.`);
+      await handleLoadAudienceGroups();
+    } catch (error: any) {
+      setAudienceGroupNotice(error?.message || 'Could not save dynamic group.');
+    } finally { setAudienceGroupBusy(false); }
+  };
+  const handleApplyDynamicAudienceGroup = (groupId: string) => {
+    const group = audienceGroups.find(item => item.id === groupId);
+    if (!group) return;
+    const filters = group.filters || {};
+    setTargetAudience(group.targetAudience || 'All Users');
+    setAudienceFilters({
+      city: (filters.city || []).join(', '), province: (filters.province || []).join(', '),
+      country: (filters.country || []).join(', '), profession: (filters.profession || []).join(', '),
+      skills: (filters.skills || []).join(', '), education: (filters.education || []).join(', '),
+      experience: (filters.experience || []).join(', '), jobCategory: (filters.jobCategory || []).join(', ')
+    });
+    setSmsAlertPackageStatus(filters.smsAlertPackageStatus || 'all');
+    setMembershipStatusFilter((filters.membershipStatus || ['all'])[0]);
+    setPaidFeatureIds(filters.paidFeatureIds || []);
+    setFeatureStatus(filters.featureStatus || 'active');
+    setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
+  };
+  const handleDeleteDynamicAudienceGroup = async (groupId: string) => {
+    setAudienceGroupBusy(true);
+    try {
+      const result = await api.broadcasts.deleteAudienceGroup(groupId);
+      if (!result?.success) throw new Error(result?.message || 'Could not delete group.');
+      await handleLoadAudienceGroups();
+      setAudienceGroupNotice('Dynamic group deleted.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not delete group.'); }
+    finally { setAudienceGroupBusy(false); }
+  };
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
@@ -524,7 +589,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
         case 'Government Job Seekers': return Array.isArray(u.skills) && u.skills.some(s => /govt|bps/i.test(s));
         case 'Overseas / Gulf Candidates': return !!u.address && /gulf|dubai|uk|saudi|uae/i.test(u.address);
-        case 'Subscribed Members': return false;
+        case 'Subscribed Members': {
+          const expiry = Date.parse(String(u?.subscriptionExpiresAt || ''));
+          return String(u?.membershipStatus || '').toLowerCase() === 'active' && Number.isFinite(expiry) && expiry > Date.now();
+        }
         default: return true;
       }
     });
@@ -549,7 +617,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -748,8 +816,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
-        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+      categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
+        ? JSON.stringify(buildStructuredAudienceFilters())
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
@@ -1235,7 +1303,45 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </label>
                   ))}
                 </div>
-                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-800 pt-2">
+                  <label className="text-[10px] text-slate-400">SMS Alert Package Status
+                    <select value={smsAlertPackageStatus} onChange={e => setSmsAlertPackageStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                      <option value="all">All SMS package statuses</option><option value="active">Active SMS subscribers</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired SMS subscribers</option><option value="never_purchased">Never purchased SMS package</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-slate-400">Membership Status
+                    <select value={membershipStatusFilter} onChange={e => setMembershipStatusFilter(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                      <option value="all">All membership statuses</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-slate-400">Paid Service Status
+                    <select value={featureStatus} onChange={e => setFeatureStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                      <option value="active">Currently active</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
+                    </select>
+                  </label>
+                  <div className="text-[10px] text-slate-400">
+                    <div className="mb-1">Paid Services / Entitlements</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['campaign_credits','Ad Campaign Credits']
+                      ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
+                    </div>
+                  </div>
+                </div>
+                <div className="border-t border-slate-800 pt-2 space-y-2">
+                  <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select defaultValue="" onChange={e => handleApplyDynamicAudienceGroup(e.target.value)} className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                      <option value="">Apply a saved group…</option>
+                      {audienceGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({group.estimatedRecipients ?? '—'} live matches)</option>)}
+                    </select>
+                    <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="New group name" className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                    <button type="button" disabled={audienceGroupBusy} onClick={handleSaveDynamicAudienceGroup} className="px-3 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">Save Dynamic Group</button>
+                  </div>
+                  {audienceGroups.length > 0 && <div className="flex flex-wrap gap-1">{audienceGroups.map(group => <span key={group.id} className="inline-flex items-center gap-1 rounded bg-slate-900 border border-slate-800 px-2 py-1 text-[9px] text-slate-300">{group.name} · {group.estimatedRecipients ?? 0}<button type="button" disabled={audienceGroupBusy} onClick={() => handleDeleteDynamicAudienceGroup(group.id)} className="text-rose-300 ml-1">×</button></span>)}</div>}
+                  {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+                </div>
+                <p className="text-[10px] text-amber-300">Expired users can be selected for renewal or promotional campaigns. SMS delivery still requires explicit opt-in and is rechecked before every send. Dynamic group rules are recalculated from current account data at preview and dispatch time.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

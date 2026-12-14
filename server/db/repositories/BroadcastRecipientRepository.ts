@@ -144,19 +144,24 @@ export const BroadcastRecipientRepository = {
 
   async resolveRecipientPerson(row: BroadcastRecipientRecord, fallback?: any): Promise<any | null> {
     if (!row?.customContactEncrypted) return fallback || null;
-    const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
-    const decoded = JSON.parse(decryptSensitiveSmsPayload(row.customContactEncrypted, secret));
-    if (decoded?.consentConfirmed !== true) return null;
-    return {
-      id: row.subscriberId,
-      name: String(row.recipientName || 'Manual recipient'),
-      phone: String(decoded.phone || ''),
-      email: String(decoded.email || ''),
-      smsAlertsEnabled: true,
-      smsEnabled: true,
-      broadcastConsentConfirmed: true,
-      customContact: true
-    };
+    try {
+      const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
+      const decoded = JSON.parse(decryptSensitiveSmsPayload(row.customContactEncrypted, secret));
+      if (decoded?.consentConfirmed !== true) return null;
+      return {
+        id: row.subscriberId,
+        name: String(row.recipientName || 'Manual recipient'),
+        phone: String(decoded.phone || ''),
+        email: String(decoded.email || ''),
+        smsAlertsEnabled: true,
+        smsEnabled: true,
+        broadcastConsentConfirmed: true,
+        customContact: true
+      };
+    } catch (error: any) {
+      console.error('[Broadcast] Could not decrypt manual recipient contact:', error?.message || error);
+      return null;
+    }
   },
 
   async listWaitingForDispatch(campaignId: string, limit = 500): Promise<BroadcastRecipientRecord[]> {

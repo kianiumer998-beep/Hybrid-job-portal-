@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
+import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
+
+const now = Date.parse('2026-12-14T12:00:00.000Z');
+const active = {
+  id: 'u-active', membershipStatus: 'Active',
+  subscriptionExpiresAt: '2027-01-01T00:00:00.000Z',
+  subscriptionFeatureIds: ['sms_alerts', 'candidate_premium_membership', 'campaign_credits'],
+  subscriptionEntitlements: {
+    sms_alerts: { enabled: true, expiresAt: '2027-01-01T00:00:00.000Z' },
+    candidate_premium_membership: { enabled: true, expiresAt: '2027-01-01T00:00:00.000Z' },
+    campaign_credits: { enabled: true, expiresAt: '2027-01-01T00:00:00.000Z', campaignCredits: [{ placement: 'feed-inline', quantity: 2 }] }
+  }
+};
+const expired = {
+  id: 'u-expired', membershipStatus: 'Expired',
+  subscriptionExpiresAt: '2026-12-01T00:00:00.000Z',
+  subscriptionFeatureIds: ['sms_alerts'],
+  subscriptionEntitlements: { sms_alerts: { enabled: false, expiresAt: '2026-12-01T00:00:00.000Z' } }
+};
+
+assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'active' }), now), true);
+assert.equal(matchesBroadcastAudienceFilters(expired, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'active' }), now), false);
+assert.equal(matchesBroadcastAudienceFilters(expired, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'expired' }), now), true);
+assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ paidFeatureIds: ['candidate_premium_membership'], featureStatus: 'active' }), now), true);
+assert.equal(matchesBroadcastAudienceFilters(expired, parseBroadcastAudienceFilters({ paidFeatureIds: ['candidate_premium_membership'], featureStatus: 'active' }), now), false);
+assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ adPlacements: ['feed-inline'], featureStatus: 'active' }), now), true);
+assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ membershipStatus: ['active'] }), now), true);
+assert.equal(matchesBroadcastAudienceFilters(expired, parseBroadcastAudienceFilters({ membershipStatus: ['active'] }), now), false);
+assert.equal(matchesBroadcastAudienceFilters({ status: 'Expired', expiryDate: '2026-12-01T00:00:00.000Z' }, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'expired' }), now, 'subscriber'), true);
+assert.equal(matchesBroadcastAudienceFilters({ status: 'Active', expiryDate: '2027-01-01T00:00:00.000Z' }, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'active' }), now, 'subscriber'), true);
+assert.equal(hasSmsBroadcastConsent({ smsAlertsEnabled: true }), true);
+assert.equal(hasSmsBroadcastConsent({ smsEnabled: true }), true);
+assert.equal(hasSmsBroadcastConsent({ smsAlertsEnabled: false, smsEnabled: false }), false);
+
+console.log('Broadcast audience segment tests passed (13 assertions).');

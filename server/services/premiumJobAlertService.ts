@@ -126,14 +126,14 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
     return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
   }
 
-  const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = [
     'New job is now live on Hybrid Job Portal.',
     'Job: ' + String(job.title || 'New Job'),
     'Company: ' + String(job.company || 'Not specified'),
     'Location: ' + String(job.city || job.location || 'Pakistan'),
     'Apply / details: ' + jobUrl
-  ].join('\\n');
+  ].join('\n');
   let eligible = 0;
   let queuedOrSent = 0;
   let failed = 0;

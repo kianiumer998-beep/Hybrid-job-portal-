@@ -344,11 +344,28 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
+  const [expirySmsPercentages, setExpirySmsPercentages] = useState<number[]>([]);
+  const [expiryEmailPercentages, setExpiryEmailPercentages] = useState<number[]>([]);
+  const [expiryWhatsappPercentages, setExpiryWhatsappPercentages] = useState<number[]>([]);
+  const [expiryPercentSaving, setExpiryPercentSaving] = useState(false);
+  const [expiryPercentNotice, setExpiryPercentNotice] = useState('');
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
       setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      setExpirySmsPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.smsPercentRemaining) ? result.pricing.subscriptionReminderSettings.smsPercentRemaining : []);
+      setExpiryEmailPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.emailPercentRemaining) ? result.pricing.subscriptionReminderSettings.emailPercentRemaining : []);
+      setExpiryWhatsappPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.whatsappPercentRemaining) ? result.pricing.subscriptionReminderSettings.whatsappPercentRemaining : []);
     } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
+  };
+  const saveExpiryPercentages = async () => {
+    setExpiryPercentSaving(true); setExpiryPercentNotice('');
+    try {
+      const result = await api.pricing.updateExpiryPercentReminders({ sms: expirySmsPercentages, email: expiryEmailPercentages, whatsapp: expiryWhatsappPercentages });
+      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder stages.');
+      setExpiryPercentNotice('20% / 30% expiry reminder stages saved. Auto-send still follows each channel reminder switch.');
+    } catch (error: any) { setExpiryPercentNotice(error?.message || 'Could not save expiry reminder stages.'); }
+    finally { setExpiryPercentSaving(false); }
   };
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
@@ -1368,7 +1385,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
 
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-2">
+              <div className="text-[11px] font-black text-white">Early Subscription Expiry SMS / Email / WhatsApp Notices</div>
+              <p className="text-[10px] text-slate-400">Select the stages when a paid membership or subscription is approaching expiry. Each selected stage is sent once per expiry cycle.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  {label:'SMS',values:expirySmsPercentages,set:setExpirySmsPercentages},
+                  {label:'Email',values:expiryEmailPercentages,set:setExpiryEmailPercentages},
+                  {label:'WhatsApp',values:expiryWhatsappPercentages,set:setExpiryWhatsappPercentages}
+                ].map(channelSetting => (
+                  <div key={channelSetting.label} className="rounded-lg border border-slate-800 bg-slate-950 p-2">
+                    <div className="text-[10px] font-bold text-slate-300 mb-1">{channelSetting.label}</div>
+                    {[30,20].map(percent => <label key={percent} className="flex items-center gap-1.5 text-[10px] text-slate-300 py-0.5">
+                      <input type="checkbox" checked={channelSetting.values.includes(percent)} onChange={e => channelSetting.set(prev => e.target.checked ? [...prev,percent].sort((a,b)=>b-a) : prev.filter(v=>v!==percent))} className="accent-amber-400" />
+                      {percent}% term remaining
+                    </label>)}
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] text-amber-200">Requires an actual subscription start date and the channel's expiry-reminder switch.</span>
+                <button type="button" disabled={expiryPercentSaving} onClick={saveExpiryPercentages} className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black disabled:opacity-40">{expiryPercentSaving ? 'Saving…' : 'Save Reminder Stages'}</button>
+              </div>
+              {expiryPercentNotice && <p className="text-[10px] text-emerald-300">{expiryPercentNotice}</p>}
+            </div>
+
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
               <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
               <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
               <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />

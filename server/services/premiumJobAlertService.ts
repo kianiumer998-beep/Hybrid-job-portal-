@@ -109,6 +109,7 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
     }
   }
 
+  return { matchedUsers, deliveredChannels };
 }
 
 /**

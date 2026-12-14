@@ -69,7 +69,7 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   if (!job?.id || job?.status !== 'Approved') return { matchedUsers: 0, deliveredChannels: 0 };
   let matchedUsers = 0;
   let deliveredChannels = 0;
-  const [users, channelFlags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
+  const [users, channelFlags, pricing] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags(), PricingRepository.get()]);
   const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = [
     'A new job matching your saved alert is now available.',
@@ -102,7 +102,11 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
         if (await sendConfiguredPremiumAlert(user, 'whatsapp', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':whatsapp')) deliveredChannels += 1;
       }
       if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-        if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
+        // When general SMS Alert package broadcasting is ON, the all-live-jobs sender
+        // handles this account too; avoid a second personalized SMS for the same job.
+        if (pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob !== true) {
+          if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
+        }
       }
     } catch (error: any) {
       console.error('[Premium Job Alerts] Delivery failed for user:', user.id, error?.message || error);

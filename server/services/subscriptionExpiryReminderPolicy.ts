@@ -1,10 +1,9 @@
-const MIN_PERCENT_THRESHOLD = 1;
-const MAX_PERCENT_THRESHOLD = 99;
+const ALLOWED_PERCENT_THRESHOLDS = [10, 20, 30, 50, 70, 75, 80, 90];
 
 export function normalizePercentThresholds(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.map(Number).filter((item) =>
-    Number.isInteger(item) && item >= MIN_PERCENT_THRESHOLD && item <= MAX_PERCENT_THRESHOLD
+    Number.isInteger(item) && ALLOWED_PERCENT_THRESHOLDS.includes(item)
   ))).sort((a, b) => b - a).slice(0, 6);
 }
 

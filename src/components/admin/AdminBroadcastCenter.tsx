@@ -1291,8 +1291,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <p className="text-[10px] text-slate-500">No posted jobs loaded.</p>
                   ) : (
                     <div className="space-y-1.5">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.slice(0, 100).map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all loaded (max 100)</button>
+                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                      </div>
                       <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1 pr-1">
-                        {safeJobs.slice(0, 20).map((job) => {
+                        {safeJobs.slice(0, 100).map((job) => {
                           const checked = selectedJobIds.includes(job.id);
                           return (
                             <label
@@ -1352,8 +1356,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   )
                 ) : (
                   <div className="space-y-2">
+                    <div className="flex flex-wrap justify-end gap-1">
+                      <button type="button" onClick={() => setSelectedAdIds(safeAds.slice(0, 100).map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all loaded (max 100)</button>
+                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                    </div>
                     <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
-                      {safeAds.map(ad => (
+                      {safeAds.slice(0, 100).map(ad => (
                         <label key={ad.id} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] cursor-pointer ${selectedAdIds.includes(ad.id) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
                           <input type="checkbox" checked={selectedAdIds.includes(ad.id)} onChange={() => handleToggleAdForBroadcast(ad.id)} className="accent-emerald-400" />
                           <span className="truncate">{ad.title || ad.headline || ad.id}</span>
@@ -1574,6 +1582,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
                       <div className="text-[9px] text-slate-400 mb-1">Portal accounts · {selectedAudienceUserIds.length} selected</div>
+                      <button type="button" onClick={() => setSelectedAudienceUserIds(safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered accounts (max 200)</button>
                       <div className="max-h-28 overflow-y-auto space-y-1">
                         {safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
                           <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
@@ -1585,6 +1594,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
                       <div className="text-[9px] text-slate-400 mb-1">SMS / Alert subscribers · {selectedAudienceSubscriberIds.length} selected</div>
+                      <button type="button" onClick={() => setSelectedAudienceSubscriberIds(safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered subscribers (max 200)</button>
                       <div className="max-h-28 overflow-y-auto space-y-1">
                         {safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
                           <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">

@@ -13,6 +13,11 @@ const active = {
     campaign_credits: { enabled: true, expiresAt: '2027-01-01T00:00:00.000Z', campaignCredits: [{ placement: 'feed-inline', quantity: 2 }] }
   }
 };
+const membershipExpiryStages = {
+  id: 'u-stage', membershipStatus: 'Active',
+  activationDate: '2026-12-01T00:00:00.000Z',
+  subscriptionExpiresAt: '2026-12-31T00:00:00.000Z'
+};
 const expiringSoon = {
   id: 'u-expiring', membershipStatus: 'Active',
   subscriptionExpiresAt: '2026-12-18T00:00:00.000Z',
@@ -46,6 +51,9 @@ assert.equal(matchesBroadcastAudienceFilters(expiringSoon, parseBroadcastAudienc
 assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ paidFeatureIds: ['candidate_premium_membership'], featureStatus: 'expiring_soon' }), now), false);
 assert.equal(matchesBroadcastAudienceFilters(expiringSoon, parseBroadcastAudienceFilters({ membershipExpiryWithinDays: 7 }), now), true);
 assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ membershipExpiryWithinDays: 7 }), now), false);
+assert.equal(matchesBroadcastAudienceFilters(membershipExpiryStages, parseBroadcastAudienceFilters({ membershipRemainingPercentStage: 30 }), Date.parse('2026-12-23T00:00:00.000Z')), true);
+assert.equal(matchesBroadcastAudienceFilters(membershipExpiryStages, parseBroadcastAudienceFilters({ membershipRemainingPercentStage: 20 }), Date.parse('2026-12-26T00:00:00.000Z')), true);
+assert.equal(matchesBroadcastAudienceFilters(membershipExpiryStages, parseBroadcastAudienceFilters({ membershipRemainingPercentStage: 30 }), Date.parse('2026-12-26T00:00:00.000Z')), false);
 assert.equal(matchesBroadcastAudienceFilters({ id: 'u-active', ...active }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now), true);
 assert.equal(matchesBroadcastAudienceFilters({ id: 's-1' }, parseBroadcastAudienceFilters({ selectedSubscriberIds: ['s-1'] }), now, 'subscriber'), true);
 assert.equal(matchesBroadcastAudienceFilters({ id: 's-other' }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now, 'subscriber'), false);

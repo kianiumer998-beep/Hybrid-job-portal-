@@ -2,7 +2,7 @@ export interface BroadcastAudienceFilters {
   city?: string[]; province?: string[]; country?: string[]; profession?: string[];
   skills?: string[]; education?: string[]; experience?: string[]; jobCategory?: string[];
   membershipStatus?: string[]; membershipTier?: string[]; smsSubscriptionStatus?: string[];
-  paidService?: string[]; paidServiceStatus?: string[];
+  paidService?: string[]; paidServiceStatus?: string[]; groupIds?: string[];
 }
 
 function values(input: unknown): string[] {

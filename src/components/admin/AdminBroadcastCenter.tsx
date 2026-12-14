@@ -1614,6 +1614,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               }}
                             >I tapped Send · Confirm</button>
                           </div>
+                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <span className="text-amber-300">Manual Send confirmed; delivery not verified.</span>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (

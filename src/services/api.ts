@@ -851,6 +851,22 @@ export const api = {
         }
       );
     },
+    async getAudienceGroups() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { headers: getAuthHeader() });
+    },
+    async createAudienceGroup(data: { name: string; targetAudience: string; filters: Record<string, any> }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async previewAudienceGroup(groupId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}/preview`, { headers: getAuthHeader() });
+    },
+    async deleteAudienceGroup(groupId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}`, {
+        method: 'DELETE', headers: getAuthHeader()
+      });
+    },
     async getSchedules() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/schedules`, { headers: getAuthHeader() });
     },

@@ -74,7 +74,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);
   for (const row of rows) {
-    const person = personById.get(row.subscriberId);
+    const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
     let result: any;
     if (!person) {
       result = { ok: false, provider: 'directory', error: 'Recipient record is no longer available.' };

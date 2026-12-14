@@ -36,7 +36,7 @@ export const BroadcastAudienceGroupRepository = {
   },
 
   async getByIds(ids: string[]): Promise<BroadcastAudienceGroup[]> {
-    const clean = Array.from(new Set((Array.isArray(ids) ? ids : []).map(v => String(v || '').trim()).filter(v => /^[a-zA-Z0-9_-]{1,100}$/.test(v)))).slice(0, 50);
+    const clean = Array.from(new Set((Array.isArray(ids) ? ids : []).map(v => String(v || '').trim()).filter(v => /^[a-zA-Z0-9_-]{1,100}$/.test(v)))).slice(0, 300);
     if (!clean.length) return [];
     const collection = await this.collection();
     const rows = await collection.find({ id: { $in: clean } }).toArray();

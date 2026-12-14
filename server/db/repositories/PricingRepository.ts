@@ -32,12 +32,11 @@ import {
 import { getMongoDb, isMongoConfigured, withMongoTimeout } from '../mongodb';
 import { normalizeSubscriptionFeatureCatalog, resolveEffectiveFeatureConfig, SUBSCRIPTION_FEATURES } from '../../services/subscriptionEntitlements';
 
-const MIN_REMINDER_PERCENTAGE = 1;
-const MAX_REMINDER_PERCENTAGE = 99;
+const ALLOWED_REMINDER_PERCENTAGES = [10, 20, 30, 50, 70, 75, 80, 90];
 function normalizeReminderPercentages(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.map(Number).filter((item: number) =>
-    Number.isInteger(item) && item >= MIN_REMINDER_PERCENTAGE && item <= MAX_REMINDER_PERCENTAGE
+    Number.isInteger(item) && ALLOWED_REMINDER_PERCENTAGES.includes(item)
   ))).sort((a, b) => b - a).slice(0, 6);
 }
 

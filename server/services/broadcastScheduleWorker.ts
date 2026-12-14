@@ -53,6 +53,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
 
   const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
   const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(filters.groupIds || []);
+  const selectedUserIds = new Set(filters.selectedUserIds || []);
   if ((filters.groupIds || []).length !== selectedGroups.length) throw new Error('One or more selected dynamic audience groups no longer exist. Refresh groups before scheduled dispatch.');
   const matchesSelectedGroups = (person: any, source: 'user' | 'subscriber') =>
     selectedGroups.length === 0 || selectedGroups.some(group =>
@@ -74,10 +75,10 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     }
   };
   for (const user of users) {
-    if ((selectedGroups.length ? matchesSelectedGroups(user, 'user') : matchesTarget(user, campaign.targetAudience)) && matchesBroadcastAudienceFilters(user, filters)) addPerson(user);
+    if ((selectedUserIds.size ? selectedUserIds.has(String(user?.id || '')) : selectedGroups.length ? matchesSelectedGroups(user, 'user') : matchesTarget(user, campaign.targetAudience)) && matchesBroadcastAudienceFilters(user, filters)) addPerson(user);
   }
   for (const subscriber of subscribers) {
-    if ((selectedGroups.length ? matchesSelectedGroups(subscriber, 'subscriber') : matchesTarget(subscriber, campaign.targetAudience, true)) && matchesBroadcastAudienceFilters(subscriber, filters)) addPerson(subscriber);
+    if ((selectedUserIds.size ? selectedUserIds.has(String(subscriber?.id || '')) : selectedGroups.length ? matchesSelectedGroups(subscriber, 'subscriber') : matchesTarget(subscriber, campaign.targetAudience, true)) && matchesBroadcastAudienceFilters(subscriber, filters)) addPerson(subscriber);
   }
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);

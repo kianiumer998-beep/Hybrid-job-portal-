@@ -206,6 +206,22 @@ pricingRouter.post('/cv-ai/generate', requireAuth, async (req: any, res) => {
 });
 
 // 4. Update Dynamic Pricing Configuration (Admin Only)
+pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const current = await PricingRepository.get();
+    const enabled = req.body?.autoSendOnNewLiveJob === true;
+    const updated = await PricingRepository.update({
+      smsJobBroadcastSettings: {
+        ...(current.smsJobBroadcastSettings || {}),
+        autoSendOnNewLiveJob: enabled
+      }
+    });
+    return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not update automatic SMS job broadcast settings.' });
+  }
+});
+
 pricingRouter.put('/', requireAdminPermission('finance.manage'), async (req, res) => {
   try {
     const updated = await PricingRepository.update(req.body);

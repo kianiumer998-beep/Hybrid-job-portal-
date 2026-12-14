@@ -13,6 +13,7 @@ import { sendConfiguredPremiumAlert, deliverChannelMessageWithDetails } from './
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
+import { getRemainingSubscriptionPercent, normalizePercentThresholds } from './subscriptionExpiryReminderPolicy';
 
 let reminderTask: ReturnType<typeof cron.schedule> | null = null;
 let campaignReminderTask: ReturnType<typeof cron.schedule> | null = null;
@@ -820,6 +821,39 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
               }
               existingTokens.sms = token;
               updatedTokens = true;
+            }
+          }
+
+          // Optional multi-stage percentage reminders (for example 30% and 20% remaining).
+          // These run in addition to day-based reminders and use a distinct idempotency token per stage.
+          const remainingPercent = getRemainingSubscriptionPercent(user, nowMs);
+          const percentageChannels = [
+            { channel: 'email' as const, enabled: emailEnabled, thresholds: normalizePercentThresholds(settings.emailPercentRemaining), optedIn: user.emailAlertsEnabled === true, feature: 'email_alerts' as const },
+            { channel: 'whatsapp' as const, enabled: whatsappEnabled, thresholds: normalizePercentThresholds(settings.whatsappPercentRemaining), optedIn: user.whatsappAlertsEnabled === true, feature: 'whatsapp_alerts' as const },
+            { channel: 'sms' as const, enabled: smsEnabled, thresholds: normalizePercentThresholds(settings.smsPercentRemaining), optedIn: user.smsAlertsEnabled === true, feature: 'sms_alerts' as const }
+          ];
+          if (remainingPercent !== null && remainingPercent > 0) {
+            for (const item of percentageChannels) {
+              if (!item.enabled || !item.thresholds.length) continue;
+              for (const threshold of item.thresholds) {
+                if (remainingPercent > threshold) continue;
+                const tokenKey = `${item.channel}Percent${threshold}`;
+                const token = `${expiryKey}:remaining:${threshold}`;
+                if (existingTokens[tokenKey] === token) continue;
+                if (item.optedIn && await hasActiveSubscriptionFeature(String(user.id), item.feature)) {
+                  const msg = `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`;
+                  await sendConfiguredPremiumAlert(
+                    user,
+                    item.channel,
+                    'Subscription Renewal Reminder',
+                    msg,
+                    `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`
+                  );
+                  notified += 1;
+                }
+                existingTokens[tokenKey] = token;
+                updatedTokens = true;
+              }
             }
           }
 

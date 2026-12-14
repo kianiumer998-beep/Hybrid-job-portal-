@@ -1498,7 +1498,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setChannel(e.target.value as any)}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs"
                     >
-                      <option value="Multi-Channel" disabled={!multiChannelEnabled}>⚡ Multi-Channel (Combined){!multiChannelEnabled ? ' (Off)' : ''}</option>
+                      <option value="Multi-Channel" disabled={!multiChannelEnabled}>⚡ Multi-Channel (select multiple below){!multiChannelEnabled ? ' (Off)' : ''}</option>
                       <option value="Email" disabled={!emailEnabled}>📧 Email {!emailEnabled ? '(Disabled)' : ''}</option>
                       <option value="WhatsApp" disabled={!whatsappEnabled}>💬 WhatsApp {!whatsappEnabled ? '(Disabled)' : ''}</option>
                       <option value="SMS" disabled={!smsEnabled}>📱 SMS {!smsEnabled ? '(Disabled)' : ''}</option>
@@ -1642,8 +1642,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               {channel === 'Multi-Channel' && !lockedChannel && (
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-slate-300">Select Active Dispatch Channels:</span>
-                    <span className="text-[10px] text-slate-400">Uses configured APIs</span>
+                    <span className="font-bold text-slate-300">Choose one or more channels:</span>
+                    <span className="text-[10px] text-slate-400">Each selected channel will be used</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {([
@@ -1679,6 +1679,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         </label>
                       );
                     })}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-500" title="Browser Push is not yet supported by the broadcast dispatch backend.">Browser Push · Coming later</span>
                   </div>
                 </div>
               )}

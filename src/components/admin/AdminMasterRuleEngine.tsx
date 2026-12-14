@@ -515,8 +515,30 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         )}
       </div>
 
+      {/* QUICK NAVIGATION: each step links to the next part of the same rule workflow */}
+      <nav aria-label="Master rules setup steps" className="rounded-2xl border border-slate-700 bg-slate-950/90 p-2.5 sm:p-3 space-y-2 sticky top-2 z-20 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">Setup guide · follow in order</span>
+          <span className="text-[10px] text-slate-500">Changes are saved together at the end</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+          {[
+            { id: 'master-rule-profile', number: '1', label: 'Choose a mode', detail: 'Start here' },
+            { id: 'master-rule-services', number: '2', label: 'Select services', detail: `${activeScopesCount}/9 selected` },
+            { id: 'master-rule-usage', number: '3', label: 'Set usage rules', detail: `${percentTriggers.length} milestones` },
+            { id: 'master-rule-channels', number: '4', label: 'Choose channels', detail: `${[inAppEnabled && 'In-App', whatsappEnabled && 'WhatsApp', emailEnabled && 'Email', smsEnabled && 'SMS'].filter(Boolean).length} active` },
+            { id: 'master-rule-template', number: '5', label: 'Message template', detail: 'Optional' }
+          ].map((step) => (
+            <a key={step.id} href={`#${step.id}`} className="min-h-[54px] rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 hover:border-indigo-400/60 px-2 py-2 flex items-center gap-2 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              <span className="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 flex items-center justify-center text-[10px] font-black shrink-0">{step.number}</span>
+              <span className="min-w-0"><span className="block text-[10px] font-bold text-white leading-tight">{step.label}</span><span className="block text-[9px] text-slate-500 mt-0.5">{step.detail}</span></span>
+            </a>
+          ))}
+        </div>
+      </nav>
+
       {/* STEP 1: ONE-CLICK AUTOMATION PRESETS */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+      <div id="master-rule-profile" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
@@ -524,7 +546,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               1. Automation Mode
             </h4>
           </div>
-          <span className="text-[10px] text-slate-400">1-Click Auto Configuration</span>
+          <span className="text-[10px] text-slate-400">Choose one preset first; it fills the settings in Steps 3 and 4. You can adjust them afterwards.</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
@@ -628,10 +650,13 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             <span className="mt-2 text-[9px] font-bold text-purple-300">Custom settings</span>
           </button>
         </div>
+        <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[10px] leading-relaxed text-amber-100/80">
+          <strong className="text-amber-300">How presets work:</strong> selecting a preset replaces the current milestone, repeat, channel and monitored-service selections. Choose Custom Tailored to edit your own combination.
+        </p>
       </div>
 
       {/* STEP 2: MONITORED COMMERCIAL SCOPES */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <div id="master-rule-services" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-purple-400" />
@@ -640,7 +665,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 2. Monitored Services
               </h4>
               <p className="text-[10px] text-slate-400">
-                Choose which active packages and services these rules should monitor.
+                Only selected services are checked by this engine. This does not change package prices or activate a service.
               </p>
             </div>
           </div>
@@ -885,7 +910,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       </div>
 
       {/* STEP 3: USAGE MILESTONE TRIGGERS & REPEAT CADENCE */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <div id="master-rule-usage" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <Percent className="w-4 h-4 text-amber-400" />
@@ -901,7 +926,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         {/* Milestone Buttons Bar */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-bold text-slate-300">
-            Select the usage percentages that should trigger a warning:
+            Trigger a reminder when a selected service has used this percentage of its quota. 100% means the quota is fully used.
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
             {[20, 25, 30, 40, 50, 60, 75, 80, 90, 100].map((preset) => {
@@ -985,7 +1010,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         {/* Repeat Follow-Up Cadence */}
         <div className="space-y-1.5 pt-2 border-t border-slate-800">
           <label className="text-[11px] font-bold text-slate-300">
-            Repeat interval (when follow-up reminders should be sent again):
+            After a milestone alert, choose whether and when another reminder may be sent.
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs">
             {[
@@ -1021,7 +1046,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       </div>
 
       {/* STEP 4: MULTI-CHANNEL SELECTION */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <div id="master-rule-channels" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex items-center justify-between border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <Send className="w-4 h-4 text-sky-400" />
@@ -1030,7 +1055,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 4. Notification Channels & Expiry Timing
               </h4>
               <p className="text-[10px] text-slate-400">
-                Turn on a channel to show its reminder timing options:
+                These are the delivery channels for the selected usage and expiry rules. Turn on only the channels you want.
               </p>
             </div>
           </div>
@@ -1267,7 +1292,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       </div>
 
       {/* STEP 5: COLLAPSIBLE TEMPLATE & TOKENS */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+      <div id="master-rule-template" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         <button
           type="button"
           onClick={() => setIsTemplateOpen(!isTemplateOpen)}

@@ -71,9 +71,9 @@ export const BroadcastRecipientRepository = {
           throw new Error('Manual contacts require a valid phone/email and explicit opt-in confirmation.');
         }
         if (channel === 'SMS' || channel === 'WhatsApp') {
-          if (!/^\\+?[0-9]{8,15}$/.test(phone.replace(/[\\s()-]/g, ''))) throw new Error('Manual SMS/WhatsApp contacts must use an international phone number.');
+          if (!/^\+?[0-9]{8,15}$/.test(phone.replace(/[\s()-]/g, ''))) throw new Error('Manual SMS/WhatsApp contacts must use an international phone number.');
         }
-        if (channel === 'Email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Manual Email contacts must use a valid email address.');
+        if (channel === 'Email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Manual Email contacts must use a valid email address.');
         const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
         if (secret.length < 32) throw new Error('Manual contact encryption is unavailable: configure a 32-character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.');
         customContactEncrypted = encryptSensitiveSmsPayload(JSON.stringify({ phone, email, consentConfirmed: true }), secret);

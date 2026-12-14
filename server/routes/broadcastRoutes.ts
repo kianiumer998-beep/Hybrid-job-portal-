@@ -280,7 +280,7 @@ broadcastRouter.post('/:campaignId/prepare-recipients', requireAdminPermission('
       flags.enableSmsAlerts === true
     );
     const incoming = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
-    const clean = incoming.filter((r: any) => r && typeof r.subscriberId === 'string' && allowedChannels.includes(r.channel) && enabledChannels.includes(r.channel));
+    const clean = incoming.filter((r: any) => r && typeof r.subscriberId === 'string' && allowedChannels.includes(r.channel) && enabledChannels.includes(r.channel) && (!r.customContact || r.customContact.consentConfirmed === true));
     const result = await BroadcastRecipientRepository.prepare(campaign.id, clean);
     res.status(201).json({ success: true, ...result, enabledChannels, message: 'Recipients prepared. Ready for live provider dispatch.' });
   } catch (err: any) {

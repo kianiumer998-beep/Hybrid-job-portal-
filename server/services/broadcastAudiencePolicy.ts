@@ -72,6 +72,12 @@ function featureRecord(person: any, featureId: string): any {
   return person?.subscriptionEntitlements?.[featureId] || null;
 }
 
+function featureExpiringSoon(person: any, featureId: string, now: number): boolean {
+  if (featureStatus(person, featureId, now) !== 'active') return false;
+  const expiry = Date.parse(String(featureRecord(person, featureId)?.expiresAt || person?.subscriptionExpiresAt || ''));
+  return Number.isFinite(expiry) && expiry <= now + 7 * 86400000;
+}
+
 function featureStatus(person: any, featureId: string, now: number): 'active' | 'expired' | 'never_purchased' {
   const record = featureRecord(person, featureId);
   const included = Array.isArray(person?.subscriptionFeatureIds) && person.subscriptionFeatureIds.includes(featureId);
@@ -139,6 +145,8 @@ export function matchesBroadcastAudienceFilters(
     const wanted = filters.featureStatus || 'active';
     if (wanted === 'all') {
       if (!states.some(state => state !== 'never_purchased')) return false;
+    } else if (wanted === 'expiring_soon') {
+      if (!filters.paidFeatureIds.some(id => featureExpiringSoon(person, id, now))) return false;
     } else if (wanted === 'never_purchased') {
       if (!states.every(state => state === 'never_purchased')) return false;
     } else if (wanted === 'expired') {

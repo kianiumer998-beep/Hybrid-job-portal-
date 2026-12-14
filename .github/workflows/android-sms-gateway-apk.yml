@@ -6,7 +6,7 @@ on:
       - 'android-sim-gateway/**'
       - '.github/workflows/android-sms-gateway-apk.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -20,8 +20,21 @@ jobs:
       - name: Build debug APK
         working-directory: android-sim-gateway
         run: gradle assembleDebug
+      - name: Publish latest test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sms-gateway-latest
+          name: Hybrid SMS Gateway - Latest Test APK
+          body: |
+            Latest Android SIM Gateway test build for the Hybrid Job Portal.
+            This is a private-test/debug APK, not a Play Store production release.
+            Install only on a trusted Android device and pair it with the matching portal backend.
+          prerelease: true
+          make_latest: false
+          files: android-sim-gateway/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
       - uses: actions/upload-artifact@v4
         with:
           name: hybrid-sms-gateway-debug-apk
           path: android-sim-gateway/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          retention-days: 30

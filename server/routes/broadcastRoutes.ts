@@ -454,8 +454,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+      const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
       const personalizedBody = String(campaign.messageBody || '')
-        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
+        .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
 
       let result;
       if (!person) {

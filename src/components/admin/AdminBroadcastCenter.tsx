@@ -345,10 +345,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
+  const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
       setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      const rules = result?.pricing?.subscriptionReminderSettings || {};
+      setExpiryRulesSummary({
+        enabled: rules.enabled === true,
+        percentTriggers: Array.isArray(rules.percentTriggers) ? rules.percentTriggers : [],
+        sms: { enabled: rules.smsEnabled === true, daysBefore: Number(rules.smsDaysBefore || rules.daysBefore || 3) },
+        email: { enabled: rules.emailEnabled === true, daysBefore: Number(rules.emailDaysBefore || rules.daysBefore || 3) },
+        whatsapp: { enabled: rules.whatsappEnabled === true, daysBefore: Number(rules.whatsappDaysBefore || rules.daysBefore || 3) }
+      });
     } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
   };
   const saveAutoSmsJobBroadcast = async () => {
@@ -1378,12 +1387,29 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
 
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-1.5">
-              <div className="text-[11px] font-black text-white">Subscription Expiry Reminders</div>
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-black text-white">Subscription Expiry Reminders</div>
+                <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
+              </div>
               <p className="text-[10px] leading-relaxed text-slate-300">
-                Reminder percentages, days-before alerts and SMS / Email / WhatsApp enable switches are managed in the
-                <strong className="text-amber-200"> Master Expiry &amp; Usage Rules</strong> settings. This composer follows those central rules automatically; no second selection is needed here.
+                These settings are read-only here. Change reminder percentages and channel timing in Master Expiry &amp; Usage Rules to avoid duplicate settings.
               </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(['sms', 'whatsapp', 'email'] as const).map((key) => {
+                  const item = expiryRulesSummary?.[key];
+                  const active = expiryRulesSummary?.enabled === true && item?.enabled === true;
+                  const label = key === 'sms' ? 'SMS' : key === 'whatsapp' ? 'WhatsApp' : 'Email';
+                  return <span key={key} className={`rounded-lg border px-2 py-1 text-[9px] font-bold ${active ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-500'}`}>
+                    {label}: {active ? `ON · ${item.daysBefore} day(s) before` : 'OFF'}
+                  </span>;
+                })}
+              </div>
+              <div className="text-[9px] text-slate-400">
+                Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
+                  ? expiryRulesSummary.percentTriggers.map((value: number) => `${value}%`).join(' · ')
+                  : 'No usage milestones loaded / engine is OFF'}
+              </div>
             </div>
 
             <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">

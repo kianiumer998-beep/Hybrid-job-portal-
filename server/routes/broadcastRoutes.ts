@@ -420,7 +420,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let queuedCount = 0;
 
     for (const row of channelQueue) {
-      const person = personById.get(row.subscriberId);
+      const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);

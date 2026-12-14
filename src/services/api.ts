@@ -559,6 +559,11 @@ export const api = {
         body: JSON.stringify(options)
       });
     },
+    async updateSmsJobBroadcastSettings(autoSendOnNewLiveJob: boolean) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ autoSendOnNewLiveJob })
+      });
+    },
     async update(pricingData: any) {
       return safeFetchJson(`${API_BASE}/pricing`, {
         method: 'PUT',

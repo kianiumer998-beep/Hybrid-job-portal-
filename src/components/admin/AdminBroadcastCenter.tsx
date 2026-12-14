@@ -1479,7 +1479,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <div className="mb-1">Paid Services / Entitlements</div>
                     <div className="grid grid-cols-2 gap-1">
                       {[
-                        ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['campaign_credits','Ad Campaign Credits']
+                        ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['urgent_job_posting','Urgent Job Posting'],['featured_job_posting','Featured Job Posting'],['pinned_job_posting','Pinned Job Posting'],['vip_job_posting','VIP Job Posting'],['future_job_posting','Future Job Posting'],['premium_job_posting','Premium Job Posting'],['campaign_credits','Ad Campaign Credits']
                       ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
                     </div>
                   </div>

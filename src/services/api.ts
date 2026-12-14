@@ -896,7 +896,7 @@ export const api = {
         message?: string;
       }>(`${API_BASE}/broadcasts/channel-readiness`, { headers: getAuthHeader() });
     },
-    async prepareRecipients(campaignId: string, recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }>) {
+    async prepareRecipients(campaignId: string, recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean } }>) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/prepare-recipients`, {
         method: 'POST',
         headers: getAuthHeader(),

@@ -142,10 +142,20 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
   let eligible = 0;
   let queuedOrSent = 0;
   let failed = 0;
+  const processedPhoneKeys = new Set<string>();
+  const phoneKey = (value: unknown) => {
+    let digits = String(value || '').replace(/[^0-9]/g, '');
+    if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
+    else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
+    return digits;
+  };
 
   for (const user of users || []) {
     if (!user?.id || user.role === 'Admin' || user.role === 'Super Admin' || user.smsAlertsEnabled !== true) continue;
+    const key = phoneKey(user.phone || user.phoneNumber);
+    if (!key || processedPhoneKeys.has(key)) continue;
     if (!await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) continue;
+    processedPhoneKeys.add(key);
     eligible += 1;
     try {
       const result = await sendConfiguredPremiumAlert(
@@ -163,6 +173,9 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
   const nowMs = Date.now();
   for (const subscriber of subscribers || []) {
     if (!subscriber?.id || !hasActiveSmsAlertPackageConsent(subscriber, nowMs)) continue;
+    const key = phoneKey(subscriber.phone);
+    if (!key || processedPhoneKeys.has(key)) continue;
+    processedPhoneKeys.add(key);
     eligible += 1;
     try {
       const result = await deliverChannelMessageWithDetails(

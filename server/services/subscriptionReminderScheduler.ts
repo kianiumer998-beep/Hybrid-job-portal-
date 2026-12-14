@@ -842,17 +842,19 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (existingTokens[tokenKey] === token) continue;
                 if (item.optedIn && await hasActiveSubscriptionFeature(String(user.id), item.feature)) {
                   const msg = `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`;
-                  await sendConfiguredPremiumAlert(
+                  const sent = await sendConfiguredPremiumAlert(
                     user,
                     item.channel,
                     'Subscription Renewal Reminder',
                     msg,
                     `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`
                   );
-                  notified += 1;
+                  if (sent) {
+                    notified += 1;
+                    existingTokens[tokenKey] = token;
+                    updatedTokens = true;
+                  }
                 }
-                existingTokens[tokenKey] = token;
-                updatedTokens = true;
               }
             }
           }

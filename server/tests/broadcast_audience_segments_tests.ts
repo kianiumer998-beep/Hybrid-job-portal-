@@ -30,6 +30,10 @@ assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilte
 assert.equal(matchesBroadcastAudienceFilters(expired, parseBroadcastAudienceFilters({ membershipStatus: ['active'] }), now), false);
 assert.equal(matchesBroadcastAudienceFilters({ status: 'Expired', expiryDate: '2026-12-01T00:00:00.000Z' }, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'expired' }), now, 'subscriber'), true);
 assert.equal(matchesBroadcastAudienceFilters({ status: 'Active', expiryDate: '2027-01-01T00:00:00.000Z' }, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'active' }), now, 'subscriber'), true);
+assert.equal(matchesBroadcastAudienceFilters({ status: 'Expiring Soon', expiryDate: '2027-02-01T00:00:00.000Z' }, parseBroadcastAudienceFilters({ smsAlertPackageStatus: 'expiring_soon' }), now, 'subscriber'), true);
+assert.equal(matchesBroadcastAudienceFilters({ id: 'u-active', ...active }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now), true);
+assert.equal(matchesBroadcastAudienceFilters({ id: 'u-expired', ...expired }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now), false);
+assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ paidFeatureIds: ['sms_alerts'], featureStatus: 'expiring_soon' }), now), false);
 assert.equal(hasSmsBroadcastConsent({ smsAlertsEnabled: true }), true);
 assert.equal(hasSmsBroadcastConsent({ smsEnabled: true }), true);
 assert.equal(hasSmsBroadcastConsent({ smsAlertsEnabled: false, smsEnabled: false }), false);

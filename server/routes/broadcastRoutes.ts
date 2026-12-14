@@ -8,6 +8,8 @@ import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetAudiencePolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
+import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
+import { matchesBroadcastTargetAudience } from '../services/broadcastTargetAudiencePolicy';
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
@@ -36,6 +38,30 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
   return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
 }
+
+
+// Dynamic audience groups. Membership is resolved from live account/subscription data at send time.
+broadcastRouter.get('/groups', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { res.json({ success: true, groups: await BroadcastAudienceGroupRepository.list() }); }
+  catch (error: any) { res.status(500).json({ success: false, message: error?.message || 'Could not load audience groups.' }); }
+});
+
+broadcastRouter.post('/groups', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = await BroadcastAudienceGroupRepository.create(req.body || {});
+    res.status(201).json({ success: true, group });
+  } catch (error: any) { res.status(400).json({ success: false, message: error?.message || 'Could not save audience group.' }); }
+});
+
+broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const deleted = await BroadcastAudienceGroupRepository.delete(String(req.params.groupId || ''));
+    res.json({ success: deleted, message: deleted ? 'Audience group deleted.' : 'Audience group not found.' });
+  } catch (error: any) { res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' }); }
+});
 
 // GET /api/broadcasts/channel-readiness - Check flags + encrypted provider gateway configuration
 broadcastRouter.get('/channel-readiness', requireAdminPermission('settings.manage'), async (_req, res) => {
@@ -277,6 +303,12 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     // Resolve audience people map keyed by subscriber/user ID
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(audienceFilters.groupIds || []);
+    const matchesSelectedGroups = (person: any, source: 'user' | 'subscriber') =>
+      selectedGroups.length === 0 || selectedGroups.some(group =>
+        matchesBroadcastTargetAudience(person, group.targetAudience, source) &&
+        matchesBroadcastAudienceFilters(person, parseBroadcastAudienceFilters(group.filters))
+      );
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
@@ -326,13 +358,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
+      if ((selectedGroups.length ? matchesSelectedGroups(u, 'user') : matchesAudienceUser(u, campaign.targetAudience)) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
         audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
+      if ((selectedGroups.length ? matchesSelectedGroups(s, 'subscriber') : matchesAudienceSubscriber(s, campaign.targetAudience)) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
         audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }

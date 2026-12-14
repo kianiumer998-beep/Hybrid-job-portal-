@@ -1,0 +1,33 @@
+name: Refresh Bun Lockfile
+on:
+  push:
+    branches:
+      - integration/sms-whatsapp-combined-2026-12-14
+    paths:
+      - package.json
+      - bun.lock
+      - .github/workflows/refresh-bun-lockfile.yml
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/sms-whatsapp-combined-2026-12-14
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - name: Regenerate lockfile
+        run: bun install
+      - name: Commit updated lockfile
+        run: |
+          if git diff --quiet -- bun.lock; then
+            echo "bun.lock is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          git commit -m "chore: refresh Bun lockfile for WhatsApp dependencies"
+          git push origin HEAD:integration/sms-whatsapp-combined-2026-12-14

@@ -243,6 +243,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [targetAudience, setTargetAudience] = useState<
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates' | 'All Subscription Records' | 'Expired Subscription Records' | 'Expiring Soon Memberships' | 'SMS Opted-in Users' | 'Expired SMS Subscribers' | 'Premium Membership Members' | 'Expired Premium Members' | 'Paid Service Customers'
   >('Job Seekers Only');
+  const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
+  const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: '', membershipStatus: '', membershipTier: '', smsSubscriptionStatus: '', paidService: '', paidServiceStatus: ''
   });
@@ -452,6 +456,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   }, [activeTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    api.broadcasts.getAudienceGroups().then((result: any) => {
+      if (!cancelled && result?.success) setAudienceGroups(Array.isArray(result.groups) ? result.groups : []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     if (activeTab !== 'sms-history') return;
     let cancelled = false;
     setAndroidSmsHistoryLoading(true);
@@ -468,6 +480,34 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return () => { cancelled = true; };
   }, [activeTab]);
 
+
+  const saveCurrentAudienceAsGroup = async () => {
+    const name = newAudienceGroupName.trim();
+    if (!name) { setAudienceGroupNotice('Enter a name for this dynamic group.'); return; }
+    const filters = Object.fromEntries(
+      Object.entries(audienceFilters)
+        .filter(([, value]) => String(value || '').trim())
+        .map(([key, value]) => [key, String(value).split(',').map(item => item.trim()).filter(Boolean)])
+    );
+    try {
+      const result = await api.broadcasts.createAudienceGroup({ name, targetAudience, filters });
+      if (!result?.success || !result.group) throw new Error(result?.message || 'Could not save group.');
+      setAudienceGroups(prev => [result.group, ...prev.filter(group => group.id !== result.group.id)]);
+      setSelectedGroupIds(prev => prev.includes(result.group.id) ? prev : [...prev, result.group.id]);
+      setNewAudienceGroupName('');
+      setAudienceGroupNotice('Dynamic group saved. New matching users will be included automatically on future sends.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not save dynamic group.'); }
+  };
+
+  const deleteAudienceGroup = async (groupId: string) => {
+    try {
+      const result = await api.broadcasts.deleteAudienceGroup(groupId);
+      if (!result?.success) throw new Error(result?.message || 'Could not delete group.');
+      setAudienceGroups(prev => prev.filter(group => group.id !== groupId));
+      setSelectedGroupIds(prev => prev.filter(id => id !== groupId));
+      setAudienceGroupNotice('Dynamic group deleted.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not delete group.'); }
+  };
 
   // Calculate exact audience count from actual available records
   const calculateAudienceCount = () => {
@@ -742,6 +782,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
     setIsSending(true);
 
+    const serializedAudienceFilters = Object.fromEntries(
+      Object.entries(audienceFilters)
+        .filter(([, value]) => String(value || '').trim())
+        .map(([key, value]) => [key, String(value).split(',').map(item => item.trim()).filter(Boolean)])
+    );
     const payload: Partial<BroadcastCampaign> = {
       title: title.trim(),
       channel,
@@ -749,8 +794,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
-        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+      categoryFilter: Object.keys(serializedAudienceFilters).length || selectedGroupIds.length
+        ? JSON.stringify({ ...serializedAudienceFilters, ...(selectedGroupIds.length ? { groupIds: selectedGroupIds } : {}) })
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
@@ -1250,6 +1295,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   ))}
                 </div>
                 <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Use membership, SMS opt-in, and paid-service filters to include active or expired customers. Audience count above is the unfiltered base estimate.</p>
+              </div>
+
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-black text-indigo-200">Dynamic Audience Groups</div>
+                  <span className="text-[10px] text-slate-400">{audienceGroups.length} saved</span>
+                </div>
+                {audienceGroups.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {audienceGroups.map(group => (
+                      <label key={group.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px]">
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <input type="checkbox" checked={selectedGroupIds.includes(group.id)} onChange={() => setSelectedGroupIds(prev => prev.includes(group.id) ? prev.filter(id => id !== group.id) : [...prev, group.id])} />
+                          <span className="truncate text-slate-200">{group.name}</span>
+                          <span className="text-emerald-300 shrink-0">AUTO</span>
+                        </span>
+                        <button type="button" onClick={() => deleteAudienceGroup(group.id)} className="text-rose-300 hover:text-rose-200 shrink-0">Delete</button>
+                      </label>
+                    ))}
+                  </div>
+                ) : <p className="text-[10px] text-slate-500">No saved groups yet. Save your current filters below.</p>}
+                <div className="flex flex-col sm:flex-row gap-1.5">
+                  <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="e.g. Premium Members, Expired Inline Feed" className="flex-1 px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs" />
+                  <button type="button" onClick={saveCurrentAudienceAsGroup} className="px-3 py-2 rounded-lg bg-indigo-400 text-slate-950 text-[10px] font-black">Save Current Filters as Group</button>
+                </div>
+                {selectedGroupIds.length > 0 && <p className="text-[10px] text-indigo-200">{selectedGroupIds.length} dynamic group(s) selected. Matching members are resolved again at send time.</p>}
+                {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

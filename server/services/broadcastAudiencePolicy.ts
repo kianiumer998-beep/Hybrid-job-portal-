@@ -14,6 +14,8 @@ export interface BroadcastAudienceFilters {
   paidFeatureIds?: string[];
   featureStatus?: Exclude<BroadcastSegmentStatus, 'expiring_soon'>;
   adPlacements?: string[];
+  selectedUserIds?: string[];
+  selectedSubscriberIds?: string[];
   membershipExpiryWithinDays?: number;
 }
 
@@ -44,8 +46,8 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof Pick<BroadcastAudienceFilters, 'city'|'province'|'country'|'profession'|'skills'|'education'|'experience'|'jobCategory'|'membershipStatus'|'paidFeatureIds'|'adPlacements'>> =
-    ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','paidFeatureIds','adPlacements'];
+  const fields: Array<keyof Pick<BroadcastAudienceFilters, 'city'|'province'|'country'|'profession'|'skills'|'education'|'experience'|'jobCategory'|'membershipStatus'|'paidFeatureIds'|'adPlacements'|'selectedUserIds'|'selectedSubscriberIds'>> =
+    ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','paidFeatureIds','adPlacements','selectedUserIds','selectedSubscriberIds'];
   for (const field of fields) {
     const clean = values(parsed[field]);
     if (clean.length) (result as any)[field] = clean;
@@ -121,6 +123,9 @@ export function matchesBroadcastAudienceFilters(
     const wanted = filters[key] || [];
     return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value)));
   })) return false;
+
+  const selectedIds = source === 'subscriber' ? filters.selectedSubscriberIds : filters.selectedUserIds;
+  if (selectedIds?.length && !selectedIds.includes(String(person?.id || ''))) return false;
 
   if (filters.membershipStatus?.length) {
     const actual = String(source === 'subscriber' ? person?.status : person?.membershipStatus || '').trim().toLowerCase();

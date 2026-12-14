@@ -2,7 +2,7 @@ export interface BroadcastAudienceFilters {
   city?: string[]; province?: string[]; country?: string[]; profession?: string[];
   skills?: string[]; education?: string[]; experience?: string[]; jobCategory?: string[];
   membershipStatus?: string[]; membershipTier?: string[]; smsSubscriptionStatus?: string[];
-  paidService?: string[]; paidServiceStatus?: string[]; groupIds?: string[];
+  paidService?: string[]; paidServiceStatus?: string[]; groupIds?: string[]; selectedUserIds?: string[];
 }
 
 function values(input: unknown): string[] {
@@ -39,7 +39,7 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   if (typeof value === 'string') { try { parsed = JSON.parse(value); } catch { return {}; } }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','groupIds'];
+  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','groupIds','selectedUserIds'];
   for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
   return result;
 }

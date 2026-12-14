@@ -12,7 +12,7 @@ const past = '2026-12-01T00:00:00.000Z';
 assert.equal(isActiveUserSubscription({ membershipStatus: 'Active', subscriptionExpiresAt: future }, now), true);
 assert.equal(isActiveUserSubscription({ membershipStatus: 'Expired', subscriptionExpiresAt: future }, now), false);
 assert.equal(isActiveUserSubscription({ membershipStatus: 'Active', subscriptionExpiresAt: past }, now), false);
-assert.equal(isActiveUserSubscription({ membershipStatus: 'Active' }, now), true);
+assert.equal(isActiveUserSubscription({ membershipStatus: 'Active' }, now), false);
 assert.equal(isActiveSubscriberSubscription({ status: 'Active', expiryDate: future }, now), true);
 assert.equal(isActiveSubscriberSubscription({ status: 'Expiring Soon', expiryDate: future }, now), true);
 assert.equal(isActiveSubscriberSubscription({ status: 'Active', expiryDate: past }, now), false);

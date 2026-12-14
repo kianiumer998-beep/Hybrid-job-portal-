@@ -1,6 +1,7 @@
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
+import { hasActiveSmsAlertPackageConsent } from './smsConsentPolicy';
 import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './communicationDeliveryService';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
@@ -107,41 +108,7 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       console.error('[Premium Job Alerts] Delivery failed for user:', user.id, error?.message || error);
     }
   }
-  // The separately purchased SMS Alert package is a broadcast subscription, not a saved-job filter.
-  // Send every newly approved job to active, non-expired package subscribers who explicitly enabled SMS.
-  let smsPackageSubscribers = 0;
-  if (channelFlags.enableSmsAlerts === true) {
-    try {
-      const subscribers = await SubscriberRepository.getAllSubscribers();
-      const now = Date.now();
-      for (const subscriber of subscribers || []) {
-        if (!hasActiveSmsAlertPackageConsent(subscriber, now)) continue;
-        try {
-          const packageMessage = [
-            'A new job is now live on Hybrid Job Portal.',
-            'Job: ' + String(job.title || 'New Job'),
-            'Company: ' + String(job.company || 'Not specified'),
-            'City: ' + String(job.city || job.location || 'Not specified'),
-            'Apply: ' + jobUrl
-          ].join('\\n');
-          const delivery = await deliverChannelMessageWithDetails(
-            subscriber,
-            'sms',
-            'New Job Alert',
-            packageMessage,
-            'sms-alert-package-job:' + String(job.id) + ':' + String(subscriber.id)
-          );
-          if (delivery.ok || delivery.queued) smsPackageSubscribers += 1;
-        } catch (error: any) {
-          console.error('[SMS Alert Package] Job broadcast failed for subscriber:', subscriber.id, error?.message || error);
-        }
-      }
-    } catch (error: any) {
-      console.error('[SMS Alert Package] Could not load active subscribers:', error?.message || error);
-    }
-  }
 
-  return { matchedUsers, deliveredChannels, smsPackageSubscribers };
 }
 
 /**
@@ -192,10 +159,7 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
 
   const nowMs = Date.now();
   for (const subscriber of subscribers || []) {
-    if (!subscriber?.id || subscriber.smsEnabled !== true) continue;
-    const status = String(subscriber.status || '').toLowerCase();
-    const expiry = Date.parse(String(subscriber.expiryDate || ''));
-    if (!['active', 'expiring soon'].includes(status) || !Number.isFinite(expiry) || expiry <= nowMs) continue;
+    if (!subscriber?.id || !hasActiveSmsAlertPackageConsent(subscriber, nowMs)) continue;
     eligible += 1;
     try {
       const result = await deliverChannelMessageWithDetails(

@@ -373,6 +373,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let sentCount = 0;
     let failedCount = 0;
     let skippedCount = 0;
+    let queuedCount = 0;
 
     for (const row of channelQueue) {
       const person = personById.get(row.subscriberId);
@@ -416,7 +417,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         failureReason: result.error
       });
 
-      if (result.queued) { /* Android SIM gateway owns delivery/retry from this point. */ }
+      if (result.queued) queuedCount++;
       else if (result.ok) sentCount++;
       else if (result.provider === 'consent') skippedCount++;
       else failedCount++;
@@ -443,6 +444,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       sentCount,
       failedCount,
       skippedCount,
+      queuedCount,
       activeChannels,
       readiness,
       audienceDiagnostics,
@@ -453,11 +455,24 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       message:
         channelQueue.length === 0
           ? `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by reusing the same campaign.`
-          : `Dispatch finished: ${sentCount} sent, ${failedCount} failed across ${activeChannels.join(', ')}.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);
     res.status(500).json({ success: false, message: err?.message || 'Broadcast dispatch failed' });
+  }
+});
+
+// Manual confirmation is recorded only after an admin confirms tapping Send on Android.
+broadcastRouter.post('/:campaignId/recipients/:subscriberId/whatsapp-assisted-confirm', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+    const result = await BroadcastRecipientRepository.confirmAndroidAssistedSend(campaign.id, String(req.params.subscriberId || ''));
+    return res.json({ success: true, ...result });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not confirm manual WhatsApp Send.' });
   }
 });
 

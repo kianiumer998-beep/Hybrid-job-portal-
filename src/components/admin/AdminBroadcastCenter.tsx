@@ -241,7 +241,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [targetAudience, setTargetAudience] = useState<
-    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
+    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates' | 'All Subscription Records' | 'Expired Subscription Records' | 'Expiring Soon Memberships' | 'SMS Opted-in Users' | 'Expired SMS Subscribers' | 'Premium Membership Members' | 'Expired Premium Members' | 'Paid Service Customers'
   >('Job Seekers Only');
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
@@ -1216,6 +1216,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Unpaid / Expired Users">Unpaid / Expired Members</option>
                     <option value="Government Job Seekers">Govt &amp; BPS Seekers</option>
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
+                    <option value="All Subscription Records">All Subscription Records</option>
+                    <option value="Expired Subscription Records">Expired Subscription Records</option>
+                    <option value="Expiring Soon Memberships">Memberships Expiring Soon (30 days)</option>
+                    <option value="SMS Opted-in Users">SMS Opted-in Users</option>
+                    <option value="Expired SMS Subscribers">Expired SMS Subscribers</option>
+                    <option value="Premium Membership Members">Premium Membership Members</option>
+                    <option value="Expired Premium Members">Expired Premium Members</option>
+                    <option value="Paid Service Customers">Paid Service Customers</option>
                   </select>
                 </div>
               </div>

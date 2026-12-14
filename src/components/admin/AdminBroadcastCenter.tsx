@@ -624,6 +624,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setRecipientPrepareBusy(true);
     setRecipientHistoryError('');
     try {
+      let campaignAudienceOptions: any = {};
+      try { campaignAudienceOptions = JSON.parse(String(camp.categoryFilter || '{}')); } catch {}
+      if ((Array.isArray(campaignAudienceOptions.groupIds) && campaignAudienceOptions.groupIds.length) ||
+          (Array.isArray(campaignAudienceOptions.selectedUserIds) && campaignAudienceOptions.selectedUserIds.length)) {
+        setRecipientHistoryNotice('This campaign uses dynamic groups or explicit user selection. The server resolves that exact audience at dispatch time; no separate pre-prepare is needed.');
+        setRecipientPrepareBusy(false);
+        return;
+      }
       const recipients = buildCampaignRecipientRows(camp);
       const prepared = await api.broadcasts.prepareRecipients(camp.id, recipients);
       if (!prepared?.success) throw new Error(prepared?.message || 'Recipient preparation failed.');
@@ -1316,7 +1324,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11px] font-black text-indigo-200">Dynamic Audience Groups</div>
-                  <span className="text-[10px] text-slate-400">{audienceGroups.length} saved</span>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setSelectedGroupIds(audienceGroups.map(group => group.id))} className="text-[10px] text-indigo-200">Select all</button>
+                    <button type="button" onClick={() => setSelectedGroupIds([])} className="text-[10px] text-slate-400">Clear</button>
+                    <span className="text-[10px] text-slate-400">{audienceGroups.length} saved</span>
+                  </div>
                 </div>
                 {audienceGroups.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -1343,7 +1355,17 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11px] font-black text-amber-200">Manual User Selection</div>
-                  <span className="text-[10px] text-slate-400">{selectedRecipientIds.length} selected</span>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => {
+                      const visibleIds = [...safeUsers, ...safeSubscribers]
+                        .filter((person, index, all) => person?.id && all.findIndex(item => String(item?.id) === String(person.id)) === index)
+                        .filter(person => !recipientSearch.trim() || [(person as any).name, (person as any).username, (person as any).email, (person as any).phone, (person as any).phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
+                        .slice(0, 80).map(person => String(person.id));
+                      setSelectedRecipientIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+                    }} className="text-[10px] text-amber-200">Select visible</button>
+                    <button type="button" onClick={() => setSelectedRecipientIds([])} className="text-[10px] text-slate-400">Clear</button>
+                    <span className="text-[10px] text-slate-400">{selectedRecipientIds.length} selected</span>
+                  </div>
                 </div>
                 <input value={recipientSearch} onChange={e => setRecipientSearch(e.target.value)} placeholder="Search username, name, email or phone..." className="w-full px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs" />
                 <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">

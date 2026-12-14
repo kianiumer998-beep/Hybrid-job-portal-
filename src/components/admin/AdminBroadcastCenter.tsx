@@ -260,7 +260,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
   const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
   const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
-  const [featureStatus, setFeatureStatus] = useState<'active' | 'expired' | 'never_purchased' | 'all'>('active');
+  const [featureStatus, setFeatureStatus] = useState<'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
   const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
@@ -1445,7 +1445,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   </label>
                   <label className="text-[10px] text-slate-400">Paid Service Status
                     <select value={featureStatus} onChange={e => setFeatureStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="active">Currently active</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
+                      <option value="active">Currently active</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
                     </select>
                   </label>
                   <div className="text-[10px] text-slate-400">

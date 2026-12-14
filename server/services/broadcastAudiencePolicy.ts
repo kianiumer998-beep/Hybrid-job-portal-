@@ -1,5 +1,7 @@
 export type BroadcastSegmentStatus = 'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all';
 
+import { getRemainingSubscriptionPercent } from './subscriptionExpiryReminderPolicy';
+
 export interface BroadcastAudienceFilters {
   city?: string[];
   province?: string[];
@@ -17,6 +19,7 @@ export interface BroadcastAudienceFilters {
   selectedUserIds?: string[];
   selectedSubscriberIds?: string[];
   membershipExpiryWithinDays?: number;
+  membershipRemainingPercentStage?: 20 | 30;
 }
 
 function values(input: unknown): string[] {
@@ -58,6 +61,8 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   if (featureStatus) result.featureStatus = featureStatus as BroadcastAudienceFilters['featureStatus'];
   const expiryDays = Number(parsed.membershipExpiryWithinDays);
   if (Number.isInteger(expiryDays) && expiryDays >= 1 && expiryDays <= 365) result.membershipExpiryWithinDays = expiryDays;
+  const remainingStage = Number(parsed.membershipRemainingPercentStage);
+  if (remainingStage === 20 || remainingStage === 30) result.membershipRemainingPercentStage = remainingStage;
   return result;
 }
 
@@ -174,6 +179,11 @@ export function matchesBroadcastAudienceFilters(
     const expiry = expiryMs(person, source);
     const window = filters.membershipExpiryWithinDays * 86400000;
     if (!Number.isFinite(expiry) || expiry <= now || expiry > now + window) return false;
+  }
+  if (filters.membershipRemainingPercentStage) {
+    const remaining = getRemainingSubscriptionPercent(person, now);
+    const stage = filters.membershipRemainingPercentStage;
+    if (remaining === null || remaining <= 0 || remaining > stage || (stage === 30 && remaining <= 20)) return false;
   }
   return true;
 }

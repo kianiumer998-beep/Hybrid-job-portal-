@@ -9,7 +9,6 @@ import { matchesBroadcastTargetAudience } from '../services/broadcastTargetAudie
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
-import { matchesBroadcastTargetAudience } from '../services/broadcastTargetAudiencePolicy';
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
@@ -304,6 +303,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     // Resolve audience people map keyed by subscriber/user ID
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(audienceFilters.groupIds || []);
+    if ((audienceFilters.groupIds || []).length !== selectedGroups.length) {
+      return res.status(409).json({ success: false, message: 'One or more selected audience groups no longer exist. Refresh groups before dispatch.' });
+    }
     const matchesSelectedGroups = (person: any, source: 'user' | 'subscriber') =>
       selectedGroups.length === 0 || selectedGroups.some(group =>
         matchesBroadcastTargetAudience(person, group.targetAudience, source) &&

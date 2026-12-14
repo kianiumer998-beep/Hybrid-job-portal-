@@ -58,7 +58,7 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   const result: BroadcastAudienceFilters = {};
   const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','expiryRemainingPercent','expiryWithinDays'];
   for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
-  const groupIds = idValues(parsed.groupIds, 50);
+  const groupIds = idValues(parsed.groupIds, 300);
   const selectedUserIds = idValues(parsed.selectedUserIds, 10000);
   if (groupIds.length) result.groupIds = groupIds;
   if (selectedUserIds.length) result.selectedUserIds = selectedUserIds;

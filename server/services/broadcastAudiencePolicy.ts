@@ -29,7 +29,7 @@ function readPaidServices(person: any): string[] {
     else if (typeof value === 'string') collected.push(...values(value));
     else if (value && typeof value === 'object') {
       for (const [key, state] of Object.entries(value as Record<string, any>)) {
-        if (state === true || state === 'Active' || state === 'active' || (state && typeof state === 'object' && state.active === true)) collected.push(...values(key));
+        if (state === true || state === 'Active' || state === 'active' || state === 'Expired' || state === 'expired' || (state && typeof state === 'object' && (state.active === true || ['active','expired'].includes(String(state.status || '').toLowerCase())))) collected.push(...values(key));
       }
     }
   };
@@ -37,6 +37,19 @@ function readPaidServices(person: any): string[] {
   add(person?.subscriptionEntitlements); add(person?.featureEntitlements); add(person?.adEntitlements); add(person?.campaignEntitlements);
   return Array.from(new Set(collected));
 }
+function readPaidServiceStatuses(person: any): string[] {
+  const statuses: string[] = [];
+  for (const collection of [person?.subscriptionEntitlements, person?.featureEntitlements, person?.adEntitlements, person?.campaignEntitlements]) {
+    if (!collection || typeof collection !== 'object') continue;
+    for (const entry of Object.values(collection as Record<string, any>)) {
+      if (typeof entry === 'string' && ['active','expired','inactive','pending'].includes(entry.toLowerCase())) statuses.push(entry.toLowerCase());
+      else if (entry && typeof entry === 'object' && typeof entry.status === 'string') statuses.push(entry.status.toLowerCase());
+      else if (entry === true) statuses.push('active');
+    }
+  }
+  return Array.from(new Set(statuses));
+}
+
 export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudienceFilters {
   if (!value) return {};
   let parsed: any = value;
@@ -59,7 +72,7 @@ export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastA
     ['experience', readField(person, ['experience','experienceLevel','yearsOfExperience'])], ['jobCategory', readField(person, ['jobCategory','category','preferredCategory','categories'])],
     ['membershipStatus', readField(person, ['membershipStatus','status'])], ['membershipTier', readField(person, ['membershipTier','plan','membershipPlan'])],
     ['smsSubscriptionStatus', [person?.smsAlertsEnabled === true || person?.smsEnabled === true ? 'active' : 'inactive']],
-    ['paidService', readPaidServices(person)], ['paidServiceStatus', readField(person, ['entitlementStatus','subscriptionStatus','paidServiceStatus'])]
+    ['paidService', readPaidServices(person)], ['paidServiceStatus', [...readField(person, ['entitlementStatus','subscriptionStatus','paidServiceStatus']), ...readPaidServiceStatuses(person)]]
   ];
   return checks.every(([key, actual]) => { const wanted = filters[key] || []; return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value))); });
 }

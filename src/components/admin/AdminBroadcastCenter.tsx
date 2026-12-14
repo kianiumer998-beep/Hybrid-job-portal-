@@ -2096,7 +2096,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
           <div>
             <h3 className="text-sm font-black text-white">{editingTemplateId ? 'Edit Saved Message Template' : 'Create Reusable Message Template'}</h3>
-            <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Supported placeholder: {'{{candidate_name}}'}.</p>
+            <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Placeholders: {'{{candidate_name}}'} and {'{{website_url}}'}.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />

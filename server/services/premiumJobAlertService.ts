@@ -115,7 +115,6 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       const subscribers = await SubscriberRepository.getAllSubscribers();
       const now = Date.now();
       for (const subscriber of subscribers || []) {
-        const phone = String(subscriber?.phone || '').trim();
         if (!hasActiveSmsAlertPackageConsent(subscriber, now)) continue;
         try {
           const packageMessage = [

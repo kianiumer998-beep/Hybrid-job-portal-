@@ -189,6 +189,22 @@ export const BroadcastRecipientRepository = {
     return { success: true, status: input.outcome };
   },
 
+  /** Admin-confirmed Android Assisted Mode send. A wa.me link alone is never treated as sent. */
+  async confirmAndroidAssistedSend(campaignId: string, subscriberId: string) {
+    const collection = await this.collection();
+    const safeCampaignId = safeText(campaignId, 160);
+    const safeSubscriberId = safeText(subscriberId, 160);
+    if (!safeCampaignId || !safeSubscriberId) throw new Error('Campaign and recipient IDs are required.');
+    const id = 'bcr-' + crypto.createHash('sha256').update(safeCampaignId + '|' + safeSubscriberId + '|WhatsApp').digest('hex');
+    const now = new Date().toISOString();
+    const result = await collection.updateOne(
+      { id, campaignId: safeCampaignId, subscriberId: safeSubscriberId, channel: 'WhatsApp', status: 'Queued', providerMessageId: { $regex: /^https:\\/\\/wa\\.me\\// } },
+      { $set: { status: 'Sent', updatedAt: now, lastAttemptAt: now, failureReason: 'Admin manually confirmed Send in WhatsApp. Carrier delivery is not verified.' } }
+    );
+    if (!result.matchedCount) throw new Error('No pending Android Assisted WhatsApp item found. It may already be confirmed or is not an assisted-mode link.');
+    return { success: true, status: 'Sent', deliveryNote: 'Manual Send confirmed by admin; recipient delivery is not verified.' };
+  },
+
   async retryFailed(campaignId: string) {
     const collection = await this.collection();
     const now = new Date().toISOString();

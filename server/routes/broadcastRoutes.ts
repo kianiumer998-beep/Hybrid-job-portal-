@@ -1,6 +1,7 @@
 import express from 'express';
 import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
+import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
@@ -49,6 +50,27 @@ broadcastRouter.get('/channel-readiness', requireAdminPermission('settings.manag
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Failed to check channel readiness' });
   }
+});
+
+// Admin-managed reusable message templates.
+broadcastRouter.get('/templates', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { return res.json({ success: true, templates: await BroadcastTemplateRepository.list() }); }
+  catch (error: any) { return res.status(500).json({ success: false, message: error?.message || 'Could not load templates.' }); }
+});
+
+broadcastRouter.post('/templates', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { return res.status(201).json({ success: true, template: await BroadcastTemplateRepository.create(req.body || {}) }); }
+  catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not save template.' }); }
+});
+
+broadcastRouter.delete('/templates/:templateId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const deleted = await BroadcastTemplateRepository.delete(String(req.params.templateId || ''));
+    return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Template not found.' });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not delete template.' }); }
 });
 
 // Dynamic audience groups: membership is recalculated from current account/entitlement data on every preview.

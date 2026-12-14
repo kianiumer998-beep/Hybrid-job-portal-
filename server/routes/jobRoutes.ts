@@ -3206,6 +3206,8 @@ jobRouter.post('/', async (req, res) => {
     if (savedJob?.status === 'Approved') {
       try { await dispatchPremiumInstantJobAlerts(savedJob); }
       catch (alertError: any) { console.error('[Premium Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
+      try { await dispatchAllSmsPackageJobAlert(savedJob); }
+      catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
     }
 
     res.status(201).json({

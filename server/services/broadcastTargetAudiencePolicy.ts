@@ -48,7 +48,9 @@ export function matchesBroadcastTargetAudience(person: any, target: string, sour
       : isExpiringWithin(person, 30);
     case 'SMS Opted-in Users': return hasSmsBroadcastConsent(person);
     case 'Expired SMS Subscribers': return hasSmsBroadcastConsent(person) && isExpired(person, subscriber);
-    case 'Premium Membership Members': return isPremium(person) && !isExpired(person, subscriber);
+    case 'Premium Membership Members': return isPremium(person) && (subscriber
+      ? ['active','expiring soon'].includes(String(person?.status || '').toLowerCase()) && !isExpired(person, true)
+      : String(person?.membershipStatus || '').toLowerCase() === 'active' && isExpiringWithin(person, 365));
     case 'Expired Premium Members': return isPremium(person) && isExpired(person, subscriber);
     case 'Paid Service Customers': return hasPaidService(person) || (subscriber && String(person?.plan || '').toLowerCase() !== 'free');
     case 'All Users': return true;

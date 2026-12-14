@@ -502,7 +502,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       case 'Employers / Posters':
         return safeUsers.filter(u => u?.role?.toLowerCase()?.includes('employer') || u?.companyName).length;
       case 'Subscribed Members':
-        return safeSubscribers.length;
+        return safeUsers.filter(u => String(u?.membershipStatus || '').toLowerCase() === 'active' && Date.parse(String(u?.subscriptionExpiresAt || '')) > Date.now()).length
+          + safeSubscribers.filter(s => ['Active', 'Expiring Soon'].includes(String(s?.status || '')) && Date.parse(String(s?.expiryDate || '')) > Date.now()).length;
       case 'Unpaid / Expired Users':
         return safeUsers.filter(u => u?.plan === 'Free' || u?.membershipStatus === 'Expired').length;
       case 'Government Job Seekers':
@@ -524,12 +525,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
         case 'Government Job Seekers': return Array.isArray(u.skills) && u.skills.some(s => /govt|bps/i.test(s));
         case 'Overseas / Gulf Candidates': return !!u.address && /gulf|dubai|uk|saudi|uae/i.test(u.address);
-        case 'Subscribed Members': return false;
+        case 'Subscribed Members': return String(u?.membershipStatus || '').toLowerCase() === 'active' && Date.parse(String(u?.subscriptionExpiresAt || '')) > Date.now();
         default: return true;
       }
     });
     const selectedSubscribers = camp.targetAudience === 'Subscribed Members'
-      ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
+      ? safeSubscribers.filter(s => ['Active', 'Expiring Soon'].includes(String(s.status || '')) && Date.parse(String(s.expiryDate || '')) > Date.now())
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
         : camp.targetAudience === 'Unpaid / Expired Users'
@@ -545,11 +546,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       const subscriberId = String(person?.id || '').trim();
       if (!subscriberId) return;
       const email = String(person?.email || '').trim();
-      const phone = String(person?.phone || '').trim();
+      const phone = String(person?.phone || person?.phoneNumber || person?.whatsappNumber || '').trim();
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');

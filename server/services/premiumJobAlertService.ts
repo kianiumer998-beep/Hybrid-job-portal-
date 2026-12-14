@@ -6,7 +6,7 @@ import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
-import { hasActiveSmsAlertPackageConsent } from './smsConsentPolicy';
+
 
 function normalizeAlertValues(value: unknown): string[] {
   const values = Array.isArray(value) ? value : value == null ? [] : [value];

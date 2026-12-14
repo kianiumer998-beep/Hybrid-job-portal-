@@ -559,6 +559,11 @@ export const api = {
         body: JSON.stringify(options)
       });
     },
+    async updateExpiryPercentReminders(data: { sms: number[]; email: number[]; whatsapp: number[] }) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/expiry-percent-reminders`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
     async updateSmsJobBroadcastSettings(autoSendOnNewLiveJob: boolean) {
       return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ autoSendOnNewLiveJob })

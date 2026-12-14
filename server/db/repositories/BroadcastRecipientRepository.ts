@@ -199,7 +199,7 @@ export const BroadcastRecipientRepository = {
     const now = new Date().toISOString();
     const result = await collection.updateOne(
       { id, campaignId: safeCampaignId, subscriberId: safeSubscriberId, channel: 'WhatsApp', status: 'Queued', providerMessageId: { $regex: '^https://wa\\.me/' } },
-      { $set: { status: 'Sent', updatedAt: now, lastAttemptAt: now, failureReason: 'Admin manually confirmed Send in WhatsApp. Carrier delivery is not verified.' } }
+      { $set: { status: 'Sent', updatedAt: now, lastAttemptAt: now }, $unset: { failureReason: '' } }
     );
     if (!result.matchedCount) throw new Error('No pending Android Assisted WhatsApp item found. It may already be confirmed or is not an assisted-mode link.');
     return { success: true, status: 'Sent', deliveryNote: 'Manual Send confirmed by admin; recipient delivery is not verified.' };

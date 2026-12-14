@@ -86,7 +86,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
   const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider'>('ALL');
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
@@ -281,6 +281,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
   const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [qrGatewayStatus, setQrGatewayStatus] = useState<any>({ status: 'disconnected' });
+  const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
+  const [qrGatewayNotice, setQrGatewayNotice] = useState('');
+
+  const refreshQrGatewayStatus = async () => {
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/status', { credentials: 'include', cache: 'no-store' });
+      const data = await response.json();
+      if (response.ok && data.success) setQrGatewayStatus(data);
+    } catch { /* status will be retried when settings are opened */ }
+  };
+
+  const runQrGatewayAction = async (action: 'start' | 'disconnect', clearSession = false) => {
+    setQrGatewayBusy(true);
+    setQrGatewayNotice('');
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/' + action, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearSession })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'WhatsApp QR action failed.');
+      setQrGatewayStatus(data);
+      setQrGatewayNotice(action === 'start' ? 'Gateway started. Scan the QR code with WhatsApp > Linked devices.' : 'WhatsApp gateway disconnected.');
+    } catch (error: any) {
+      setQrGatewayNotice(error?.message || 'Could not update WhatsApp QR gateway.');
+      await refreshQrGatewayStatus();
+    } finally { setQrGatewayBusy(false); }
+  };
+
+  useEffect(() => {
+    if (whatsappProvider !== 'qr-gateway') return;
+    void refreshQrGatewayStatus();
+    const timer = window.setInterval(() => { void refreshQrGatewayStatus(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [whatsappProvider]);
+
   const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
@@ -1521,7 +1558,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             )}
 
             <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
-              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered'] as const).map((st) => (
+              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -1575,6 +1612,31 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
                         {item.failureReason ? (
                           <span className="text-rose-300">{item.failureReason}</span>
+                        ) : item.status === 'Queued' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <div className="flex flex-col items-start gap-1">
+                            <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                            <button
+                              type="button"
+                              className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
+                              onClick={async () => {
+                                if (!window.confirm('Confirm only if you personally tapped Send in WhatsApp. This records manual Send confirmation, not carrier delivery.')) return;
+                                try {
+                                  const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
+                                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+                                  });
+                                  const data = await response.json();
+                                  if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: undefined } : row));
+                                  setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
+                                  api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
+                                } catch (error: any) {
+                                  setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+                                }
+                              }}
+                            >I tapped Send · Confirm</button>
+                          </div>
+                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <span className="text-amber-300">Manual Send confirmed; delivery not verified.</span>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (
@@ -1589,7 +1651,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </table>
               {!recipientHistory.length && (
                 <div className="text-xs text-slate-500 text-center py-5">
-                  No matching recipient records. Click &quot;Dispatch Pending&quot; to send through active gateways.
+                  No matching recipient records. Click &quot;Dispatch Pending&quot; to prepare provider delivery or manual WhatsApp links.
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 pt-2 text-[11px] text-slate-400">
@@ -2190,9 +2252,38 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     >
                       <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
+                      <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'android-assisted' && (
+                    <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
+                      <div className="font-bold text-sky-200">Android Assisted Mode</div>
+                      <p className="text-xs leading-relaxed text-slate-300">Broadcast dispatch sirf individual WhatsApp compose links queue karega. Android phone par har recipient ka WhatsApp chat open karein, message review karein aur Send khud manually press karein. Server background mein message send nahi karta. Link open hona delivery ya Send confirmation ka proof nahi hai.</p>
+                      <p className="text-[11px] text-sky-200/90">Best use: admin is page ko Android phone par open kare. Recipient consent aur opt-out requests ka khayal rakhein.</p>
+                    </div>
+                  )}
+
+                  {whatsappProvider === 'qr-gateway' && (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-amber-200">QR-Based WhatsApp Session</div>
+                          <div className="text-[11px] text-slate-400">Status: {String(qrGatewayStatus.status || 'disconnected').replace('_', ' ').toUpperCase()}{qrGatewayStatus.connectedNumber ? ' · +' + qrGatewayStatus.connectedNumber : ''}</div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('start')} className="px-3 py-2 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-50">{qrGatewayBusy ? 'Please wait…' : 'Start / Get QR'}</button>
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('disconnect')} className="px-3 py-2 rounded-lg bg-slate-800 text-white font-bold disabled:opacity-50">Disconnect</button>
+                        </div>
+                      </div>
+                      {qrGatewayStatus.qrDataUrl && <img src={qrGatewayStatus.qrDataUrl} alt="WhatsApp QR pairing code" className="w-56 h-56 bg-white p-2 rounded-xl mx-auto" />}
+                      {qrGatewayNotice && <p className="text-xs text-slate-200">{qrGatewayNotice}</p>}
+                      {qrGatewayStatus.lastError && <p className="text-xs text-rose-300">{qrGatewayStatus.lastError}</p>}
+                      <p className="text-[11px] leading-relaxed text-amber-200/90">Risk notice: QR mode uses an unofficial WhatsApp Web connection, not the official WhatsApp Business API. WhatsApp may restrict or block the linked account. Use a dedicated account; never pair a personal or critical business account. Keep broadcasts consent-based and respect opt-outs. QR mode requires the backend process to remain running. Session encryption needs an existing JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY of at least 32 characters.</p>
+                      <button type="button" disabled={qrGatewayBusy} onClick={() => { if (window.confirm('This will log out the linked WhatsApp account and permanently clear its saved pairing session. Continue?')) void runQrGatewayAction('disconnect', true); }} className="text-xs text-rose-300 underline disabled:opacity-40">Clear saved pairing session</button>
+                    </div>
+                  )}
                   <div>
                     <label className="block font-bold text-slate-300 mb-1">WhatsApp Phone Number ID</label>
                     <input

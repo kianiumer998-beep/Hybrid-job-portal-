@@ -65,6 +65,14 @@ broadcastRouter.post('/templates', requireAdminPermission('settings.manage'), as
   catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not save template.' }); }
 });
 
+broadcastRouter.put('/templates/:templateId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const template = await BroadcastTemplateRepository.update(String(req.params.templateId || ''), req.body || {});
+    return template ? res.json({ success: true, template }) : res.status(404).json({ success: false, message: 'Template not found.' });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not update template.' }); }
+});
+
 broadcastRouter.delete('/templates/:templateId', requireAdminPermission('settings.manage'), async (req, res) => {
   if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
   try {

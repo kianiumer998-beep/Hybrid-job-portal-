@@ -1824,9 +1824,9 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                   </div>
                   <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1">
                     <div className="text-xs font-bold text-white">Android SMS Gateway App</div>
-                    <p className="text-[10px] text-slate-400">Download the latest test APK for the Android phone that will send SMS using its SIM.</p>
-                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/releases/download/sms-gateway-latest/app-debug.apk" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Download latest SMS Gateway APK</a>
-                    <p className="text-[10px] text-amber-300">Test/debug build only. Install only after the latest release build is published; keep your existing working app until the update is verified.</p>
+                    <p className="text-[10px] text-slate-400">Open the APK build workflow, select the latest successful run, and download its hybrid-sms-gateway-debug-apk artifact.</p>
+                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Open APK build & downloads</a>
+                    <p className="text-[10px] text-amber-300">Test/debug build only. Download only from a successful run. Keep your existing working app installed until this test build is confirmed on your phone.</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>

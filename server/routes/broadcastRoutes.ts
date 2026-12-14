@@ -302,6 +302,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
+    const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
 
     const addPerson = (person: any) => {
       const subscriberId = String(person?.id || '').trim();
@@ -312,6 +313,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const email = String(person?.email || '').trim();
       const phone = String(person?.phone || person?.phoneNumber || '').trim();
       const name = String(person?.name || '').trim();
+      if (activeChannels.includes('SMS')) {
+        if (!phone) audienceDiagnostics.missingPhone++;
+        else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
+      }
 
       for (const ch of activeChannels) {
         if (ch === 'Email') {
@@ -345,11 +350,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     for (const u of allUsers) {
       if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
+        audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
       if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
+        audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }
     }
@@ -438,13 +445,14 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       skippedCount,
       activeChannels,
       readiness,
+      audienceDiagnostics,
       summary,
       items: historyList.items,
       total: historyList.total,
       campaign: updatedCampaign,
       message:
         channelQueue.length === 0
-          ? 'No eligible pending or failed recipients matched active channels and audience.'
+          ? `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by reusing the same campaign.`
           : `Dispatch finished: ${sentCount} sent, ${failedCount} failed across ${activeChannels.join(', ')}.`
     });
   } catch (err: any) {

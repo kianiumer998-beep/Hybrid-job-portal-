@@ -398,6 +398,11 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           smsEnabled,
           smsDaysBefore,
           percentTriggers,
+          // Usage milestones are percentage consumed; scheduler thresholds are percentage remaining.
+          // Example: 20% used maps to 80% remaining. 100% used uses the normal expiry-date reminder.
+          emailPercentRemaining: emailEnabled ? percentTriggers.map((value) => 100 - value).filter((value) => value > 0) : [],
+          whatsappPercentRemaining: whatsappEnabled ? percentTriggers.map((value) => 100 - value).filter((value) => value > 0) : [],
+          smsPercentRemaining: smsEnabled ? percentTriggers.map((value) => 100 - value).filter((value) => value > 0) : [],
           repeatMode: computedRepeatMode,
           repeatIntervalPercent: computedRepeatPercent,
           repeatDaysInterval: computedRepeatDays,
@@ -462,10 +467,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               </span>
             </div>
             <h3 className="text-sm sm:text-base font-black text-white">
-              Master Expiry &amp; Usage Rule Engine (مرکزی خودکار رول انجن)
+              Master Expiry & Usage Rules
             </h3>
             <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
-              ایک ہی جگہ سے واٹس ایپ، ای میل، ایس ایم ایس، سی وی پیکجز، جاب کوٹہ، ارجنٹ جابز، پی ایل سی اور ایس آئی سی کمپینز کے لیے پرسنٹیج اور ایکسپائری الرٹس خودکار سیٹ کریں۔
+              Set usage thresholds and expiry reminders for alert packages, CV services, job quotas, priority listings and ad campaigns from one place.
             </p>
           </div>
 
@@ -516,7 +521,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
             <h4 className="text-xs sm:text-sm font-black text-white">
-              1. Automation Mode (خودکار ورک فلو موڈ)
+              1. Automation Mode
             </h4>
           </div>
           <span className="text-[10px] text-slate-400">1-Click Auto Configuration</span>
@@ -570,7 +575,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 20%, 40%, 60%, 80%, 95%, 100% + Repeat every 5% + All 4 channels with SMS.
               </p>
             </div>
-            <span className="mt-2 text-[9px] font-bold text-rose-300">فوری و ہائی الرٹ</span>
+            <span className="mt-2 text-[9px] font-bold text-rose-300">Frequent alerts</span>
           </button>
 
           {/* Profile: Balanced */}
@@ -595,7 +600,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 50%, 80%, 100% milestones + No repeat + In-App and Email only.
               </p>
             </div>
-            <span className="mt-2 text-[9px] font-bold text-sky-300">معتدل الرٹس</span>
+            <span className="mt-2 text-[9px] font-bold text-sky-300">Balanced alerts</span>
           </button>
 
           {/* Profile: Custom */}
@@ -617,10 +622,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 {automationProfile === 'custom' && <Check className="w-3.5 h-3.5 text-purple-400 stroke-[3]" />}
               </div>
               <p className="text-[10px] text-slate-400 mt-1">
-                دستی طور پر مخصوص پرسنٹیج، ریپیٹ انٹرولز، اور چینلز اپنی مرضی سے سیٹ کریں۔
+                Choose your own usage thresholds, repeat intervals and notification channels.
               </p>
             </div>
-            <span className="mt-2 text-[9px] font-bold text-purple-300">کسٹم سیٹنگ</span>
+            <span className="mt-2 text-[9px] font-bold text-purple-300">Custom settings</span>
           </button>
         </div>
       </div>
@@ -632,10 +637,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             <Layers className="w-4 h-4 text-purple-400" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-white">
-                2. Monitored Scope (لاگو ہونے والے پیکجز و پروڈکٹس)
+                2. Monitored Services
               </h4>
               <p className="text-[10px] text-slate-400">
-                سلیکٹ کریں کہ یہ ماسٹر رولز کن کن ایکٹیو پیکجز اور فیچرز پر لاگو ہوں:
+                Choose which active packages and services these rules should monitor.
               </p>
             </div>
           </div>
@@ -674,7 +679,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">WhatsApp Packages</span>
-                <span className="text-[10px] text-slate-400 block truncate">واٹس ایپ الرٹس و مارکیٹنگ پیکجز</span>
+                <span className="text-[10px] text-slate-400 block truncate">WhatsApp alert packages</span>
               </div>
             </div>
             <input
@@ -698,7 +703,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Mail className="w-4 h-4 text-sky-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">Email Packages</span>
-                <span className="text-[10px] text-slate-400 block truncate">ای میل الرٹس و براڈکاسٹ پیکجز</span>
+                <span className="text-[10px] text-slate-400 block truncate">Email alert packages</span>
               </div>
             </div>
             <input
@@ -722,7 +727,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <Smartphone className="w-4 h-4 text-indigo-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">SMS Packages</span>
-                <span className="text-[10px] text-slate-400 block truncate">ایس ایم ایس الرٹس و کوٹہ پیکجز</span>
+                <span className="text-[10px] text-slate-400 block truncate">SMS alert packages</span>
               </div>
             </div>
             <input
@@ -746,7 +751,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <FileText className="w-4 h-4 text-amber-400 shrink-0" />
               <div className="min-w-0">
                 <span className="font-bold text-white text-xs block truncate">CV Search &amp; Downloads</span>
-                <span className="text-[10px] text-slate-400 block truncate">سی وی سرچ و ریزیومے ڈاؤنلوڈ پیکجز</span>
+                <span className="text-[10px] text-slate-400 block truncate">CV search and download packages</span>
               </div>
             </div>
             <input
@@ -885,7 +890,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           <div className="flex items-center gap-2">
             <Percent className="w-4 h-4 text-amber-400" />
             <h4 className="text-xs sm:text-sm font-black text-white">
-              3. Usage Percentage Triggers &amp; Repeat Follow-Up (یوزیج پرسنٹیج اور ریپیٹ)
+              3. Usage Thresholds & Repeat Reminders
             </h4>
           </div>
           <span className="text-[10px] text-slate-400 font-mono">
@@ -896,7 +901,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         {/* Milestone Buttons Bar */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-bold text-slate-300">
-            Active Warning Milestones (کلک کر کے پرسنٹیج آن / آف کریں):
+            Select the usage percentages that should trigger a warning:
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
             {[20, 25, 30, 40, 50, 60, 75, 80, 90, 100].map((preset) => {
@@ -1022,10 +1027,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             <Send className="w-4 h-4 text-sky-400" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-white">
-                4. Multi-Channel Dispatch &amp; Pre-Expiry Lead Time (ملٹی چینل نوٹیفیکیشنز)
+                4. Notification Channels & Expiry Timing
               </h4>
               <p className="text-[10px] text-slate-400">
-                چینل سلیکٹ کرنے پر اس کے متعلقہ دن اور اختیارات سامنے آئیں گے:
+                Turn on a channel to show its reminder timing options:
               </p>
             </div>
           </div>
@@ -1272,7 +1277,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             <span className="text-base">📝</span>
             <div>
               <h4 className="text-xs sm:text-sm font-black text-white">
-                5. Notification Message Template (پیغام و ڈائنامک ویری ایبلز)
+                5. Notification Message Template
               </h4>
               <p className="text-[10px] text-slate-400 truncate max-w-lg">
                 Preview: {templateSubject}

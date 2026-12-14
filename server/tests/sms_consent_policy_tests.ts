@@ -18,3 +18,9 @@ assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: tru
 assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: true, phone: '+923001234567', expiryDate: '2026-12-13T00:00:00.000Z' }, now), false);
 
 console.log('SMS broadcast consent policy tests passed (13 assertions).');
+
+const now = Date.parse('2026-12-14T12:00:00.000Z');
+assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: true, phone: '+923001234567', expiryDate: '2027-01-01T00:00:00.000Z' }, now), true);
+assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Expired', smsEnabled: true, phone: '+923001234567', expiryDate: '2026-12-01T00:00:00.000Z' }, now), false);
+assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: false, phone: '+923001234567', expiryDate: '2027-01-01T00:00:00.000Z' }, now), false);
+assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: true, phone: '+923001234567', expiryDate: '2026-12-01T00:00:00.000Z' }, now), false);

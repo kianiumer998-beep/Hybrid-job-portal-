@@ -51,7 +51,7 @@ export const BroadcastAudienceGroupRepository = {
     if (!allowedAudiences.includes(targetAudience)) throw new Error('Choose a supported target audience for this group.');
     if (!name) throw new Error('Group name is required.');
     if (!input?.filters || typeof input.filters !== 'object' || Array.isArray(input.filters)) throw new Error('Group filters are required.');
-    const allowed = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];
+    const allowed = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','expiryRemainingPercent','expiryWithinDays'];
     const filters: Record<string, string[]> = {};
     for (const key of allowed) {
       const raw = input.filters[key];

@@ -120,6 +120,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   }, [campaignList, recipientCampaignId]);
 
   useEffect(() => { void handleLoadAudienceGroups(); }, []);
+  useEffect(() => { void loadAutoSmsJobBroadcast(); }, []);
 
   useEffect(() => {
     api.broadcasts.getChannelReadiness()
@@ -340,6 +341,24 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [manualContactLines, setManualContactLines] = useState('');
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
+  const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
+  const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
+  const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
+  const loadAutoSmsJobBroadcast = async () => {
+    try {
+      const result = await api.pricing.get();
+      setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+    } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
+  };
+  const saveAutoSmsJobBroadcast = async () => {
+    setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
+    try {
+      const result = await api.pricing.updateSmsJobBroadcastSettings(autoSmsJobBroadcast);
+      if (!result?.success) throw new Error(result?.message || 'Could not save automatic job SMS setting.');
+      setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic SMS for new live jobs is ON.' : 'Automatic SMS for new live jobs is OFF.');
+    } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
+    finally { setAutoSmsJobBroadcastSaving(false); }
+  };
   const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
   const [templateName, setTemplateName] = useState('');
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
@@ -1334,7 +1353,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             )}
 
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-black text-white">Automatic SMS for Every New Live Job</div>
+                  <p className="text-[10px] text-slate-400">Send every newly approved job to active SMS Alert package holders, without applying saved job preferences.</p>
+                </div>
+                <input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] text-amber-300">Only opted-in, active SMS Alert subscribers are eligible. This does not send to dummy accounts.</span>
+                <button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
+              </div>
+              {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
+            </div>
+
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
               <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
               <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
               <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">

@@ -32,4 +32,8 @@ assert.equal(matchesBroadcastAudienceFilters({
 assert.equal(matchesBroadcastAudienceFilters({ smsAlertsEnabled: true }, parseBroadcastAudienceFilters({ smsSubscriptionStatus: 'Active' })), true);
 assert.equal(matchesBroadcastAudienceFilters({ smsAlertsEnabled: false }, parseBroadcastAudienceFilters({ smsSubscriptionStatus: 'Expired' })), false);
 
-console.log('Broadcast audience policy tests passed (7 assertions).');
+const manyIds = Array.from({ length: 80 }, (_, index) => 'user-' + index);
+const manualSelection = parseBroadcastAudienceFilters({ selectedUserIds: manyIds });
+assert.equal(manualSelection.selectedUserIds?.length, 80, 'manual bulk selection must not be truncated to the 30-value demographic filter limit');
+
+console.log('Broadcast audience policy tests passed (8 assertions).');

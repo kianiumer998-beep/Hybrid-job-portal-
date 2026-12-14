@@ -47,6 +47,8 @@ export const BroadcastAudienceGroupRepository = {
     const name = String(input?.name || '').trim().slice(0, 80);
     const description = String(input?.description || '').trim().slice(0, 240);
     const targetAudience = String(input?.targetAudience || 'All Users').trim().slice(0, 80);
+    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates','All Subscription Records','Expired Subscription Records','Expiring Soon Memberships','SMS Opted-in Users','Expired SMS Subscribers','Premium Membership Members','Expired Premium Members','Paid Service Customers'];
+    if (!allowedAudiences.includes(targetAudience)) throw new Error('Choose a supported target audience for this group.');
     if (!name) throw new Error('Group name is required.');
     if (!input?.filters || typeof input.filters !== 'object' || Array.isArray(input.filters)) throw new Error('Group filters are required.');
     const allowed = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];

@@ -626,9 +626,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     try {
       let campaignAudienceOptions: any = {};
       try { campaignAudienceOptions = JSON.parse(String(camp.categoryFilter || '{}')); } catch {}
-      if ((Array.isArray(campaignAudienceOptions.groupIds) && campaignAudienceOptions.groupIds.length) ||
-          (Array.isArray(campaignAudienceOptions.selectedUserIds) && campaignAudienceOptions.selectedUserIds.length)) {
-        setRecipientHistoryNotice('This campaign uses dynamic groups or explicit user selection. The server resolves that exact audience at dispatch time; no separate pre-prepare is needed.');
+      const hasCustomAudienceFilters = String(camp.categoryFilter || '') !== '' && String(camp.categoryFilter || '') !== 'All Categories';
+      const legacyLocalTargets = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+      if (hasCustomAudienceFilters || !legacyLocalTargets.includes(String(camp.targetAudience))) {
+        setRecipientHistoryNotice('This campaign uses advanced filters, dynamic groups or a subscription audience. The server resolves the exact audience at dispatch time; separate pre-prepare is skipped to prevent unfiltered recipients.');
         setRecipientPrepareBusy(false);
         return;
       }

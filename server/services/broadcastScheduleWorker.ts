@@ -53,6 +53,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
 
   const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
   const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(filters.groupIds || []);
+  if ((filters.groupIds || []).length !== selectedGroups.length) throw new Error('One or more selected dynamic audience groups no longer exist. Refresh groups before scheduled dispatch.');
   const matchesSelectedGroups = (person: any, source: 'user' | 'subscriber') =>
     selectedGroups.length === 0 || selectedGroups.some(group =>
       matchesBroadcastTargetAudience(person, group.targetAudience, source) &&

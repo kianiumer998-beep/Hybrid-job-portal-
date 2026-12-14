@@ -1,12 +1,8 @@
 export interface BroadcastAudienceFilters {
-  city?: string[];
-  province?: string[];
-  country?: string[];
-  profession?: string[];
-  skills?: string[];
-  education?: string[];
-  experience?: string[];
-  jobCategory?: string[];
+  city?: string[]; province?: string[]; country?: string[]; profession?: string[];
+  skills?: string[]; education?: string[]; experience?: string[]; jobCategory?: string[];
+  membershipStatus?: string[]; membershipTier?: string[]; smsSubscriptionStatus?: string[];
+  paidService?: string[]; paidServiceStatus?: string[];
 }
 
 function values(input: unknown): string[] {
@@ -18,37 +14,44 @@ function readField(person: any, keys: string[]): string[] {
     const value = person?.[key];
     if (Array.isArray(value)) return values(value);
     if (typeof value === 'string' && value.trim()) return values(value);
+    if (typeof value === 'boolean') return [value ? 'active' : 'inactive'];
   }
   return [];
+}
+function readPaidServices(person: any): string[] {
+  const collected: string[] = [];
+  const add = (value: unknown) => {
+    if (Array.isArray(value)) collected.push(...values(value));
+    else if (typeof value === 'string') collected.push(...values(value));
+    else if (value && typeof value === 'object') {
+      for (const [key, state] of Object.entries(value as Record<string, any>)) {
+        if (state === true || state === 'Active' || state === 'active' || (state && typeof state === 'object' && state.active === true)) collected.push(...values(key));
+      }
+    }
+  };
+  add(person?.subscriptionFeatureIds); add(person?.activePaidServices); add(person?.paidFeatures);
+  add(person?.subscriptionEntitlements); add(person?.featureEntitlements); add(person?.adEntitlements); add(person?.campaignEntitlements);
+  return Array.from(new Set(collected));
 }
 export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudienceFilters {
   if (!value) return {};
   let parsed: any = value;
-  if (typeof value === 'string') {
-    try { parsed = JSON.parse(value); } catch { return {}; }
-  }
+  if (typeof value === 'string') { try { parsed = JSON.parse(value); } catch { return {}; } }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory'];
-  for (const field of fields) {
-    const clean = values(parsed[field]);
-    if (clean.length) result[field] = clean;
-  }
+  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];
+  for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
   return result;
 }
 export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastAudienceFilters): boolean {
   const checks: Array<[keyof BroadcastAudienceFilters, string[]]> = [
-    ['city', readField(person, ['city','locationCity'])],
-    ['province', readField(person, ['province','state','region'])],
-    ['country', readField(person, ['country','countryName'])],
-    ['profession', readField(person, ['profession','jobTitle','occupation'])],
-    ['skills', readField(person, ['skills','skillSet'])],
-    ['education', readField(person, ['education','qualification','degree'])],
-    ['experience', readField(person, ['experience','experienceLevel','yearsOfExperience'])],
-    ['jobCategory', readField(person, ['jobCategory','category','preferredCategory'])]
+    ['city', readField(person, ['city','locationCity'])], ['province', readField(person, ['province','state','region'])],
+    ['country', readField(person, ['country','countryName'])], ['profession', readField(person, ['profession','jobTitle','occupation','headline','title'])],
+    ['skills', readField(person, ['skills','skillSet'])], ['education', readField(person, ['education','qualification','degree'])],
+    ['experience', readField(person, ['experience','experienceLevel','yearsOfExperience'])], ['jobCategory', readField(person, ['jobCategory','category','preferredCategory','categories'])],
+    ['membershipStatus', readField(person, ['membershipStatus','status'])], ['membershipTier', readField(person, ['membershipTier','plan','membershipPlan'])],
+    ['smsSubscriptionStatus', [person?.smsAlertsEnabled === true || person?.smsEnabled === true ? 'active' : 'inactive']],
+    ['paidService', readPaidServices(person)], ['paidServiceStatus', readField(person, ['entitlementStatus','subscriptionStatus','paidServiceStatus'])]
   ];
-  return checks.every(([key, actual]) => {
-    const wanted = filters[key] || [];
-    return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value)));
-  });
+  return checks.every(([key, actual]) => { const wanted = filters[key] || []; return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value))); });
 }

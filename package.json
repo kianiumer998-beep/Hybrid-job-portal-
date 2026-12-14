@@ -29,7 +29,8 @@
     "test:phone-otp": "tsx server/tests/phone_otp_security_tests.ts",
     "test:broadcast-audience": "tsx server/tests/broadcast_audience_policy_tests.ts",
     "test:sms-operations-policy": "tsx server/tests/sms_operations_policy_tests.ts",
-    "test:subscribed-member-audience": "tsx server/tests/subscribed_member_audience_policy_tests.ts"
+    "test:subscribed-member-audience": "tsx server/tests/subscribed_member_audience_policy_tests.ts",
+    "test:whatsapp-qr": "tsx server/tests/whatsapp_qr_gateway_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -55,7 +56,10 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "vite": "^6.2.3",
+    "@whiskeysockets/baileys": "^6.7.18",
+    "qrcode": "^1.5.4",
+    "pino": "^9.6.0"
   },
   "devDependencies": {
     "@types/chai": "^5.2.3",

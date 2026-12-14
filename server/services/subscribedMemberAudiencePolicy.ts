@@ -4,7 +4,7 @@
  * an explicit expiry date, when present, must also still be in the future.
  */
 function futureDate(value: unknown, now: number): boolean {
-  if (value === undefined || value === null || value === '') return true;
+  if (value === undefined || value === null || value === '') return false;
   const parsed = Date.parse(String(value));
   return Number.isFinite(parsed) && parsed > now;
 }

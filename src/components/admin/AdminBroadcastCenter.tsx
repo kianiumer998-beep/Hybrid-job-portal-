@@ -257,6 +257,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
   const [paidFeatureIds, setPaidFeatureIds] = useState<string[]>([]);
   const [adPlacements, setAdPlacements] = useState<string[]>([]);
+  const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
+  const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
+  const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
   const [featureStatus, setFeatureStatus] = useState<'active' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
@@ -267,7 +270,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...(smsAlertPackageStatus !== 'all' ? { smsAlertPackageStatus } : {}),
     ...(membershipStatusFilter !== 'all' ? { membershipStatus: [membershipStatusFilter] } : {}),
     ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
-    ...(adPlacements.length ? { adPlacements, featureStatus } : {})
+    ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
+    ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
+    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {})
   });
   const handleLoadAudienceGroups = async () => {
     try {
@@ -306,6 +311,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setMembershipStatusFilter((filters.membershipStatus || ['all'])[0]);
     setPaidFeatureIds(filters.paidFeatureIds || []);
     setAdPlacements(filters.adPlacements || []);
+    setSelectedAudienceUserIds(filters.selectedUserIds || []);
+    setSelectedAudienceSubscriberIds(filters.selectedSubscriberIds || []);
     setFeatureStatus(filters.featureStatus || 'active');
     setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
   };
@@ -1457,6 +1464,35 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
                     </div>
                   </div>
+                </div>
+                <div className="border-t border-slate-800 pt-2 space-y-2">
+                  <div className="text-[10px] font-bold text-slate-300">Select Specific Users / Subscribers</div>
+                  <input value={audienceSearchQuery} onChange={e => setAudienceSearchQuery(e.target.value)} placeholder="Search by name, username, phone or email…" className="w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                      <div className="text-[9px] text-slate-400 mb-1">Portal accounts · {selectedAudienceUserIds.length} selected</div>
+                      <div className="max-h-28 overflow-y-auto space-y-1">
+                        {safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                          <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                            <input type="checkbox" checked={selectedAudienceUserIds.includes(String(u.id))} onChange={() => setSelectedAudienceUserIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                            <span className="truncate">{u.name || u.username || u.id} · {u.phone || u.email || 'No contact'}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                      <div className="text-[9px] text-slate-400 mb-1">SMS / Alert subscribers · {selectedAudienceSubscriberIds.length} selected</div>
+                      <div className="max-h-28 overflow-y-auto space-y-1">
+                        {safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                          <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                            <input type="checkbox" checked={selectedAudienceSubscriberIds.includes(String(u.id))} onChange={() => setSelectedAudienceSubscriberIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                            <span className="truncate">{u.name || u.id} · {u.phone || u.email || 'No contact'} · {u.status}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
                 </div>
                 <div className="border-t border-slate-800 pt-2 space-y-2">
                   <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>

@@ -51,7 +51,7 @@ export const BroadcastRecipientRepository = {
 
   async prepare(
     campaignId: string,
-    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean } }>
+    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean }; customContactEncrypted?: BroadcastRecipientRecord['customContactEncrypted'] }>
   ) {
     const id = safeText(campaignId, 160);
     if (!id) throw new Error('Campaign ID is required.');
@@ -94,6 +94,7 @@ export const BroadcastRecipientRepository = {
       channel: r.channel,
       status: 'WaitingForProvider' as const,
       contactMask: r.contactMask,
+      ...(r.customContactEncrypted ? { customContactEncrypted: r.customContactEncrypted } : {}),
       attempts: 0,
       createdAt: now,
       updatedAt: now

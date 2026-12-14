@@ -317,6 +317,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [manualContactLines, setManualContactLines] = useState('');
+  const [manualContactsConsent, setManualContactsConsent] = useState(false);
+
+  const buildManualRecipientRows = () => {
+    const lines = manualContactLines.split(/[\\n,;]+/).map(value => value.trim()).filter(Boolean);
+    const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = channel === 'Multi-Channel'
+      ? selectedMultiChannels
+      : channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' ? [channel] : [];
+    const rows: any[] = [];
+    for (const value of lines) {
+      if (value.includes('@')) {
+        const email = value.toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) continue;
+        if (channels.includes('Email')) rows.push({
+          subscriberId: `manual:email:${email}`, recipientName: email, channel: 'Email',
+          contactMask: email.slice(0, 2) + '***@' + email.split('@')[1],
+          customContact: { email, consentConfirmed: true }
+        });
+      } else {
+        let digits = value.replace(/[^0-9]/g, '');
+        if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
+        else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
+        if (!/^[0-9]{8,15}$/.test(digits)) continue;
+        const phone = '+' + digits;
+        const contactMask = '***' + digits.slice(-4);
+        if (channels.includes('SMS')) rows.push({
+          subscriberId: `manual:sms:${digits}`, recipientName: contactMask, channel: 'SMS',
+          contactMask, customContact: { phone, consentConfirmed: true }
+        });
+        if (channels.includes('WhatsApp')) rows.push({
+          subscriberId: `manual:whatsapp:${digits}`, recipientName: contactMask, channel: 'WhatsApp',
+          contactMask, customContact: { phone, consentConfirmed: true }
+        });
+      }
+    }
+    return rows;
+  };
 
   // Provider Settings state loaded from backend API
   const [safeProviderConfig, setSafeProviderConfig] = useState<SafeCommunicationProviderConfig>({
@@ -802,6 +839,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       }
     }
 
+    if (manualContactLines.trim() && !manualContactsConsent) {
+      setFormError('Confirm that every manually entered contact has agreed to receive these messages.');
+      return;
+    }
+    if (manualContactLines.trim() && buildManualRecipientRows().length === 0) {
+      setFormError('No valid manual contacts match the selected channel. Enter international phone numbers or valid email addresses.');
+      return;
+    }
+
     if (!title.trim() || !messageBody.trim()) {
       setFormError('Please provide both campaign title and message content.');
       return;
@@ -845,6 +891,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       }
 
       if (createdCampaign) {
+        const manualRows = buildManualRecipientRows();
+        if (manualRows.length > 0) {
+          const preparedManual = await api.broadcasts.prepareRecipients(createdCampaign.id, manualRows);
+          if (!preparedManual?.success) throw new Error(preparedManual?.message || 'Manual contacts could not be prepared.');
+        }
         setCampaignList((prev) => [createdCampaign!, ...prev.filter((c) => c.id !== createdCampaign!.id)]);
         if (dispatchImmediately) {
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
@@ -1208,6 +1259,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 )}
               </div>
             )}
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
+              <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\\n+923111234567\\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+              <label className="flex items-start gap-2 text-[10px] text-amber-200">
+                <input type="checkbox" checked={manualContactsConsent} onChange={e => setManualContactsConsent(e.target.checked)} className="mt-0.5 accent-amber-400" />
+                <span>I confirm these manually entered contacts have agreed to receive the selected SMS, Email or WhatsApp messages. Opt-out and provider safety checks still apply.</span>
+              </label>
+              <p className="text-[9px] text-slate-500">One contact per line, comma or semicolon. Phone numbers are encrypted in the delivery ledger; history shows masked contacts.</p>
+            </div>
 
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

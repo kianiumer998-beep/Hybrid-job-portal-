@@ -1563,7 +1563,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <div className="mb-1">Ad Placement Entitlements</div>
                     <div className="grid grid-cols-2 gap-1">
                       {[
-                        ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['sms-broadcast','SMS Broadcast'],['dynamic-announcement-card','Announcement']
+                        ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['toast-float','Floating Toast'],['sms-broadcast','SMS Broadcast'],['promo-discount-banner','Promo Banner'],['dynamic-announcement-card','Announcement']
                       ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={adPlacements.includes(id)} onChange={() => setAdPlacements(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-emerald-400" />{label}</label>)}
                     </div>
                   </div>

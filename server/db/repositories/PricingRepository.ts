@@ -207,6 +207,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
+    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -617,6 +618,11 @@ function deepMergePricing(base: any, incoming: any): any {
           ? src.earlyAccess.reminderSettings.customMessage.trim().slice(0, 400)
           : String(base.earlyAccess?.reminderSettings?.customMessage || '').slice(0, 400)
       }
+    },
+    smsJobBroadcastSettings: {
+      ...(base.smsJobBroadcastSettings || {}),
+      ...(src.smsJobBroadcastSettings || {}),
+      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true
     },
     subscriptionReminderSettings: {
       ...(base.subscriptionReminderSettings || {}),

@@ -43,9 +43,9 @@ export function matchesBroadcastTargetAudience(person: any, target: string, sour
       ? Boolean(person?.status || person?.expiryDate)
       : Boolean(person?.membershipStatus || person?.subscriptionExpiresAt || person?.expiryDate);
     case 'Expired Subscription Records': return isExpired(person, subscriber);
-    case 'Expiring Soon Memberships': return subscriber
+    case 'Expiring Soon Memberships': return !isExpired(person, subscriber) && (subscriber
       ? (String(person?.status || '').toLowerCase() === 'expiring soon' || isExpiringWithin(person, 30))
-      : isExpiringWithin(person, 30);
+      : isExpiringWithin(person, 30));
     case 'SMS Opted-in Users': return hasSmsBroadcastConsent(person);
     case 'Expired SMS Subscribers': return hasSmsBroadcastConsent(person) && isExpired(person, subscriber);
     case 'Premium Membership Members': return isPremium(person) && matchesSubscribedMemberAudience(person, source);

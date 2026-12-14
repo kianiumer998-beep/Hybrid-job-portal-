@@ -3,6 +3,9 @@ import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
+import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
+import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
+import { matchesSubscribedMemberAudience } from '../services/subscribedMemberAudiencePolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
@@ -40,7 +43,7 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
     case 'Overseas / Gulf Candidates':
       return Boolean(user?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(user.address));
     case 'Subscribed Members':
-      return false;
+      return matchesSubscribedMemberAudience(user, 'user');
     default:
       return true;
   }
@@ -48,7 +51,7 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
   if (targetAudience === 'Subscribed Members') {
-    return sub?.status === 'Active' || sub?.status === 'Expiring Soon';
+    return matchesSubscribedMemberAudience(sub, 'subscriber');
   }
   if (targetAudience === 'All Users') return true;
   if (targetAudience === 'Unpaid / Expired Users') {
@@ -191,8 +194,8 @@ broadcastRouter.post('/:campaignId/schedule', requireAdminPermission('settings.m
       schedule,
       dispatchEnabled: anyReady,
       message: anyReady
-        ? 'Schedule saved. You can also dispatch immediately from the Compose or Recipient Tracking tab.'
-        : 'Schedule saved. Configure at least one gateway API key before dispatching.'
+        ? 'Schedule saved. The automatic dispatcher will process it at the selected time; manual dispatch remains available.'
+        : 'Schedule saved. It will wait and retry automatically when a selected, enabled gateway becomes ready.'
     });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err?.message || 'Could not save campaign schedule' });
@@ -296,8 +299,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Resolve audience people map keyed by subscriber/user ID
+    const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
+    const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
 
     const addPerson = (person: any) => {
       const subscriberId = String(person?.id || '').trim();
@@ -308,6 +313,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const email = String(person?.email || '').trim();
       const phone = String(person?.phone || person?.phoneNumber || '').trim();
       const name = String(person?.name || '').trim();
+      if (activeChannels.includes('SMS')) {
+        if (!phone) audienceDiagnostics.missingPhone++;
+        else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
+      }
 
       for (const ch of activeChannels) {
         if (ch === 'Email') {
@@ -327,7 +336,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             contactMask: maskPhone(phone)
           });
         } else if (ch === 'SMS') {
-          if (!phone) continue;
+          // Marketing/broadcast SMS must be explicitly opted in by the recipient.
+          if (!phone || !hasSmsBroadcastConsent(person)) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || maskPhone(phone),
@@ -339,12 +349,14 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, campaign.targetAudience)) {
+      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
+        audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, campaign.targetAudience)) {
+      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
+        audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }
     }
@@ -360,6 +372,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     let sentCount = 0;
     let failedCount = 0;
+    let skippedCount = 0;
+    let queuedCount = 0;
 
     for (const row of channelQueue) {
       const person = personById.get(row.subscriberId);
@@ -376,21 +390,36 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           provider: 'directory',
           error: 'Matching user/subscriber contact record no longer exists or lacks contact info.'
         };
+      } else if (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) {
+        // Re-check consent at dispatch time; prepared recipient rows are not trusted
+        // as proof of opt-in because they may be stale or client-submitted.
+        result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
-        result = await deliverChannelMessageWithDetails(person, chLower, personalizedSubject, personalizedBody);
+        result = await deliverChannelMessageWithDetails(
+          person,
+          chLower,
+          personalizedSubject,
+          personalizedBody,
+          `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}`,
+          row.channel === 'SMS'
+            ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' }
+            : undefined
+        );
       }
 
       await BroadcastRecipientRepository.recordProviderOutcome({
         campaignId: campaign.id,
         subscriberId: row.subscriberId,
         channel: row.channel,
-        outcome: result.ok ? 'Sent' : 'Failed',
+        outcome: result.queued ? 'Queued' : result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
         providerMessageId: result.messageId,
         failureReason: result.error
       });
 
-      if (result.ok) sentCount++;
+      if (result.queued) queuedCount++;
+      else if (result.ok) sentCount++;
+      else if (result.provider === 'consent') skippedCount++;
       else failedCount++;
     }
 
@@ -414,20 +443,36 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       processedCount: channelQueue.length,
       sentCount,
       failedCount,
+      skippedCount,
+      queuedCount,
       activeChannels,
       readiness,
+      audienceDiagnostics,
       summary,
       items: historyList.items,
       total: historyList.total,
       campaign: updatedCampaign,
       message:
         channelQueue.length === 0
-          ? 'No eligible pending or failed recipients matched active channels and audience.'
-          : `Dispatch finished: ${sentCount} sent, ${failedCount} failed across ${activeChannels.join(', ')}.`
+          ? `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by reusing the same campaign.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);
     res.status(500).json({ success: false, message: err?.message || 'Broadcast dispatch failed' });
+  }
+});
+
+// Manual confirmation is recorded only after an admin confirms tapping Send on Android.
+broadcastRouter.post('/:campaignId/recipients/:subscriberId/whatsapp-assisted-confirm', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+    const result = await BroadcastRecipientRepository.confirmAndroidAssistedSend(campaign.id, String(req.params.subscriberId || ''));
+    return res.json({ success: true, ...result });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not confirm manual WhatsApp Send.' });
   }
 });
 

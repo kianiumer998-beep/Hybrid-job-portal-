@@ -1,7 +1,7 @@
 import { Collection } from 'mongodb';
 import { getMongoDb, isMongoConfigured } from '../mongodb';
 
-export type BroadcastScheduleState = 'Scheduled' | 'Paused' | 'Cancelled' | 'WaitingForProvider';
+export type BroadcastScheduleState = 'Scheduled' | 'Dispatching' | 'Completed' | 'Paused' | 'Cancelled' | 'WaitingForProvider';
 
 export interface BroadcastScheduleRecord {
   id: string;
@@ -12,6 +12,7 @@ export interface BroadcastScheduleRecord {
   createdAt: string;
   updatedAt: string;
   note: string;
+  leaseUntil?: string;
 }
 
 const COLLECTION = 'broadcast_campaign_schedules';
@@ -49,10 +50,10 @@ export const BroadcastScheduleRepository = {
       campaignId: id,
       scheduledAt: date.toISOString(),
       timezone: safeTimezone,
-      state: 'WaitingForProvider',
+      state: 'Scheduled',
       createdAt: now,
       updatedAt: now,
-      note: 'Scheduled time saved. Dispatch is disabled until a verified provider integration is configured.'
+      note: 'Scheduled for automatic dispatch when the configured provider is ready.'
     };
     const { createdAt, ...updateFields } = record;
     await collection.updateOne(
@@ -69,14 +70,41 @@ export const BroadcastScheduleRepository = {
     return items.map(({ _id, ...item }: any) => item);
   },
 
-  async updateState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider') {
+  async updateState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider' | 'Scheduled' | 'Completed', note?: string) {
     const collection = await this.collection();
     const id = String(campaignId || '').trim().slice(0, 160);
     const result = await collection.updateOne(
       { campaignId: id },
-      { $set: { state, updatedAt: new Date().toISOString(), note: state === 'Paused' ? 'Paused by administrator.' : state === 'Cancelled' ? 'Cancelled by administrator.' : 'Waiting for provider integration.' } }
+      { $set: { state, updatedAt: new Date().toISOString(), note: note || (state === 'Paused' ? 'Paused by administrator.' : state === 'Cancelled' ? 'Cancelled by administrator.' : state === 'Completed' ? 'Scheduled campaign dispatch completed.' : state === 'Scheduled' ? 'Scheduled for automatic dispatch.' : 'Waiting for provider integration.') } }
     );
     if (!result.matchedCount) throw new Error('Schedule not found.');
     return { campaignId: id, state };
+  },
+
+  async claimDue(now = new Date()) {
+    const collection = await this.collection();
+    const nowIso = now.toISOString();
+    const result = await collection.findOneAndUpdate(
+      { $or: [
+        { state: { $in: ['Scheduled', 'WaitingForProvider'] }, scheduledAt: { $lte: nowIso } },
+        { state: 'Dispatching', leaseUntil: { $lte: nowIso } }
+      ] } as any,
+      { $set: { state: 'Dispatching', updatedAt: nowIso, leaseUntil: new Date(now.getTime() + 5 * 60 * 1000).toISOString(), note: 'Claimed by automatic broadcast scheduler.' } },
+      { sort: { scheduledAt: 1 }, returnDocument: 'after' }
+    );
+    const record = result && typeof result === 'object' && 'value' in (result as any) ? (result as any).value : result;
+    if (!record) return null;
+    const { _id, ...safe } = record as any;
+    return safe as BroadcastScheduleRecord;
+  },
+
+  async finish(campaignId: string, state: 'Scheduled' | 'WaitingForProvider' | 'Completed' | 'Failed', note: string, nextAttemptAt?: string) {
+    const collection = await this.collection();
+    const id = String(campaignId || '').trim().slice(0, 160);
+    const result = await collection.updateOne(
+      { campaignId: id, state: 'Dispatching' } as any,
+      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
+    );
+    return { success: result.modifiedCount > 0, campaignId: id, state };
   }
 };

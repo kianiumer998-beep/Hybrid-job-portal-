@@ -23,7 +23,15 @@
     "test:ad-reliability": "tsx server/tests/ad_campaign_reliability_tests.ts",
     "test:portal-regression": "tsx server/tests/portal_regression_audit_tests.ts",
     "test:paid-service-discounts": "tsx server/tests/paid_service_discount_tests.ts",
-    "test:ad-review-settlement-claims": "tsx server/tests/ad_review_settlement_claim_tests.ts"
+    "test:ad-review-settlement-claims": "tsx server/tests/ad_review_settlement_claim_tests.ts",
+    "test:job-alert-matching": "tsx server/tests/premium_job_alert_matching_tests.ts",
+    "test:sms-gateway": "tsx server/tests/sms_consent_policy_tests.ts && npm run test:subscribed-member-audience && npm run test:job-alert-matching && npm run test:broadcast-audience && npm run test:sms-operations-policy && npm run test:phone-otp && npm run test:communication-provider-isolation",
+    "test:phone-otp": "tsx server/tests/phone_otp_security_tests.ts",
+    "test:broadcast-audience": "tsx server/tests/broadcast_audience_policy_tests.ts",
+    "test:sms-operations-policy": "tsx server/tests/sms_operations_policy_tests.ts",
+    "test:subscribed-member-audience": "tsx server/tests/subscribed_member_audience_policy_tests.ts",
+    "test:whatsapp-qr": "tsx server/tests/whatsapp_qr_gateway_tests.ts",
+    "test:communication-provider-isolation": "tsx server/tests/communication_provider_isolation_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -49,7 +57,10 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "vite": "^6.2.3",
+    "@whiskeysockets/baileys": "^6.7.18",
+    "qrcode": "^1.5.4",
+    "pino": "^9.6.0"
   },
   "devDependencies": {
     "@types/chai": "^5.2.3",

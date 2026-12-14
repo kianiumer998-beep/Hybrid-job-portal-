@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { initScraperScheduler } from './server/services/scraperScheduler';
 import { initSubscriptionReminderScheduler } from './server/services/subscriptionReminderScheduler';
+import { initBroadcastScheduleWorker } from './server/services/broadcastScheduleWorker';
 import { featureFlags, updateFeatureFlags, setFeatureFlags } from './server/config/featureFlags';
 import { FeatureFlagsRepository } from './server/db/repositories/FeatureFlagsRepository';
 import { isMongoConfigured } from './server/db/mongodb';
@@ -29,6 +30,8 @@ import { currencyRouter } from './server/routes/currencyRoutes';
 import { kycRouter } from './server/routes/kycRoutes';
 import { systemSettingsRouter } from './server/routes/systemSettingsRoutes';
 import { communicationProviderRouter } from './server/routes/communicationProviderRoutes';
+import { whatsappQrGatewayRouter } from './server/routes/whatsappQrGatewayRoutes';
+import { androidSimGatewayRouter } from './server/routes/androidSimGatewayRoutes';
 import { broadcastRouter } from './server/routes/broadcastRoutes';
 import { feeLogRouter } from './server/routes/feeLogRoutes';
 import { subscriberRouter } from './server/routes/subscriberRoutes';
@@ -245,6 +248,8 @@ async function startServer() {
   app.use('/api/currency', currencyRouter);
   app.use('/api/kyc', kycRouter);
   app.use('/api/settings/communication/providers', communicationProviderRouter);
+  app.use('/api/settings/communication/providers/whatsapp-qr', whatsappQrGatewayRouter);
+  app.use('/api/android-sim-gateway', androidSimGatewayRouter);
   app.use('/api/settings', systemSettingsRouter);
   app.use('/api/broadcasts', broadcastRouter);
   app.use('/api/fee-logs', feeLogRouter);
@@ -296,6 +301,7 @@ async function startServer() {
     // Defer background schedulers until the HTTP port is bound and ready
     initScraperScheduler();
     initSubscriptionReminderScheduler();
+    initBroadcastScheduleWorker();
   });
 
   server.on('error', (err: any) => {

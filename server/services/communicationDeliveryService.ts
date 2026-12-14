@@ -1,4 +1,9 @@
+import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
+import { getMongoDb } from '../db/mongodb';
+import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
+import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
+import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -6,6 +11,7 @@ export interface DirectDeliveryResult {
   ok: boolean;
   provider: string;
   messageId?: string;
+  queued?: boolean;
   error?: string;
 }
 
@@ -80,7 +86,14 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   const whatsappProvider = config.whatsappProvider || 'meta-cloud';
   let whatsappReady = false;
   let whatsappReason: string | undefined;
-  if (whatsappProvider === 'meta-cloud') {
+  if (whatsappProvider === 'qr-gateway') {
+    const qrStatus = getWhatsAppQrGatewayStatus();
+    whatsappReady = qrStatus.status === 'connected';
+    if (!whatsappReady) whatsappReason = qrStatus.lastError || 'Scan the QR code from WhatsApp Gateway Settings.';
+  } else if (whatsappProvider === 'android-assisted') {
+    whatsappReady = true;
+    whatsappReason = 'Manual mode: dispatch creates WhatsApp links; an admin must open each link on an Android phone and tap Send.';
+  } else if (whatsappProvider === 'meta-cloud') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
     if (!token) whatsappReason = 'Meta Cloud API token missing';
     else if (!config.whatsappPhoneNumberId) whatsappReason = 'WhatsApp Phone Number ID missing';
@@ -99,13 +112,18 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   let smsReason: string | undefined;
   if (smsProvider === 'twilio') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
-    const from = String(config.smsFromNumber || config.twilioPhoneNumber || '').trim();
+    const from = String(config.smsFromNumber || '').trim();
     if (!config.twilioAccountSid) smsReason = 'Twilio Account SID missing';
     else if (!token) smsReason = 'Twilio Auth Token missing';
     else if (!from) smsReason = 'SMS Sender Number missing';
     else smsReady = true;
   } else {
-    smsReason = 'SMS adapter is Disabled in API Gateway settings';
+    try {
+      const db = await getMongoDb();
+      const paired = await db.collection('android_sms_devices').countDocuments({ active: true });
+      if (paired > 0) { smsReady = true; smsReason = undefined; }
+      else smsReason = 'No Android SIM device is paired. Pair a phone in the Android SIM Gateway.';
+    } catch { smsReason = 'SMS adapter is Disabled and Android SIM gateway is not available.'; }
   }
 
   return {
@@ -119,8 +137,17 @@ export async function deliverChannelMessageWithDetails(
   user: any,
   channel: DeliveryChannel,
   subject: string,
-  message: string
+  message: string,
+  idempotencyKey?: string,
+  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean }
 ): Promise<DirectDeliveryResult> {
+  let smsRateReservation: SmsRateReservation | null = null;
+  const releaseSmsReservation = async () => {
+    if (smsRateReservation) {
+      await releaseSmsRateSlot(smsRateReservation).catch((error: any) => console.error('[SMS Policy] Could not release reserved rate slot:', error?.message || error));
+      smsRateReservation = null;
+    }
+  };
   try {
     const config = await CommunicationProviderRepository.getConfig();
     if (channel === 'email') {
@@ -195,6 +222,34 @@ export async function deliverChannelMessageWithDetails(
       return { ok: false, provider, error: `Recipient ${channel.toUpperCase()} phone number is missing.` };
     }
 
+    if (channel === 'sms') {
+      if (await isSmsNumberOptedOut(rawPhone)) {
+        return { ok: false, provider: 'sms-policy', error: 'SMS blocked: this phone number has opted out. Send START to the SMS number or contact support to re-enable.' };
+      }
+      const rate = await reserveSmsRateSlot();
+      if (rate.ok === false) return { ok: false, provider: 'sms-policy', error: rate.reason };
+      smsRateReservation = rate.reservation;
+    }
+
+    if (channel === 'whatsapp' && config.whatsappProvider === 'qr-gateway') {
+      const qrStatus = getWhatsAppQrGatewayStatus();
+      if (qrStatus.status !== 'connected') return { ok: false, provider: 'qr-gateway', error: 'WhatsApp QR gateway is not connected. Scan the QR code in Gateway Settings.' };
+      try {
+        const sent = await sendWhatsAppViaQr(rawPhone, message);
+        return { ok: true, provider: 'qr-gateway', messageId: sent.messageId };
+      } catch (error: any) {
+        return { ok: false, provider: 'qr-gateway', error: String(error?.message || 'WhatsApp QR delivery failed.').slice(0, 220) };
+      }
+    }
+
+    if (channel === 'whatsapp' && config.whatsappProvider === 'android-assisted') {
+      // Never send from the server in assisted mode. Return a WhatsApp deep link for a human to review and tap Send on the Android device.
+      const digits = rawPhone.replace(/[^0-9]/g, '');
+      if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message).slice(0, 4000));
+      return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
+    }
+
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
       const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
       if (!token || !config.whatsappPhoneNumberId) {
@@ -235,6 +290,7 @@ export async function deliverChannelMessageWithDetails(
       const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
       const from = String(config.twilioPhoneNumber || '').trim();
       if (!sid || !token || !from) {
+        await releaseSmsReservation();
         return {
           ok: false,
           provider: 'twilio',
@@ -267,10 +323,41 @@ export async function deliverChannelMessageWithDetails(
       return { ok: true, provider: 'twilio', messageId: data?.sid ? String(data.sid) : undefined };
     }
 
+    if (channel === 'sms' && (config.smsProvider || 'disabled') === 'disabled') {
+      const db = await getMongoDb();
+      const devices = db.collection('android_sms_devices');
+      const ready = await devices.findOne({ active: true });
+      if (ready) {
+        const queue = db.collection('android_sms_queue');
+        const eventKey = 'premium:' + String(idempotencyKey || crypto.randomUUID()).slice(0, 140);
+        const resolveExisting = (existing: any): DirectDeliveryResult => {
+          if (existing?.status === 'sent') return { ok: true, provider: 'android-sim', messageId: eventKey };
+          if (existing?.status === 'queued' || existing?.status === 'sending') return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
+          return { ok: false, provider: 'android-sim', messageId: eventKey, error: 'This SMS event already has a ' + String(existing?.status || 'completed') + ' gateway record. Retry it from the SMS Gateway queue.' };
+        };
+        const existing = await queue.findOne({ idempotencyKey: eventKey });
+        if (existing) { await releaseSmsReservation(); return resolveExisting(existing); }
+        try {
+          const messagePayload = deliveryContext?.sensitiveMessage
+            ? { messageEncrypted: encryptSensitiveSmsPayload(String(message).slice(0, 1200), String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '')) }
+            : { message: String(message).slice(0, 1200) };
+          await queue.insertOne({ to: rawPhone, ...messagePayload, idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
+          return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
+        } catch (error: any) {
+          if (error?.code === 11000) {
+            const duplicate = await queue.findOne({ idempotencyKey: eventKey });
+            await releaseSmsReservation();
+            return duplicate ? resolveExisting(duplicate) : { ok: false, provider: 'android-sim', error: 'Duplicate SMS event could not be reconciled.' };
+          }
+          throw error;
+        }
+      }
+    }
+
     if (channel === 'sms' && config.smsProvider === 'twilio') {
       const sid = String(config.twilioAccountSid || '').trim();
       const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
-      const from = String(config.smsFromNumber || config.twilioPhoneNumber || '').trim();
+      const from = String(config.smsFromNumber || '').trim();
       if (!sid || !token || !from) {
         return {
           ok: false,
@@ -292,6 +379,7 @@ export async function deliverChannelMessageWithDetails(
         }
       );
       if (!response.ok) {
+        await releaseSmsReservation();
         return {
           ok: false,
           provider: 'twilio',
@@ -302,12 +390,14 @@ export async function deliverChannelMessageWithDetails(
       return { ok: true, provider: 'twilio', messageId: data?.sid ? String(data.sid) : undefined };
     }
 
+    if (channel === 'sms') await releaseSmsReservation();
     return {
       ok: false,
       provider: channel === 'sms' ? config.smsProvider || 'disabled' : 'disabled',
       error: `${channel.toUpperCase()} gateway provider is disabled or not configured.`
     };
   } catch (error: any) {
+    await releaseSmsReservation();
     console.error('[Communication Delivery] Delivery attempt failed:', error?.message || error);
     return {
       ok: false,
@@ -317,8 +407,8 @@ export async function deliverChannelMessageWithDetails(
   }
 }
 
-async function deliverConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string): Promise<boolean> {
-  const result = await deliverChannelMessageWithDetails(user, channel, subject, message);
+async function deliverConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, idempotencyKey?: string): Promise<boolean> {
+  const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey);
   return result.ok;
 }
 
@@ -345,17 +435,23 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     return false;
   }
   if (!reservation.ok) return false;
-  const delivered = await deliverConfiguredPremiumAlert(user, channel, subject, message);
+  const delivery = await deliverChannelMessageWithDetails(
+    user,
+    channel,
+    subject,
+    message,
+    cleanEventId,
+    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : undefined
+  );
+  const delivered = delivery.ok;
   try {
-    const providerConfig = await CommunicationProviderRepository.getConfig();
-    const provider = channel === 'email' ? providerConfig.emailProvider : channel === 'whatsapp' ? providerConfig.whatsappProvider : providerConfig.smsProvider;
     await SubscriptionUsageRepository.logMessageDelivery({
       eventId: cleanEventId,
       userId: String(user.id),
       featureId,
       channel,
-      provider: String(provider || 'disabled'),
-      status: delivered ? 'SENT' : 'FAILED'
+      provider: String(delivery.provider || 'disabled'),
+      status: delivery.queued ? 'QUEUED' : delivered ? 'SENT' : 'FAILED'
     });
   } catch (logError: any) {
     console.error('[Communication Delivery] Could not persist provider delivery log:', logError?.message || logError);

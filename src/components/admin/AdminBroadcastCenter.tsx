@@ -50,7 +50,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
@@ -84,9 +84,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const [campaignList, setCampaignList] = useState<BroadcastCampaign[]>(safeCampaigns);
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
-  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider'>('ALL');
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
@@ -234,11 +234,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [title, setTitle] = useState('');
   const [linkedAdId, setLinkedAdId] = useState('');
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
+  const [digestFields, setDigestFields] = useState<string[]>(['title', 'company', 'location', 'jobType', 'category', 'salary', 'deadline', 'applyLink']);
+  const digestFieldLabels: Record<string, string> = { title: 'Job title', company: 'Company', location: 'Location', jobType: 'Job type', category: 'Category', salary: 'Salary', education: 'Education', experience: 'Experience', deadline: 'Apply before', applyLink: 'Apply link' };
+  const toggleDigestField = (field: string) => setDigestFields(prev => prev.includes(field) ? prev.filter(item => item !== field) : [...prev, field]);
+  const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [targetAudience, setTargetAudience] = useState<
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
+  const [audienceFilters, setAudienceFilters] = useState({
+    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
+  });
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
@@ -274,6 +281,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
   const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [qrGatewayStatus, setQrGatewayStatus] = useState<any>({ status: 'disconnected' });
+  const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
+  const [qrGatewayNotice, setQrGatewayNotice] = useState('');
+
+  const refreshQrGatewayStatus = async () => {
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/status', { credentials: 'include', cache: 'no-store' });
+      const data = await response.json();
+      if (response.ok && data.success) setQrGatewayStatus(data);
+    } catch { /* status will be retried when settings are opened */ }
+  };
+
+  const runQrGatewayAction = async (action: 'start' | 'disconnect', clearSession = false) => {
+    setQrGatewayBusy(true);
+    setQrGatewayNotice('');
+    try {
+      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/' + action, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearSession })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'WhatsApp QR action failed.');
+      setQrGatewayStatus(data);
+      setQrGatewayNotice(action === 'start' ? 'Gateway started. Scan the QR code with WhatsApp > Linked devices.' : 'WhatsApp gateway disconnected.');
+    } catch (error: any) {
+      setQrGatewayNotice(error?.message || 'Could not update WhatsApp QR gateway.');
+      await refreshQrGatewayStatus();
+    } finally { setQrGatewayBusy(false); }
+  };
+
+  useEffect(() => {
+    if (whatsappProvider !== 'qr-gateway') return;
+    void refreshQrGatewayStatus();
+    const timer = window.setInterval(() => { void refreshQrGatewayStatus(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [whatsappProvider]);
+
   const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
@@ -300,15 +344,81 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [providerTestMessage, setProviderTestMessage] = useState<string | null>(null);
   const [providerTestError, setProviderTestError] = useState<string | null>(null);
   const [deliveryLogs, setDeliveryLogs] = useState<any[]>([]);
+  const [smsPolicy, setSmsPolicy] = useState({ enabled: true, dailyLimit: 2000, perMinuteLimit: 30 });
+  const [smsPolicySaving, setSmsPolicySaving] = useState(false);
+  const [smsPolicyNotice, setSmsPolicyNotice] = useState('');
+  const [smsReport, setSmsReport] = useState<any>(null);
+  const [smsOptOuts, setSmsOptOuts] = useState<any[]>([]);
+  const [optOutPhone, setOptOutPhone] = useState('');
+  const [phoneOtpPolicy, setPhoneOtpPolicy] = useState<'required' | 'optional' | 'disabled'>('optional');
+  const [phoneOtpPolicySaving, setPhoneOtpPolicySaving] = useState(false);
+  const [phoneOtpPolicyNotice, setPhoneOtpPolicyNotice] = useState('');
+  const [androidSmsHistory, setAndroidSmsHistory] = useState<any[]>([]);
+  const [androidSmsHistoryLoading, setAndroidSmsHistoryLoading] = useState(false);
+  const [androidSmsHistoryError, setAndroidSmsHistoryError] = useState('');
+
+  const handleSaveSmsPolicy = async () => {
+    setSmsPolicySaving(true);
+    setSmsPolicyNotice('');
+    try {
+      const result = await api.communicationProviders.updateSmsPolicy(smsPolicy);
+      if (!result?.success) throw new Error(result?.message || 'SMS policy could not be saved.');
+      setSmsPolicy(result.policy || smsPolicy);
+      setSmsPolicyNotice('SMS safety limits saved.');
+      const report = await api.communicationProviders.getSmsReport(14).catch(() => null);
+      if (report?.success) setSmsReport(report.report || null);
+    } catch (error: any) {
+      setSmsPolicyNotice(error?.message || 'SMS policy save failed.');
+    } finally {
+      setSmsPolicySaving(false);
+    }
+  };
+
+  const handleSavePhoneOtpPolicy = async () => {
+    setPhoneOtpPolicySaving(true);
+    setPhoneOtpPolicyNotice('');
+    try {
+      const result = await api.communicationProviders.updatePhoneOtpPolicy(phoneOtpPolicy);
+      if (!result?.success) throw new Error(result?.message || 'Phone OTP policy could not be saved.');
+      setPhoneOtpPolicy(result.policy?.mode || phoneOtpPolicy);
+      setPhoneOtpPolicyNotice('Phone verification policy saved.');
+    } catch (error: any) {
+      setPhoneOtpPolicyNotice(error?.message || 'Could not save phone verification policy.');
+    } finally { setPhoneOtpPolicySaving(false); }
+  };
+
+  const handleSmsOptOutChange = async (active: boolean, phone = optOutPhone) => {
+    if (!phone.trim()) { setSmsPolicyNotice('Enter an international phone number first.'); return; }
+    try {
+      const result = await api.communicationProviders.updateSmsOptOut({ phone, active });
+      if (!result?.success) throw new Error(result?.message || 'Opt-out record could not be updated.');
+      setOptOutPhone('');
+      const rows = await api.communicationProviders.getSmsOptOuts(100);
+      if (rows?.success && Array.isArray(rows.optOuts)) setSmsOptOuts(rows.optOuts);
+      setSmsPolicyNotice(result.message || 'SMS opt-out registry updated.');
+    } catch (error: any) {
+      setSmsPolicyNotice(error?.message || 'Opt-out update failed.');
+    }
+  };
 
   // Load authoritative provider config from server
   const loadProviderConfig = async () => {
     setIsLoadingProviders(true);
     setProviderSaveError(null);
     try {
-      const res = await api.communicationProviders.get();
-      const logsResult = await api.communicationProviders.logs(50).catch(() => null);
+      const [res, logsResult, policyResult, reportResult, optOutResult, otpPolicyResult] = await Promise.all([
+        api.communicationProviders.get().catch(() => null),
+        api.communicationProviders.logs(50).catch(() => null),
+        api.communicationProviders.getSmsPolicy().catch(() => null),
+        api.communicationProviders.getSmsReport(14).catch(() => null),
+        api.communicationProviders.getSmsOptOuts(100).catch(() => null),
+        api.communicationProviders.getPhoneOtpPolicy().catch(() => null)
+      ]);
       if (logsResult?.success && Array.isArray(logsResult.logs)) setDeliveryLogs(logsResult.logs);
+      if (policyResult?.success && policyResult.policy) setSmsPolicy({ enabled: policyResult.policy.enabled, dailyLimit: policyResult.policy.dailyLimit, perMinuteLimit: policyResult.policy.perMinuteLimit });
+      if (reportResult?.success) setSmsReport(reportResult.report || null);
+      if (optOutResult?.success && Array.isArray(optOutResult.optOuts)) setSmsOptOuts(optOutResult.optOuts);
+      if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
         setEmailProvider(res.config.emailProvider || 'smtp');
@@ -340,6 +450,24 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       loadProviderConfig();
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'sms-history') return;
+    let cancelled = false;
+    setAndroidSmsHistoryLoading(true);
+    setAndroidSmsHistoryError('');
+    api.communicationProviders.getAndroidSmsHistory(100).then((result: any) => {
+      if (cancelled) return;
+      if (!result?.success) throw new Error(result?.message || 'Could not load SMS history.');
+      setAndroidSmsHistory(Array.isArray(result.items) ? result.items : []);
+    }).catch((error: any) => {
+      if (!cancelled) setAndroidSmsHistoryError(error?.message || 'SMS history could not be loaded.');
+    }).finally(() => {
+      if (!cancelled) setAndroidSmsHistoryLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [activeTab]);
+
 
   // Calculate exact audience count from actual available records
   const calculateAudienceCount = () => {
@@ -421,6 +549,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -469,24 +598,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
     const first = picked[0];
     setLinkedAdId(picked.map((j) => j.id).join(','));
-    if (picked.length === 1) {
-      const locationLabel = first.city || first.region || first.country || 'Pakistan';
-      setTitle(`Job Alert: ${first.title} (${first.company})`);
-      setSubject(`New Job Opening: ${first.title} at ${first.company} — ${locationLabel}`);
-      setMessageBody(
-        `Hi {{candidate_name}},\n\n*${first.title}* at *${first.company}*\n📍 Location: ${locationLabel}\n💼 Type: ${first.jobType || 'Full-time'} | Category: ${first.jobCategory || 'Jobs'}\n💰 Salary: ${first.salary || 'Competitive'}\n🗓️ Apply Before: ${first.deadlineDate || first.expiryDate || 'Open Now'}\n\nApply now on CareerPak Portal.`
-      );
-    } else {
-      setTitle(`Multi-Job Digest (${picked.length} Openings)`);
-      setSubject(`🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
-      const lines = picked.map(
-        (j, i) =>
-          `${i + 1}. *${j.title}* — ${j.company} (${j.city || j.region || j.country || 'Pakistan'}${j.salary ? ` • ${j.salary}` : ''})`
-      );
-      setMessageBody(
-        `Hi {{candidate_name}},\n\nCheck out these ${picked.length} top opportunities live right now:\n\n${lines.join('\n')}\n\nLog in to CareerPak to view full details & apply!`
-      );
-    }
+    const valueFor = (job: any, field: string): string => {
+      const values: Record<string, unknown> = {
+        title: job.title, company: job.company || job.companyName,
+        location: [job.city, job.region, job.country].filter(Boolean).join(', ') || 'Pakistan',
+        jobType: job.jobType || job.employmentType, category: job.jobCategory || job.category,
+        salary: job.salary || job.salaryRange, education: job.education || job.educationRequired,
+        experience: job.experience || job.experienceRequired,
+        deadline: job.deadlineDate || job.expiryDate || 'Open Now',
+        applyLink: job.applicationUrl || job.applyUrl || job.link
+      };
+      const value = values[field];
+      return value == null || String(value).trim() === '' ? '' : String(value).trim();
+    };
+    const formatJob = (job: any, index: number) => {
+      const fields = digestFields.map(field => {
+        const value = valueFor(job, field);
+        return value ? `${digestFieldLabels[field] || field}: ${value}` : '';
+      }).filter(Boolean);
+      return `${index + 1}. ${fields.join(' | ') || valueFor(job, 'title') || 'Job opening'}`;
+    };
+    setTitle(picked.length === 1 ? `Job Alert: ${first.title} (${first.company})` : `Multi-Job Digest (${picked.length} Openings)`);
+    setSubject(picked.length === 1
+      ? `New Job Opening: ${first.title} at ${first.company}`
+      : `🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
+    setMessageBody(
+      `Hi {{candidate_name}},\\n\\n${picked.length === 1 ? 'A job matching your preferences is available:' : `Check out these ${picked.length} top opportunities live right now:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nLog in to CareerPak to view full details and apply!`
+    );
     setFormError(null);
   };
 
@@ -610,7 +748,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: 'All Categories',
+      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
+        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+        : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
 
@@ -817,7 +957,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             { id: 'subscribers', label: `Plans (${safeSubscribers.length})`, icon: Users },
             { id: 'templates', label: 'Templates', icon: FileText },
             { id: 'bulk', label: 'Bulk Notify', icon: Bell },
-            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }] : [])
+            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }, { id: 'phone-otp', label: 'Phone OTP', icon: ShieldCheck }, { id: 'sms-history', label: 'SMS History', icon: Clock }] : [])
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -947,6 +1087,26 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           );
                         })}
                       </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2 space-y-2">
+                        <div className="text-[10px] font-bold text-slate-300">Digest fields — choose fields and set their order</div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                          {Object.entries(digestFieldLabels).map(([field, label]) => (
+                            <label key={field} className="flex items-center gap-1 text-[9px] text-slate-400">
+                              <input type="checkbox" checked={digestFields.includes(field)} onChange={() => toggleDigestField(field)} className="accent-amber-500" />
+                              {label}
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {digestFields.map((field, index) => (
+                            <span key={field} className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-1 text-[9px] text-amber-200">
+                              {index + 1}. {digestFieldLabels[field]}
+                              <button type="button" onClick={() => moveDigestField(field, -1)} disabled={index === 0} aria-label={`Move ${field} up`} className="disabled:opacity-30">↑</button>
+                              <button type="button" onClick={() => moveDigestField(field, 1)} disabled={index === digestFields.length - 1} aria-label={`Move ${field} down`} className="disabled:opacity-30">↓</button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] text-slate-400">
                           {selectedJobIds.length} job(s) selected
@@ -1057,6 +1217,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {([
+                    ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
+                    ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
+                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="text-[10px] text-slate-400">
+                      {label}
+                      <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                        placeholder={`Any ${label.toLowerCase()} (optional)`}
+                        className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}
@@ -1205,7 +1384,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5">
           <div>
             <h3 className="text-sm font-bold text-white">Campaign Schedule & Queue</h3>
-            <p className="text-xs text-slate-400 mt-1">Save a future send time in Pakistan time. Automatic dispatch remains off until provider APIs and webhook handling are configured.</p>
+            <p className="text-xs text-slate-400 mt-1">Save a future send time in Pakistan time. The server checks due campaigns every minute and dispatches when the selected provider is ready.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
             <div>
@@ -1379,7 +1558,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             )}
 
             <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
-              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered'] as const).map((st) => (
+              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -1433,6 +1612,31 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
                         {item.failureReason ? (
                           <span className="text-rose-300">{item.failureReason}</span>
+                        ) : item.status === 'Queued' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <div className="flex flex-col items-start gap-1">
+                            <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                            <button
+                              type="button"
+                              className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
+                              onClick={async () => {
+                                if (!window.confirm('Confirm only if you personally tapped Send in WhatsApp. This records manual Send confirmation, not carrier delivery.')) return;
+                                try {
+                                  const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
+                                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+                                  });
+                                  const data = await response.json();
+                                  if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: undefined } : row));
+                                  setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
+                                  api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
+                                } catch (error: any) {
+                                  setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+                                }
+                              }}
+                            >I tapped Send · Confirm</button>
+                          </div>
+                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                          <span className="text-amber-300">Manual Send confirmed; delivery not verified.</span>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (
@@ -1447,7 +1651,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </table>
               {!recipientHistory.length && (
                 <div className="text-xs text-slate-500 text-center py-5">
-                  No matching recipient records. Click &quot;Dispatch Pending&quot; to send through active gateways.
+                  No matching recipient records. Click &quot;Dispatch Pending&quot; to prepare provider delivery or manual WhatsApp links.
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 pt-2 text-[11px] text-slate-400">
@@ -1710,6 +1914,52 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </div>
       )}
 
+      {activeTab === 'phone-otp' && (
+        <section className="rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 sm:p-6 space-y-4">
+          <div>
+            <h3 className="text-base font-black text-emerald-200 flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Registration Phone OTP Verification</h3>
+            <p className="mt-1 text-xs text-slate-400">Dedicated controls for phone verification during new account registration.</p>
+          </div>
+          <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+            <div className="text-[10px] uppercase tracking-wide text-slate-500">Current policy</div>
+            <div className="mt-1 text-sm font-bold text-white">{phoneOtpPolicy === 'required' ? 'Required' : phoneOtpPolicy === 'disabled' ? 'Disabled' : 'Optional'}</div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <select aria-label="Registration phone OTP policy" value={phoneOtpPolicy} onChange={e => setPhoneOtpPolicy(e.target.value as 'required' | 'optional' | 'disabled')} className="rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white">
+              <option value="optional">Optional — user may verify or skip</option>
+              <option value="required">Required — verify before registration</option>
+              <option value="disabled">Disabled — turn off phone OTP</option>
+            </select>
+            <button type="button" onClick={handleSavePhoneOtpPolicy} disabled={phoneOtpPolicySaving} className="rounded-lg bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 disabled:opacity-50">{phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}</button>
+          </div>
+          {phoneOtpPolicyNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{phoneOtpPolicyNotice}</p>}
+          <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
+          <p className="text-[11px] text-amber-200">Safe default: Optional. Set Required only after verifying that SMS delivery is reliable for users.</p>
+        </section>
+      )}
+
+      {activeTab === 'sms-history' && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="text-base font-black text-white">Android SIM SMS Delivery History</h3><p className="mt-1 text-xs text-slate-400">Completed messages remain visible here after leaving the active queue. Phone numbers and OTP-like digit sequences are masked.</p></div>
+            <button type="button" onClick={async () => { setAndroidSmsHistoryLoading(true); setAndroidSmsHistoryError(''); try { const result: any = await api.communicationProviders.getAndroidSmsHistory(100); if (!result?.success) throw new Error(result?.message || 'Could not load SMS history.'); setAndroidSmsHistory(Array.isArray(result.items) ? result.items : []); } catch (error: any) { setAndroidSmsHistoryError(error?.message || 'SMS history could not be loaded.'); } finally { setAndroidSmsHistoryLoading(false); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-white">Refresh History</button>
+          </div>
+          {androidSmsHistoryError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{androidSmsHistoryError}</p>}
+          {androidSmsHistoryLoading ? <p className="py-6 text-center text-xs text-slate-400">Loading SMS history…</p> :
+            androidSmsHistory.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">No Android SIM SMS records found yet.</p> :
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-[11px]">
+              <thead className="text-slate-500"><tr><th className="p-2">Recipient</th><th className="p-2">Message preview</th><th className="p-2">Status</th><th className="p-2">Attempts</th><th className="p-2">Created</th><th className="p-2">Completed</th><th className="p-2">Details</th></tr></thead>
+              <tbody>{androidSmsHistory.map((item: any) => <tr key={item.id} className="border-t border-slate-800 text-slate-300 align-top">
+                <td className="p-2 font-mono">{item.recipientMasked}</td><td className="p-2 max-w-[220px] whitespace-normal">{item.messagePreview || '—'}</td>
+                <td className="p-2"><span className={`rounded px-2 py-1 font-bold ${item.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : item.status === 'failed' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-200'}`}>{String(item.status || '').toUpperCase()}</span></td>
+                <td className="p-2">{item.attempts}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2 whitespace-nowrap">{item.completedAt ? new Date(item.completedAt).toLocaleString() : '—'}</td>
+                <td className="p-2 max-w-[180px] whitespace-normal"><div className="text-slate-300">{item.error || (item.providerMessageId ? `Ref: ${item.providerMessageId}` : '—')}</div><div className={`mt-1 text-[10px] font-bold ${item.deliveryStatus === 'delivered' ? 'text-emerald-300' : item.deliveryStatus === 'delivery_failed' || item.deliveryStatus === 'submission_failed' ? 'text-rose-300' : 'text-amber-300'}`}>Carrier: {String(item.deliveryStatus || 'pending').replaceAll('_',' ').toUpperCase()}</div>{item.deliveryError && <div className="text-[10px] text-rose-300">{item.deliveryError}</div>}</td>
+              </tr>)}</tbody>
+            </table></div>}
+          <p className="text-[10px] text-slate-500">“SENT” means Android accepted the SMS submission. “Carrier: DELIVERED” appears only after the mobile network returns delivery receipts; pending means no final receipt has arrived.</p>
+        </section>
+      )}
+
       {/* TAB 4: SECURE PROVIDER GATEWAYS & AES-256 CREDENTIALS */}
       {activeTab === 'providers' && (
         <form onSubmit={handleSaveProviders} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
@@ -1731,6 +1981,48 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <Lock className="w-3.5 h-3.5" />
               <span>{isProviderSaving ? 'Encrypting & Saving...' : 'Save Provider Settings'}</span>
             </button>
+          </div>
+
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h4 className="text-xs font-black text-amber-200">SMS Operations & Safety Controls</h4><p className="text-[10px] text-slate-400 mt-1">Server-side global pause, UTC daily cap, per-minute throttling and opt-out registry.</p></div>
+              <label className="flex items-center gap-2 text-[10px] text-white"><input type="checkbox" checked={smsPolicy.enabled} onChange={e => setSmsPolicy(p => ({ ...p, enabled: e.target.checked }))} className="accent-amber-500" /> SMS sending enabled</label>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <label className="text-[10px] text-slate-400">Daily SMS cap (UTC)
+                <input type="number" min={1} max={1000000} value={smsPolicy.dailyLimit} onChange={e => setSmsPolicy(p => ({ ...p, dailyLimit: Number(e.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              </label>
+              <label className="text-[10px] text-slate-400">Per-minute cap
+                <input type="number" min={1} max={10000} value={smsPolicy.perMinuteLimit} onChange={e => setSmsPolicy(p => ({ ...p, perMinuteLimit: Number(e.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              </label>
+              <div className="flex items-end"><button type="button" onClick={handleSaveSmsPolicy} disabled={smsPolicySaving} className="w-full rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">{smsPolicySaving ? 'Saving…' : 'Save SMS Limits'}</button></div>
+            </div>
+            {smsPolicyNotice && <p className="text-[10px] text-amber-200">{smsPolicyNotice}</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Accepted today</div><div className="text-lg font-black text-white">{Number(smsReport?.todayAccepted || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Active opt-outs</div><div className="text-lg font-black text-white">{Number(smsReport?.activeOptOuts || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android queued</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.queued || 0).toLocaleString()}</div></div>
+              <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Android failed</div><div className="text-lg font-black text-white">{Number(smsReport?.androidQueue?.failed || 0).toLocaleString()}</div></div>
+            </div>
+            {Array.isArray(smsReport?.dailyUsage) && smsReport.dailyUsage.length > 0 && (
+              <div className="rounded-lg bg-slate-950 p-2">
+                <div className="mb-1 text-[10px] font-bold text-slate-300">Daily accepted SMS (last 14 days)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                  {smsReport.dailyUsage.slice(0, 14).map((day: any) => (
+                    <div key={day.date} className="flex justify-between gap-2 rounded bg-slate-900 px-2 py-1 text-[9px]">
+                      <span className="text-slate-400">{day.date}</span><strong className="text-white">{Number(day.accepted || 0).toLocaleString()}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input type="tel" value={optOutPhone} onChange={e => setOptOutPhone(e.target.value)} placeholder="Phone e.g. +923001234567" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" />
+              <button type="button" onClick={() => handleSmsOptOutChange(true)} className="rounded-lg border border-rose-500/40 px-3 py-2 text-[10px] font-bold text-rose-200">Block SMS</button>
+              <button type="button" onClick={() => handleSmsOptOutChange(false)} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-[10px] font-bold text-emerald-200">Clear opt-out</button>
+            </div>
+            {smsOptOuts.length > 0 && <div className="max-h-24 overflow-y-auto space-y-1 text-[10px] text-slate-400">{smsOptOuts.slice(0, 20).map((row, index) => <div key={index} className="flex justify-between rounded bg-slate-950 px-2 py-1"><span>{row.phoneMasked} · {row.source}</span><span>{row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : ''}</span></div>)}</div>}
+            <div className="text-[9px] text-slate-500">STOP/UNSUBSCRIBE keywords are processed only from Twilio-signed inbound webhooks. Configure the exact callback URL and set PUBLIC_API_URL to your backend origin.</div>
           </div>
 
           <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-3">
@@ -1960,9 +2252,38 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     >
                       <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
+                      <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'android-assisted' && (
+                    <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
+                      <div className="font-bold text-sky-200">Android Assisted Mode</div>
+                      <p className="text-xs leading-relaxed text-slate-300">Broadcast dispatch sirf individual WhatsApp compose links queue karega. Android phone par har recipient ka WhatsApp chat open karein, message review karein aur Send khud manually press karein. Server background mein message send nahi karta. Link open hona delivery ya Send confirmation ka proof nahi hai.</p>
+                      <p className="text-[11px] text-sky-200/90">Best use: admin is page ko Android phone par open kare. Recipient consent aur opt-out requests ka khayal rakhein.</p>
+                    </div>
+                  )}
+
+                  {whatsappProvider === 'qr-gateway' && (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-amber-200">QR-Based WhatsApp Session</div>
+                          <div className="text-[11px] text-slate-400">Status: {String(qrGatewayStatus.status || 'disconnected').replace('_', ' ').toUpperCase()}{qrGatewayStatus.connectedNumber ? ' · +' + qrGatewayStatus.connectedNumber : ''}</div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('start')} className="px-3 py-2 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-50">{qrGatewayBusy ? 'Please wait…' : 'Start / Get QR'}</button>
+                          <button type="button" disabled={qrGatewayBusy} onClick={() => runQrGatewayAction('disconnect')} className="px-3 py-2 rounded-lg bg-slate-800 text-white font-bold disabled:opacity-50">Disconnect</button>
+                        </div>
+                      </div>
+                      {qrGatewayStatus.qrDataUrl && <img src={qrGatewayStatus.qrDataUrl} alt="WhatsApp QR pairing code" className="w-56 h-56 bg-white p-2 rounded-xl mx-auto" />}
+                      {qrGatewayNotice && <p className="text-xs text-slate-200">{qrGatewayNotice}</p>}
+                      {qrGatewayStatus.lastError && <p className="text-xs text-rose-300">{qrGatewayStatus.lastError}</p>}
+                      <p className="text-[11px] leading-relaxed text-amber-200/90">Risk notice: QR mode uses an unofficial WhatsApp Web connection, not the official WhatsApp Business API. WhatsApp may restrict or block the linked account. Use a dedicated account; never pair a personal or critical business account. Keep broadcasts consent-based and respect opt-outs. QR mode requires the backend process to remain running. Session encryption needs an existing JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY of at least 32 characters.</p>
+                      <button type="button" disabled={qrGatewayBusy} onClick={() => { if (window.confirm('This will log out the linked WhatsApp account and permanently clear its saved pairing session. Continue?')) void runQrGatewayAction('disconnect', true); }} className="text-xs text-rose-300 underline disabled:opacity-40">Clear saved pairing session</button>
+                    </div>
+                  )}
                   <div>
                     <label className="block font-bold text-slate-300 mb-1">WhatsApp Phone Number ID</label>
                     <input

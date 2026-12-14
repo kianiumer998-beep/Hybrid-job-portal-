@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   PaymentRepository,
   AuditRepository,
+  FeatureFlagsRepository,
   UserRepository,
   PricingRepository,
   JobRepository,
@@ -16,6 +17,7 @@ import type { PublicPaymentSettings, PublicPaymentMethodConfig, CustomProofField
 import { Database } from '../db/database';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { resolveSubscriptionPackage } from '../services/subscriptionEntitlements';
+import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
 
 export const transactionRouter = Router();
 
@@ -2361,6 +2363,25 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
               } : {})
             }
           });
+
+          // Send payment/verification SMS only when the account explicitly opted in.
+          try {
+            const [recipient, flags] = await Promise.all([
+              UserRepository.getByIdAsync(String(tx.userId)),
+              FeatureFlagsRepository.getFlags()
+            ]);
+            if (recipient?.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(recipient.phone || '').trim()) {
+              await deliverChannelMessageWithDetails(
+                recipient,
+                'sms',
+                notifTitle,
+                notifMessage,
+                verifyEventId + ':sms'
+              );
+            }
+          } catch (smsErr: any) {
+            console.warn('[Payment Lifecycle SMS] Could not queue payment status alert:', smsErr?.message || smsErr);
+          }
         } catch (notifErr) {
           console.error('[Notification Verification Trigger Error]:', notifErr);
         }

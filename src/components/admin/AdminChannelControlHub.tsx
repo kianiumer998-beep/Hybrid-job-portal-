@@ -21,7 +21,7 @@ import {
   Sparkles,
   Trash2
 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, safeFetchJson, getResolvedApiBase } from '../../services/api';
 import { AdminFeatureFlags, Job, Subscriber, UserAccount } from '../../types/job';
 import {
   Advertisement,
@@ -47,7 +47,7 @@ import { AdminMasterRuleEngine } from './AdminMasterRuleEngine';
 
 export type AdminChannelKey = 'whatsapp' | 'email' | 'sms' | 'combined';
 type SingleChannelKey = 'whatsapp' | 'email' | 'sms';
-type ChannelSubTab = 'pricing' | 'broadcast' | 'widget' | 'gateway' | 'rule-engine';
+type ChannelSubTab = 'pricing' | 'broadcast' | 'widget' | 'gateway' | 'rule-engine' | 'phone-otp' | 'sms-history';
 
 interface AdminChannelControlHubProps {
   activeChannel: AdminChannelKey;
@@ -156,6 +156,53 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [broadcastInitialTab, setBroadcastInitialTab] = useState<'compose' | 'history'>('compose');
   const [isTogglingFlag, setIsTogglingFlag] = useState(false);
   const [gatewayChannelChoice, setGatewayChannelChoice] = useState<SingleChannelKey>('whatsapp');
+  const [simGatewayStatus, setSimGatewayStatus] = useState<any>(null);
+  const [simPairingCode, setSimPairingCode] = useState('');
+  const [simGatewayError, setSimGatewayError] = useState('');
+  const [simGatewayBusy, setSimGatewayBusy] = useState(false);
+  const [simQueueItems, setSimQueueItems] = useState<any[]>([]);
+  const [simGatewayPaused, setSimGatewayPaused] = useState(false);
+  const [simManualPhone, setSimManualPhone] = useState('');
+  const [simManualMessage, setSimManualMessage] = useState('');
+  const [simQueueNotice, setSimQueueNotice] = useState('');
+  const simGatewayRequest = async (path: string, method = 'GET', body?: any) => {
+    const token = localStorage.getItem('hybrid_auth_token') || '';
+    return safeFetchJson<any>(getResolvedApiBase() + '/android-sim-gateway' + path, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+  };
+  const refreshSimGateway = async () => {
+    setSimGatewayBusy(true); setSimGatewayError('');
+    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); setSimGatewayPaused(result.paused === true); const q = await simGatewayRequest('/queue?limit=30'); if (q?.success) setSimQueueItems(Array.isArray(q.items) ? q.items : []); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Gateway request failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+  const createSimPairingCode = async () => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimPairingCode('');
+    try { const result = await simGatewayRequest('/pairing', 'POST', { label: 'Hybrid Portal Android SIM' }); if (!result?.success) throw new Error(result?.message || 'Pairing code failed.'); setSimPairingCode(result.pairingCode); await refreshSimGateway(); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Pairing code request failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+
+  const setSimGatewayControl = async (paused: boolean) => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimQueueNotice('');
+    try { const result = await simGatewayRequest('/control', 'POST', { paused }); if (!result?.success) throw new Error(result?.message || 'Gateway control update failed.'); setSimGatewayPaused(result.paused === true); await refreshSimGateway(); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Gateway control update failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+  const updateSimQueueItem = async (id: string, action: 'retry' | 'cancel') => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimQueueNotice('');
+    try { const result = await simGatewayRequest('/queue/' + encodeURIComponent(id) + '/' + action, 'POST', {}); if (!result?.success) throw new Error(result?.message || 'Queue action failed.'); setSimQueueNotice(result.message || 'Queue updated.'); await refreshSimGateway(); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Queue action failed.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+  const enqueueManualSimSms = async () => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimQueueNotice('');
+    try { const result = await simGatewayRequest('/queue', 'POST', { to: simManualPhone, message: simManualMessage }); if (!result?.success) throw new Error(result?.message || 'Could not queue SMS.'); setSimQueueNotice('SMS added to queue.'); setSimManualPhone(''); setSimManualMessage(''); await refreshSimGateway(); }
+    catch (error: any) { setSimGatewayError(error?.message || 'Could not queue SMS.'); }
+    finally { setSimGatewayBusy(false); }
+  };
 
   // Reset invalid sub-tab when switching channels
   useEffect(() => {
@@ -778,7 +825,9 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     ? [
         { id: 'rule-engine', label: '⚡ Master Expiry & Usage Rule Engine' },
         { id: 'broadcast', label: '📣 Broadcast & Multi-Channel Center' },
-        { id: 'gateway', label: '🔌 Channel Gateways & Delivery Logs' }
+        { id: 'gateway', label: '🔌 Channel Gateways & Delivery Logs' },
+        { id: 'phone-otp', label: '🔐 Registration Phone OTP' },
+        { id: 'sms-history', label: '📜 Android SMS History' }
       ]
     : [
         {
@@ -787,7 +836,8 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
         },
         { id: 'broadcast', label: 'Broadcast Center' },
         ...(activeChannel === 'whatsapp' ? [{ id: 'widget' as const, label: 'Chat Widget' }] : []),
-        { id: 'gateway', label: 'Gateway & Logs' }
+        { id: 'gateway', label: 'Gateway & Logs' },
+        ...(activeChannel === 'sms' ? [{ id: 'phone-otp' as const, label: 'Registration Phone OTP' }, { id: 'sms-history' as const, label: 'Android SMS History' }] : [])
       ];
 
   const openEmbeddedBroadcast = (tab: 'compose' | 'history') => {
@@ -1702,6 +1752,52 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
         />
       )}
 
+      {/* SUB-TAB: REGISTRATION PHONE OTP — surfaced at the Control Hub level */}
+      {subTab === 'phone-otp' && (
+        <AdminBroadcastCenter
+          embedded
+          hideProvidersTab
+          initialTab="phone-otp"
+          campaigns={broadcastCampaigns}
+          users={users}
+          subscribers={subscribers}
+          jobs={jobs}
+          ads={ads}
+          commConfig={commConfig}
+          featureFlags={featureFlags}
+          isLoading={isBroadcastLoading}
+          loadError={broadcastLoadError}
+          migrationError={broadcastMigrationError}
+          onSendCampaign={onSendBroadcastCampaign}
+          onCampaignUpdated={onCampaignUpdated}
+          onRefreshCampaigns={onRefreshBroadcastCampaigns}
+          onUpdateCommConfig={onUpdateCommConfig}
+        />
+      )}
+
+      {/* SUB-TAB: ANDROID SIM SMS DELIVERY HISTORY */}
+      {subTab === 'sms-history' && (
+        <AdminBroadcastCenter
+          embedded
+          hideProvidersTab
+          initialTab="sms-history"
+          campaigns={broadcastCampaigns}
+          users={users}
+          subscribers={subscribers}
+          jobs={jobs}
+          ads={ads}
+          commConfig={commConfig}
+          featureFlags={featureFlags}
+          isLoading={isBroadcastLoading}
+          loadError={broadcastLoadError}
+          migrationError={broadcastMigrationError}
+          onSendCampaign={onSendBroadcastCampaign}
+          onCampaignUpdated={onCampaignUpdated}
+          onRefreshCampaigns={onRefreshBroadcastCampaigns}
+          onUpdateCommConfig={onUpdateCommConfig}
+        />
+      )}
+
       {/* SUB-TAB 3 (WHATSAPP ONLY): WIDGET & CHAT DESIGN */}
       {subTab === 'widget' && activeChannel === 'whatsapp' && (
         <AdminWhatsAppManager
@@ -1720,6 +1816,45 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
             </div>
           ) : (
             <>
+              {(activeChannel === 'sms' || activeChannel === 'combined') && (
+                <section className="rounded-2xl border border-indigo-500/30 bg-slate-950 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><h4 className="text-sm font-black text-white flex items-center gap-2"><Smartphone className="w-4 h-4 text-indigo-300"/> Android SIM Gateway</h4><p className="text-[11px] text-slate-400">Pair an Android phone to send queued SMS through its SIM.</p></div>
+                    <button type="button" onClick={refreshSimGateway} disabled={simGatewayBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white disabled:opacity-50"><RefreshCw className="inline w-3 h-3 mr-1"/>Refresh</button>
+                  </div>
+                  <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1">
+                    <div className="text-xs font-bold text-white">Android SMS Gateway App</div>
+                    <p className="text-[10px] text-slate-400">Open the APK build workflow, select the latest successful run, and download its hybrid-sms-gateway-debug-apk artifact.</p>
+                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Open APK build & downloads</a>
+                    <p className="text-[10px] text-amber-300">Test/debug build only. Download only from a successful run. Keep your existing working app installed until this test build is confirmed on your phone.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>
+                    <button type="button" onClick={() => setSimGatewayControl(!simGatewayPaused)} disabled={simGatewayBusy} className={`rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50 ${simGatewayPaused ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}`}>{simGatewayPaused ? 'Resume SMS queue' : 'Pause SMS queue'}</button>
+                    <span className={`text-[11px] font-bold ${simGatewayPaused ? 'text-amber-300' : 'text-emerald-300'}`}>{simGatewayPaused ? 'Queue paused' : 'Queue active'}</span>
+                  </div>
+                  {simPairingCode && <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><div className="text-[10px] uppercase text-emerald-300">Enter this code in Android app</div><div className="font-mono text-2xl font-black tracking-widest text-white">{simPairingCode}</div></div>}
+                  {simGatewayError && <p role="alert" className="text-xs text-rose-300">{simGatewayError}</p>}
+                  {simQueueNotice && <p role="status" className="text-xs text-emerald-300">{simQueueNotice}</p>}
+                  {simGatewayStatus && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">{Object.entries(simGatewayStatus.queue || {}).map(([key,value]) => <div key={key} className="rounded-lg bg-slate-900 p-2"><div className="text-lg font-black text-white">{String(value)}</div><div className="text-[10px] uppercase text-slate-400">{key}</div></div>)}</div>}
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+                    <div className="text-xs font-bold text-white">Manual SMS queue</div>
+                    <input value={simManualPhone} onChange={e => setSimManualPhone(e.target.value)} placeholder="+923001234567" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+                    <textarea value={simManualMessage} onChange={e => setSimManualMessage(e.target.value)} maxLength={1200} rows={3} placeholder="SMS message (max 1200 characters)" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+                    <div className="flex items-center justify-between gap-2"><span className="text-[10px] text-slate-500">{simManualMessage.length}/1200 · International phone format</span><button type="button" onClick={enqueueManualSimSms} disabled={simGatewayBusy || !simManualPhone.trim() || !simManualMessage.trim()} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Queue SMS</button></div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-white">Recent SMS queue (latest 30)</div>
+                    {simQueueItems.length === 0 ? <p className="text-[11px] text-slate-500">No queue items yet.</p> : simQueueItems.map((item: any) => <div key={String(item._id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900 p-2 text-[11px]">
+                      <div className="min-w-0 flex-1"><div className="font-bold text-white">{item.to} · <span className="uppercase text-indigo-300">{item.status}</span></div><div className="truncate text-slate-400">{item.message}</div>{item.error && <div className="text-rose-300">{item.error}</div>}</div>
+                      <div className="flex gap-1">{item.status === 'failed' && <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'retry')} disabled={simGatewayBusy} className="rounded bg-emerald-700 px-2 py-1 text-white">Retry</button>}{item.status === 'queued' && <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'cancel')} disabled={simGatewayBusy} className="rounded bg-rose-800 px-2 py-1 text-white">Cancel</button>}</div>
+                    </div>)}
+                  </div>
+                  <div className="space-y-1">{(simGatewayStatus?.devices || []).map((device: any) => <div key={String(device._id)} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-2 text-[11px] text-white"><span>{device.deviceName || device.label || 'Android SIM'} · {device.active ? 'Active' : 'Revoked'} · {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'Not connected'}</span>{device.active && <button type="button" onClick={async()=>{const result=await simGatewayRequest('/devices/'+encodeURIComponent(String(device._id))+'/revoke','POST',{});if(result?.success)await refreshSimGateway();}} className="rounded bg-rose-800 px-2 py-1 text-white">Revoke</button>}</div>)}</div>
+                  <p className="text-[10px] text-slate-500">SMS send success confirms Android accepted the request, not carrier delivery. Use an approved A2P provider for high-volume traffic.</p>
+                </section>
+              )}
+
               {/* Channel Selector when inside Broadcast & Notifications Gateway Tab */}
               {activeChannel === 'combined' && (
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1999,6 +2134,8 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                       >
                         <option value="meta-cloud">Meta WhatsApp Cloud API</option>
                         <option value="twilio">Twilio WhatsApp</option>
+                        <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                        <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                       </select>
                     </div>
                     <div>

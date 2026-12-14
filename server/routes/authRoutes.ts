@@ -1,6 +1,10 @@
 import { Router } from 'express';
+import crypto from 'crypto';
+import { getMongoDb } from '../db/mongodb';
+import { SystemSettingsRepository } from '../db/repositories/SystemSettingsRepository';
+import { normalizeSmsE164 } from '../services/smsOperationsPolicy';
 import { Database } from '../db/database';
-import { UserRepository, AuditRepository, NotificationRepository } from '../db/repositories';
+import { UserRepository, AuditRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { 
   hashPassword, 
   verifyPassword, 
@@ -9,6 +13,8 @@ import {
   requireAdminPermission,
   getPermissionsForRole
 } from '../auth/authManager';
+import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { createRegistrationFingerprint, generatePhoneOtp, hashPhoneOtp, hashPhoneVerificationToken, safeEqualHex } from '../services/phoneOtpSecurity';
 
 export const authRouter = Router();
 
@@ -132,6 +138,129 @@ function checkAndRecordRegisterRateLimit(ip: string): { blocked: boolean; retryA
   return { blocked: false };
 }
 
+
+const OTP_POLICY_KEY = 'phone_otp_policy';
+const DEFAULT_PHONE_OTP_POLICY = { mode: 'optional' as 'required' | 'optional' | 'disabled' };
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_SENDS = 5;
+const otpIpWindows = new Map<string, { count: number; resetAt: number }>();
+const otpPhoneWindows = new Map<string, { count: number; resetAt: number }>();
+
+function otpSecret(): string {
+  return String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '').trim();
+}
+async function getPhoneOtpMode(): Promise<'required' | 'optional' | 'disabled'> {
+  const saved = await SystemSettingsRepository.getSetting<any>(OTP_POLICY_KEY, DEFAULT_PHONE_OTP_POLICY);
+  return ['required', 'optional', 'disabled'].includes(saved?.mode) ? saved.mode : 'optional';
+}
+
+authRouter.get('/phone-otp/mode', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, mode: await getPhoneOtpMode() });
+  } catch {
+    return res.status(503).json({ success: false, mode: 'optional', message: 'Verification settings are temporarily unavailable.' });
+  }
+});
+
+authRouter.post('/phone-otp/send', async (req: any, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = otpSecret();
+    if (secret.length < 32) return res.status(503).json({ success: false, message: 'Phone verification security is not configured. Please contact support.' });
+    const mode = await getPhoneOtpMode();
+    if (mode === 'disabled') return res.status(403).json({ success: false, message: 'Phone verification is currently disabled.' });
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 100);
+    const now = Date.now();
+    const window = otpIpWindows.get(ip);
+    if (window && now < window.resetAt && window.count >= 5) return res.status(429).json({ success: false, message: 'Too many verification requests. Please try again later.' });
+    if (!window || now >= window.resetAt) otpIpWindows.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    else window.count += 1;
+
+    const phone = normalizeSmsE164(req.body?.phone);
+    if (!phone || !/^\+[1-9][0-9]{7,14}$/.test(phone)) return res.status(400).json({ success: false, message: 'Enter a valid international phone number, e.g. +923001234567.' });
+    const fingerprint = createRegistrationFingerprint(req.body?.registration || { phone }, otpSecret());
+    const db = await getMongoDb();
+    const collection = db.collection<any>('phone_otp_challenges');
+    await Promise.all([
+      collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      collection.createIndex({ phone: 1, registrationFingerprint: 1, status: 1, createdAt: -1 })
+    ]).catch(() => {});
+    const previous = await collection.find({ phone, registrationFingerprint: fingerprint, status: 'pending' }).sort({ createdAt: -1 }).limit(1).next();
+    if (previous?.resendAfter && new Date(previous.resendAfter).getTime() > now) {
+      return res.status(429).json({ success: false, message: 'Please wait before requesting another code.', retryAfterSeconds: Math.ceil((new Date(previous.resendAfter).getTime() - now) / 1000) });
+    }
+    if (previous?.sendCount >= OTP_MAX_SENDS) return res.status(429).json({ success: false, message: 'Maximum resend limit reached. Start again later.' });
+
+    if (previous) await collection.updateOne({ _id: previous._id, status: 'pending' }, { $set: { status: 'replaced', replacedAt: new Date(now) } });
+    const code = generatePhoneOtp();
+    const challengeId = crypto.randomBytes(24).toString('hex');
+    const otpHash = hashPhoneOtp(challengeId, code, secret);
+    const doc = {
+      _id: challengeId, phone, registrationFingerprint: fingerprint, otpHash,
+      status: 'pending', attempts: 0, sendCount: Number(previous?.sendCount || 0) + 1,
+      createdAt: new Date(now), expiresAt: new Date(now + OTP_TTL_MS),
+      resendAfter: new Date(now + OTP_RESEND_MS)
+    };
+    await collection.replaceOne({ _id: challengeId }, doc, { upsert: true });
+    const delivery = await deliverChannelMessageWithDetails(
+      { phone, smsAlertsEnabled: true }, 'sms', 'Phone verification code',
+      'Your verification code is ' + code + '. It expires in 5 minutes. Do not share this code.',
+      'phone-otp:' + challengeId,
+      { sensitiveMessage: true }
+    );
+    if (!delivery.ok) {
+      await collection.deleteOne({ _id: challengeId });
+      return res.status(503).json({ success: false, message: delivery.error || 'SMS could not be sent. Check SMS gateway settings and limits.' });
+    }
+    return res.json({ success: true, challengeId, retryAfterSeconds: 60, expiresInSeconds: 300 });
+  } catch (error: any) {
+    console.error('[Phone OTP] Send failed:', error?.message || 'unknown error');
+    return res.status(503).json({ success: false, message: 'Could not send verification code. Please try again later.' });
+  }
+});
+
+authRouter.post('/phone-otp/verify', async (req: any, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (await getPhoneOtpMode() === 'disabled') return res.status(403).json({ success: false, message: 'Phone verification is currently disabled.' });
+    const challengeId = String(req.body?.challengeId || '').trim();
+    const code = String(req.body?.code || '').trim();
+    const phone = normalizeSmsE164(req.body?.phone);
+    if (!/^[a-f0-9]{48}$/.test(challengeId) || !/^\d{6}$/.test(code) || !phone) return res.status(400).json({ success: false, message: 'Verification details are invalid.' });
+    const db = await getMongoDb();
+    const collection = db.collection<any>('phone_otp_challenges');
+    const challenge = await collection.findOne({ _id: challengeId, phone, status: 'pending', expiresAt: { $gt: new Date() } });
+    if (!challenge) return res.status(400).json({ success: false, message: 'Code expired or invalid. Request a new code.' });
+    if (Number(challenge.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+      await collection.updateOne({ _id: challengeId, status: 'pending' }, { $set: { status: 'locked' } });
+      return res.status(429).json({ success: false, message: 'Too many incorrect attempts. Request a new code.' });
+    }
+    const actualHash = hashPhoneOtp(challengeId, code, otpSecret());
+    if (!safeEqualHex(challenge.otpHash, actualHash)) {
+      const attempts = Number(challenge.attempts || 0) + 1;
+      await collection.updateOne({ _id: challengeId, status: 'pending', attempts: Number(challenge.attempts || 0) }, { $set: { attempts, ...(attempts >= OTP_MAX_ATTEMPTS ? { status: 'locked' } : {}) } });
+      return res.status(400).json({ success: false, message: attempts >= OTP_MAX_ATTEMPTS ? 'Too many incorrect attempts. Request a new code.' : 'Incorrect verification code.' });
+    }
+    const registration = req.body?.registration || { phone };
+    const fingerprint = createRegistrationFingerprint(registration, otpSecret());
+    if (fingerprint !== challenge.registrationFingerprint) return res.status(400).json({ success: false, message: 'Verification request does not match the registration details.' });
+    const grant = crypto.randomBytes(32).toString('hex');
+    const grantHash = hashPhoneVerificationToken(grant);
+    const claimed = await collection.updateOne(
+      { _id: challengeId, phone, status: 'pending', otpHash: challenge.otpHash, expiresAt: { $gt: new Date() } },
+      { $set: { status: 'verified', grantHash, verifiedAt: new Date(), grantExpiresAt: new Date(Date.now() + 10 * 60 * 1000), expiresAt: new Date(Date.now() + 10 * 60 * 1000) }, $unset: { otpHash: '' } }
+    );
+    if (!claimed.modifiedCount) return res.status(409).json({ success: false, message: 'Code has already been used or expired. Request a new code.' });
+    return res.json({ success: true, verificationToken: grant, message: 'Phone number verified.' });
+  } catch (error: any) {
+    console.error('[Phone OTP] Verify failed:', error?.message || 'unknown error');
+    return res.status(503).json({ success: false, message: 'Could not verify phone number. Please try again.' });
+  }
+});
+
 // 1. User Registration (Public - Admin roles strictly blocked)
 authRouter.post('/register', async (req, res) => {
   try {
@@ -146,6 +275,26 @@ authRouter.post('/register', async (req, res) => {
     }
 
     const { name, email, password, role, phone, companyName } = req.body || {};
+    const otpMode = await getPhoneOtpMode();
+    const normalizedPhone = normalizeSmsE164(phone);
+    if (otpMode === 'required' && !normalizedPhone) {
+      return res.status(400).json({ success: false, message: 'A valid phone number and OTP verification are required before registration.' });
+    }
+    if (otpMode === 'required' || (otpMode === 'optional' && req.body?.verificationToken)) {
+      const verificationToken = String(req.body?.verificationToken || '');
+      if (!/^[a-f0-9]{64}$/.test(verificationToken) || !normalizedPhone) {
+        return res.status(400).json({ success: false, message: 'Please verify your phone number before completing registration.' });
+      }
+      const grantHash = hashPhoneVerificationToken(verificationToken);
+      const fingerprint = createRegistrationFingerprint({ name, email, password, phone, role, companyName }, otpSecret());
+      const db = await getMongoDb();
+      const consumed = await db.collection<any>('phone_otp_challenges').updateOne(
+        { phone: normalizedPhone, registrationFingerprint: fingerprint, grantHash, status: 'verified', grantExpiresAt: { $gt: new Date() } },
+        { $set: { status: 'consumed', consumedAt: new Date() }, $unset: { grantHash: '' } }
+      );
+      if (!consumed.modifiedCount) return res.status(400).json({ success: false, message: 'Phone verification is missing, expired, or does not match these registration details.' });
+    }
+
 
     const cleanName = (name || '').toString().trim();
     const cleanEmail = (email || '').toString().toLowerCase().trim();
@@ -176,12 +325,53 @@ authRouter.post('/register', async (req, res) => {
       salt,
       role: safeRegistrationRole,
       phone: (phone || '').toString().trim(),
+      phoneVerified: otpMode !== 'disabled' && Boolean(req.body?.verificationToken),
+      ...(otpMode !== 'disabled' && req.body?.verificationToken ? { phoneVerifiedAt: new Date().toISOString() } : {}),
+      smsAlertsEnabled: req.body?.smsAlertsEnabled === true,
+      ...(req.body?.smsAlertsEnabled === true ? { smsAlertsConsentAt: new Date().toISOString(), smsAlertsConsentSource: 'registration' } : {}),
       companyName: (companyName || '').toString().trim(),
       plan: 'Free',
       walletBalance: 0,
       membershipStatus: 'Active',
       autoRenew: false
     });
+
+    // Welcome notification and optional channel messages use a stable event ID to prevent duplicates.
+    try {
+      const welcomeEventId = `welcome-registration:${String(newUser.id)}`;
+      await NotificationRepository.createAsync({
+        userId: String(newUser.id),
+        title: 'Welcome to CareerPak',
+        message: 'Your account is ready. Complete your profile and set your job preferences to receive relevant opportunities.',
+        type: 'success',
+        channel: 'in-app',
+        eventId: welcomeEventId,
+        idempotencyKey: welcomeEventId
+      }, 'System - User Registration');
+      void (async () => {
+        try {
+          const flags = await FeatureFlagsRepository.getFlags();
+          if (flags.enableEmailAlerts === true && String(newUser.email || '').trim()) {
+            await deliverChannelMessageWithDetails(
+              newUser, 'email', 'Welcome to CareerPak',
+              'Welcome! Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.',
+              welcomeEventId + ':email'
+            );
+          }
+          if (newUser.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(newUser.phone || '').trim()) {
+            await deliverChannelMessageWithDetails(
+              newUser, 'sms', 'Welcome to CareerPak',
+              'Welcome! Your CareerPak account is ready. Manage your SMS preferences anytime from your account settings. Reply STOP to opt out.',
+              welcomeEventId + ':sms'
+            );
+          }
+        } catch (deliveryError: any) {
+          console.warn('[Welcome Message] Optional delivery failed:', deliveryError?.message || deliveryError);
+        }
+      })();
+    } catch (welcomeError: any) {
+      console.warn('[Welcome Notification] Could not create in-app welcome:', welcomeError?.message || welcomeError);
+    }
 
     const token = createToken({
       userId: newUser.id,

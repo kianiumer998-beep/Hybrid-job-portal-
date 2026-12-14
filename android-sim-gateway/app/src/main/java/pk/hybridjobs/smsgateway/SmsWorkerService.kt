@@ -1,0 +1,55 @@
+package pk.hybridjobs.smsgateway
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.os.IBinder
+import android.telephony.SmsManager
+import android.util.Log
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+class SmsWorkerService:Service(){
+ @Volatile private var running=false
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+  val id="hybrid_sms"
+  if(android.os.Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"SMS Gateway",NotificationManager.IMPORTANCE_LOW))
+  val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
+  startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connected to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
+  if(!running){running=true;Thread{poll()}.start()}
+  return START_STICKY
+ }
+ private fun api(path:String,method:String="GET",body:String?=null):String{
+  val p=getSharedPreferences("gateway",Context.MODE_PRIVATE)
+  val c=URL((p.getString("server","")?:"")+path).openConnection() as HttpURLConnection
+  c.connectTimeout=12000;c.readTimeout=12000;c.requestMethod=method
+  c.setRequestProperty("X-Device-Token",p.getString("token","")?:"")
+  if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toByteArray())}}
+  return (if(c.responseCode in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
+ }
+ private fun poll(){while(running){try{
+  val job=JSONObject(api("/api/android-sim-gateway/device/next")).optJSONObject("job")
+  if(job==null){Thread.sleep(12000);continue}
+  val id=job.getString("id")
+  try{
+   val sms=if(android.os.Build.VERSION.SDK_INT>=31)getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+   val parts=sms.divideMessage(job.getString("message"))
+   val sent=ArrayList<PendingIntent>()
+   val delivered=ArrayList<PendingIntent>()
+   for(index in parts.indices){
+    val sentIntent=Intent(this,SmsReceiptReceiver::class.java).setAction("pk.hybridjobs.smsgateway.SMS_SENT").putExtra("jobId",id).putExtra("partIndex",index).putExtra("partCount",parts.size)
+    val deliveryIntent=Intent(this,SmsReceiptReceiver::class.java).setAction("pk.hybridjobs.smsgateway.SMS_DELIVERED").putExtra("jobId",id).putExtra("partIndex",index).putExtra("partCount",parts.size)
+    val flags=PendingIntent.FLAG_UPDATE_CURRENT or if(android.os.Build.VERSION.SDK_INT>=23)PendingIntent.FLAG_IMMUTABLE else 0
+    sent.add(PendingIntent.getBroadcast(this,("s$id-$index").hashCode(),sentIntent,flags))
+    delivered.add(PendingIntent.getBroadcast(this,("d$id-$index").hashCode(),deliveryIntent,flags))
+   }
+   sms.sendMultipartTextMessage(job.getString("to"),null,parts,sent,delivered)
+   api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",true).toString())
+  }catch(e:Exception){
+   try{api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",false).put("error",e.message?:"SMS failed").toString())}catch(reportError:Exception){Log.e("HybridSms","Could not report SMS submission failure",reportError)}
+  }
+ }catch(e:Exception){Log.e("HybridSms","SMS worker poll failed",e);try{Thread.sleep(15000)}catch(_:Exception){}}}}
+ override fun onDestroy(){running=false;super.onDestroy()}
+ override fun onBind(intent:Intent?):IBinder?=null
+}

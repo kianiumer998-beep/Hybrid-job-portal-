@@ -114,9 +114,20 @@ export const BroadcastRecipientRepository = {
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed', 'WaitingForProvider']
-      : ['WaitingForProvider', 'Queued', 'Failed'];
+      : ['WaitingForProvider', 'Failed'];
     const items = await collection
       .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(safeLimit)
+      .toArray();
+    return items.map(({ _id, ...item }: any) => item as BroadcastRecipientRecord);
+  },
+
+  async listWaitingForDispatch(campaignId: string, limit = 500): Promise<BroadcastRecipientRecord[]> {
+    const collection = await this.collection();
+    const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
+    const items = await collection
+      .find({ campaignId: safeText(campaignId, 160), status: 'WaitingForProvider' })
       .sort({ createdAt: 1, _id: 1 })
       .limit(safeLimit)
       .toArray();
@@ -139,7 +150,7 @@ export const BroadcastRecipientRepository = {
     campaignId: string;
     subscriberId: string;
     channel: 'Email' | 'WhatsApp' | 'SMS';
-    outcome: 'Sent' | 'Delivered' | 'Failed';
+    outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped' | 'Queued';
     providerMessageId?: string;
     failureReason?: string;
   }) {
@@ -149,8 +160,8 @@ export const BroadcastRecipientRepository = {
     if (!campaignId || !subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(input.channel)) {
       throw new Error('Invalid provider outcome identity.');
     }
-    if (!['Sent', 'Delivered', 'Failed'].includes(input.outcome)) {
-      throw new Error('Provider outcome must be Sent, Delivered, or Failed.');
+    if (!['Sent', 'Delivered', 'Failed', 'Skipped', 'Queued'].includes(input.outcome)) {
+      throw new Error('Provider outcome must be Sent, Delivered, Failed, Skipped, or Queued.');
     }
     const id = 'bcr-' + crypto.createHash('sha256').update(campaignId + '|' + subscriberId + '|' + input.channel).digest('hex');
     const now = new Date().toISOString();
@@ -163,7 +174,7 @@ export const BroadcastRecipientRepository = {
       },
       $inc: { attempts: 1 }
     };
-    if (input.outcome === 'Failed') {
+    if (input.outcome === 'Failed' || input.outcome === 'Skipped') {
       updateOp.$set.failureReason = safeText(input.failureReason, 500) || 'Provider reported delivery failure.';
     } else {
       updateOp.$unset = { failureReason: '' };
@@ -176,6 +187,22 @@ export const BroadcastRecipientRepository = {
       throw new Error('Recipient record not found or is not in a provider-eligible state.');
     }
     return { success: true, status: input.outcome };
+  },
+
+  /** Admin-confirmed Android Assisted Mode send. A wa.me link alone is never treated as sent. */
+  async confirmAndroidAssistedSend(campaignId: string, subscriberId: string) {
+    const collection = await this.collection();
+    const safeCampaignId = safeText(campaignId, 160);
+    const safeSubscriberId = safeText(subscriberId, 160);
+    if (!safeCampaignId || !safeSubscriberId) throw new Error('Campaign and recipient IDs are required.');
+    const id = 'bcr-' + crypto.createHash('sha256').update(safeCampaignId + '|' + safeSubscriberId + '|WhatsApp').digest('hex');
+    const now = new Date().toISOString();
+    const result = await collection.updateOne(
+      { id, campaignId: safeCampaignId, subscriberId: safeSubscriberId, channel: 'WhatsApp', status: 'Queued', providerMessageId: { $regex: '^https://wa\\.me/' } },
+      { $set: { status: 'Sent', updatedAt: now, lastAttemptAt: now }, $unset: { failureReason: '' } }
+    );
+    if (!result.matchedCount) throw new Error('No pending Android Assisted WhatsApp item found. It may already be confirmed or is not an assisted-mode link.');
+    return { success: true, status: 'Sent', deliveryNote: 'Manual Send confirmed by admin; recipient delivery is not verified.' };
   },
 
   async retryFailed(campaignId: string) {

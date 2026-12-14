@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import path from 'path';
 import crypto from 'crypto';
-import { ApplicationRepository, AuditRepository, JobRepository, UserRepository, NotificationRepository } from '../db/repositories';
+import { ApplicationRepository, AuditRepository, JobRepository, UserRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { Database } from '../db/database';
 import { ADMIN_ROLES, hasAdminPermission, requireAdminPermission, requireAuth } from '../auth/authManager';
 import { cvStorage, validateCvMagicBytes, generateCvDownloadToken, verifyCvDownloadToken } from '../services/cvStorage';
@@ -10,6 +10,7 @@ import { JobVisibilityRepository } from '../db/repositories/JobVisibilityReposit
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
 import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlements';
+import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
 
 export const applicationRouter = Router();
 
@@ -788,6 +789,21 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
                 targetId: req.params.id
               }
             }, 'System - Job Applications');
+            // Optional SMS status alert: requires the applicant's explicit SMS opt-in and the global SMS switch.
+            try {
+              const flags = await FeatureFlagsRepository.getFlags();
+              if (applicant.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(applicant.phone || '').trim()) {
+                await deliverChannelMessageWithDetails(
+                  applicant,
+                  'sms',
+                  'Application Status Updated',
+                  `Your application for "${jobTitle}" has been updated to ${status}.`,
+                  stableEventId + ':sms'
+                );
+              }
+            } catch (smsErr: any) {
+              console.warn('[Application Status SMS] Could not queue status alert:', smsErr?.message || smsErr);
+            }
           }
         }
       } catch (notifErr) {

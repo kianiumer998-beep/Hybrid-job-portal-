@@ -1,0 +1,54 @@
+name: SMS Gateway Code Checks
+on:
+  push:
+    paths:
+      - 'server/routes/androidSimGatewayRoutes.ts'
+      - 'server/routes/broadcastRoutes.ts'
+      - 'server/routes/authRoutes.ts'
+      - 'server/routes/applicationRoutes.ts'
+      - 'server/routes/transactionRoutes.ts'
+      - 'server/services/subscriptionReminderScheduler.ts'
+      - 'server/db/repositories/BroadcastRecipientRepository.ts'
+      - 'server/services/smsConsentPolicy.ts'
+      - 'server/services/smsOperationsPolicy.ts'
+      - 'server/routes/communicationProviderRoutes.ts'
+      - 'server/services/broadcastScheduleWorker.ts'
+      - 'server/db/repositories/BroadcastScheduleRepository.ts'
+      - 'server/tests/sms_operations_policy_tests.ts'
+      - 'server/services/broadcastAudiencePolicy.ts'
+      - 'server/tests/broadcast_audience_policy_tests.ts'
+      - 'server/tests/sms_consent_policy_tests.ts'
+      - 'src/components/admin/AdminBroadcastCenter.tsx'
+      - 'server/services/communicationDeliveryService.ts'
+      - 'server/services/whatsappQrGateway.ts'
+      - 'server/routes/whatsappQrGatewayRoutes.ts'
+      - 'server/tests/whatsapp_qr_gateway_tests.ts'
+      - 'server/db/repositories/CommunicationProviderRepository.ts'
+      - 'src/types/adminSuite.ts'
+      - 'server/services/premiumJobAlertService.ts'
+      - 'src/components/admin/AdminChannelControlHub.tsx'
+      - 'server.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/sms-gateway-checks.yml'
+  pull_request:
+    branches:
+      - 'main'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run test:sms-gateway
+      - run: npm run test:whatsapp-qr
+      - run: npm run test:portal-regression
+      - run: npm run test:subscription
+      - run: npm run build

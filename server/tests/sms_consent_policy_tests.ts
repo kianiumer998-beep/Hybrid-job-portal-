@@ -17,4 +17,4 @@ assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: fal
 assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: true, phone: '' }, now), false);
 assert.equal(hasActiveSmsAlertPackageConsent({ status: 'Active', smsEnabled: true, phone: '+923001234567', expiryDate: '2026-12-13T00:00:00.000Z' }, now), false);
 
-console.log('SMS broadcast consent policy tests passed (5 assertions).');
+console.log('SMS broadcast consent policy tests passed (13 assertions).');

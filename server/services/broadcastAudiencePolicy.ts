@@ -85,7 +85,7 @@ function matchesSmsPackageStatus(person: any, source: 'user' | 'subscriber', wan
     const expiry = expiryMs(person, source);
     const exists = Boolean(person?.subscribedAt || person?.expiryDate || status);
     const active = ['active','expiring soon'].includes(status) && Number.isFinite(expiry) && expiry > now;
-    const expiring = active && expiry <= now + 7 * 24 * 60 * 60 * 1000;
+    const expiring = active && (status === 'expiring soon' || expiry <= now + 7 * 24 * 60 * 60 * 1000);
     if (wanted === 'active') return active && !expiring;
     if (wanted === 'expiring_soon') return expiring;
     if (wanted === 'expired') return exists && !active;

@@ -11,4 +11,5 @@ assert.deepEqual(getReachedPercentThresholds(user, [20, 30], start + 25 * 864000
 assert.deepEqual(getReachedPercentThresholds(user, [20, 30], end), []);
 assert.deepEqual(getReachedPercentThresholds({ subscriptionExpiresAt: new Date(end).toISOString() }, [20, 30], start), []);
 assert.deepEqual(normalizePercentThresholds([20, 30, 20, 5, 90]), [90, 30, 20]);
+assert.deepEqual(normalizePercentThresholds([80, 70, 50, 20]), [80, 70, 50, 20]); // Master usage milestones mapped to remaining-term thresholds.
 console.log('Subscription expiry percentage policy tests passed (7 assertions).');

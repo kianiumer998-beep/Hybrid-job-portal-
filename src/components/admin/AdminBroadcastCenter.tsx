@@ -241,10 +241,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [targetAudience, setTargetAudience] = useState<
-    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
+    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates' | 'All Subscription Records' | 'Expired Subscription Records' | 'Expiring Soon Memberships' | 'SMS Opted-in Users' | 'Expired SMS Subscribers' | 'Premium Membership Members' | 'Expired Premium Members' | 'Paid Service Customers'
   >('Job Seekers Only');
+  const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState('');
+  const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
+  const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
   const [audienceFilters, setAudienceFilters] = useState({
-    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
+    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: '', membershipStatus: '', membershipTier: '', smsSubscriptionStatus: '', paidService: '', paidServiceStatus: '', expiryRemainingPercent: '', expiryWithinDays: ''
   });
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -452,6 +458,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   }, [activeTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    api.broadcasts.getAudienceGroups().then((result: any) => {
+      if (!cancelled && result?.success) setAudienceGroups(Array.isArray(result.groups) ? result.groups : []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     if (activeTab !== 'sms-history') return;
     let cancelled = false;
     setAndroidSmsHistoryLoading(true);
@@ -468,6 +482,34 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return () => { cancelled = true; };
   }, [activeTab]);
 
+
+  const saveCurrentAudienceAsGroup = async () => {
+    const name = newAudienceGroupName.trim();
+    if (!name) { setAudienceGroupNotice('Enter a name for this dynamic group.'); return; }
+    const filters = Object.fromEntries(
+      Object.entries(audienceFilters)
+        .filter(([, value]) => String(value || '').trim())
+        .map(([key, value]) => [key, String(value).split(',').map(item => item.trim()).filter(Boolean)])
+    );
+    try {
+      const result = await api.broadcasts.createAudienceGroup({ name, targetAudience, filters });
+      if (!result?.success || !result.group) throw new Error(result?.message || 'Could not save group.');
+      setAudienceGroups(prev => [result.group, ...prev.filter(group => group.id !== result.group.id)]);
+      setSelectedGroupIds(prev => prev.includes(result.group.id) ? prev : [...prev, result.group.id]);
+      setNewAudienceGroupName('');
+      setAudienceGroupNotice('Dynamic group saved. New matching users will be included automatically on future sends.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not save dynamic group.'); }
+  };
+
+  const deleteAudienceGroup = async (groupId: string) => {
+    try {
+      const result = await api.broadcasts.deleteAudienceGroup(groupId);
+      if (!result?.success) throw new Error(result?.message || 'Could not delete group.');
+      setAudienceGroups(prev => prev.filter(group => group.id !== groupId));
+      setSelectedGroupIds(prev => prev.filter(id => id !== groupId));
+      setAudienceGroupNotice('Dynamic group deleted.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not delete group.'); }
+  };
 
   // Calculate exact audience count from actual available records
   const calculateAudienceCount = () => {
@@ -502,7 +544,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       case 'Employers / Posters':
         return safeUsers.filter(u => u?.role?.toLowerCase()?.includes('employer') || u?.companyName).length;
       case 'Subscribed Members':
-        return safeSubscribers.length;
+        return safeUsers.filter(u => String(u?.membershipStatus || '').toLowerCase() === 'active' && Date.parse(String(u?.subscriptionExpiresAt || '')) > Date.now()).length
+          + safeSubscribers.filter(s => ['Active', 'Expiring Soon'].includes(String(s?.status || '')) && Date.parse(String(s?.expiryDate || '')) > Date.now()).length;
       case 'Unpaid / Expired Users':
         return safeUsers.filter(u => u?.plan === 'Free' || u?.membershipStatus === 'Expired').length;
       case 'Government Job Seekers':
@@ -520,20 +563,34 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     const selectedUsers = safeUsers.filter(u => {
       switch (camp.targetAudience) {
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
+        case 'Expired Subscription Records': return String(u?.membershipStatus || '').toLowerCase() === 'expired' || Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')) <= Date.now();
+        case 'Expiring Soon Memberships': { const expiry = Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')); return Number.isFinite(expiry) && expiry > Date.now() && expiry - Date.now() <= 30 * 86400000; }
+        case 'SMS Opted-in Users': return u?.smsAlertsEnabled === true;
+        case 'Expired SMS Subscribers': return u?.smsAlertsEnabled === true && (String(u?.membershipStatus || '').toLowerCase() === 'expired' || Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')) <= Date.now());
+        case 'Premium Membership Members': return u?.plan === 'Premium' && String(u?.membershipStatus || '').toLowerCase() !== 'expired';
+        case 'Expired Premium Members': return u?.plan === 'Premium' && String(u?.membershipStatus || '').toLowerCase() === 'expired';
+        case 'Paid Service Customers': return Array.isArray(u?.subscriptionFeatureIds) && u.subscriptionFeatureIds.length > 0;
         case 'Employers / Posters': return u?.role?.toLowerCase()?.includes('employer') || !!u?.companyName;
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
         case 'Government Job Seekers': return Array.isArray(u.skills) && u.skills.some(s => /govt|bps/i.test(s));
         case 'Overseas / Gulf Candidates': return !!u.address && /gulf|dubai|uk|saudi|uae/i.test(u.address);
-        case 'Subscribed Members': return false;
+        case 'Subscribed Members': return String(u?.membershipStatus || '').toLowerCase() === 'active' && Date.parse(String(u?.subscriptionExpiresAt || '')) > Date.now();
         default: return true;
       }
     });
     const selectedSubscribers = camp.targetAudience === 'Subscribed Members'
-      ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
+      ? safeSubscribers.filter(s => ['Active', 'Expiring Soon'].includes(String(s.status || '')) && Date.parse(String(s.expiryDate || '')) > Date.now())
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
-        : camp.targetAudience === 'Unpaid / Expired Users'
+        : camp.targetAudience === 'Unpaid / Expired Users' || camp.targetAudience === 'Expired Subscription Records'
           ? safeSubscribers.filter(s => s.status === 'Expired' || s.status === 'Pending')
+          : camp.targetAudience === 'All Subscription Records' ? safeSubscribers
+          : camp.targetAudience === 'Expiring Soon Memberships' ? safeSubscribers.filter(s => s.status === 'Expiring Soon' || (() => { const expiry = Date.parse(String(s.expiryDate || '')); return Number.isFinite(expiry) && expiry > Date.now() && expiry - Date.now() <= 30 * 86400000; })())
+          : camp.targetAudience === 'SMS Opted-in Users' ? safeSubscribers.filter(s => s.smsEnabled === true)
+          : camp.targetAudience === 'Expired SMS Subscribers' ? safeSubscribers.filter(s => s.smsEnabled === true && s.status === 'Expired')
+          : camp.targetAudience === 'Premium Membership Members' ? safeSubscribers.filter(s => /premium|vip/i.test(String(s.plan || '')) && s.status !== 'Expired')
+          : camp.targetAudience === 'Expired Premium Members' ? safeSubscribers.filter(s => /premium|vip/i.test(String(s.plan || '')) && s.status === 'Expired')
+          : camp.targetAudience === 'Paid Service Customers' ? safeSubscribers.filter(s => String(s.plan || '').toLowerCase() !== 'free')
           : [];
     const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = camp.channel === 'Multi-Channel'
       ? ['Email', 'WhatsApp', 'SMS']
@@ -545,11 +602,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       const subscriberId = String(person?.id || '').trim();
       if (!subscriberId) return;
       const email = String(person?.email || '').trim();
-      const phone = String(person?.phone || '').trim();
+      const phone = String(person?.phone || person?.phoneNumber || person?.whatsappNumber || '').trim();
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -567,6 +624,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setRecipientPrepareBusy(true);
     setRecipientHistoryError('');
     try {
+      let campaignAudienceOptions: any = {};
+      try { campaignAudienceOptions = JSON.parse(String(camp.categoryFilter || '{}')); } catch {}
+      const hasCustomAudienceFilters = String(camp.categoryFilter || '') !== '' && String(camp.categoryFilter || '') !== 'All Categories';
+      const legacyLocalTargets = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+      if (hasCustomAudienceFilters || !legacyLocalTargets.includes(String(camp.targetAudience))) {
+        setRecipientHistoryNotice('This campaign uses advanced filters, dynamic groups or a subscription audience. The server resolves the exact audience at dispatch time; separate pre-prepare is skipped to prevent unfiltered recipients.');
+        setRecipientPrepareBusy(false);
+        return;
+      }
       const recipients = buildCampaignRecipientRows(camp);
       const prepared = await api.broadcasts.prepareRecipients(camp.id, recipients);
       if (!prepared?.success) throw new Error(prepared?.message || 'Recipient preparation failed.');
@@ -741,6 +807,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
     setIsSending(true);
 
+    const serializedAudienceFilters = Object.fromEntries(
+      Object.entries(audienceFilters)
+        .filter(([, value]) => String(value || '').trim())
+        .map(([key, value]) => [key, String(value).split(',').map(item => item.trim()).filter(Boolean)])
+    );
     const payload: Partial<BroadcastCampaign> = {
       title: title.trim(),
       channel,
@@ -748,8 +819,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
-        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+      categoryFilter: Object.keys(serializedAudienceFilters).length || selectedGroupIds.length || selectedRecipientIds.length
+        ? JSON.stringify({ ...serializedAudienceFilters, ...(selectedGroupIds.length ? { groupIds: selectedGroupIds } : {}), ...(selectedRecipientIds.length ? { selectedUserIds: selectedRecipientIds } : {}) })
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
@@ -1215,6 +1286,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Unpaid / Expired Users">Unpaid / Expired Members</option>
                     <option value="Government Job Seekers">Govt &amp; BPS Seekers</option>
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
+                    <option value="All Subscription Records">All Subscription Records</option>
+                    <option value="Expired Subscription Records">Expired Subscription Records</option>
+                    <option value="Expiring Soon Memberships">Memberships Expiring Soon (30 days)</option>
+                    <option value="SMS Opted-in Users">SMS Opted-in Users</option>
+                    <option value="Expired SMS Subscribers">Expired SMS Subscribers</option>
+                    <option value="Premium Membership Members">Premium Membership Members</option>
+                    <option value="Expired Premium Members">Expired Premium Members</option>
+                    <option value="Paid Service Customers">Paid Service Customers</option>
                   </select>
                 </div>
               </div>
@@ -1225,7 +1304,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   {([
                     ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
                     ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
-                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                    ['experience', 'Experience'], ['jobCategory', 'Job Category'],
+                    ['membershipStatus', 'Membership Status (Active / Expiring Soon / Expired)'],
+                    ['membershipTier', 'Membership / Plan'],
+                    ['smsSubscriptionStatus', 'SMS Opt-in (Active / Inactive)'],
+                    ['paidService', 'Paid Service ID (e.g. ad-posting, inline-feed)'],
+                    ['paidServiceStatus', 'Paid Service Status (Active / Expired)'],
+                    ['expiryRemainingPercent', 'Remaining Subscription Time % (20 or 30)'],
+                    ['expiryWithinDays', 'Expires Within Days (e.g. 20 or 30)']
                   ] as const).map(([key, label]) => (
                     <label key={key} className="text-[10px] text-slate-400">
                       {label}
@@ -1235,7 +1321,70 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </label>
                   ))}
                 </div>
-                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
+                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Use membership, SMS opt-in, and paid-service filters to include active or expired customers. Audience count above is the unfiltered base estimate.</p>
+              </div>
+
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-black text-indigo-200">Dynamic Audience Groups</div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setSelectedGroupIds(audienceGroups.map(group => group.id))} className="text-[10px] text-indigo-200">Select all</button>
+                    <button type="button" onClick={() => setSelectedGroupIds([])} className="text-[10px] text-slate-400">Clear</button>
+                    <span className="text-[10px] text-slate-400">{audienceGroups.length} saved</span>
+                  </div>
+                </div>
+                {audienceGroups.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {audienceGroups.map(group => (
+                      <label key={group.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px]">
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <input type="checkbox" checked={selectedGroupIds.includes(group.id)} onChange={() => setSelectedGroupIds(prev => prev.includes(group.id) ? prev.filter(id => id !== group.id) : [...prev, group.id])} />
+                          <span className="truncate text-slate-200">{group.name}</span>
+                          <span className="text-emerald-300 shrink-0">AUTO</span>
+                        </span>
+                        <button type="button" onClick={() => deleteAudienceGroup(group.id)} className="text-rose-300 hover:text-rose-200 shrink-0">Delete</button>
+                      </label>
+                    ))}
+                  </div>
+                ) : <p className="text-[10px] text-slate-500">No saved groups yet. Save your current filters below.</p>}
+                <div className="flex flex-col sm:flex-row gap-1.5">
+                  <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="e.g. Premium Members, Expired Inline Feed" className="flex-1 px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs" />
+                  <button type="button" onClick={saveCurrentAudienceAsGroup} className="px-3 py-2 rounded-lg bg-indigo-400 text-slate-950 text-[10px] font-black">Save Current Filters as Group</button>
+                </div>
+                {selectedGroupIds.length > 0 && <p className="text-[10px] text-indigo-200">{selectedGroupIds.length} dynamic group(s) selected. Matching members are resolved again at send time.</p>}
+                {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+              </div>
+
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-black text-amber-200">Manual User Selection</div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => {
+                      const visibleIds = [...safeUsers, ...safeSubscribers]
+                        .filter((person, index, all) => person?.id && all.findIndex(item => String(item?.id) === String(person.id)) === index)
+                        .filter(person => !recipientSearch.trim() || [(person as any).name, (person as any).username, (person as any).email, (person as any).phone, (person as any).phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
+                        .slice(0, 80).map(person => String(person.id));
+                      setSelectedRecipientIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+                    }} className="text-[10px] text-amber-200">Select visible</button>
+                    <button type="button" onClick={() => setSelectedRecipientIds([])} className="text-[10px] text-slate-400">Clear</button>
+                    <span className="text-[10px] text-slate-400">{selectedRecipientIds.length} selected</span>
+                  </div>
+                </div>
+                <input value={recipientSearch} onChange={e => setRecipientSearch(e.target.value)} placeholder="Search username, name, email or phone..." className="w-full px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs" />
+                <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {[...safeUsers, ...safeSubscribers]
+                    .filter((person, index, all) => person?.id && all.findIndex(item => String(item?.id) === String(person.id)) === index)
+                    .filter(person => !recipientSearch.trim() || [(person as any).name, (person as any).username, (person as any).email, (person as any).phone, (person as any).phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
+                    .slice(0, 80)
+                    .map(person => (
+                      <label key={person.id} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px]">
+                        <input type="checkbox" checked={selectedRecipientIds.includes(String(person.id))} onChange={() => setSelectedRecipientIds(prev => prev.includes(String(person.id)) ? prev.filter(id => id !== String(person.id)) : [...prev, String(person.id)])} />
+                        <span className="min-w-0 truncate text-slate-200">{person.name || (person as any).username || person.email || person.phone}</span>
+                        <span className="shrink-0 text-slate-500">{person.phone ? String(person.phone).slice(-4) : ''}</span>
+                      </label>
+                    ))}
+                </div>
+                <p className="text-[10px] text-amber-200">Manual user selection takes priority over audience groups. SMS consent and opt-out rules are still checked before sending.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

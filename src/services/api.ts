@@ -826,6 +826,15 @@ export const api = {
 
   // --- BROADCAST CAMPAIGNS ---
   broadcasts: {
+    async getAudienceGroups() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { headers: getAuthHeader() });
+    },
+    async createAudienceGroup(data: { name: string; description?: string; targetAudience: string; filters: Record<string, string[]> }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
+    },
+    async deleteAudienceGroup(groupId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE', headers: getAuthHeader() });
+    },
     async getAll() {
       return safeFetchJson<{ success: boolean; campaigns: BroadcastCampaign[]; message?: string }>(
         `${API_BASE}/broadcasts`,

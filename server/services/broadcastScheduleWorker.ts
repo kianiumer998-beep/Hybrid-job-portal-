@@ -4,30 +4,17 @@ import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
+import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
+import { matchesBroadcastTargetAudience } from './broadcastTargetAudiencePolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
 let tickRunning = false;
 
 function matchesTarget(person: any, target: string, subscriber = false): boolean {
-  if (subscriber) {
-    if (target === 'Subscribed Members') return person?.status === 'Active' || person?.status === 'Expiring Soon';
-    if (target === 'All Users') return true;
-    if (target === 'Unpaid / Expired Users') return person?.status === 'Expired' || person?.status === 'Pending';
-    return false;
-  }
-  const role = String(person?.role || '').toLowerCase();
-  switch (target) {
-    case 'Job Seekers Only': return !role.includes('employer') && !person?.companyName;
-    case 'Employers / Posters': return role.includes('employer') || Boolean(person?.companyName);
-    case 'Unpaid / Expired Users': return person?.plan === 'Free' || person?.membershipStatus === 'Expired';
-    case 'Government Job Seekers': return Array.isArray(person?.skills) && person.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
-    case 'Overseas / Gulf Candidates': return Boolean(person?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(person.address));
-    case 'Subscribed Members': return false;
-    default: return true;
-  }
+  return matchesBroadcastTargetAudience(person, target, subscriber ? 'subscriber' : 'user');
 }
 
 function maskContact(value: string, channel: 'Email' | 'WhatsApp' | 'SMS'): string {
@@ -65,6 +52,14 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   if (!active.length) return { complete: false, note: 'Waiting for a selected, globally enabled communication provider to become ready.' };
 
   const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(filters.groupIds || []);
+  const selectedUserIds = new Set(filters.selectedUserIds || []);
+  if ((filters.groupIds || []).length !== selectedGroups.length) throw new Error('One or more selected dynamic audience groups no longer exist. Refresh groups before scheduled dispatch.');
+  const matchesSelectedGroups = (person: any, source: 'user' | 'subscriber') =>
+    selectedGroups.length === 0 || selectedGroups.some(group =>
+      matchesBroadcastTargetAudience(person, group.targetAudience, source) &&
+      matchesBroadcastAudienceFilters(person, parseBroadcastAudienceFilters(group.filters))
+    );
   const personById = new Map<string, any>();
   const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }> = [];
   const addPerson = (person: any) => {
@@ -80,10 +75,10 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     }
   };
   for (const user of users) {
-    if (matchesTarget(user, campaign.targetAudience) && matchesBroadcastAudienceFilters(user, filters)) addPerson(user);
+    if ((selectedUserIds.size ? selectedUserIds.has(String(user?.id || '')) : selectedGroups.length ? matchesSelectedGroups(user, 'user') : matchesTarget(user, campaign.targetAudience)) && matchesBroadcastAudienceFilters(user, filters)) addPerson(user);
   }
   for (const subscriber of subscribers) {
-    if (matchesTarget(subscriber, campaign.targetAudience, true) && matchesBroadcastAudienceFilters(subscriber, filters)) addPerson(subscriber);
+    if ((selectedUserIds.size ? selectedUserIds.has(String(subscriber?.id || '')) : selectedGroups.length ? matchesSelectedGroups(subscriber, 'subscriber') : matchesTarget(subscriber, campaign.targetAudience, true)) && matchesBroadcastAudienceFilters(subscriber, filters)) addPerson(subscriber);
   }
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);

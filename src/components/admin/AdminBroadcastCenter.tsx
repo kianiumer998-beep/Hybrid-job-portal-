@@ -256,6 +256,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
   const [paidFeatureIds, setPaidFeatureIds] = useState<string[]>([]);
+  const [adPlacements, setAdPlacements] = useState<string[]>([]);
   const [featureStatus, setFeatureStatus] = useState<'active' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
@@ -265,7 +266,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])),
     ...(smsAlertPackageStatus !== 'all' ? { smsAlertPackageStatus } : {}),
     ...(membershipStatusFilter !== 'all' ? { membershipStatus: [membershipStatusFilter] } : {}),
-    ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {})
+    ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
+    ...(adPlacements.length ? { adPlacements, featureStatus } : {})
   });
   const handleLoadAudienceGroups = async () => {
     try {
@@ -303,6 +305,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setSmsAlertPackageStatus(filters.smsAlertPackageStatus || 'all');
     setMembershipStatusFilter((filters.membershipStatus || ['all'])[0]);
     setPaidFeatureIds(filters.paidFeatureIds || []);
+    setAdPlacements(filters.adPlacements || []);
     setFeatureStatus(filters.featureStatus || 'active');
     setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
   };
@@ -1438,6 +1441,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <option value="active">Currently active</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
                     </select>
                   </label>
+                  <div className="text-[10px] text-slate-400">
+                    <div className="mb-1">Ad Placement Entitlements</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['sms-broadcast','SMS Broadcast'],['dynamic-announcement-card','Announcement']
+                      ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={adPlacements.includes(id)} onChange={() => setAdPlacements(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-emerald-400" />{label}</label>)}
+                    </div>
+                  </div>
                   <div className="text-[10px] text-slate-400">
                     <div className="mb-1">Paid Services / Entitlements</div>
                     <div className="grid grid-cols-2 gap-1">

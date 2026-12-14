@@ -48,6 +48,8 @@ assert.equal(matchesBroadcastAudienceFilters(expiringSoon, parseBroadcastAudienc
 assert.equal(matchesBroadcastAudienceFilters(active, parseBroadcastAudienceFilters({ membershipExpiryWithinDays: 7 }), now), false);
 assert.equal(matchesBroadcastAudienceFilters({ id: 'u-active', ...active }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now), true);
 assert.equal(matchesBroadcastAudienceFilters({ id: 's-1' }, parseBroadcastAudienceFilters({ selectedSubscriberIds: ['s-1'] }), now, 'subscriber'), true);
+assert.equal(matchesBroadcastAudienceFilters({ id: 's-other' }, parseBroadcastAudienceFilters({ selectedUserIds: ['u-active'] }), now, 'subscriber'), false);
+assert.equal(matchesBroadcastAudienceFilters({ id: 'u-other' }, parseBroadcastAudienceFilters({ selectedSubscriberIds: ['s-1'] }), now, 'user'), false);
 
 assert.equal(hasSmsBroadcastConsent({ smsAlertsEnabled: true }), true);
 assert.equal(hasSmsBroadcastConsent({ smsEnabled: true }), true);

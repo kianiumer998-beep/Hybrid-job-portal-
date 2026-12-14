@@ -13,22 +13,7 @@ let task: ReturnType<typeof cron.schedule> | null = null;
 let tickRunning = false;
 
 function matchesTarget(person: any, target: string, subscriber = false): boolean {
-  if (subscriber) {
-    if (target === 'Subscribed Members') return matchesSubscribedMemberAudience(person, 'subscriber');
-    if (target === 'All Users') return true;
-    if (target === 'Unpaid / Expired Users') return person?.status === 'Expired' || person?.status === 'Pending';
-    return false;
-  }
-  const role = String(person?.role || '').toLowerCase();
-  switch (target) {
-    case 'Job Seekers Only': return !role.includes('employer') && !person?.companyName;
-    case 'Employers / Posters': return role.includes('employer') || Boolean(person?.companyName);
-    case 'Unpaid / Expired Users': return person?.plan === 'Free' || person?.membershipStatus === 'Expired';
-    case 'Government Job Seekers': return Array.isArray(person?.skills) && person.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
-    case 'Overseas / Gulf Candidates': return Boolean(person?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(person.address));
-    case 'Subscribed Members': return matchesSubscribedMemberAudience(person, 'user');
-    default: return true;
-  }
+  return matchesBroadcastTargetAudience(person, target, subscriber ? 'subscriber' : 'user');
 }
 
 function maskContact(value: string, channel: 'Email' | 'WhatsApp' | 'SMS'): string {

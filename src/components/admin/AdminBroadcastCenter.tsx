@@ -246,6 +246,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
+  const [selectedAdIds, setSelectedAdIds] = useState<string[]>([]);
   const [targetAudience, setTargetAudience] = useState<
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
@@ -788,6 +789,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setFormError(null);
   };
 
+  const handleToggleAdForBroadcast = (adId: string) => {
+    setSelectedAdIds(prev => prev.includes(adId) ? prev.filter(id => id !== adId) : [...prev, adId]);
+  };
+  const handleInsertSelectedAds = () => {
+    const picked = safeAds.filter(ad => selectedAdIds.includes(ad.id));
+    if (!picked.length) return;
+    const first = picked[0];
+    setLinkedAdId(picked.map(ad => ad.id).join(','));
+    setTitle(picked.length === 1 ? `Ad Promotion: ${first.title || first.headline || first.id}` : `Ad Campaign Digest (${picked.length} Ads)`);
+    setSubject(picked.length === 1 ? (first.headline || first.title || 'Featured Campaign Alert') : `${picked.length} Featured Offers from Hybrid Job Portal`);
+    setMessageBody(`Hi {{candidate_name}},\\n\\n${picked.map((ad, index) => `${index + 1}. ${ad.headline || ad.title || 'Featured offer'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit our website'}`).join('\\n\\n')}\\n\\nVisit {{website_url}}.`);
+    setFormError(null);
+  };
+
   const toggleMultiChannelChoice = (ch: 'Email' | 'WhatsApp' | 'SMS') => {
     setSelectedMultiChannels((prev) =>
       prev.includes(ch) ? prev.filter((item) => item !== ch) : [...prev, ch]
@@ -1284,19 +1299,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                   )
                 ) : (
-                  <div className="flex flex-col sm:flex-row gap-1.5">
-                    <select
-                      value={selectedSingleAdId}
-                      onChange={(e) => handleSelectAdCampaign(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white text-[11px] font-semibold"
-                    >
-                      <option value="">Select an Ad Campaign to populate...</option>
-                      {safeAds.map((ad) => (
-                        <option key={ad.id} value={ad.id}>
-                          {ad.title || ad.headline} ({ad.status})
-                        </option>
+                  <div className="space-y-2">
+                    <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {safeAds.map(ad => (
+                        <label key={ad.id} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] cursor-pointer ${selectedAdIds.includes(ad.id) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
+                          <input type="checkbox" checked={selectedAdIds.includes(ad.id)} onChange={() => handleToggleAdForBroadcast(ad.id)} className="accent-emerald-400" />
+                          <span className="truncate">{ad.title || ad.headline || ad.id}</span>
+                          <span className="text-[9px] text-slate-500">({ad.status})</span>
+                        </label>
                       ))}
-                    </select>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected</span>
+                      <button type="button" disabled={!selectedAdIds.length} onClick={handleInsertSelectedAds} className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">Fill Broadcast from Ad(s)</button>
+                    </div>
                   </div>
                 )}
               </div>

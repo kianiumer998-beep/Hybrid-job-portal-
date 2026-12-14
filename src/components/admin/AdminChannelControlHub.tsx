@@ -1822,6 +1822,12 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                     <div><h4 className="text-sm font-black text-white flex items-center gap-2"><Smartphone className="w-4 h-4 text-indigo-300"/> Android SIM Gateway</h4><p className="text-[11px] text-slate-400">Pair an Android phone to send queued SMS through its SIM.</p></div>
                     <button type="button" onClick={refreshSimGateway} disabled={simGatewayBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white disabled:opacity-50"><RefreshCw className="inline w-3 h-3 mr-1"/>Refresh</button>
                   </div>
+                  <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1">
+                    <div className="text-xs font-bold text-white">Android SMS Gateway App</div>
+                    <p className="text-[10px] text-slate-400">Download the latest test APK for the Android phone that will send SMS using its SIM.</p>
+                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/releases/download/sms-gateway-latest/app-debug.apk" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Download latest SMS Gateway APK</a>
+                    <p className="text-[10px] text-amber-300">Test/debug build only. Install only after the latest release build is published; keep your existing working app until the update is verified.</p>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>
                     <button type="button" onClick={() => setSimGatewayControl(!simGatewayPaused)} disabled={simGatewayBusy} className={`rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50 ${simGatewayPaused ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}`}>{simGatewayPaused ? 'Resume SMS queue' : 'Pause SMS queue'}</button>

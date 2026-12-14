@@ -250,7 +250,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
   const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
   const [audienceFilters, setAudienceFilters] = useState({
-    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: '', membershipStatus: '', membershipTier: '', smsSubscriptionStatus: '', paidService: '', paidServiceStatus: ''
+    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: '', membershipStatus: '', membershipTier: '', smsSubscriptionStatus: '', paidService: '', paidServiceStatus: '', expiryRemainingPercent: '', expiryWithinDays: ''
   });
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -1309,7 +1309,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     ['membershipTier', 'Membership / Plan'],
                     ['smsSubscriptionStatus', 'SMS Opt-in (Active / Inactive)'],
                     ['paidService', 'Paid Service ID (e.g. ad-posting, inline-feed)'],
-                    ['paidServiceStatus', 'Paid Service Status (Active / Expired)']
+                    ['paidServiceStatus', 'Paid Service Status (Active / Expired)'],
+                    ['expiryRemainingPercent', 'Remaining Subscription Time % (20 or 30)'],
+                    ['expiryWithinDays', 'Expires Within Days (e.g. 20 or 30)']
                   ] as const).map(([key, label]) => (
                     <label key={key} className="text-[10px] text-slate-400">
                       {label}

@@ -131,9 +131,6 @@ export function matchesBroadcastAudienceFilters(
   })) return false;
 
   const selectedIds = source === 'subscriber' ? filters.selectedSubscriberIds : filters.selectedUserIds;
-  if (selectedIds?.length && !selectedIds.includes(String(person?.id || ''))) return false;
-
-  const selectedIds = source === 'subscriber' ? filters.selectedSubscriberIds : filters.selectedUserIds;
   if (selectedIds?.length && !selectedIds.includes(String(person?.id || person?._id || ''))) return false;
 
   if (filters.membershipStatus?.length) {
@@ -154,13 +151,6 @@ export function matchesBroadcastAudienceFilters(
       if (!states.every(state => state === 'never_purchased')) return false;
     } else if (wanted === 'expired') {
       if (!states.some(state => state === 'expired')) return false;
-    } else if (wanted === 'expiring_soon') {
-      const expiring = filters.paidFeatureIds.some(id => {
-        const record = featureRecord(person, id);
-        const expiry = Date.parse(String(record?.expiresAt || person?.subscriptionExpiresAt || ''));
-        return featureStatus(person, id, now) === 'active' && Number.isFinite(expiry) && expiry > now && expiry <= now + 7 * 86400000;
-      });
-      if (!expiring) return false;
     } else if (!states.some(state => state === 'active')) return false;
   }
 

@@ -303,6 +303,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     // Resolve audience people map keyed by subscriber/user ID
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const selectedGroups = await BroadcastAudienceGroupRepository.getByIds(audienceFilters.groupIds || []);
+    const selectedUserIds = new Set(audienceFilters.selectedUserIds || []);
     if ((audienceFilters.groupIds || []).length !== selectedGroups.length) {
       return res.status(409).json({ success: false, message: 'One or more selected audience groups no longer exist. Refresh groups before dispatch.' });
     }
@@ -360,13 +361,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if ((selectedGroups.length ? matchesSelectedGroups(u, 'user') : matchesAudienceUser(u, campaign.targetAudience)) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
+      if ((selectedUserIds.size ? selectedUserIds.has(String(u?.id || '')) : selectedGroups.length ? matchesSelectedGroups(u, 'user') : matchesAudienceUser(u, campaign.targetAudience)) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
         audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
-      if ((selectedGroups.length ? matchesSelectedGroups(s, 'subscriber') : matchesAudienceSubscriber(s, campaign.targetAudience)) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
+      if ((selectedUserIds.size ? selectedUserIds.has(String(s?.id || '')) : selectedGroups.length ? matchesSelectedGroups(s, 'subscriber') : matchesAudienceSubscriber(s, campaign.targetAudience)) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
         audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }

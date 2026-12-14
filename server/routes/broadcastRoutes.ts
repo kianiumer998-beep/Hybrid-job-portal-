@@ -5,7 +5,7 @@ import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
-import { matchesSubscribedMemberAudience } from '../services/subscribedMemberAudiencePolicy';
+import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {

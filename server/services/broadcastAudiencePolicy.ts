@@ -78,7 +78,7 @@ export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastA
   if (!matchesFields) return false;
   const expiry = Date.parse(String(person?.subscriptionExpiresAt || person?.expiryDate || ''));
   if (filters.expiryWithinDays?.length) {
-    const maxDays = Math.min(3650, Math.max(1, Number(filters.expiryWithinDays[0]) || 0));
+    const maxDays = Math.min(3650, Math.max(1, ...filters.expiryWithinDays.map(value => Number(value) || 0)));
     const remainingDays = (expiry - Date.now()) / 86400000;
     if (!Number.isFinite(expiry) || remainingDays < 0 || remainingDays > maxDays) return false;
   }
@@ -86,7 +86,7 @@ export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastA
     const started = Date.parse(String(person?.subscribedAt || person?.activationDate || person?.membershipStartedAt || ''));
     const total = expiry - started;
     const remaining = expiry - Date.now();
-    const threshold = Math.min(100, Math.max(1, Number(filters.expiryRemainingPercent[0]) || 0));
+    const threshold = Math.min(100, Math.max(1, ...filters.expiryRemainingPercent.map(value => Number(value) || 0)));
     if (!Number.isFinite(started) || !Number.isFinite(expiry) || total <= 0 || remaining < 0 || (remaining / total) * 100 > threshold) return false;
   }
   return true;

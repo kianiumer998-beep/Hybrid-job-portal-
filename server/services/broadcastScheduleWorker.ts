@@ -6,6 +6,7 @@ import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipi
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
+import { matchesSubscribedMemberAudience } from './subscribedMemberAudiencePolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
@@ -13,7 +14,7 @@ let tickRunning = false;
 
 function matchesTarget(person: any, target: string, subscriber = false): boolean {
   if (subscriber) {
-    if (target === 'Subscribed Members') return person?.status === 'Active' || person?.status === 'Expiring Soon';
+    if (target === 'Subscribed Members') return matchesSubscribedMemberAudience(person, 'subscriber');
     if (target === 'All Users') return true;
     if (target === 'Unpaid / Expired Users') return person?.status === 'Expired' || person?.status === 'Pending';
     return false;
@@ -25,7 +26,7 @@ function matchesTarget(person: any, target: string, subscriber = false): boolean
     case 'Unpaid / Expired Users': return person?.plan === 'Free' || person?.membershipStatus === 'Expired';
     case 'Government Job Seekers': return Array.isArray(person?.skills) && person.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
     case 'Overseas / Gulf Candidates': return Boolean(person?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(person.address));
-    case 'Subscribed Members': return false;
+    case 'Subscribed Members': return matchesSubscribedMemberAudience(person, 'user');
     default: return true;
   }
 }

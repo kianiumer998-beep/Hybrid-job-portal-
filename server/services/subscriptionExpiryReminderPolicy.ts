@@ -8,7 +8,7 @@ export function normalizePercentThresholds(value: unknown): number[] {
 }
 
 export function getRemainingSubscriptionPercent(user: any, now = Date.now()): number | null {
-  const start = Date.parse(String(user?.activationDate || user?.subscriptionStartedAt || user?.createdAt || ''));
+  const start = Date.parse(String(user?.activationDate || user?.subscriptionStartedAt || user?.subscriptionActivatedAt || ''));
   const end = Date.parse(String(user?.subscriptionExpiresAt || user?.expiryDate || ''));
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end <= now || start > now) return null;
   const total = end - start;

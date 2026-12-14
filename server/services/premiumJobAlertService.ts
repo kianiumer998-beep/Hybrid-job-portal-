@@ -5,6 +5,7 @@ import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
+import { hasActiveSmsAlertPackageConsent } from './smsConsentPolicy';
 
 function normalizeAlertValues(value: unknown): string[] {
   const values = Array.isArray(value) ? value : value == null ? [] : [value];
@@ -114,11 +115,8 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       const subscribers = await SubscriberRepository.getAllSubscribers();
       const now = Date.now();
       for (const subscriber of subscribers || []) {
-        const status = String(subscriber?.status || '').trim().toLowerCase();
-        const expiry = Date.parse(String(subscriber?.expiryDate || ''));
-        const active = ['active', 'expiring soon'].includes(status) && (!Number.isFinite(expiry) || expiry > now);
         const phone = String(subscriber?.phone || '').trim();
-        if (!active || subscriber?.smsEnabled !== true || !phone) continue;
+        if (!hasActiveSmsAlertPackageConsent(subscriber, now)) continue;
         try {
           const packageMessage = [
             'A new job is now live on Hybrid Job Portal.',

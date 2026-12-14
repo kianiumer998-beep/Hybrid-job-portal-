@@ -340,32 +340,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [manualContactLines, setManualContactLines] = useState('');
+  const [manualContactsEnabled, setManualContactsEnabled] = useState(false);
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
-  const [expirySmsPercentages, setExpirySmsPercentages] = useState<number[]>([]);
-  const [expiryEmailPercentages, setExpiryEmailPercentages] = useState<number[]>([]);
-  const [expiryWhatsappPercentages, setExpiryWhatsappPercentages] = useState<number[]>([]);
-  const [expiryPercentSaving, setExpiryPercentSaving] = useState(false);
-  const [expiryPercentNotice, setExpiryPercentNotice] = useState('');
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
       setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
-      setExpirySmsPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.smsPercentRemaining) ? result.pricing.subscriptionReminderSettings.smsPercentRemaining : []);
-      setExpiryEmailPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.emailPercentRemaining) ? result.pricing.subscriptionReminderSettings.emailPercentRemaining : []);
-      setExpiryWhatsappPercentages(Array.isArray(result?.pricing?.subscriptionReminderSettings?.whatsappPercentRemaining) ? result.pricing.subscriptionReminderSettings.whatsappPercentRemaining : []);
     } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
-  };
-  const saveExpiryPercentages = async () => {
-    setExpiryPercentSaving(true); setExpiryPercentNotice('');
-    try {
-      const result = await api.pricing.updateExpiryPercentReminders({ sms: expirySmsPercentages, email: expiryEmailPercentages, whatsapp: expiryWhatsappPercentages });
-      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder stages.');
-      setExpiryPercentNotice('20% / 30% expiry reminder stages saved. Auto-send still follows each channel reminder switch.');
-    } catch (error: any) { setExpiryPercentNotice(error?.message || 'Could not save expiry reminder stages.'); }
-    finally { setExpiryPercentSaving(false); }
   };
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
@@ -1393,52 +1377,51 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
 
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-2">
-              <div className="text-[11px] font-black text-white">Early Subscription Expiry SMS / Email / WhatsApp Notices</div>
-              <p className="text-[10px] text-slate-400">Select the stages when a paid membership or subscription is approaching expiry. Each selected stage is sent once per expiry cycle.</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {[
-                  {label:'SMS',values:expirySmsPercentages,set:setExpirySmsPercentages},
-                  {label:'Email',values:expiryEmailPercentages,set:setExpiryEmailPercentages},
-                  {label:'WhatsApp',values:expiryWhatsappPercentages,set:setExpiryWhatsappPercentages}
-                ].map(channelSetting => (
-                  <div key={channelSetting.label} className="rounded-lg border border-slate-800 bg-slate-950 p-2">
-                    <div className="text-[10px] font-bold text-slate-300 mb-1">{channelSetting.label}</div>
-                    {[30,20].map(percent => <label key={percent} className="flex items-center gap-1.5 text-[10px] text-slate-300 py-0.5">
-                      <input type="checkbox" checked={channelSetting.values.includes(percent)} onChange={e => channelSetting.set(prev => e.target.checked ? [...prev,percent].sort((a,b)=>b-a) : prev.filter(v=>v!==percent))} className="accent-amber-400" />
-                      {percent}% term remaining
-                    </label>)}
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-1.5">
+              <div className="text-[11px] font-black text-white">Subscription Expiry Reminders</div>
+              <p className="text-[10px] leading-relaxed text-slate-300">
+                Reminder percentages, days-before alerts and SMS / Email / WhatsApp enable switches are managed in the
+                <strong className="text-amber-200"> Master Expiry &amp; Usage Rules</strong> settings. This composer follows those central rules automatically; no second selection is needed here.
+              </p>
+            </div>
+
+            <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+                <span>Manual Contacts (Optional)</span>
+                <span className="text-[10px] text-slate-500 group-open:hidden">Open only when needed ▾</span>
+                <span className="hidden text-[10px] text-slate-500 group-open:inline">Hide ▴</span>
+              </summary>
+              <div className="mt-3 space-y-2">
+                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-300">
+                  <span>Add recipients outside the selected audience</span>
+                  <input type="checkbox" checked={manualContactsEnabled} onChange={e => setManualContactsEnabled(e.target.checked)} className="w-4 h-4 accent-indigo-400" />
+                </label>
+                {manualContactsEnabled && (
+                  <div className="space-y-2">
+                <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
+                <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">
+                  Import CSV contacts
+                  <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 1024 * 1024) { setFormError('CSV must be 1 MB or smaller.'); return; }
+                    try { setManualContactLines(await file.text()); setFormError(null); }
+                    catch { setFormError('Could not read the selected CSV file.'); }
+                    e.currentTarget.value = '';
+                  }} />
+                </label>
+                <label className="flex items-start gap-2 text-[10px] text-amber-200">
+                  <input type="checkbox" checked={manualContactsConsent} onChange={e => setManualContactsConsent(e.target.checked)} className="mt-0.5 accent-amber-400" />
+                  <span>I confirm these manually entered contacts have agreed to receive the selected SMS, Email or WhatsApp messages. Opt-out and provider safety checks still apply.</span>
+                </label>
+                <p className="text-[9px] text-slate-500">One contact per line, comma or semicolon. Phone numbers are encrypted in the delivery ledger; history shows masked contacts.</p>
+              </div>
+  
                   </div>
-                ))}
+                )}
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-amber-200">Requires an actual subscription start date and the channel's expiry-reminder switch.</span>
-                <button type="button" disabled={expiryPercentSaving} onClick={saveExpiryPercentages} className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black disabled:opacity-40">{expiryPercentSaving ? 'Saving…' : 'Save Reminder Stages'}</button>
-              </div>
-              {expiryPercentNotice && <p className="text-[10px] text-emerald-300">{expiryPercentNotice}</p>}
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-              <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
-              <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
-              <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">
-                Import CSV contacts
-                <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  if (file.size > 1024 * 1024) { setFormError('CSV must be 1 MB or smaller.'); return; }
-                  try { setManualContactLines(await file.text()); setFormError(null); }
-                  catch { setFormError('Could not read the selected CSV file.'); }
-                  e.currentTarget.value = '';
-                }} />
-              </label>
-              <label className="flex items-start gap-2 text-[10px] text-amber-200">
-                <input type="checkbox" checked={manualContactsConsent} onChange={e => setManualContactsConsent(e.target.checked)} className="mt-0.5 accent-amber-400" />
-                <span>I confirm these manually entered contacts have agreed to receive the selected SMS, Email or WhatsApp messages. Opt-out and provider safety checks still apply.</span>
-              </label>
-              <p className="text-[9px] text-slate-500">One contact per line, comma or semicolon. Phone numbers are encrypted in the delivery ledger; history shows masked contacts.</p>
-            </div>
-
+            </details>
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
@@ -1517,111 +1500,118 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {([
-                    ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
-                    ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
-                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
-                  ] as const).map(([key, label]) => (
-                    <label key={key} className="text-[10px] text-slate-400">
-                      {label}
-                      <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
-                        placeholder={`Any ${label.toLowerCase()} (optional)`}
-                        className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
-                    </label>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-800 pt-2">
-                  <label className="text-[10px] text-slate-400">SMS Alert Package Status
-                    <select value={smsAlertPackageStatus} onChange={e => setSmsAlertPackageStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="all">All SMS package statuses</option><option value="active">Active SMS subscribers</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired SMS subscribers</option><option value="never_purchased">Never purchased SMS package</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">Membership Status
-                    <select value={membershipStatusFilter} onChange={e => setMembershipStatusFilter(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="all">All membership statuses</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">Membership Expiry Window
-                    <select value={membershipExpiryWithinDays} onChange={e => setMembershipExpiryWithinDays(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="all">Any expiry date</option><option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">Membership Remaining Term
-                    <select value={membershipRemainingPercentStage} onChange={e => setMembershipRemainingPercentStage(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="all">Any remaining term</option><option value="30">30% stage (more than 20%, up to 30%)</option><option value="20">20% stage (20% or less)</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">Paid Service Status
-                    <select value={featureStatus} onChange={e => setFeatureStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="active">Currently active</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
-                    </select>
-                  </label>
-                  <div className="text-[10px] text-slate-400">
-                    <div className="mb-1">Ad Placement Entitlements</div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {[
-                        ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['toast-float','Floating Toast'],['sms-broadcast','SMS Broadcast'],['promo-discount-banner','Promo Banner'],['dynamic-announcement-card','Announcement']
-                      ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={adPlacements.includes(id)} onChange={() => setAdPlacements(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-emerald-400" />{label}</label>)}
-                    </div>
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    <div className="mb-1">Paid Services / Entitlements</div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {[
-                        ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['urgent_job_posting','Urgent Job Posting'],['featured_job_posting','Featured Job Posting'],['pinned_job_posting','Pinned Job Posting'],['vip_job_posting','VIP Job Posting'],['future_job_posting','Future Job Posting'],['premium_job_posting','Premium Job Posting'],['campaign_credits','Ad Campaign Credits']
-                      ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
-                    </div>
-                  </div>
-                </div>
-                <div className="border-t border-slate-800 pt-2 space-y-2">
-                  <div className="text-[10px] font-bold text-slate-300">Select Specific Users / Subscribers</div>
-                  <input value={audienceSearchQuery} onChange={e => setAudienceSearchQuery(e.target.value)} placeholder="Search by name, username, phone or email…" className="w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+              <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+                  <span>Audience Filters &amp; Recipient Selection</span>
+                  <span className="text-[10px] text-slate-500 group-open:hidden">Open options ▾</span>
+                  <span className="hidden text-[10px] text-slate-500 group-open:inline">Close options ▴</span>
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
-                      <div className="text-[9px] text-slate-400 mb-1">Portal accounts · {selectedAudienceUserIds.length} selected</div>
-                      <button type="button" onClick={() => setSelectedAudienceUserIds(safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered accounts (max 200)</button>
-                      <div className="max-h-28 overflow-y-auto space-y-1">
-                        {safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
-                          <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
-                            <input type="checkbox" checked={selectedAudienceUserIds.includes(String(u.id))} onChange={() => setSelectedAudienceUserIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
-                            <span className="truncate">{u.name || u.username || u.id} · {u.phone || u.email || 'No contact'}</span>
-                          </label>
-                        ))}
+                    {([
+                      ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
+                      ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
+                      ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                    ] as const).map(([key, label]) => (
+                      <label key={key} className="text-[10px] text-slate-400">
+                        {label}
+                        <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                          placeholder={`Any ${label.toLowerCase()} (optional)`}
+                          className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-800 pt-2">
+                    <label className="text-[10px] text-slate-400">SMS Alert Package Status
+                      <select value={smsAlertPackageStatus} onChange={e => setSmsAlertPackageStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">All SMS package statuses</option><option value="active">Active SMS subscribers</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired SMS subscribers</option><option value="never_purchased">Never purchased SMS package</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Membership Status
+                      <select value={membershipStatusFilter} onChange={e => setMembershipStatusFilter(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">All membership statuses</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Membership Expiry Window
+                      <select value={membershipExpiryWithinDays} onChange={e => setMembershipExpiryWithinDays(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">Any expiry date</option><option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Membership Remaining Term
+                      <select value={membershipRemainingPercentStage} onChange={e => setMembershipRemainingPercentStage(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">Any remaining term</option><option value="30">30% stage (more than 20%, up to 30%)</option><option value="20">20% stage (20% or less)</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Paid Service Status
+                      <select value={featureStatus} onChange={e => setFeatureStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="active">Currently active</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
+                      </select>
+                    </label>
+                    <div className="text-[10px] text-slate-400">
+                      <div className="mb-1">Ad Placement Entitlements</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[
+                          ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['toast-float','Floating Toast'],['sms-broadcast','SMS Broadcast'],['promo-discount-banner','Promo Banner'],['dynamic-announcement-card','Announcement']
+                        ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={adPlacements.includes(id)} onChange={() => setAdPlacements(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-emerald-400" />{label}</label>)}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
-                      <div className="text-[9px] text-slate-400 mb-1">SMS / Alert subscribers · {selectedAudienceSubscriberIds.length} selected</div>
-                      <button type="button" onClick={() => setSelectedAudienceSubscriberIds(safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered subscribers (max 200)</button>
-                      <div className="max-h-28 overflow-y-auto space-y-1">
-                        {safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
-                          <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
-                            <input type="checkbox" checked={selectedAudienceSubscriberIds.includes(String(u.id))} onChange={() => setSelectedAudienceSubscriberIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
-                            <span className="truncate">{u.name || u.id} · {u.phone || u.email || 'No contact'} · {u.status}</span>
-                          </label>
-                        ))}
+                    <div className="text-[10px] text-slate-400">
+                      <div className="mb-1">Paid Services / Entitlements</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[
+                          ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['urgent_job_posting','Urgent Job Posting'],['featured_job_posting','Featured Job Posting'],['pinned_job_posting','Pinned Job Posting'],['vip_job_posting','VIP Job Posting'],['future_job_posting','Future Job Posting'],['premium_job_posting','Premium Job Posting'],['campaign_credits','Ad Campaign Credits']
+                        ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
                       </div>
                     </div>
                   </div>
-                  {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
-                </div>
-                <div className="border-t border-slate-800 pt-2 space-y-2">
-                  <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <select defaultValue="" onChange={e => handleApplyDynamicAudienceGroup(e.target.value)} className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                      <option value="">Apply a saved group…</option>
-                      {audienceGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({group.estimatedRecipients ?? '—'} live matches)</option>)}
-                    </select>
-                    <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="New group name" className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
-                    <button type="button" disabled={audienceGroupBusy} onClick={handleSaveDynamicAudienceGroup} className="px-3 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">Save Dynamic Group</button>
+                  <div className="border-t border-slate-800 pt-2 space-y-2">
+                    <div className="text-[10px] font-bold text-slate-300">Select Specific Users / Subscribers</div>
+                    <input value={audienceSearchQuery} onChange={e => setAudienceSearchQuery(e.target.value)} placeholder="Search by name, username, phone or email…" className="w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                        <div className="text-[9px] text-slate-400 mb-1">Portal accounts · {selectedAudienceUserIds.length} selected</div>
+                        <button type="button" onClick={() => setSelectedAudienceUserIds(safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered accounts (max 200)</button>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                            <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                              <input type="checkbox" checked={selectedAudienceUserIds.includes(String(u.id))} onChange={() => setSelectedAudienceUserIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                              <span className="truncate">{u.name || u.username || u.id} · {u.phone || u.email || 'No contact'}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                        <div className="text-[9px] text-slate-400 mb-1">SMS / Alert subscribers · {selectedAudienceSubscriberIds.length} selected</div>
+                        <button type="button" onClick={() => setSelectedAudienceSubscriberIds(safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered subscribers (max 200)</button>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                            <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                              <input type="checkbox" checked={selectedAudienceSubscriberIds.includes(String(u.id))} onChange={() => setSelectedAudienceSubscriberIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                              <span className="truncate">{u.name || u.id} · {u.phone || u.email || 'No contact'} · {u.status}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
                   </div>
-                  {audienceGroups.length > 0 && <div className="flex flex-wrap gap-1">{audienceGroups.map(group => <span key={group.id} className="inline-flex items-center gap-1 rounded bg-slate-900 border border-slate-800 px-2 py-1 text-[9px] text-slate-300">{group.name} · {group.estimatedRecipients ?? 0}<button type="button" disabled={audienceGroupBusy} onClick={() => handleDeleteDynamicAudienceGroup(group.id)} className="text-rose-300 ml-1">×</button></span>)}</div>}
-                  {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+                  <div className="border-t border-slate-800 pt-2 space-y-2">
+                    <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select defaultValue="" onChange={e => handleApplyDynamicAudienceGroup(e.target.value)} className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="">Apply a saved group…</option>
+                        {audienceGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({group.estimatedRecipients ?? '—'} live matches)</option>)}
+                      </select>
+                      <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="New group name" className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                      <button type="button" disabled={audienceGroupBusy} onClick={handleSaveDynamicAudienceGroup} className="px-3 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">Save Dynamic Group</button>
+                    </div>
+                    {audienceGroups.length > 0 && <div className="flex flex-wrap gap-1">{audienceGroups.map(group => <span key={group.id} className="inline-flex items-center gap-1 rounded bg-slate-900 border border-slate-800 px-2 py-1 text-[9px] text-slate-300">{group.name} · {group.estimatedRecipients ?? 0}<button type="button" disabled={audienceGroupBusy} onClick={() => handleDeleteDynamicAudienceGroup(group.id)} className="text-rose-300 ml-1">×</button></span>)}</div>}
+                    {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+                  </div>
+                  <p className="text-[10px] text-amber-300">Expired users can be selected for renewal or promotional campaigns. SMS delivery still requires explicit opt-in and is rechecked before every send. Dynamic group rules are recalculated from current account data at preview and dispatch time.</p>
                 </div>
-                <p className="text-[10px] text-amber-300">Expired users can be selected for renewal or promotional campaigns. SMS delivery still requires explicit opt-in and is rechecked before every send. Dynamic group rules are recalculated from current account data at preview and dispatch time.</p>
-              </div>
+              </details>
 
               {/* Multi-Channel Checkbox Selector */}
               {channel === 'Multi-Channel' && !lockedChannel && (

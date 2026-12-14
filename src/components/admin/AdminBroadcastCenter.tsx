@@ -325,6 +325,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
   const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
   const [templateName, setTemplateName] = useState('');
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templateChannel, setTemplateChannel] = useState<'SMS' | 'Email' | 'WhatsApp' | 'Multi-Channel'>('SMS');
   const [templateAudience, setTemplateAudience] = useState('All Users');
   const [templateSubject, setTemplateSubject] = useState('');
@@ -340,9 +341,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const handleSaveTemplate = async () => {
     setTemplateBusy(true); setTemplateNotice('');
     try {
-      const result = await api.broadcasts.createTemplate({ name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody });
+      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody };
+      const result = editingTemplateId
+        ? await api.broadcasts.updateTemplate(editingTemplateId, payload)
+        : await api.broadcasts.createTemplate(payload);
       if (!result?.success) throw new Error(result?.message || 'Template save failed.');
-      setTemplateName(''); setTemplateNotice('Template saved and available for reuse.');
+      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setEditingTemplateId(null);
+      setTemplateNotice(editingTemplateId ? 'Template changes saved.' : 'Template saved and available for reuse.');
       await loadSavedTemplates();
     } catch (error: any) { setTemplateNotice(error?.message || 'Template save failed.'); }
     finally { setTemplateBusy(false); }
@@ -2000,7 +2005,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <>
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
           <div>
-            <h3 className="text-sm font-black text-white">Create / Edit Reusable Message Template</h3>
+            <h3 className="text-sm font-black text-white">{editingTemplateId ? 'Edit Saved Message Template' : 'Create Reusable Message Template'}</h3>
             <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Supported placeholder: {{candidate_name}}.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2016,7 +2021,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           <textarea rows={4} value={templateBody} onChange={e => setTemplateBody(e.target.value)} placeholder="Write your welcome, job alert, renewal or ad promotion message..." className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] text-slate-500">{templateBody.length} characters · Emoji/Unicode may increase SMS segments.</span>
-            <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : 'Save Template'}</button>
+            <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}</button>
           </div>
           {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -2026,7 +2031,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div className="text-[10px] text-slate-400">{tpl.subject}</div>
                 <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use Template</button>
+                  <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
+                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
                   <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
                 </div>
               </div>

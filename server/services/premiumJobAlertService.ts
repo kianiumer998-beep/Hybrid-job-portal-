@@ -131,8 +131,14 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
     return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
   }
   const [users, subscribers] = await Promise.all([
-    UserRepository.getAllAsync(),
-    SubscriberRepository.getAllSubscribers()
+    UserRepository.getAllAsync().catch((error: any) => {
+      console.error('[All SMS Job Alerts] Could not load portal accounts:', error?.message || error);
+      return [];
+    }),
+    SubscriberRepository.getAllSubscribers().catch((error: any) => {
+      console.error('[All SMS Job Alerts] Could not load SMS package subscribers:', error?.message || error);
+      return [];
+    })
   ]);
 
   const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));

@@ -1,5 +1,6 @@
 import express from 'express';
 import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
@@ -47,6 +48,72 @@ broadcastRouter.get('/channel-readiness', requireAdminPermission('settings.manag
     res.json({ success: true, flags, channels });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Failed to check channel readiness' });
+  }
+});
+
+// Dynamic audience groups: membership is recalculated from current account/entitlement data on every preview.
+async function resolveDynamicGroup(group: any) {
+  const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
+  const filters = parseBroadcastAudienceFilters(group.filters);
+  const userMatches = users.filter((person: any) =>
+    matchesBroadcastTargetAudience(person, group.targetAudience, 'user') &&
+    matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')
+  );
+  const subscriberMatches = subscribers.filter((person: any) =>
+    matchesBroadcastTargetAudience(person, group.targetAudience, 'subscriber') &&
+    matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber')
+  );
+  return {
+    estimatedRecipients: userMatches.length + subscriberMatches.length,
+    users: userMatches.length,
+    subscribers: subscriberMatches.length,
+    evaluatedAt: new Date().toISOString()
+  };
+}
+
+broadcastRouter.get('/groups', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const groups = await BroadcastAudienceGroupRepository.list();
+    const items = await Promise.all(groups.map(async group => ({ ...group, ...(await resolveDynamicGroup(group)) })));
+    return res.json({ success: true, groups: items });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load audience groups.' });
+  }
+});
+
+broadcastRouter.post('/groups', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = await BroadcastAudienceGroupRepository.create({
+      name: req.body?.name,
+      targetAudience: req.body?.targetAudience,
+      filters: req.body?.filters
+    });
+    return res.status(201).json({ success: true, group, ...(await resolveDynamicGroup(group)) });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not save dynamic audience group.' });
+  }
+});
+
+broadcastRouter.get('/groups/:groupId/preview', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = (await BroadcastAudienceGroupRepository.list()).find(item => item.id === String(req.params.groupId || ''));
+    if (!group) return res.status(404).json({ success: false, message: 'Audience group not found.' });
+    return res.json({ success: true, group, ...(await resolveDynamicGroup(group)) });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not preview audience group.' });
+  }
+});
+
+broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const deleted = await BroadcastAudienceGroupRepository.delete(String(req.params.groupId || ''));
+    return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Audience group not found.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' });
   }
 });
 

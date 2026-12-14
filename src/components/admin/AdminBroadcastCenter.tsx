@@ -1605,7 +1605,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                   });
                                   const data = await response.json();
                                   if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
-                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: data.deliveryNote || 'Admin manually confirmed Send; delivery not verified.' } : row));
+                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: undefined } : row));
                                   setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
                                   api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
                                 } catch (error: any) {

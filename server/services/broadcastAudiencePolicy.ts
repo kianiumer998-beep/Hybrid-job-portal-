@@ -1,3 +1,5 @@
+export type BroadcastSegmentStatus = 'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all';
+
 export interface BroadcastAudienceFilters {
   city?: string[];
   province?: string[];
@@ -7,12 +9,19 @@ export interface BroadcastAudienceFilters {
   education?: string[];
   experience?: string[];
   jobCategory?: string[];
+  membershipStatus?: string[];
+  smsAlertPackageStatus?: BroadcastSegmentStatus;
+  paidFeatureIds?: string[];
+  featureStatus?: Exclude<BroadcastSegmentStatus, 'expiring_soon'>;
+  adPlacements?: string[];
+  membershipExpiryWithinDays?: number;
 }
 
 function values(input: unknown): string[] {
   const raw = Array.isArray(input) ? input : typeof input === 'string' ? input.split(',') : [];
-  return raw.map(v => String(v ?? '').trim().toLowerCase()).filter(Boolean).slice(0, 30);
+  return raw.map(v => String(v ?? '').trim().toLowerCase()).filter(Boolean).slice(0, 50);
 }
+
 function readField(person: any, keys: string[]): string[] {
   for (const key of keys) {
     const value = person?.[key];
@@ -21,6 +30,12 @@ function readField(person: any, keys: string[]): string[] {
   }
   return [];
 }
+
+function parseStatus(value: unknown, allowed: string[]): string | undefined {
+  const clean = String(value || '').trim().toLowerCase();
+  return allowed.includes(clean) ? clean : undefined;
+}
+
 export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudienceFilters {
   if (!value) return {};
   let parsed: any = value;
@@ -29,15 +44,70 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory'];
+  const fields: Array<keyof Pick<BroadcastAudienceFilters, 'city'|'province'|'country'|'profession'|'skills'|'education'|'experience'|'jobCategory'|'membershipStatus'|'paidFeatureIds'|'adPlacements'>> =
+    ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','paidFeatureIds','adPlacements'];
   for (const field of fields) {
     const clean = values(parsed[field]);
-    if (clean.length) result[field] = clean;
+    if (clean.length) (result as any)[field] = clean;
   }
+  const smsStatus = parseStatus(parsed.smsAlertPackageStatus, ['active','expiring_soon','expired','never_purchased','all']);
+  if (smsStatus) result.smsAlertPackageStatus = smsStatus as BroadcastSegmentStatus;
+  const featureStatus = parseStatus(parsed.featureStatus, ['active','expired','never_purchased','all']);
+  if (featureStatus) result.featureStatus = featureStatus as BroadcastAudienceFilters['featureStatus'];
+  const expiryDays = Number(parsed.membershipExpiryWithinDays);
+  if (Number.isInteger(expiryDays) && expiryDays >= 1 && expiryDays <= 365) result.membershipExpiryWithinDays = expiryDays;
   return result;
 }
-export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastAudienceFilters): boolean {
-  const checks: Array<[keyof BroadcastAudienceFilters, string[]]> = [
+
+function expiryMs(person: any, source: 'user' | 'subscriber'): number {
+  const value = source === 'subscriber'
+    ? (person?.expiryDate || person?.subscriptionExpiresAt)
+    : (person?.subscriptionExpiresAt || person?.expiryDate);
+  return Date.parse(String(value || ''));
+}
+
+function featureRecord(person: any, featureId: string): any {
+  return person?.subscriptionEntitlements?.[featureId] || null;
+}
+
+function featureStatus(person: any, featureId: string, now: number): 'active' | 'expired' | 'never_purchased' {
+  const record = featureRecord(person, featureId);
+  const included = Array.isArray(person?.subscriptionFeatureIds) && person.subscriptionFeatureIds.includes(featureId);
+  if (!record && !included) return 'never_purchased';
+  const expiry = Date.parse(String(record?.expiresAt || person?.subscriptionExpiresAt || ''));
+  return record?.enabled === true && Number.isFinite(expiry) && expiry > now ? 'active' : 'expired';
+}
+
+function matchesSmsPackageStatus(person: any, source: 'user' | 'subscriber', wanted: BroadcastSegmentStatus, now: number): boolean {
+  if (wanted === 'all') return true;
+  if (source === 'subscriber') {
+    const status = String(person?.status || '').trim().toLowerCase();
+    const expiry = expiryMs(person, source);
+    const exists = Boolean(person?.subscribedAt || person?.expiryDate || status);
+    const active = ['active','expiring soon'].includes(status) && Number.isFinite(expiry) && expiry > now;
+    const expiring = active && expiry <= now + 7 * 24 * 60 * 60 * 1000;
+    if (wanted === 'active') return active && !expiring;
+    if (wanted === 'expiring_soon') return expiring;
+    if (wanted === 'expired') return exists && !active;
+    return !exists;
+  }
+  const status = featureStatus(person, 'sms_alerts', now);
+  if (wanted === 'active') return status === 'active' && expiryMs(person, source) > now;
+  if (wanted === 'expiring_soon') {
+    const featureExpiry = Date.parse(String(featureRecord(person, 'sms_alerts')?.expiresAt || ''));
+    return status === 'active' && Number.isFinite(featureExpiry) && featureExpiry > now && featureExpiry <= now + 7 * 86400000;
+  }
+  if (wanted === 'expired') return status === 'expired';
+  return status === 'never_purchased';
+}
+
+export function matchesBroadcastAudienceFilters(
+  person: any,
+  filters: BroadcastAudienceFilters,
+  now = Date.now(),
+  source: 'user' | 'subscriber' = 'user'
+): boolean {
+  const checks: Array<[keyof Pick<BroadcastAudienceFilters, 'city'|'province'|'country'|'profession'|'skills'|'education'|'experience'|'jobCategory'>, string[]]> = [
     ['city', readField(person, ['city','locationCity'])],
     ['province', readField(person, ['province','state','region'])],
     ['country', readField(person, ['country','countryName'])],
@@ -47,8 +117,44 @@ export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastA
     ['experience', readField(person, ['experience','experienceLevel','yearsOfExperience'])],
     ['jobCategory', readField(person, ['jobCategory','category','preferredCategory'])]
   ];
-  return checks.every(([key, actual]) => {
+  if (!checks.every(([key, actual]) => {
     const wanted = filters[key] || [];
     return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value)));
-  });
+  })) return false;
+
+  if (filters.membershipStatus?.length) {
+    const actual = String(source === 'subscriber' ? person?.status : person?.membershipStatus || '').trim().toLowerCase();
+    if (!filters.membershipStatus.includes(actual)) return false;
+  }
+
+  if (filters.smsAlertPackageStatus && !matchesSmsPackageStatus(person, source, filters.smsAlertPackageStatus, now)) return false;
+
+  if (filters.paidFeatureIds?.length) {
+    const states = filters.paidFeatureIds.map(id => featureStatus(person, id, now));
+    const wanted = filters.featureStatus || 'active';
+    if (wanted === 'all') {
+      if (!states.some(state => state !== 'never_purchased')) return false;
+    } else if (wanted === 'never_purchased') {
+      if (!states.every(state => state === 'never_purchased')) return false;
+    } else if (wanted === 'expired') {
+      if (!states.some(state => state === 'expired')) return false;
+    } else if (!states.some(state => state === 'active')) return false;
+  }
+
+  if (filters.adPlacements?.length) {
+    const credit = featureRecord(person, 'campaign_credits');
+    const credits = Array.isArray(credit?.campaignCredits) ? credit.campaignCredits : [];
+    const matched = filters.adPlacements.some(placement => credits.some((item: any) => String(item?.placement || '').toLowerCase() === placement));
+    const active = featureStatus(person, 'campaign_credits', now) === 'active';
+    if (filters.featureStatus === 'expired') {
+      if (!matched || active) return false;
+    } else if (!matched || !active) return false;
+  }
+
+  if (filters.membershipExpiryWithinDays) {
+    const expiry = expiryMs(person, source);
+    const window = filters.membershipExpiryWithinDays * 86400000;
+    if (!Number.isFinite(expiry) || expiry <= now || expiry > now + window) return false;
+  }
+  return true;
 }

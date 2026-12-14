@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
+import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
 import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
@@ -85,7 +86,14 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   const whatsappProvider = config.whatsappProvider || 'meta-cloud';
   let whatsappReady = false;
   let whatsappReason: string | undefined;
-  if (whatsappProvider === 'meta-cloud') {
+  if (whatsappProvider === 'qr-gateway') {
+    const qrStatus = getWhatsAppQrGatewayStatus();
+    whatsappReady = qrStatus.status === 'connected';
+    if (!whatsappReady) whatsappReason = qrStatus.lastError || 'Scan the QR code from WhatsApp Gateway Settings.';
+  } else if (whatsappProvider === 'android-assisted') {
+    whatsappReady = true;
+    whatsappReason = 'Manual mode: dispatch creates WhatsApp links; an admin must open each link on an Android phone and tap Send.';
+  } else if (whatsappProvider === 'meta-cloud') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
     if (!token) whatsappReason = 'Meta Cloud API token missing';
     else if (!config.whatsappPhoneNumberId) whatsappReason = 'WhatsApp Phone Number ID missing';
@@ -104,7 +112,7 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   let smsReason: string | undefined;
   if (smsProvider === 'twilio') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
-    const from = String(config.smsFromNumber || config.twilioPhoneNumber || '').trim();
+    const from = String(config.smsFromNumber || '').trim();
     if (!config.twilioAccountSid) smsReason = 'Twilio Account SID missing';
     else if (!token) smsReason = 'Twilio Auth Token missing';
     else if (!from) smsReason = 'SMS Sender Number missing';
@@ -223,6 +231,25 @@ export async function deliverChannelMessageWithDetails(
       smsRateReservation = rate.reservation;
     }
 
+    if (channel === 'whatsapp' && config.whatsappProvider === 'qr-gateway') {
+      const qrStatus = getWhatsAppQrGatewayStatus();
+      if (qrStatus.status !== 'connected') return { ok: false, provider: 'qr-gateway', error: 'WhatsApp QR gateway is not connected. Scan the QR code in Gateway Settings.' };
+      try {
+        const sent = await sendWhatsAppViaQr(rawPhone, message);
+        return { ok: true, provider: 'qr-gateway', messageId: sent.messageId };
+      } catch (error: any) {
+        return { ok: false, provider: 'qr-gateway', error: String(error?.message || 'WhatsApp QR delivery failed.').slice(0, 220) };
+      }
+    }
+
+    if (channel === 'whatsapp' && config.whatsappProvider === 'android-assisted') {
+      // Never send from the server in assisted mode. Return a WhatsApp deep link for a human to review and tap Send on the Android device.
+      const digits = rawPhone.replace(/[^0-9]/g, '');
+      if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message).slice(0, 4000));
+      return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
+    }
+
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
       const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
       if (!token || !config.whatsappPhoneNumberId) {
@@ -330,7 +357,7 @@ export async function deliverChannelMessageWithDetails(
     if (channel === 'sms' && config.smsProvider === 'twilio') {
       const sid = String(config.twilioAccountSid || '').trim();
       const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
-      const from = String(config.smsFromNumber || config.twilioPhoneNumber || '').trim();
+      const from = String(config.smsFromNumber || '').trim();
       if (!sid || !token || !from) {
         return {
           ok: false,

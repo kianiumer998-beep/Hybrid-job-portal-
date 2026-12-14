@@ -245,6 +245,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   >('Job Seekers Only');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState('');
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
   const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
   const [audienceFilters, setAudienceFilters] = useState({
@@ -808,8 +810,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: Object.keys(serializedAudienceFilters).length || selectedGroupIds.length
-        ? JSON.stringify({ ...serializedAudienceFilters, ...(selectedGroupIds.length ? { groupIds: selectedGroupIds } : {}) })
+      categoryFilter: Object.keys(serializedAudienceFilters).length || selectedGroupIds.length || selectedRecipientIds.length
+        ? JSON.stringify({ ...serializedAudienceFilters, ...(selectedGroupIds.length ? { groupIds: selectedGroupIds } : {}), ...(selectedRecipientIds.length ? { selectedUserIds: selectedRecipientIds } : {}) })
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
@@ -1336,6 +1338,28 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 </div>
                 {selectedGroupIds.length > 0 && <p className="text-[10px] text-indigo-200">{selectedGroupIds.length} dynamic group(s) selected. Matching members are resolved again at send time.</p>}
                 {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+              </div>
+
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-black text-amber-200">Manual User Selection</div>
+                  <span className="text-[10px] text-slate-400">{selectedRecipientIds.length} selected</span>
+                </div>
+                <input value={recipientSearch} onChange={e => setRecipientSearch(e.target.value)} placeholder="Search username, name, email or phone..." className="w-full px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-xs" />
+                <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {[...safeUsers, ...safeSubscribers]
+                    .filter((person, index, all) => person?.id && all.findIndex(item => String(item?.id) === String(person.id)) === index)
+                    .filter(person => !recipientSearch.trim() || [person.name, person.username, person.email, person.phone, person.phoneNumber].some(value => String(value || '').toLowerCase().includes(recipientSearch.toLowerCase())))
+                    .slice(0, 80)
+                    .map(person => (
+                      <label key={person.id} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px]">
+                        <input type="checkbox" checked={selectedRecipientIds.includes(String(person.id))} onChange={() => setSelectedRecipientIds(prev => prev.includes(String(person.id)) ? prev.filter(id => id !== String(person.id)) : [...prev, String(person.id)])} />
+                        <span className="min-w-0 truncate text-slate-200">{person.name || person.username || person.email || person.phone}</span>
+                        <span className="shrink-0 text-slate-500">{person.phone ? String(person.phone).slice(-4) : ''}</span>
+                      </label>
+                    ))}
+                </div>
+                <p className="text-[10px] text-amber-200">Manual user selection takes priority over audience groups. SMS consent and opt-out rules are still checked before sending.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

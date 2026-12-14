@@ -942,11 +942,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       }
     }
 
-    if (manualContactLines.trim() && !manualContactsConsent) {
+    if (manualContactsEnabled && manualContactLines.trim() && !manualContactsConsent) {
       setFormError('Confirm that every manually entered contact has agreed to receive these messages.');
       return;
     }
-    if (manualContactLines.trim() && buildManualRecipientRows().length === 0) {
+    if (manualContactsEnabled && manualContactLines.trim() && buildManualRecipientRows().length === 0) {
       setFormError('No valid manual contacts match the selected channel. Enter international phone numbers or valid email addresses.');
       return;
     }

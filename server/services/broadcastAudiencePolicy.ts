@@ -2,7 +2,7 @@ export interface BroadcastAudienceFilters {
   city?: string[]; province?: string[]; country?: string[]; profession?: string[];
   skills?: string[]; education?: string[]; experience?: string[]; jobCategory?: string[];
   membershipStatus?: string[]; membershipTier?: string[]; smsSubscriptionStatus?: string[];
-  paidService?: string[]; paidServiceStatus?: string[]; groupIds?: string[]; selectedUserIds?: string[];
+  paidService?: string[]; paidServiceStatus?: string[]; expiryRemainingPercent?: string[]; expiryWithinDays?: string[]; groupIds?: string[]; selectedUserIds?: string[];
 }
 
 function values(input: unknown): string[] {
@@ -56,7 +56,7 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   if (typeof value === 'string') { try { parsed = JSON.parse(value); } catch { return {}; } }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];
+  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','expiryRemainingPercent','expiryWithinDays'];
   for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
   const groupIds = idValues(parsed.groupIds, 50);
   const selectedUserIds = idValues(parsed.selectedUserIds, 10000);
@@ -74,5 +74,20 @@ export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastA
     ['smsSubscriptionStatus', [person?.smsAlertsEnabled === true || person?.smsEnabled === true ? 'active' : 'inactive']],
     ['paidService', readPaidServices(person)], ['paidServiceStatus', [...readField(person, ['entitlementStatus','subscriptionStatus','paidServiceStatus']), ...readPaidServiceStatuses(person)]]
   ];
-  return checks.every(([key, actual]) => { const wanted = filters[key] || []; return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value))); });
+  const matchesFields = checks.every(([key, actual]) => { const wanted = filters[key] || []; return wanted.length === 0 || actual.some(value => wanted.some(target => value.includes(target) || target.includes(value))); });
+  if (!matchesFields) return false;
+  const expiry = Date.parse(String(person?.subscriptionExpiresAt || person?.expiryDate || ''));
+  if (filters.expiryWithinDays?.length) {
+    const maxDays = Math.min(3650, Math.max(1, Number(filters.expiryWithinDays[0]) || 0));
+    const remainingDays = (expiry - Date.now()) / 86400000;
+    if (!Number.isFinite(expiry) || remainingDays < 0 || remainingDays > maxDays) return false;
+  }
+  if (filters.expiryRemainingPercent?.length) {
+    const started = Date.parse(String(person?.subscribedAt || person?.activationDate || person?.membershipStartedAt || ''));
+    const total = expiry - started;
+    const remaining = expiry - Date.now();
+    const threshold = Math.min(100, Math.max(1, Number(filters.expiryRemainingPercent[0]) || 0));
+    if (!Number.isFinite(started) || !Number.isFinite(expiry) || total <= 0 || remaining < 0 || (remaining / total) * 100 > threshold) return false;
+  }
+  return true;
 }

@@ -13,4 +13,23 @@ assert.equal(matchesBroadcastAudienceFilters({
 }, filters), true);
 assert.equal(matchesBroadcastAudienceFilters({ city: 'Karachi', province: 'Sindh', country: 'Pakistan' }, filters), false);
 assert.deepEqual(parseBroadcastAudienceFilters('legacy free text'), {});
-console.log('Broadcast audience policy tests passed (3 assertions).');
+
+const paidFilters = parseBroadcastAudienceFilters(JSON.stringify({
+  membershipStatus: 'Expired', membershipTier: 'Premium',
+  smsSubscriptionStatus: 'Active', paidService: ['ad-posting', 'inline-feed'],
+  paidServiceStatus: 'Expired'
+}));
+assert.equal(matchesBroadcastAudienceFilters({
+  membershipStatus: 'Expired', membershipTier: 'Premium',
+  smsEnabled: true, subscriptionFeatureIds: ['ad-posting', 'inline-feed'],
+  entitlementStatus: 'Expired'
+}, paidFilters), true);
+assert.equal(matchesBroadcastAudienceFilters({
+  membershipStatus: 'Active', membershipTier: 'Premium',
+  smsEnabled: true, subscriptionFeatureIds: ['ad-posting'],
+  entitlementStatus: 'Active'
+}, paidFilters), false);
+assert.equal(matchesBroadcastAudienceFilters({ smsAlertsEnabled: true }, parseBroadcastAudienceFilters({ smsSubscriptionStatus: 'Active' })), true);
+assert.equal(matchesBroadcastAudienceFilters({ smsAlertsEnabled: false }, parseBroadcastAudienceFilters({ smsSubscriptionStatus: 'Expired' })), false);
+
+console.log('Broadcast audience policy tests passed (7 assertions).');

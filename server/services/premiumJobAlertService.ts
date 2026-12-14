@@ -1,7 +1,7 @@
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
-import { hasActiveSmsAlertPackageConsent } from './smsConsentPolicy';
+import { hasActiveSmsAlertPackageConsent, hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './communicationDeliveryService';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
@@ -155,7 +155,7 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
   };
 
   for (const user of users || []) {
-    if (!user?.id || user.role === 'Admin' || user.role === 'Super Admin' || user.smsAlertsEnabled !== true) continue;
+    if (!user?.id || user.role === 'Admin' || user.role === 'Super Admin' || !hasSmsBroadcastConsent(user)) continue;
     const key = phoneKey(user.phone || user.phoneNumber);
     if (!key || processedPhoneKeys.has(key)) continue;
     if (!await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) continue;

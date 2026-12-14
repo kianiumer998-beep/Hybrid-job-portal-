@@ -87,8 +87,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
       const message = String(campaign.messageBody || '')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, name)
         .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
-        .replace(/\\{\\s*candidate_name\\s*\\}\\}/gi, name)
-        .replace(/\\{\\s*website_url\\s*\\}\\}/gi, websiteUrl);
+
       result = await deliverChannelMessageWithDetails(
         person, row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms',
         subject, message,

@@ -62,13 +62,14 @@ export const BroadcastTemplateRepository = {
     if (!cleanId || name.length < 2 || !subject || !body) throw new Error('Template ID, name, subject and body are required.');
     if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel) || !allowedAudiences.includes(audience)) throw new Error('Invalid template channel or audience.');
     const collection = await this.collection();
-    const result = await collection.findOneAndUpdate(
+    const result = await collection.updateOne(
       { id: cleanId },
-      { $set: { name, subject, body, channel, audience, updatedAt: new Date().toISOString() } },
-      { returnDocument: 'after' }
+      { $set: { name, subject, body, channel, audience, updatedAt: new Date().toISOString() } }
     );
-    if (!result) return null;
-    const { _id, ...record } = result as any;
+    if (!result.matchedCount) return null;
+    const updated = await collection.findOne({ id: cleanId });
+    if (!updated) return null;
+    const { _id, ...record } = updated as any;
     return record as BroadcastTemplateRecord;
   },
   async delete(id: string): Promise<boolean> {

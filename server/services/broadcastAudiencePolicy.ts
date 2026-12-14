@@ -39,7 +39,7 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   if (typeof value === 'string') { try { parsed = JSON.parse(value); } catch { return {}; } }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];
+  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','groupIds'];
   for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
   return result;
 }

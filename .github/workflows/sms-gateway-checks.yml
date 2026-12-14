@@ -33,7 +33,7 @@ on:
       - '.github/workflows/sms-gateway-checks.yml'
   pull_request:
     branches:
-      - 'fix/sms-audience-membership-and-delivery-status-2026-12-14'
+      - 'main'
   workflow_dispatch:
 permissions:
   contents: read

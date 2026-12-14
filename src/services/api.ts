@@ -851,6 +851,19 @@ export const api = {
         }
       );
     },
+    async getTemplates() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates`, { headers: getAuthHeader() });
+    },
+    async createTemplate(data: { name: string; channel: string; audience: string; subject: string; body: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async deleteTemplate(templateId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates/${encodeURIComponent(templateId)}`, {
+        method: 'DELETE', headers: getAuthHeader()
+      });
+    },
     async getAudienceGroups() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { headers: getAuthHeader() });
     },

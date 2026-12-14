@@ -1592,7 +1592,28 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         {item.failureReason ? (
                           <span className="text-rose-300">{item.failureReason}</span>
                         ) : item.status === 'Queued' && item.providerMessageId?.startsWith('https://wa.me/') ? (
-                          <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                          <div className="flex flex-col items-start gap-1">
+                            <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                            <button
+                              type="button"
+                              className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
+                              onClick={async () => {
+                                if (!window.confirm('Confirm only if you personally tapped Send in WhatsApp. This records manual Send confirmation, not carrier delivery.')) return;
+                                try {
+                                  const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
+                                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+                                  });
+                                  const data = await response.json();
+                                  if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: data.deliveryNote || 'Admin manually confirmed Send; delivery not verified.' } : row));
+                                  setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
+                                  api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
+                                } catch (error: any) {
+                                  setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+                                }
+                              }}
+                            >I tapped Send · Confirm</button>
+                          </div>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (

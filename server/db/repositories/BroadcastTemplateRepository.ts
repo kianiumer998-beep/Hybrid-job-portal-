@@ -51,6 +51,26 @@ export const BroadcastTemplateRepository = {
     await collection.insertOne(record as any);
     return record;
   },
+  async update(id: string, input: any): Promise<BroadcastTemplateRecord | null> {
+    const cleanId = String(id || '').trim().slice(0, 120);
+    const name = String(input?.name || '').trim().slice(0, 80);
+    const subject = String(input?.subject || '').trim().slice(0, 300);
+    const body = String(input?.body || '').trim().slice(0, 4000);
+    const channel = String(input?.channel || 'SMS');
+    const audience = String(input?.audience || 'All Users');
+    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    if (!cleanId || name.length < 2 || !subject || !body) throw new Error('Template ID, name, subject and body are required.');
+    if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel) || !allowedAudiences.includes(audience)) throw new Error('Invalid template channel or audience.');
+    const collection = await this.collection();
+    const result = await collection.findOneAndUpdate(
+      { id: cleanId },
+      { $set: { name, subject, body, channel, audience, updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after' }
+    );
+    if (!result) return null;
+    const { _id, ...record } = result as any;
+    return record as BroadcastTemplateRecord;
+  },
   async delete(id: string): Promise<boolean> {
     const cleanId = String(id || '').trim().slice(0, 120);
     if (!cleanId) throw new Error('Template ID is required.');

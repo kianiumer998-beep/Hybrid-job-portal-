@@ -5,6 +5,8 @@ This is a native Android companion for the Hybrid Job Portal. It is not a browse
 ## Build
 The repository workflow `.github/workflows/android-sms-gateway-apk.yml` builds a debug APK with Gradle 8.9 / JDK 17. Open the workflow's latest successful run in GitHub Actions and download the `hybrid-sms-gateway-debug-apk` artifact. Debug APKs are for controlled testing, not Play Store distribution.
 
+The updated test APK uses a separate Android application ID (`pk.hybridjobs.smsgateway.update`) so it can be installed alongside the existing working APK. **Do not uninstall or replace the existing working app while testing.** Pair the new test app as a separate device in the portal; only switch after the new app has passed real-phone testing.
+
 ## Pair and activate
 1. Deploy the backend branch to a test environment first. Do not use production until the branch has passed checks and been approved.
 2. In Admin > SMS Gateway, generate a one-time pairing code.

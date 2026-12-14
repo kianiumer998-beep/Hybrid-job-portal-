@@ -38,6 +38,8 @@ const startedAt = new Date(Date.now() - 80 * 86400000).toISOString();
 const expiresAt = new Date(Date.now() + 20 * 86400000).toISOString();
 assert.equal(matchesBroadcastAudienceFilters({ subscribedAt: startedAt, expiryDate: expiresAt }, parseBroadcastAudienceFilters({ expiryRemainingPercent: '30' })), true);
 assert.equal(matchesBroadcastAudienceFilters({ subscribedAt: startedAt, expiryDate: expiresAt }, parseBroadcastAudienceFilters({ expiryRemainingPercent: '10' })), false);
+const twentyFivePercentExpiry = new Date(Date.now() + 25 * 86400000).toISOString();
+assert.equal(matchesBroadcastAudienceFilters({ subscribedAt: startedAt, expiryDate: twentyFivePercentExpiry }, parseBroadcastAudienceFilters({ expiryRemainingPercent: '20,30' })), true);
 
 const manyIds = Array.from({ length: 80 }, (_, index) => 'user-' + index);
 const manualSelection = parseBroadcastAudienceFilters({ selectedUserIds: manyIds });

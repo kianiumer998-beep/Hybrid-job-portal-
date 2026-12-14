@@ -119,15 +119,17 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
  */
 export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligible: number; queuedOrSent: number; failed: number; skipped: boolean }> {
   if (!job?.id || job?.status !== 'Approved') return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
-  const [pricing, users, subscribers, channelFlags] = await Promise.all([
+  const [pricing, channelFlags] = await Promise.all([
     PricingRepository.get(),
-    UserRepository.getAllAsync(),
-    SubscriberRepository.getAllSubscribers(),
     FeatureFlagsRepository.getFlags()
   ]);
   if (pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob !== true || channelFlags.enableSmsAlerts !== true) {
     return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
   }
+  const [users, subscribers] = await Promise.all([
+    UserRepository.getAllAsync(),
+    SubscriberRepository.getAllSubscribers()
+  ]);
 
   const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = [

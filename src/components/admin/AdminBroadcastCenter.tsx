@@ -244,7 +244,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates' | 'All Subscription Records' | 'Expired Subscription Records' | 'Expiring Soon Memberships' | 'SMS Opted-in Users' | 'Expired SMS Subscribers' | 'Premium Membership Members' | 'Expired Premium Members' | 'Paid Service Customers'
   >('Job Seekers Only');
   const [audienceFilters, setAudienceFilters] = useState({
-    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
+    city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: '', membershipStatus: '', membershipTier: '', smsSubscriptionStatus: '', paidService: '', paidServiceStatus: ''
   });
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -1234,7 +1234,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   {([
                     ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
                     ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
-                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                    ['experience', 'Experience'], ['jobCategory', 'Job Category'],
+                    ['membershipStatus', 'Membership Status (Active / Expiring Soon / Expired)'],
+                    ['membershipTier', 'Membership / Plan'],
+                    ['smsSubscriptionStatus', 'SMS Opt-in (Active / Inactive)'],
+                    ['paidService', 'Paid Service ID (e.g. ad-posting, inline-feed)'],
+                    ['paidServiceStatus', 'Paid Service Status (Active / Expired)']
                   ] as const).map(([key, label]) => (
                     <label key={key} className="text-[10px] text-slate-400">
                       {label}
@@ -1244,7 +1249,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </label>
                   ))}
                 </div>
-                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
+                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Use membership, SMS opt-in, and paid-service filters to include active or expired customers. Audience count above is the unfiltered base estimate.</p>
               </div>
 
               {/* Multi-Channel Checkbox Selector */}

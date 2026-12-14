@@ -9,6 +9,10 @@ function values(input: unknown): string[] {
   const raw = Array.isArray(input) ? input : typeof input === 'string' ? input.split(',') : [];
   return raw.map(v => String(v ?? '').trim().toLowerCase()).filter(Boolean).slice(0, 30);
 }
+function idValues(input: unknown, limit: number): string[] {
+  const raw = Array.isArray(input) ? input : typeof input === 'string' ? input.split(',') : [];
+  return Array.from(new Set(raw.map(v => String(v ?? '').trim()).filter(v => /^[a-zA-Z0-9_-]{1,160}$/.test(v)))).slice(0, limit);
+}
 function readField(person: any, keys: string[]): string[] {
   for (const key of keys) {
     const value = person?.[key];
@@ -39,8 +43,12 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   if (typeof value === 'string') { try { parsed = JSON.parse(value); } catch { return {}; } }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const result: BroadcastAudienceFilters = {};
-  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus','groupIds','selectedUserIds'];
+  const fields: Array<keyof BroadcastAudienceFilters> = ['city','province','country','profession','skills','education','experience','jobCategory','membershipStatus','membershipTier','smsSubscriptionStatus','paidService','paidServiceStatus'];
   for (const field of fields) { const clean = values(parsed[field]); if (clean.length) result[field] = clean; }
+  const groupIds = idValues(parsed.groupIds, 50);
+  const selectedUserIds = idValues(parsed.selectedUserIds, 10000);
+  if (groupIds.length) result.groupIds = groupIds;
+  if (selectedUserIds.length) result.selectedUserIds = selectedUserIds;
   return result;
 }
 export function matchesBroadcastAudienceFilters(person: any, filters: BroadcastAudienceFilters): boolean {

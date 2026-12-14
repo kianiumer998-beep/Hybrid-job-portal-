@@ -12,7 +12,7 @@ export interface BroadcastAudienceFilters {
   membershipStatus?: string[];
   smsAlertPackageStatus?: BroadcastSegmentStatus;
   paidFeatureIds?: string[];
-  featureStatus?: Exclude<BroadcastSegmentStatus, 'expiring_soon'>;
+  featureStatus?: BroadcastSegmentStatus;
   adPlacements?: string[];
   selectedUserIds?: string[];
   selectedSubscriberIds?: string[];
@@ -54,7 +54,7 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   }
   const smsStatus = parseStatus(parsed.smsAlertPackageStatus, ['active','expiring_soon','expired','never_purchased','all']);
   if (smsStatus) result.smsAlertPackageStatus = smsStatus as BroadcastSegmentStatus;
-  const featureStatus = parseStatus(parsed.featureStatus, ['active','expired','never_purchased','all']);
+  const featureStatus = parseStatus(parsed.featureStatus, ['active','expiring_soon','expired','never_purchased','all']);
   if (featureStatus) result.featureStatus = featureStatus as BroadcastAudienceFilters['featureStatus'];
   const expiryDays = Number(parsed.membershipExpiryWithinDays);
   if (Number.isInteger(expiryDays) && expiryDays >= 1 && expiryDays <= 365) result.membershipExpiryWithinDays = expiryDays;
@@ -143,6 +143,13 @@ export function matchesBroadcastAudienceFilters(
       if (!states.every(state => state === 'never_purchased')) return false;
     } else if (wanted === 'expired') {
       if (!states.some(state => state === 'expired')) return false;
+    } else if (wanted === 'expiring_soon') {
+      const expiring = filters.paidFeatureIds.some(id => {
+        const record = featureRecord(person, id);
+        const expiry = Date.parse(String(record?.expiresAt || person?.subscriptionExpiresAt || ''));
+        return featureStatus(person, id, now) === 'active' && Number.isFinite(expiry) && expiry > now && expiry <= now + 7 * 86400000;
+      });
+      if (!expiring) return false;
     } else if (!states.some(state => state === 'active')) return false;
   }
 
@@ -153,6 +160,9 @@ export function matchesBroadcastAudienceFilters(
     const active = featureStatus(person, 'campaign_credits', now) === 'active';
     if (filters.featureStatus === 'expired') {
       if (!matched || active) return false;
+    } else if (filters.featureStatus === 'expiring_soon') {
+      const expiry = Date.parse(String(credit?.expiresAt || ''));
+      if (!matched || !active || !Number.isFinite(expiry) || expiry > now + 7 * 86400000) return false;
     } else if (!matched || !active) return false;
   }
 

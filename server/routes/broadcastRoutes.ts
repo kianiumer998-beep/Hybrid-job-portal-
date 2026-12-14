@@ -5,6 +5,7 @@ import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
+import { matchesSubscribedMemberAudience } from '../services/subscribedMemberAudiencePolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
@@ -42,7 +43,7 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
     case 'Overseas / Gulf Candidates':
       return Boolean(user?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(user.address));
     case 'Subscribed Members':
-      return false;
+      return matchesSubscribedMemberAudience(user, 'user');
     default:
       return true;
   }
@@ -50,7 +51,7 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
   if (targetAudience === 'Subscribed Members') {
-    return sub?.status === 'Active' || sub?.status === 'Expiring Soon';
+    return matchesSubscribedMemberAudience(sub, 'subscriber');
   }
   if (targetAudience === 'All Users') return true;
   if (targetAudience === 'Unpaid / Expired Users') {

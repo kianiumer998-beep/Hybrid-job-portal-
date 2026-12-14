@@ -11,6 +11,7 @@ assert.equal(matchesBroadcastTargetAudience({ plan: 'Premium', membershipStatus:
 assert.equal(matchesBroadcastTargetAudience({ plan: 'Premium', membershipStatus: 'Active', subscriptionExpiresAt: future }, 'Premium Membership Members', 'user'), true);
 assert.equal(matchesBroadcastTargetAudience({ plan: 'Premium', membershipStatus: 'Revoked', subscriptionExpiresAt: future }, 'Premium Membership Members', 'user'), false);
 assert.equal(matchesBroadcastTargetAudience({ membershipStatus: 'Active', subscriptionExpiresAt: future }, 'Expiring Soon Memberships', 'user'), true);
+assert.equal(matchesBroadcastTargetAudience({ membershipStatus: 'Expired', subscriptionExpiresAt: future }, 'Expiring Soon Memberships', 'user'), false);
 assert.equal(matchesBroadcastTargetAudience({ subscriptionFeatureIds: ['inline-feed'] }, 'Paid Service Customers', 'user'), true);
 
-console.log('Broadcast target audience policy tests passed (8 assertions).');
+console.log('Broadcast target audience policy tests passed (9 assertions).');

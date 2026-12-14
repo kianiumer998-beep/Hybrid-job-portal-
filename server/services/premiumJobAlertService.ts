@@ -106,7 +106,45 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       console.error('[Premium Job Alerts] Delivery failed for user:', user.id, error?.message || error);
     }
   }
-  return { matchedUsers, deliveredChannels };
+  // The separately purchased SMS Alert package is a broadcast subscription, not a saved-job filter.
+  // Send every newly approved job to active, non-expired package subscribers who explicitly enabled SMS.
+  let smsPackageSubscribers = 0;
+  if (channelFlags.enableSmsAlerts === true) {
+    try {
+      const subscribers = await SubscriberRepository.getAllSubscribers();
+      const now = Date.now();
+      for (const subscriber of subscribers || []) {
+        const status = String(subscriber?.status || '').trim().toLowerCase();
+        const expiry = Date.parse(String(subscriber?.expiryDate || ''));
+        const active = ['active', 'expiring soon'].includes(status) && (!Number.isFinite(expiry) || expiry > now);
+        const phone = String(subscriber?.phone || '').trim();
+        if (!active || subscriber?.smsEnabled !== true || !phone) continue;
+        try {
+          const packageMessage = [
+            'A new job is now live on Hybrid Job Portal.',
+            'Job: ' + String(job.title || 'New Job'),
+            'Company: ' + String(job.company || 'Not specified'),
+            'City: ' + String(job.city || job.location || 'Not specified'),
+            'Apply: ' + jobUrl
+          ].join('\\n');
+          const delivery = await deliverChannelMessageWithDetails(
+            subscriber,
+            'sms',
+            'New Job Alert',
+            packageMessage,
+            'sms-alert-package-job:' + String(job.id) + ':' + String(subscriber.id)
+          );
+          if (delivery.ok || delivery.queued) smsPackageSubscribers += 1;
+        } catch (error: any) {
+          console.error('[SMS Alert Package] Job broadcast failed for subscriber:', subscriber.id, error?.message || error);
+        }
+      }
+    } catch (error: any) {
+      console.error('[SMS Alert Package] Could not load active subscribers:', error?.message || error);
+    }
+  }
+
+  return { matchedUsers, deliveredChannels, smsPackageSubscribers };
 }
 
 /**

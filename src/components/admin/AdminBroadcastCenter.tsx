@@ -561,6 +561,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     const selectedUsers = safeUsers.filter(u => {
       switch (camp.targetAudience) {
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
+        case 'Expired Subscription Records': return String(u?.membershipStatus || '').toLowerCase() === 'expired' || Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')) <= Date.now();
+        case 'Expiring Soon Memberships': { const expiry = Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')); return Number.isFinite(expiry) && expiry > Date.now() && expiry - Date.now() <= 30 * 86400000; }
+        case 'SMS Opted-in Users': return u?.smsAlertsEnabled === true;
+        case 'Expired SMS Subscribers': return u?.smsAlertsEnabled === true && (String(u?.membershipStatus || '').toLowerCase() === 'expired' || Date.parse(String(u?.subscriptionExpiresAt || u?.expiryDate || '')) <= Date.now());
+        case 'Premium Membership Members': return u?.plan === 'Premium' && String(u?.membershipStatus || '').toLowerCase() !== 'expired';
+        case 'Expired Premium Members': return u?.plan === 'Premium' && String(u?.membershipStatus || '').toLowerCase() === 'expired';
+        case 'Paid Service Customers': return Array.isArray(u?.subscriptionFeatureIds) && u.subscriptionFeatureIds.length > 0;
         case 'Employers / Posters': return u?.role?.toLowerCase()?.includes('employer') || !!u?.companyName;
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
         case 'Government Job Seekers': return Array.isArray(u.skills) && u.skills.some(s => /govt|bps/i.test(s));
@@ -573,8 +580,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       ? safeSubscribers.filter(s => ['Active', 'Expiring Soon'].includes(String(s.status || '')) && Date.parse(String(s.expiryDate || '')) > Date.now())
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
-        : camp.targetAudience === 'Unpaid / Expired Users'
+        : camp.targetAudience === 'Unpaid / Expired Users' || camp.targetAudience === 'Expired Subscription Records'
           ? safeSubscribers.filter(s => s.status === 'Expired' || s.status === 'Pending')
+          : camp.targetAudience === 'All Subscription Records' ? safeSubscribers
+          : camp.targetAudience === 'Expiring Soon Memberships' ? safeSubscribers.filter(s => s.status === 'Expiring Soon' || (() => { const expiry = Date.parse(String(s.expiryDate || '')); return Number.isFinite(expiry) && expiry > Date.now() && expiry - Date.now() <= 30 * 86400000; })())
+          : camp.targetAudience === 'SMS Opted-in Users' ? safeSubscribers.filter(s => s.smsEnabled === true)
+          : camp.targetAudience === 'Expired SMS Subscribers' ? safeSubscribers.filter(s => s.smsEnabled === true && s.status === 'Expired')
+          : camp.targetAudience === 'Premium Membership Members' ? safeSubscribers.filter(s => /premium|vip/i.test(String(s.plan || '')) && s.status !== 'Expired')
+          : camp.targetAudience === 'Expired Premium Members' ? safeSubscribers.filter(s => /premium|vip/i.test(String(s.plan || '')) && s.status === 'Expired')
+          : camp.targetAudience === 'Paid Service Customers' ? safeSubscribers.filter(s => String(s.plan || '').toLowerCase() !== 'free')
           : [];
     const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = camp.channel === 'Multi-Channel'
       ? ['Email', 'WhatsApp', 'SMS']

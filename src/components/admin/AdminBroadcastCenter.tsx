@@ -256,6 +256,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
   const [membershipExpiryWithinDays, setMembershipExpiryWithinDays] = useState('all');
+  const [membershipRemainingPercentStage, setMembershipRemainingPercentStage] = useState('all');
   const [paidFeatureIds, setPaidFeatureIds] = useState<string[]>([]);
   const [adPlacements, setAdPlacements] = useState<string[]>([]);
   const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
@@ -271,6 +272,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...(smsAlertPackageStatus !== 'all' ? { smsAlertPackageStatus } : {}),
     ...(membershipStatusFilter !== 'all' ? { membershipStatus: [membershipStatusFilter] } : {}),
     ...(membershipExpiryWithinDays !== 'all' ? { membershipExpiryWithinDays: Number(membershipExpiryWithinDays) } : {}),
+    ...(membershipRemainingPercentStage !== 'all' ? { membershipRemainingPercentStage: Number(membershipRemainingPercentStage) } : {}),
     ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
     ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
     ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
@@ -312,6 +314,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setSmsAlertPackageStatus(filters.smsAlertPackageStatus || 'all');
     setMembershipStatusFilter((filters.membershipStatus || ['all'])[0]);
     setMembershipExpiryWithinDays(filters.membershipExpiryWithinDays ? String(filters.membershipExpiryWithinDays) : 'all');
+    setMembershipRemainingPercentStage(filters.membershipRemainingPercentStage ? String(filters.membershipRemainingPercentStage) : 'all');
     setPaidFeatureIds(filters.paidFeatureIds || []);
     setAdPlacements(filters.adPlacements || []);
     setSelectedAudienceUserIds(filters.selectedUserIds || []);
@@ -1460,6 +1463,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <label className="text-[10px] text-slate-400">Membership Expiry Window
                     <select value={membershipExpiryWithinDays} onChange={e => setMembershipExpiryWithinDays(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
                       <option value="all">Any expiry date</option><option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-slate-400">Membership Remaining Term
+                    <select value={membershipRemainingPercentStage} onChange={e => setMembershipRemainingPercentStage(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                      <option value="all">Any remaining term</option><option value="30">30% stage (more than 20%, up to 30%)</option><option value="20">20% stage (20% or less)</option>
                     </select>
                   </label>
                   <label className="text-[10px] text-slate-400">Paid Service Status

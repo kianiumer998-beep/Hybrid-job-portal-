@@ -577,7 +577,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     // Resolve audience people map keyed by subscriber/user ID
     let audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     audienceFilters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, audienceFilters, allUsers, allSubscribers);
-    let effectiveTargetAudience = campaign.targetAudience;
+    let effectiveTargetAudience: string = campaign.targetAudience;
     try {
       const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));
       const storedAudiences = storedFilters?.professionalCampaign?.targetAudiences;

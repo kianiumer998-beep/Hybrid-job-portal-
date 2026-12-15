@@ -62,7 +62,7 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
   const retry=!submissionOk&&Number(progress.attempts||0)<3;
   const update=submissionOk
    ? {$set:{status:'sent',completedAt:now,submissionAcceptedAt:now,deliveryStatus:progress.deliveryReceiptComplete===true?'delivered':String(progress.deliveryStatus||'pending'),...(progress.deliveryReceiptComplete===true?{deliveredAt:now}:{})},$unset:{leaseUntil:''}}
-   : {$set:{status:retry?'queued':'failed',error:String(progress.submissionError||req.body?.error||'Android rejected one or more SMS segments.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(progress.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:''}};
+   : {$set:{status:retry?'queued':'failed',error:String(progress.submissionError||req.body?.error||'Android rejected one or more SMS segments.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(progress.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}};
   const changed=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},update);
   if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS submission result was already finalized.'});
   if(submissionOk){
@@ -162,7 +162,7 @@ androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings
   const rate=await reserveSmsRateSlot();
   if(rate.ok === false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
-  const r=await queue.updateOne({_id:id,status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString(),to:phone},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:''}});
+  const r=await queue.updateOne({_id:id,status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString(),to:phone},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}});
   if(!r.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry; refresh the queue.'});}
   reservation=null;
   res.json({success:true,message:'SMS queued for retry.'});

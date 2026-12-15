@@ -74,7 +74,8 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
   const update=submissionOk
    ? {$set:{status:'sent',completedAt:now,submissionAcceptedAt:now,deliveryStatus:progress.deliveryReceiptComplete===true?'delivered':String(progress.deliveryStatus||'pending'),...(progress.deliveryReceiptComplete===true?{deliveredAt:now}:{})},$unset:{leaseUntil:''}}
    : {$set:{status:retry?'queued':'failed',error:String(progress.submissionError||req.body?.error||'Android rejected one or more SMS segments.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(progress.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}};
-  const changed=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},update);\n  if(changed.modifiedCount)await recordStage(a.queue,new ObjectId(id),submissionOk?'smsSubmissionAccepted':'smsSubmissionFailed');
+  const changed=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},update);
+  if(changed.modifiedCount)await recordStage(a.queue,new ObjectId(id),submissionOk?'smsSubmissionAccepted':'smsSubmissionFailed');
   if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS submission result was already finalized.'});
   if(submissionOk){
    const latest=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});

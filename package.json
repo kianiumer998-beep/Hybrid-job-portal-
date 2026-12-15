@@ -30,6 +30,7 @@
     "test:broadcast-audience": "tsx server/tests/broadcast_audience_policy_tests.ts",
     "test:broadcast-segments": "tsx server/tests/broadcast_audience_segments_tests.ts && tsx server/tests/broadcast_target_policy_tests.ts",
     "test:subscription-expiry-percent": "tsx server/tests/subscription_expiry_percentage_policy_tests.ts",
+    "test:subscription-quota-usage": "tsx server/tests/subscription_quota_usage_policy_tests.ts",
     "test:sms-operations-policy": "tsx server/tests/sms_operations_policy_tests.ts",
     "test:subscribed-member-audience": "tsx server/tests/subscribed_member_audience_policy_tests.ts",
     "test:whatsapp-qr": "tsx server/tests/whatsapp_qr_gateway_tests.ts",

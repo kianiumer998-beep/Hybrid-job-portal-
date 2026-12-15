@@ -345,6 +345,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   // Live Test Dispatch
   const handleTestDispatchNow = async () => {
     if (!canManagePricing) return;
+    if (!window.confirm('This action runs a real reminder dispatch and may send In-App, Email, WhatsApp or SMS notifications to eligible users. Continue only if you intend to send live messages.')) return;
     setIsDispatchingLive(true);
     setDispatchNotice(null);
     setDispatchError(null);
@@ -549,106 +550,25 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           <span className="text-[10px] text-slate-400">Choose one preset first; it fills the settings in Steps 3 and 4. You can adjust them afterwards.</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-          {/* Profile: Recommended Auto-Pilot */}
-          <button
-            type="button"
+        <div className="space-y-2">
+          <label htmlFor="master-automation-profile" className="block text-[10px] font-bold text-slate-300">Selected mode: <span className="text-amber-300">{automationProfile === 'auto-pilot' ? 'Autopilot' : automationProfile === 'high-urgency' ? 'High Urgent Alert' : automationProfile === 'balanced' ? 'Standard Balance' : 'Custom Tailor'}</span></label>
+          <select
+            id="master-automation-profile"
+            value={automationProfile}
             disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('auto-pilot')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'auto-pilot'
-                ? 'bg-amber-500/15 border-amber-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
+            onChange={(event) => {
+              const next = event.target.value as AutomationProfile;
+              if (next === 'custom') setAutomationProfile('custom');
+              else handleApplyProfile(next);
+            }}
+            className="w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white"
           >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>🚀</span> Auto-Pilot (Recommended)
-                </span>
-                {automationProfile === 'auto-pilot' && <Check className="w-3.5 h-3.5 text-amber-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                20%, 30%, 50%, 80%, 100% + Repeat every 10% usage + In-App, WhatsApp &amp; Email.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-amber-300">Recommended preset</span>
-          </button>
-
-          {/* Profile: High Urgency */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('high-urgency')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'high-urgency'
-                ? 'bg-rose-500/15 border-rose-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>⚡</span> High Urgency Alert
-                </span>
-                {automationProfile === 'high-urgency' && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                20%, 40%, 60%, 80%, 95%, 100% + Repeat every 5% + All 4 channels with SMS.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-rose-300">Frequent alerts</span>
-          </button>
-
-          {/* Profile: Balanced */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('balanced')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'balanced'
-                ? 'bg-sky-500/15 border-sky-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>🛡️</span> Standard Balanced
-                </span>
-                {automationProfile === 'balanced' && <Check className="w-3.5 h-3.5 text-sky-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                50%, 80%, 100% milestones + No repeat + In-App and Email only.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-sky-300">Balanced alerts</span>
-          </button>
-
-          {/* Profile: Custom */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => setAutomationProfile('custom')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'custom'
-                ? 'bg-purple-500/15 border-purple-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>⚙️</span> Custom Tailored
-                </span>
-                {automationProfile === 'custom' && <Check className="w-3.5 h-3.5 text-purple-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                Choose your own usage thresholds, repeat intervals and notification channels.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-purple-300">Custom settings</span>
-          </button>
+            <option value="auto-pilot">Autopilot (Recommended)</option>
+            <option value="high-urgency">High Urgent Alert</option>
+            <option value="balanced">Standard Balance</option>
+            <option value="custom">Custom Tailor (edit settings manually)</option>
+          </select>
+          <p className="text-[10px] text-slate-400">Preset select karne se recommended thresholds, repeat aur channels load honge. Custom Tailor mein current settings edit kar sakte hain.</p>
         </div>
         <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[10px] leading-relaxed text-amber-100/80">
           <strong className="text-amber-300">How presets work:</strong> selecting a preset replaces the current milestone, repeat, channel and monitored-service selections. Choose Custom Tailored to edit your own combination.
@@ -1404,6 +1324,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <span className="text-[10px] text-slate-400 block">
                 {simulationMetrics.atMilestone} at &gt;=50% utilization • {simulationMetrics.nearExpiry} near final expiry (&lt;=3 days)
               </span>
+              <span className="text-[10px] text-emerald-300 block">Preview only: simulation does not send messages. “Run Test Dispatch Now” is a separate live-send action.</span>
             </div>
           </div>
 

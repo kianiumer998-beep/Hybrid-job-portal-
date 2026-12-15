@@ -26,7 +26,11 @@ class SmsWorkerService:Service(){
   c.connectTimeout=12000;c.readTimeout=12000;c.requestMethod=method
   c.setRequestProperty("X-Device-Token",p.getString("token","")?:"")
   if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toByteArray())}}
-  return (if(c.responseCode in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()}
+  val code=c.responseCode
+  val stream=if(code in 200..299)c.inputStream else c.errorStream
+  val response=stream.bufferedReader().use{it.readText()}
+  if(code !in 200..299)throw IllegalStateException("Gateway HTTP $code: $response")
+  return response
  }
  private fun poll(){while(running){try{
   val job=JSONObject(api("/api/android-sim-gateway/device/next")).optJSONObject("job")

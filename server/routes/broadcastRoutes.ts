@@ -108,11 +108,22 @@ async function applyProfessionalServiceLifecycle(
   }
 
   const userIds = new Set(users.map(person => String(person?.id || person?._id || '').trim()).filter(Boolean));
+  const recordFeatureIds = featureIds.filter(id =>
+    (wantsAds && /ad|campaign/i.test(id)) ||
+    (wantsJobs && /job.*(post|package|slot)|(?:post|package|slot).*job/i.test(id))
+  );
+  const entitlementFeatureIds = (filters.paidFeatureIds || []).filter((id: string) => !recordFeatureIds.includes(id));
+  const entitlementFilters = { ...filters, paidFeatureIds: entitlementFeatureIds };
+  const entitlementOwners = entitlementFeatureIds.length
+    ? new Set(users.filter(person => matchesBroadcastAudienceFilters(person, entitlementFilters, now, 'user')).map(person => String(person?.id || person?._id || '').trim()).filter(Boolean))
+    : new Set<string>();
+
   let lifecycleOwners: Set<string>;
   if (lifecycle === 'never_purchased') {
-    lifecycleOwners = new Set(Array.from(userIds).filter(id => !allPurchasedOwners.has(id)));
+    const candidates = entitlementFeatureIds.length ? entitlementOwners : userIds;
+    lifecycleOwners = new Set(Array.from(candidates).filter(id => !allPurchasedOwners.has(id)));
   } else {
-    lifecycleOwners = new Set(Array.from(matchingOwners).filter(id => userIds.has(id)));
+    lifecycleOwners = new Set([...Array.from(matchingOwners), ...Array.from(entitlementOwners)].filter(id => userIds.has(id)));
   }
 
   const existingSelection = Array.isArray(filters.selectedUserIds) && filters.selectedUserIds.length
@@ -121,12 +132,15 @@ async function applyProfessionalServiceLifecycle(
   if (existingSelection) lifecycleOwners = new Set(Array.from(lifecycleOwners).filter(id => existingSelection.has(id)));
   const selectedUserIds = lifecycleOwners.size ? Array.from(lifecycleOwners) : ['__professional_no_matching_owner__'];
 
-  // The lifecycle resolver now covers selected Ad/Job services using their actual records.
-  // Keep unrelated filters (location, profile, usage milestone) intact.
-  const next = { ...filters, selectedUserIds };
-  delete next.paidFeatureIds;
-  delete next.featureStatus;
-  delete next.featureExpiryWithinDays;
+  // The lifecycle resolver covers selected Ad/Job services using authoritative records,
+  // while other selected entitlements continue to use the existing policy.
+  const next: any = { ...filters, selectedUserIds };
+  if (entitlementFeatureIds.length) next.paidFeatureIds = entitlementFeatureIds;
+  else {
+    delete next.paidFeatureIds;
+    delete next.featureStatus;
+    delete next.featureExpiryWithinDays;
+  }
   return next;
 }
 

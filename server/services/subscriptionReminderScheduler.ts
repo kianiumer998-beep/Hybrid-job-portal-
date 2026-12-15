@@ -14,6 +14,8 @@ import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
 import { getRemainingSubscriptionPercent, normalizePercentThresholds } from './subscriptionExpiryReminderPolicy';
+import { getQuotaUsageSnapshots, getQuotaMilestoneStages, getCampaignCreditUsageSnapshots } from './subscriptionQuotaUsagePolicy';
+import type { SubscriptionFeatureId } from './subscriptionEntitlements';
 
 let reminderTask: ReturnType<typeof cron.schedule> | null = null;
 let campaignReminderTask: ReturnType<typeof cron.schedule> | null = null;
@@ -245,6 +247,43 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
 function clampDays(value: unknown, fallback: number): number {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 && n <= 30 ? n : fallback;
+}
+
+
+function renderMasterReminderCopy(
+  settings: any,
+  user: any,
+  fallbackTitle: string,
+  fallbackMessage: string,
+  values: Record<string, string | number> = {}
+): { subject: string; message: string } {
+  const variables: Record<string, string> = {
+    user_name: String(user?.name || user?.fullName || 'User'),
+    portal_name: String(values.portal_name || 'Hybrid Job Portal'),
+    package_name: String(values.package_name || 'your package'),
+    usage_percent: String(values.usage_percent ?? ''),
+    days_remaining: String(values.days_remaining ?? ''),
+    expiry_date: String(values.expiry_date || ''),
+    remaining_quota: String(values.remaining_quota ?? ''),
+    ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]))
+  };
+  const render = (raw: unknown, fallback: string) => {
+    const source = typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
+    return source.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_match, key) =>
+      Object.prototype.hasOwnProperty.call(variables, key) ? variables[key] : ''
+    ).trim();
+  };
+  return {
+    subject: render(settings?.templateSubject, fallbackTitle).slice(0, 300) || fallbackTitle,
+    message: render(settings?.templateBody, fallbackMessage).slice(0, 4000) || fallbackMessage
+  };
+}
+
+function reminderRepeatIsDue(lastSentAt: unknown, repeatOffset: number, settings: any, now: Date): boolean {
+  if (repeatOffset > 0 || settings?.repeatMode !== 'days') return !lastSentAt;
+  const last = Date.parse(String(lastSentAt || ''));
+  const days = clampDays(settings?.repeatDaysInterval, 2);
+  return !Number.isFinite(last) || now.getTime() - last >= days * 86400000;
 }
 
 function isWithinLeadDays(expiryMs: number, nowMs: number, daysBefore: number): boolean {
@@ -737,10 +776,13 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
     const jobDigests = await dispatchPremiumJobAlertDigests(now);
     const settings = pricing?.subscriptionReminderSettings || {};
     const targetScopes = settings.targetScopes || {};
-    const isSubscriptionsMonitored = targetScopes.employerSubscriptions !== false && targetScopes.subscriptions !== false;
-    const isEarlyAccessMonitored = targetScopes.earlyAccessPass !== false && targetScopes.earlyAccess !== false;
-    const isJobsMonitored = targetScopes.jobPackages !== false && targetScopes.jobSlots !== false && targetScopes.urgentFeaturedJobs !== false;
-    const isAdsMonitored = targetScopes.adCampaignsPlcSic !== false && targetScopes.campaigns !== false;
+    const selectedFeatureIds: string[] | null = Array.isArray(settings.targetFeatureIds) ? settings.targetFeatureIds : null;
+    const featureIsSelected = (id: string) => selectedFeatureIds === null || selectedFeatureIds.includes(id);
+    const isSubscriptionsMonitored = targetScopes.employerSubscriptions !== false && targetScopes.subscriptions !== false && featureIsSelected('candidate_premium_membership');
+    const isEarlyAccessMonitored = targetScopes.earlyAccessPass !== false && targetScopes.earlyAccess !== false && featureIsSelected('early_access');
+    const isJobsMonitored = targetScopes.jobPackages !== false && targetScopes.jobSlots !== false && targetScopes.urgentFeaturedJobs !== false &&
+      ['urgent_job_posting', 'featured_job_posting', 'pinned_job_posting', 'vip_job_posting', 'future_job_posting', 'premium_job_posting'].some(featureIsSelected);
+    const isAdsMonitored = targetScopes.adCampaignsPlcSic !== false && targetScopes.campaigns !== false && featureIsSelected('campaign_credits');
 
     // Per-channel subscription expiry reminders (In-App + Email + WhatsApp + SMS)
     const inAppEnabled = settings.inAppEnabled !== undefined ? settings.inAppEnabled === true : settings.enabled === true;
@@ -761,6 +803,14 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
         const expiry = Date.parse(String(user.subscriptionExpiresAt));
         if (!Number.isFinite(expiry) || expiry <= nowMs) continue;
         const expiryKey = new Date(expiry).toISOString();
+        const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
+        const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {
+          package_name: String(user.membershipTier || 'Premium') + ' subscription',
+          usage_percent: Math.max(0, 100 - (getRemainingSubscriptionPercent(user, nowMs) ?? 100)),
+          days_remaining: expiryDaysRemaining,
+          expiry_date: expiryKey.slice(0, 10),
+          remaining_quota: 'N/A'
+        });
         const existingTokens: Record<string, string> = { ...(user.subscriptionReminderTokens || {}) };
         let updatedTokens = false;
 
@@ -769,11 +819,10 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${inAppDays}`;
             const legacyMatch = String(user.subscriptionReminderSentFor || '') === token && inAppDays === clampDays(settings.daysBefore, 3);
             if (existingTokens.inApp !== token && !legacyMatch) {
-              const reminderMessage = `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${inAppDays} day(s). Renew before expiry to avoid interruption.`;
               await NotificationRepository.createAsync({
                 userId: String(user.id),
-                title: 'Premium Subscription Expiring Soon',
-                message: reminderMessage,
+                title: expiryCopy.subject,
+                message: expiryCopy.message,
                 type: 'warning',
                 channel: 'in-app',
                 eventId: `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${inAppDays}`,
@@ -789,8 +838,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${emailDays}`;
             if (existingTokens.email !== token) {
               if (user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
-                const msg = `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${emailDays} day(s). Renew before expiry to avoid interruption.`;
-                await sendConfiguredPremiumAlert(user, 'email', 'Your Premium Subscription Is Expiring', msg, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
+                await sendConfiguredPremiumAlert(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
                 notified += 1;
               }
               existingTokens.email = token;
@@ -802,8 +850,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${whatsappDays}`;
             if (existingTokens.whatsapp !== token) {
               if (user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts')) {
-                const msg = `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${whatsappDays} day(s). Renew before expiry to avoid interruption.`;
-                await sendConfiguredPremiumAlert(user, 'whatsapp', 'Subscription expiry reminder', msg, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
+                await sendConfiguredPremiumAlert(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
                 notified += 1;
               }
               existingTokens.whatsapp = token;
@@ -815,8 +862,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${smsDays}`;
             if (existingTokens.sms !== token) {
               if (user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-                const msg = `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${smsDays} day(s). Renew before expiry to avoid interruption.`;
-                await sendConfiguredPremiumAlert(user, 'sms', 'Subscription expiry reminder', msg, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
+                await sendConfiguredPremiumAlert(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
                 notified += 1;
               }
               existingTokens.sms = token;
@@ -841,12 +887,18 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 const token = `${expiryKey}:remaining:${threshold}`;
                 if (existingTokens[tokenKey] === token) continue;
                 if (item.optedIn && await hasActiveSubscriptionFeature(String(user.id), item.feature)) {
-                  const msg = `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`;
+                  const percentageCopy = renderMasterReminderCopy(settings, user, 'Subscription Renewal Reminder', `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`, {
+                    package_name: String(user.membershipTier || 'Premium') + ' subscription',
+                    usage_percent: Math.round(100 - remainingPercent),
+                    days_remaining: Math.max(0, Math.ceil((expiry - nowMs) / 86400000)),
+                    expiry_date: expiryKey.slice(0, 10),
+                    remaining_quota: 'N/A'
+                  });
                   const sent = await sendConfiguredPremiumAlert(
                     user,
                     item.channel,
-                    'Subscription Renewal Reminder',
-                    msg,
+                    percentageCopy.subject,
+                    percentageCopy.message,
                     `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`
                   );
                   if (sent) {
@@ -857,6 +909,92 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 }
               }
             }
+          }
+
+          // Quantity-based reminders use the same authoritative usage counters as quota enforcement.
+          // Daily and monthly limits are evaluated independently; missing counters are never guessed.
+          const quotaThresholds = Array.isArray(settings.quotaPercentTriggers)
+            ? settings.quotaPercentTriggers
+            : (Array.isArray(settings.percentTriggers) ? settings.percentTriggers : [80, 90, 100]);
+          const quotaChannels: Array<{ feature: SubscriptionFeatureId; channel: 'email' | 'whatsapp' | 'sms'; enabled: boolean; optedIn: boolean; scope: keyof typeof targetScopes }> = [
+            { feature: 'email_alerts', channel: 'email', enabled: emailEnabled, optedIn: user.emailAlertsEnabled === true, scope: 'emailPackages' },
+            { feature: 'whatsapp_alerts', channel: 'whatsapp', enabled: whatsappEnabled, optedIn: user.whatsappAlertsEnabled === true, scope: 'whatsappPackages' },
+            { feature: 'sms_alerts', channel: 'sms', enabled: smsEnabled, optedIn: user.smsAlertsEnabled === true, scope: 'smsPackages' }
+          ];
+          const quotaTokens: Record<string, string> = { ...(user.quotaUsageReminderTokens || {}) };
+          let quotaTokensChanged = false;
+          for (const snapshot of getQuotaUsageSnapshots(user, now)) {
+            const channel = quotaChannels.find(item => item.feature === snapshot.featureId);
+            if (!channel?.enabled || !channel.optedIn || targetScopes[channel.scope] === false ||
+                (Array.isArray(settings.targetFeatureIds) && !settings.targetFeatureIds.includes(snapshot.featureId)) ||
+                !await hasActiveSubscriptionFeature(String(user.id), snapshot.featureId as SubscriptionFeatureId)) continue;
+            const fallbackRepeatOffset = settings.repeatMode === 'percent'
+              ? Number(settings.repeatIntervalPercent) || 0 : 0;
+            for (const milestone of getQuotaMilestoneStages(snapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, fallbackRepeatOffset)) {
+              const threshold = milestone.threshold;
+              const dayRepeat = settings.repeatMode === 'days' && milestone.repeatOffset === 0;
+              const tokenKey = `${snapshot.featureId}:${snapshot.period}:${snapshot.periodKey}:${threshold}${dayRepeat ? ':days' : `:stage:${milestone.stage}`}`;
+              if (!reminderRepeatIsDue(quotaTokens[tokenKey], milestone.repeatOffset, settings, now)) continue;
+              const label = snapshot.featureId === 'email_alerts' ? 'Email' : snapshot.featureId === 'whatsapp_alerts' ? 'WhatsApp' : 'SMS';
+              const quotaCopy = renderMasterReminderCopy(settings, user, `${label} Package Usage Reminder`, `Your ${label} ${snapshot.period} package has used ${snapshot.used.toLocaleString('en-US')} of ${snapshot.limit.toLocaleString('en-US')} messages (${snapshot.consumedPercent}% consumed). ${snapshot.remaining.toLocaleString('en-US')} messages remain for this ${snapshot.period} period.`, {
+                package_name: `${label} ${snapshot.period} package`, usage_percent: snapshot.consumedPercent,
+                remaining_quota: snapshot.remaining, days_remaining: Math.max(0, Math.ceil((Date.parse(String(user.subscriptionExpiresAt || '')) - now.getTime()) / 86400000)),
+                expiry_date: String(user.subscriptionExpiresAt || '').slice(0, 10)
+              });
+              const eventId = `quota-usage-reminder:${String(user.id)}:${tokenKey}`;
+              const sent = await sendConfiguredPremiumAlert(user, channel.channel, quotaCopy.subject, quotaCopy.message, eventId);
+              if (sent) {
+                quotaTokens[tokenKey] = new Date().toISOString();
+                quotaTokensChanged = true;
+                notified += 1;
+              }
+            }
+          }
+          if (quotaTokensChanged) {
+            await UserRepository.updateAsync(String(user.id), { quotaUsageReminderTokens: quotaTokens });
+          }
+
+          // Paid campaign credits have their own entitlement ledger, separate from SMS/email quotas.
+          if (isAdsMonitored && targetScopes.adCampaignsPlcSic !== false &&
+              (!Array.isArray(settings.targetFeatureIds) || settings.targetFeatureIds.includes('campaign_credits')) &&
+              await hasActiveSubscriptionFeature(String(user.id), 'campaign_credits')) {
+            for (const credit of getCampaignCreditUsageSnapshots(user)) {
+              const creditSnapshot = {
+                featureId: 'campaign_credits', period: 'monthly' as const,
+                used: credit.used, limit: credit.total, remaining: credit.remaining,
+                consumedPercent: credit.consumedPercent,
+                periodKey: new Date(now).toISOString().slice(0, 7)
+              };
+              const repeatOffset = settings.repeatMode === 'percent' ? Number(settings.repeatIntervalPercent) || 0 : 0;
+              const reachedStages = getQuotaMilestoneStages(creditSnapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, repeatOffset);
+              if (!reachedStages.length) continue;
+              const channels = [
+                { channel: 'email' as const, enabled: emailEnabled, optedIn: user.emailAlertsEnabled === true },
+                { channel: 'whatsapp' as const, enabled: whatsappEnabled, optedIn: user.whatsappAlertsEnabled === true },
+                { channel: 'sms' as const, enabled: smsEnabled, optedIn: user.smsAlertsEnabled === true }
+              ];
+              for (const item of channels) {
+                if (!item.enabled || !item.optedIn) continue;
+                for (const stage of reachedStages) {
+                  const dayRepeat = settings.repeatMode === 'days' && stage.repeatOffset === 0;
+                  const tokenKey = `campaign_credits:${credit.placement}:${credit.durationHours}h:${creditSnapshot.periodKey}:${stage.threshold}${dayRepeat ? ':days' : `:stage:${stage.stage}`}:${item.channel}`;
+                  if (!reminderRepeatIsDue(quotaTokens[tokenKey], stage.repeatOffset, settings, now)) continue;
+                  const recipientCapNote = credit.recipientLimitPerCredit ? ` Each SMS campaign credit allows up to ${credit.recipientLimitPerCredit.toLocaleString('en-US')} recipients.` : '';
+                  const creditCopy = renderMasterReminderCopy(settings, user, 'Ad Campaign Credit Usage', `Your ad campaign credit package (${credit.placement}, ${credit.durationHours}h) has used ${credit.used} of ${credit.total} credits (${credit.consumedPercent}% consumed; ${stage.threshold}% milestone). ${credit.remaining} credits remain.${recipientCapNote}`, {
+                    package_name: `Ad campaign credits (${credit.placement}, ${credit.durationHours}h)`, usage_percent: credit.consumedPercent,
+                    remaining_quota: credit.remaining, days_remaining: '', expiry_date: String(user.subscriptionEntitlements?.campaign_credits?.expiresAt || '').slice(0, 10)
+                  });
+                  const sent = await sendConfiguredPremiumAlert(user, item.channel, creditCopy.subject, creditCopy.message, `campaign-credit-reminder:${String(user.id)}:${tokenKey}`);
+                  if (sent) {
+                    quotaTokens[tokenKey] = new Date().toISOString();
+                    quotaTokensChanged = true;
+                    notified += 1;
+                  }
+                }
+              }
+            }
+            if (quotaTokensChanged) await UserRepository.updateAsync(String(user.id), { quotaUsageReminderTokens: quotaTokens });
+
           }
 
           if (updatedTokens) {

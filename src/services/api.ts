@@ -576,6 +576,11 @@ export const api = {
         body: JSON.stringify(pricingData)
       });
     },
+    async simulateReminder() {
+      return safeFetchJson<any>(`${API_BASE}/pricing/reminders/simulate`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({})
+      });
+    },
     async dispatchReminder(payload: {
       scope: 'early-access' | 'all-scheduled';
       customSubject?: string;

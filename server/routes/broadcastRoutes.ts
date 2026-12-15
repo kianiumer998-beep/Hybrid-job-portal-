@@ -1,11 +1,12 @@
 import express from 'express';
-import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { AdRepository, BroadcastRepository, FeatureFlagsRepository, JobRepository, UserRepository, parseDeadlineTimestamp } from '../db/repositories';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
+import { classifyPaidJob } from '../../src/utils/adminPaidJobs';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
@@ -37,6 +38,96 @@ function matchesAudienceUser(user: any, targetAudience: string): boolean {
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
   return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
+}
+
+/**
+ * Resolves paid Ad/Job owners from their authoritative records for lifecycle campaigns.
+ * This supplements the Master Engine's entitlement records; it never writes to those records.
+ */
+async function applyProfessionalServiceLifecycle(
+  rawFilters: unknown,
+  filters: any,
+  users: any[],
+  now = Date.now()
+): Promise<any> {
+  let stored: any = {};
+  try { stored = typeof rawFilters === 'string' ? JSON.parse(rawFilters) : (rawFilters || {}); } catch { return filters; }
+  const campaign = stored?.professionalCampaign;
+  if (!campaign || !['subscription', 'renewal'].includes(String(campaign.kind || ''))) return filters;
+  const featureIds: string[] = Array.isArray(campaign.featureIds) ? campaign.featureIds.map((v: any) => String(v)) : [];
+  const scopes = campaign.targetScopes || {};
+  const wantsAds = scopes.adCampaignsPlcSic === true && featureIds.some(id => /ad|campaign/i.test(id));
+  const wantsJobs = scopes.jobPackages === true && featureIds.some(id => /job.*(post|package|slot)|(?:post|package|slot).*job/i.test(id));
+  if (!wantsAds && !wantsJobs) return filters;
+  const lifecycle = String(campaign.lifecycle || filters.featureStatus || 'active');
+  if (lifecycle === 'all') return filters;
+  const expiryDays = Math.max(1, Math.min(365, Number(campaign.masterExpiryDays) || 7));
+  const expiryLimit = now + expiryDays * 86400000;
+  const allPurchasedOwners = new Set<string>();
+  const matchingOwners = new Set<string>();
+
+  if (wantsAds) {
+    const ads = await AdRepository.getAllAsync(undefined, { includeCreativeImage: false });
+    for (const ad of ads) {
+      const ownerId = String(ad.submittedByUserId || '').trim();
+      if (!ownerId) continue;
+      const paid = ad.paymentStatus === 'Paid' || ad.paymentStatus === 'Subscription Credit' || ad.escrowStatus === 'CAPTURED';
+      if (!paid) continue;
+      allPurchasedOwners.add(ownerId);
+      const status = String(ad.status || '').toLowerCase();
+      const expiry = Date.parse(String(ad.endDate || ''));
+      const expired = status === 'expired' || (Number.isFinite(expiry) && expiry <= now);
+      const expiring = !expired && status === 'active' && Number.isFinite(expiry) && expiry > now && expiry <= expiryLimit;
+      const active = !expired && status === 'active';
+      if ((lifecycle === 'expired' && expired) || (lifecycle === 'expiring_soon' && expiring) || (lifecycle === 'active' && active)) matchingOwners.add(ownerId);
+    }
+  }
+
+  if (wantsJobs) {
+    let page = 1;
+    let totalPages = 1;
+    while (page <= totalPages && page <= 100) {
+      const result = await JobRepository.getAll({ page, limit: 1000, includeExpired: true, includeSuspended: true });
+      totalPages = Math.max(1, Number(result.totalPages) || 1);
+      for (const job of result.jobs || []) {
+        const classification = classifyPaidJob(job, now);
+        if (!classification.isPaid) continue;
+        const ownerId = String(job.submittedByUserId || '').trim();
+        if (!ownerId) continue;
+        allPurchasedOwners.add(ownerId);
+        const rawExpiry = job.expiryDate || job.deadlineDate || job.deadline || job.closingDeadline;
+        const parsedExpiry = parseDeadlineTimestamp(String(rawExpiry || ''));
+        const effectiveExpiry = parsedExpiry === null ? null : (job.expiryDate ? parsedExpiry : parsedExpiry + 86400000);
+        const expired = classification.isExpired;
+        const expiring = !expired && effectiveExpiry !== null && effectiveExpiry > now && effectiveExpiry <= expiryLimit;
+        const active = !expired;
+        if ((lifecycle === 'expired' && expired) || (lifecycle === 'expiring_soon' && expiring) || (lifecycle === 'active' && active)) matchingOwners.add(ownerId);
+      }
+      page += 1;
+    }
+  }
+
+  const userIds = new Set(users.map(person => String(person?.id || person?._id || '').trim()).filter(Boolean));
+  let lifecycleOwners: Set<string>;
+  if (lifecycle === 'never_purchased') {
+    lifecycleOwners = new Set(Array.from(userIds).filter(id => !allPurchasedOwners.has(id)));
+  } else {
+    lifecycleOwners = new Set(Array.from(matchingOwners).filter(id => userIds.has(id)));
+  }
+
+  const existingSelection = Array.isArray(filters.selectedUserIds) && filters.selectedUserIds.length
+    ? new Set(filters.selectedUserIds.map((id: any) => String(id)))
+    : null;
+  if (existingSelection) lifecycleOwners = new Set(Array.from(lifecycleOwners).filter(id => existingSelection.has(id)));
+  const selectedUserIds = lifecycleOwners.size ? Array.from(lifecycleOwners) : ['__professional_no_matching_owner__'];
+
+  // The lifecycle resolver now covers selected Ad/Job services using their actual records.
+  // Keep unrelated filters (location, profile, usage milestone) intact.
+  const next = { ...filters, selectedUserIds };
+  delete next.paidFeatureIds;
+  delete next.featureStatus;
+  delete next.featureExpiryWithinDays;
+  return next;
 }
 
 // GET /api/broadcasts/channel-readiness - Check flags + encrypted provider gateway configuration

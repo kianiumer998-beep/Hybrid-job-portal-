@@ -48,6 +48,7 @@ async function applyProfessionalServiceLifecycle(
   rawFilters: unknown,
   filters: any,
   users: any[],
+  subscribers: any[] = [],
   now = Date.now()
 ): Promise<any> {
   let stored: any = {};
@@ -131,10 +132,32 @@ async function applyProfessionalServiceLifecycle(
     : null;
   if (existingSelection) lifecycleOwners = new Set(Array.from(lifecycleOwners).filter(id => existingSelection.has(id)));
   const selectedUserIds = lifecycleOwners.size ? Array.from(lifecycleOwners) : ['__professional_no_matching_owner__'];
+  const selectedUserSet = new Set(selectedUserIds.filter((id: string) => id !== '__professional_no_matching_owner__'));
+  const ownerContacts = new Set<string>();
+  for (const user of users) {
+    const id = String(user?.id || user?._id || '').trim();
+    if (!selectedUserSet.has(id)) continue;
+    const email = String(user?.email || '').trim().toLowerCase();
+    const phone = String(user?.phone || user?.phoneNumber || '').replace(/\\D/g, '');
+    if (email) ownerContacts.add('email:' + email);
+    if (phone) ownerContacts.add('phone:' + phone);
+  }
+  const subscriberMatches = subscribers.filter(subscriber => {
+    const id = String(subscriber?.id || subscriber?._id || '').trim();
+    const email = String(subscriber?.email || '').trim().toLowerCase();
+    const phone = String(subscriber?.phone || subscriber?.phoneNumber || '').replace(/\\D/g, '');
+    return (id && selectedUserSet.has(id)) || (email && ownerContacts.has('email:' + email)) || (phone && ownerContacts.has('phone:' + phone));
+  }).map(subscriber => String(subscriber?.id || subscriber?._id || '').trim()).filter(Boolean);
+  const existingSubscriberSelection = Array.isArray(filters.selectedSubscriberIds) && filters.selectedSubscriberIds.length
+    ? new Set(filters.selectedSubscriberIds.map((id: any) => String(id)))
+    : null;
+  const selectedSubscriberIds = subscriberMatches.length
+    ? subscriberMatches.filter(id => !existingSubscriberSelection || existingSubscriberSelection.has(id))
+    : ['__professional_no_matching_owner__'];
 
   // The lifecycle resolver covers selected Ad/Job services using authoritative records,
   // while other selected entitlements continue to use the existing policy.
-  const next: any = { ...filters, selectedUserIds };
+  const next: any = { ...filters, selectedUserIds, selectedSubscriberIds };
   if (entitlementFeatureIds.length) next.paidFeatureIds = entitlementFeatureIds;
   else {
     delete next.paidFeatureIds;
@@ -193,7 +216,7 @@ async function resolveDynamicGroup(group: any) {
   const targetAudience = Array.isArray(group.targetAudiences) && group.targetAudiences.length
     ? '@professional:' + group.targetAudiences.join('|')
     : String(group.targetAudience || 'All Users');
-  filters = await applyProfessionalServiceLifecycle(group.filters, filters, users);
+  filters = await applyProfessionalServiceLifecycle(group.filters, filters, users, subscribers);
   const userMatches = users.filter((person: any) =>
     matchesBroadcastTargetAudience(person, targetAudience, 'user') &&
     matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')
@@ -287,7 +310,7 @@ broadcastRouter.post('/professional/preview', requireAdminPermission('settings.m
     const target = requested.length ? '@professional:' + requested.join('|') : '@professional:none';
     let filters = parseBroadcastAudienceFilters(req.body?.filters);
     const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
-    filters = await applyProfessionalServiceLifecycle(req.body?.filters, filters, users);
+    filters = await applyProfessionalServiceLifecycle(req.body?.filters, filters, users, subscribers);
     const matched = [
       ...users.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'user') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')),
       ...subscribers.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'subscriber') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber'))
@@ -552,7 +575,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     // Resolve audience people map keyed by subscriber/user ID
     let audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
-    audienceFilters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, audienceFilters, allUsers);
+    audienceFilters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, audienceFilters, allUsers, allSubscribers);
     let effectiveTargetAudience = campaign.targetAudience;
     try {
       const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));

@@ -445,6 +445,12 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     // Resolve audience people map keyed by subscriber/user ID
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    let effectiveTargetAudience = campaign.targetAudience;
+    try {
+      const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));
+      const storedAudiences = storedFilters?.professionalCampaign?.targetAudiences;
+      if (Array.isArray(storedAudiences)) effectiveTargetAudience = storedAudiences.length ? '@professional:' + storedAudiences.join('|') : '@professional:none';
+    } catch { /* Legacy campaign filters retain their stored targetAudience. */ }
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
@@ -494,13 +500,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters, Date.now(), 'user')) {
+      if (matchesAudienceUser(u, effectiveTargetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters, Date.now(), 'user')) {
         audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters, Date.now(), 'subscriber')) {
+      if (matchesAudienceSubscriber(s, effectiveTargetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters, Date.now(), 'subscriber')) {
         audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }

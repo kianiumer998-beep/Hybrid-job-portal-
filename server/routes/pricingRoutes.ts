@@ -206,6 +206,41 @@ pricingRouter.post('/cv-ai/generate', requireAuth, async (req: any, res) => {
 });
 
 // 4. Update Dynamic Pricing Configuration (Admin Only)
+pricingRouter.put('/expiry-percent-reminders', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const current = await PricingRepository.get();
+    const allowed = [20, 30];
+    const normalize = (value: unknown) => Array.isArray(value) ? Array.from(new Set(value.map(Number).filter(item => allowed.includes(item)))).sort((a, b) => b - a) : [];
+    const updated = await PricingRepository.update({
+      subscriptionReminderSettings: {
+        ...(current.subscriptionReminderSettings || {}),
+        smsPercentRemaining: normalize(req.body?.sms),
+        emailPercentRemaining: normalize(req.body?.email),
+        whatsappPercentRemaining: normalize(req.body?.whatsapp)
+      }
+    });
+    return res.json({ success: true, subscriptionReminderSettings: updated.subscriptionReminderSettings });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not update expiry percentage reminders.' });
+  }
+});
+
+pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const current = await PricingRepository.get();
+    const enabled = req.body?.autoSendOnNewLiveJob === true;
+    const updated = await PricingRepository.update({
+      smsJobBroadcastSettings: {
+        ...(current.smsJobBroadcastSettings || {}),
+        autoSendOnNewLiveJob: enabled
+      }
+    });
+    return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not update automatic SMS job broadcast settings.' });
+  }
+});
+
 pricingRouter.put('/', requireAdminPermission('finance.manage'), async (req, res) => {
   try {
     const updated = await PricingRepository.update(req.body);

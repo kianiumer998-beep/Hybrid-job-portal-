@@ -19,7 +19,7 @@ import { JobVisibilityRepository } from '../db/repositories/JobVisibilityReposit
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, getEarlyAccessLandingConfig, getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
 import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlements';
-import { dispatchPremiumInstantJobAlerts } from '../services/premiumJobAlertService';
+import { dispatchAllSmsPackageJobAlert, dispatchPremiumInstantJobAlerts } from '../services/premiumJobAlertService';
 import { maybeNotifyEarlyAccessUnlock } from '../services/subscriptionReminderScheduler';
 import { evaluateApplyAccess } from '../services/applyAccessPolicy';
 import { matchesPaidJobCategory, matchesPendingPaymentState } from '../../src/utils/adminPaidJobs';
@@ -840,6 +840,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
       } catch (notificationError) { console.error(`[Job Approval Notification] Failed to notify submitter for ${approved.id}:`, notificationError); }
     }
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
+    try { await dispatchAllSmsPackageJobAlert(approved); } catch (alertError: any) { console.error('[All SMS Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     try { await maybeNotifyEarlyAccessUnlock(approved); } catch (eaErr: any) { console.error('[Early Access Alert] Single approval dispatch failed:', eaErr?.message || eaErr); }
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: (req as any).user?.name || 'Administrator',
@@ -1236,6 +1237,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
         if (updatedApproved) result.approvedJobs[idx] = updatedApproved;
       }
       try { await dispatchPremiumInstantJobAlerts(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[Premium Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
+      try { await dispatchAllSmsPackageJobAlert(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[All SMS Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
       try { await maybeNotifyEarlyAccessUnlock(result.approvedJobs[idx]); } catch (eaErr: any) { console.error('[Early Access Alert] Bulk approval dispatch failed:', eaErr?.message || eaErr); }
     }
     const combinedErrors = [...unresolvedErrors, ...result.errors];
@@ -3199,6 +3201,13 @@ jobRouter.post('/', async (req, res) => {
           }
         }
       }
+    }
+
+    if (savedJob?.status === 'Approved') {
+      try { await dispatchPremiumInstantJobAlerts(savedJob); }
+      catch (alertError: any) { console.error('[Premium Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
+      try { await dispatchAllSmsPackageJobAlert(savedJob); }
+      catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
     }
 
     res.status(201).json({

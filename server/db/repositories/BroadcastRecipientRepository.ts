@@ -1,5 +1,6 @@
 import { Collection } from 'mongodb';
 import * as crypto from 'crypto';
+import { decryptSensitiveSmsPayload, encryptSensitiveSmsPayload } from '../../services/phoneOtpSecurity';
 import { getMongoDb, isMongoConfigured } from '../mongodb';
 
 export type BroadcastRecipientStatus =
@@ -18,6 +19,7 @@ export interface BroadcastRecipientRecord {
   channel: 'Email' | 'WhatsApp' | 'SMS';
   status: BroadcastRecipientStatus;
   contactMask?: string;
+  customContactEncrypted?: { iv: string; tag: string; ciphertext: string };
   providerMessageId?: string;
   failureReason?: string;
   attempts: number;
@@ -49,7 +51,7 @@ export const BroadcastRecipientRepository = {
 
   async prepare(
     campaignId: string,
-    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }>
+    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean }; customContactEncrypted?: BroadcastRecipientRecord['customContactEncrypted'] }>
   ) {
     const id = safeText(campaignId, 160);
     if (!id) throw new Error('Campaign ID is required.');
@@ -61,11 +63,27 @@ export const BroadcastRecipientRepository = {
       const subscriberId = safeText(recipient?.subscriberId, 160);
       const channel = recipient?.channel;
       if (!subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(channel)) continue;
+      let customContactEncrypted: BroadcastRecipientRecord['customContactEncrypted'];
+      if (recipient.customContact) {
+        const phone = safeText(recipient.customContact.phone, 40);
+        const email = safeText(recipient.customContact.email, 254);
+        if (recipient.customContact.consentConfirmed !== true || (!phone && !email)) {
+          throw new Error('Manual contacts require a valid phone/email and explicit opt-in confirmation.');
+        }
+        if (channel === 'SMS' || channel === 'WhatsApp') {
+          if (!/^\+?[0-9]{8,15}$/.test(phone.replace(/[\s()-]/g, ''))) throw new Error('Manual SMS/WhatsApp contacts must use an international phone number.');
+        }
+        if (channel === 'Email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Manual Email contacts must use a valid email address.');
+        const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
+        if (secret.length < 32) throw new Error('Manual contact encryption is unavailable: configure a 32-character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.');
+        customContactEncrypted = encryptSensitiveSmsPayload(JSON.stringify({ phone, email, consentConfirmed: true }), secret);
+      }
       unique.set(subscriberId + ':' + channel, {
         subscriberId,
         recipientName: safeText(recipient.recipientName, 120) || undefined,
         channel,
-        contactMask: safeText(recipient.contactMask, 80)
+        contactMask: safeText(recipient.contactMask, 80),
+        ...(customContactEncrypted ? { customContactEncrypted } : {})
       });
     }
     const docs = Array.from(unique.values()).map((r) => ({
@@ -76,6 +94,7 @@ export const BroadcastRecipientRepository = {
       channel: r.channel,
       status: 'WaitingForProvider' as const,
       contactMask: r.contactMask,
+      ...(r.customContactEncrypted ? { customContactEncrypted: r.customContactEncrypted } : {}),
       attempts: 0,
       createdAt: now,
       updatedAt: now
@@ -106,7 +125,7 @@ export const BroadcastRecipientRepository = {
       collection.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((safePage - 1) * safeSize).limit(safeSize).toArray(),
       collection.countDocuments(filter)
     ]);
-    return { items: items.map(({ _id, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
+    return { items: items.map(({ _id, customContactEncrypted, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
   async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500): Promise<BroadcastRecipientRecord[]> {
@@ -121,6 +140,28 @@ export const BroadcastRecipientRepository = {
       .limit(safeLimit)
       .toArray();
     return items.map(({ _id, ...item }: any) => item as BroadcastRecipientRecord);
+  },
+
+  async resolveRecipientPerson(row: BroadcastRecipientRecord, fallback?: any): Promise<any | null> {
+    if (!row?.customContactEncrypted) return fallback || null;
+    try {
+      const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
+      const decoded = JSON.parse(decryptSensitiveSmsPayload(row.customContactEncrypted, secret));
+      if (decoded?.consentConfirmed !== true) return null;
+      return {
+        id: row.subscriberId,
+        name: String(row.recipientName || 'Manual recipient'),
+        phone: String(decoded.phone || ''),
+        email: String(decoded.email || ''),
+        smsAlertsEnabled: true,
+        smsEnabled: true,
+        broadcastConsentConfirmed: true,
+        customContact: true
+      };
+    } catch (error: any) {
+      console.error('[Broadcast] Could not decrypt manual recipient contact:', error?.message || error);
+      return null;
+    }
   },
 
   async listWaitingForDispatch(campaignId: string, limit = 500): Promise<BroadcastRecipientRecord[]> {

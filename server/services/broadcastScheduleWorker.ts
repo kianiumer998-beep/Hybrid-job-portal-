@@ -6,28 +6,14 @@ import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipi
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
+import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
 let tickRunning = false;
 
 function matchesTarget(person: any, target: string, subscriber = false): boolean {
-  if (subscriber) {
-    if (target === 'Subscribed Members') return person?.status === 'Active' || person?.status === 'Expiring Soon';
-    if (target === 'All Users') return true;
-    if (target === 'Unpaid / Expired Users') return person?.status === 'Expired' || person?.status === 'Pending';
-    return false;
-  }
-  const role = String(person?.role || '').toLowerCase();
-  switch (target) {
-    case 'Job Seekers Only': return !role.includes('employer') && !person?.companyName;
-    case 'Employers / Posters': return role.includes('employer') || Boolean(person?.companyName);
-    case 'Unpaid / Expired Users': return person?.plan === 'Free' || person?.membershipStatus === 'Expired';
-    case 'Government Job Seekers': return Array.isArray(person?.skills) && person.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
-    case 'Overseas / Gulf Candidates': return Boolean(person?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(person.address));
-    case 'Subscribed Members': return false;
-    default: return true;
-  }
+  return matchesBroadcastTargetAudience(person, target, subscriber ? 'subscriber' : 'user');
 }
 
 function maskContact(value: string, channel: 'Email' | 'WhatsApp' | 'SMS'): string {
@@ -80,15 +66,15 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     }
   };
   for (const user of users) {
-    if (matchesTarget(user, campaign.targetAudience) && matchesBroadcastAudienceFilters(user, filters)) addPerson(user);
+    if (matchesTarget(user, campaign.targetAudience) && matchesBroadcastAudienceFilters(user, filters, Date.now(), 'user')) addPerson(user);
   }
   for (const subscriber of subscribers) {
-    if (matchesTarget(subscriber, campaign.targetAudience, true) && matchesBroadcastAudienceFilters(subscriber, filters)) addPerson(subscriber);
+    if (matchesTarget(subscriber, campaign.targetAudience, true) && matchesBroadcastAudienceFilters(subscriber, filters, Date.now(), 'subscriber')) addPerson(subscriber);
   }
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);
   for (const row of rows) {
-    const person = personById.get(row.subscriberId);
+    const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
     let result: any;
     if (!person) {
       result = { ok: false, provider: 'directory', error: 'Recipient record is no longer available.' };
@@ -96,8 +82,12 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
       result = { ok: false, provider: 'consent', error: 'SMS recipient has not opted in.' };
     } else {
       const name = String(person.name || row.recipientName || 'Candidate');
-      const subject = String(campaign.subject || campaign.title).replace(/\\{\\{\\s*candidate_name\\s*\\}\\}/gi, name);
-      const message = String(campaign.messageBody || '').replace(/\\{\\{\\s*candidate_name\\s*\\}\\}/gi, name);
+      const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+      const subject = String(campaign.subject || campaign.title).replace(/\{\{\s*candidate_name\s*\}\}/gi, name);
+      const message = String(campaign.messageBody || '')
+        .replace(/\{\{\s*candidate_name\s*\}\}/gi, name)
+        .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
+
       result = await deliverChannelMessageWithDetails(
         person, row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms',
         subject, message,

@@ -559,6 +559,16 @@ export const api = {
         body: JSON.stringify(options)
       });
     },
+    async updateExpiryPercentReminders(data: { sms: number[]; email: number[]; whatsapp: number[] }) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/expiry-percent-reminders`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async updateSmsJobBroadcastSettings(autoSendOnNewLiveJob: boolean) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ autoSendOnNewLiveJob })
+      });
+    },
     async update(pricingData: any) {
       return safeFetchJson(`${API_BASE}/pricing`, {
         method: 'PUT',
@@ -851,6 +861,40 @@ export const api = {
         }
       );
     },
+    async getTemplates() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates`, { headers: getAuthHeader() });
+    },
+    async createTemplate(data: { name: string; channel: string; audience: string; subject: string; body: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async updateTemplate(templateId: string, data: { name: string; channel: string; audience: string; subject: string; body: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates/${encodeURIComponent(templateId)}`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async deleteTemplate(templateId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/templates/${encodeURIComponent(templateId)}`, {
+        method: 'DELETE', headers: getAuthHeader()
+      });
+    },
+    async getAudienceGroups() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { headers: getAuthHeader() });
+    },
+    async createAudienceGroup(data: { name: string; targetAudience: string; filters: Record<string, any> }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async previewAudienceGroup(groupId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}/preview`, { headers: getAuthHeader() });
+    },
+    async deleteAudienceGroup(groupId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}`, {
+        method: 'DELETE', headers: getAuthHeader()
+      });
+    },
     async getSchedules() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/schedules`, { headers: getAuthHeader() });
     },
@@ -880,7 +924,7 @@ export const api = {
         message?: string;
       }>(`${API_BASE}/broadcasts/channel-readiness`, { headers: getAuthHeader() });
     },
-    async prepareRecipients(campaignId: string, recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }>) {
+    async prepareRecipients(campaignId: string, recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean } }>) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/prepare-recipients`, {
         method: 'POST',
         headers: getAuthHeader(),

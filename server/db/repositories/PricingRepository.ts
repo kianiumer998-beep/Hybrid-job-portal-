@@ -32,6 +32,14 @@ import {
 import { getMongoDb, isMongoConfigured, withMongoTimeout } from '../mongodb';
 import { normalizeSubscriptionFeatureCatalog, resolveEffectiveFeatureConfig, SUBSCRIPTION_FEATURES } from '../../services/subscriptionEntitlements';
 
+const ALLOWED_REMINDER_PERCENTAGES = [10, 20, 30, 50, 70, 75, 80, 90];
+function normalizeReminderPercentages(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(new Set(value.map(Number).filter((item: number) =>
+    Number.isInteger(item) && ALLOWED_REMINDER_PERCENTAGES.includes(item)
+  ))).sort((a, b) => b - a).slice(0, 6);
+}
+
 export interface JobPriceCalculationRequest {
   jobPlan?: 'Standard' | 'Urgent' | 'Featured' | 'Top' | 'Future' | 'VIP Bundle' | string;
   priorityTier?: 'standard' | 'urgent' | 'featured' | 'featured_top' | 'future_job' | 'vip_bundle' | string;
@@ -199,6 +207,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
+    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -209,7 +218,10 @@ function buildAuthoritativeDefaults(): any {
       whatsappEnabled: false,
       whatsappDaysBefore: 3,
       smsEnabled: false,
-      smsDaysBefore: 3
+      smsDaysBefore: 3,
+      emailPercentRemaining: [],
+      whatsappPercentRemaining: [],
+      smsPercentRemaining: []
     },
     earlyAccess: {
       enabled: false,
@@ -607,6 +619,11 @@ function deepMergePricing(base: any, incoming: any): any {
           : String(base.earlyAccess?.reminderSettings?.customMessage || '').slice(0, 400)
       }
     },
+    smsJobBroadcastSettings: {
+      ...(base.smsJobBroadcastSettings || {}),
+      ...(src.smsJobBroadcastSettings || {}),
+      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true
+    },
     subscriptionReminderSettings: {
       ...(base.subscriptionReminderSettings || {}),
       ...(src.subscriptionReminderSettings || {}),
@@ -649,7 +666,10 @@ function deepMergePricing(base: any, incoming: any): any {
         ? Math.min(30, Math.max(1, Number(src.subscriptionReminderSettings.smsDaysBefore)))
         : (Number.isInteger(Number(base.subscriptionReminderSettings?.smsDaysBefore))
           ? Math.min(30, Math.max(1, Number(base.subscriptionReminderSettings.smsDaysBefore)))
-          : Number(src.subscriptionReminderSettings?.daysBefore ?? base.subscriptionReminderSettings?.daysBefore ?? 3))
+          : Number(src.subscriptionReminderSettings?.daysBefore ?? base.subscriptionReminderSettings?.daysBefore ?? 3)),
+      emailPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.emailPercentRemaining ?? base.subscriptionReminderSettings?.emailPercentRemaining),
+      whatsappPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.whatsappPercentRemaining ?? base.subscriptionReminderSettings?.whatsappPercentRemaining),
+      smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining)
     },
     adPricingConfig: {
       ...(base.adPricingConfig || {}),

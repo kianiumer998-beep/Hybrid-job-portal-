@@ -1,9 +1,12 @@
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
-import { sendConfiguredPremiumAlert } from './communicationDeliveryService';
+import { hasActiveSmsAlertPackageConsent, hasSmsBroadcastConsent } from './smsConsentPolicy';
+import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './communicationDeliveryService';
+import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
+
 
 function normalizeAlertValues(value: unknown): string[] {
   const values = Array.isArray(value) ? value : value == null ? [] : [value];
@@ -66,7 +69,7 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   if (!job?.id || job?.status !== 'Approved') return { matchedUsers: 0, deliveredChannels: 0 };
   let matchedUsers = 0;
   let deliveredChannels = 0;
-  const [users, channelFlags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
+  const [users, channelFlags, pricing] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags(), PricingRepository.get()]);
   const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = [
     'A new job matching your saved alert is now available.',
@@ -99,13 +102,105 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
         if (await sendConfiguredPremiumAlert(user, 'whatsapp', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':whatsapp')) deliveredChannels += 1;
       }
       if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-        if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
+        // When general SMS Alert package broadcasting is ON, the all-live-jobs sender
+        // handles this account too; avoid a second personalized SMS for the same job.
+        if (pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob !== true) {
+          if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
+        }
       }
     } catch (error: any) {
       console.error('[Premium Job Alerts] Delivery failed for user:', user.id, error?.message || error);
     }
   }
+
   return { matchedUsers, deliveredChannels };
+}
+
+/**
+ * General SMS Alert package broadcast: sends every newly-live job to every
+ * active SMS Alert package holder, without applying saved job-category preferences.
+ * This is separately admin-controlled and OFF by default.
+ */
+export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligible: number; queuedOrSent: number; failed: number; skipped: boolean }> {
+  if (!job?.id || job?.status !== 'Approved') return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
+  const [pricing, channelFlags] = await Promise.all([
+    PricingRepository.get(),
+    FeatureFlagsRepository.getFlags()
+  ]);
+  if (pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob !== true || channelFlags.enableSmsAlerts !== true) {
+    return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
+  }
+  const [users, subscribers] = await Promise.all([
+    UserRepository.getAllAsync().catch((error: any) => {
+      console.error('[All SMS Job Alerts] Could not load portal accounts:', error?.message || error);
+      return [];
+    }),
+    SubscriberRepository.getAllSubscribers().catch((error: any) => {
+      console.error('[All SMS Job Alerts] Could not load SMS package subscribers:', error?.message || error);
+      return [];
+    })
+  ]);
+
+  const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  const message = [
+    'New job is now live on Hybrid Job Portal.',
+    'Job: ' + String(job.title || 'New Job'),
+    'Company: ' + String(job.company || 'Not specified'),
+    'Location: ' + String(job.city || job.location || 'Pakistan'),
+    'Apply / details: ' + jobUrl
+  ].join('\n');
+  let eligible = 0;
+  let queuedOrSent = 0;
+  let failed = 0;
+  const processedPhoneKeys = new Set<string>();
+  const phoneKey = (value: unknown) => {
+    let digits = String(value || '').replace(/[^0-9]/g, '');
+    if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
+    else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
+    return digits;
+  };
+
+  for (const user of users || []) {
+    if (!user?.id || user.role === 'Admin' || user.role === 'Super Admin' || !hasSmsBroadcastConsent(user)) continue;
+    const key = phoneKey(user.phone || user.phoneNumber);
+    if (!key || processedPhoneKeys.has(key)) continue;
+    if (!await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) continue;
+    processedPhoneKeys.add(key);
+    eligible += 1;
+    try {
+      const result = await sendConfiguredPremiumAlert(
+        user, 'sms', 'New Job Alert', message,
+        'all-sms-package-job-alert:' + String(job.id) + ':' + String(user.id)
+      );
+      if (result) queuedOrSent += 1;
+      else failed += 1;
+    } catch (error: any) {
+      failed += 1;
+      console.error('[All SMS Job Alerts] User delivery failed:', user.id, error?.message || error);
+    }
+  }
+
+  const nowMs = Date.now();
+  for (const subscriber of subscribers || []) {
+    if (!subscriber?.id || !hasActiveSmsAlertPackageConsent(subscriber, nowMs)) continue;
+    const key = phoneKey(subscriber.phone);
+    if (!key || processedPhoneKeys.has(key)) continue;
+    processedPhoneKeys.add(key);
+    eligible += 1;
+    try {
+      const result = await deliverChannelMessageWithDetails(
+        subscriber, 'sms', 'New Job Alert', message,
+        'all-sms-package-job-alert:' + String(job.id) + ':' + String(subscriber.id)
+      );
+      if (result.ok || result.queued) queuedOrSent += 1;
+      else failed += 1;
+    } catch (error: any) {
+      failed += 1;
+      console.error('[All SMS Job Alerts] Subscriber delivery failed:', subscriber.id, error?.message || error);
+    }
+  }
+
+  return { eligible, queuedOrSent, failed, skipped: false };
 }
 
 export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<number> {

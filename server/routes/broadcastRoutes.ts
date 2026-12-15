@@ -1,11 +1,13 @@
 import express from 'express';
 import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
+import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
-import { matchesSubscribedMemberAudience } from '../services/subscribedMemberAudiencePolicy';
+import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
@@ -30,34 +32,11 @@ function maskPhone(phone: string): string {
 }
 
 function matchesAudienceUser(user: any, targetAudience: string): boolean {
-  const role = String(user?.role || '').toLowerCase();
-  switch (targetAudience) {
-    case 'Job Seekers Only':
-      return !role.includes('employer') && !user?.companyName;
-    case 'Employers / Posters':
-      return role.includes('employer') || Boolean(user?.companyName);
-    case 'Unpaid / Expired Users':
-      return user?.plan === 'Free' || user?.membershipStatus === 'Expired';
-    case 'Government Job Seekers':
-      return Array.isArray(user?.skills) && user.skills.some((s: any) => /govt|bps/i.test(String(s || '')));
-    case 'Overseas / Gulf Candidates':
-      return Boolean(user?.address) && /gulf|dubai|uk|saudi|uae/i.test(String(user.address));
-    case 'Subscribed Members':
-      return matchesSubscribedMemberAudience(user, 'user');
-    default:
-      return true;
-  }
+  return matchesBroadcastTargetAudience(user, targetAudience, 'user');
 }
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
-  if (targetAudience === 'Subscribed Members') {
-    return matchesSubscribedMemberAudience(sub, 'subscriber');
-  }
-  if (targetAudience === 'All Users') return true;
-  if (targetAudience === 'Unpaid / Expired Users') {
-    return sub?.status === 'Expired' || sub?.status === 'Pending';
-  }
-  return false;
+  return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
 }
 
 // GET /api/broadcasts/channel-readiness - Check flags + encrypted provider gateway configuration
@@ -70,6 +49,101 @@ broadcastRouter.get('/channel-readiness', requireAdminPermission('settings.manag
     res.json({ success: true, flags, channels });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Failed to check channel readiness' });
+  }
+});
+
+// Admin-managed reusable message templates.
+broadcastRouter.get('/templates', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { return res.json({ success: true, templates: await BroadcastTemplateRepository.list() }); }
+  catch (error: any) { return res.status(500).json({ success: false, message: error?.message || 'Could not load templates.' }); }
+});
+
+broadcastRouter.post('/templates', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { return res.status(201).json({ success: true, template: await BroadcastTemplateRepository.create(req.body || {}) }); }
+  catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not save template.' }); }
+});
+
+broadcastRouter.put('/templates/:templateId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const template = await BroadcastTemplateRepository.update(String(req.params.templateId || ''), req.body || {});
+    return template ? res.json({ success: true, template }) : res.status(404).json({ success: false, message: 'Template not found.' });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not update template.' }); }
+});
+
+broadcastRouter.delete('/templates/:templateId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const deleted = await BroadcastTemplateRepository.delete(String(req.params.templateId || ''));
+    return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Template not found.' });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not delete template.' }); }
+});
+
+// Dynamic audience groups: membership is recalculated from current account/entitlement data on every preview.
+async function resolveDynamicGroup(group: any) {
+  const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
+  const filters = parseBroadcastAudienceFilters(group.filters);
+  const userMatches = users.filter((person: any) =>
+    matchesBroadcastTargetAudience(person, group.targetAudience, 'user') &&
+    matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')
+  );
+  const subscriberMatches = subscribers.filter((person: any) =>
+    matchesBroadcastTargetAudience(person, group.targetAudience, 'subscriber') &&
+    matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber')
+  );
+  return {
+    estimatedRecipients: userMatches.length + subscriberMatches.length,
+    users: userMatches.length,
+    subscribers: subscriberMatches.length,
+    evaluatedAt: new Date().toISOString()
+  };
+}
+
+broadcastRouter.get('/groups', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const groups = await BroadcastAudienceGroupRepository.list();
+    const items = await Promise.all(groups.map(async group => ({ ...group, ...(await resolveDynamicGroup(group)) })));
+    return res.json({ success: true, groups: items });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load audience groups.' });
+  }
+});
+
+broadcastRouter.post('/groups', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = await BroadcastAudienceGroupRepository.create({
+      name: req.body?.name,
+      targetAudience: req.body?.targetAudience,
+      filters: req.body?.filters
+    });
+    return res.status(201).json({ success: true, group, ...(await resolveDynamicGroup(group)) });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not save dynamic audience group.' });
+  }
+});
+
+broadcastRouter.get('/groups/:groupId/preview', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = (await BroadcastAudienceGroupRepository.list()).find(item => item.id === String(req.params.groupId || ''));
+    if (!group) return res.status(404).json({ success: false, message: 'Audience group not found.' });
+    return res.json({ success: true, group, ...(await resolveDynamicGroup(group)) });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not preview audience group.' });
+  }
+});
+
+broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const deleted = await BroadcastAudienceGroupRepository.delete(String(req.params.groupId || ''));
+    return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Audience group not found.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' });
   }
 });
 
@@ -236,7 +310,7 @@ broadcastRouter.post('/:campaignId/prepare-recipients', requireAdminPermission('
       flags.enableSmsAlerts === true
     );
     const incoming = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
-    const clean = incoming.filter((r: any) => r && typeof r.subscriberId === 'string' && allowedChannels.includes(r.channel) && enabledChannels.includes(r.channel));
+    const clean = incoming.filter((r: any) => r && typeof r.subscriberId === 'string' && allowedChannels.includes(r.channel) && enabledChannels.includes(r.channel) && (!r.customContact || r.customContact.consentConfirmed === true));
     const result = await BroadcastRecipientRepository.prepare(campaign.id, clean);
     res.status(201).json({ success: true, ...result, enabledChannels, message: 'Recipients prepared. Ready for live provider dispatch.' });
   } catch (err: any) {
@@ -349,13 +423,13 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters)) {
+      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters, Date.now(), 'user')) {
         audienceDiagnostics.audienceMatched++;
         addPerson(u);
       }
     }
     for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters)) {
+      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters, Date.now(), 'subscriber')) {
         audienceDiagnostics.audienceMatched++;
         addPerson(s);
       }
@@ -376,12 +450,14 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let queuedCount = 0;
 
     for (const row of channelQueue) {
-      const person = personById.get(row.subscriberId);
+      const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+      const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
       const personalizedBody = String(campaign.messageBody || '')
-        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
+        .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
 
       let result;
       if (!person) {

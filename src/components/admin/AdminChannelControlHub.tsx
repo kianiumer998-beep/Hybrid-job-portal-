@@ -284,7 +284,10 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
       whatsappEnabled: raw.whatsappEnabled === true,
       whatsappDaysBefore: Number.isInteger(Number(raw.whatsappDaysBefore)) ? Number(raw.whatsappDaysBefore) : baseDays,
       smsEnabled: raw.smsEnabled === true,
-      smsDaysBefore: Number.isInteger(Number(raw.smsDaysBefore)) ? Number(raw.smsDaysBefore) : baseDays
+      smsDaysBefore: Number.isInteger(Number(raw.smsDaysBefore)) ? Number(raw.smsDaysBefore) : baseDays,
+      emailPercentRemaining: Array.isArray(raw.emailPercentRemaining) ? raw.emailPercentRemaining : [],
+      whatsappPercentRemaining: Array.isArray(raw.whatsappPercentRemaining) ? raw.whatsappPercentRemaining : [],
+      smsPercentRemaining: Array.isArray(raw.smsPercentRemaining) ? raw.smsPercentRemaining : []
     };
   }, [pricing]);
 
@@ -848,6 +851,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const channelLabelCaps = singleChannelKey === 'whatsapp' ? 'WhatsApp' : singleChannelKey === 'email' ? 'Email' : 'SMS';
   const channelReminderKey = singleChannelKey === 'whatsapp' ? 'whatsappEnabled' : singleChannelKey === 'email' ? 'emailEnabled' : 'smsEnabled';
   const channelReminderDaysKey = singleChannelKey === 'whatsapp' ? 'whatsappDaysBefore' : singleChannelKey === 'email' ? 'emailDaysBefore' : 'smsDaysBefore';
+  const channelReminderPercentKey = singleChannelKey === 'whatsapp' ? 'whatsappPercentRemaining' : singleChannelKey === 'email' ? 'emailPercentRemaining' : 'smsPercentRemaining';
 
   return (
     <section className="space-y-3 text-white">
@@ -1264,6 +1268,35 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                       />
                       <span className="text-[10px] text-slate-400">d</span>
                     </div>
+                  </div>
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                    <div className="text-[10px] font-bold text-slate-300">Additional reminders when subscription time remaining reaches:</div>
+                    <div className="flex flex-wrap gap-3">
+                      {[30, 20].map(percent => {
+                        const selected = Array.isArray((reminderSettings as any)[channelReminderPercentKey]) && (reminderSettings as any)[channelReminderPercentKey].includes(percent);
+                        return (
+                          <label key={percent} className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                            <input
+                              type="checkbox"
+                              disabled={!canManagePricing || !(reminderSettings as any)[channelReminderKey]}
+                              checked={selected}
+                              onChange={(e) => setPricing((prev: any) => ({
+                                ...prev,
+                                subscriptionReminderSettings: {
+                                  ...reminderSettings,
+                                  [channelReminderPercentKey]: e.target.checked
+                                    ? [...((reminderSettings as any)[channelReminderPercentKey] || []), percent]
+                                    : ((reminderSettings as any)[channelReminderPercentKey] || []).filter((value: number) => value !== percent)
+                                }
+                              }))}
+                              className="accent-emerald-400"
+                            />
+                            {percent}% remaining
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[9px] text-slate-500">Requires a recorded subscription activation date. Each selected stage sends once per expiry cycle.</p>
                   </div>
                 </div>
               </div>

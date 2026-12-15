@@ -119,6 +119,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     if (!recipientCampaignId && campaignList.length > 0) setRecipientCampaignId(campaignList[0].id);
   }, [campaignList, recipientCampaignId]);
 
+  useEffect(() => { void handleLoadAudienceGroups(); }, []);
+  useEffect(() => { void loadAutoSmsJobBroadcast(); }, []);
+
   useEffect(() => {
     api.broadcasts.getChannelReadiness()
       .then((res) => {
@@ -135,6 +138,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (firstSchedulable) setScheduleCampaignId(firstSchedulable.id);
     }
   }, [campaignList, scheduleCampaignId]);
+
+  useEffect(() => {
+    if (activeTab === 'templates') void loadSavedTemplates();
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'schedule') return;
@@ -240,18 +247,202 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
+  const [selectedAdIds, setSelectedAdIds] = useState<string[]>([]);
   const [targetAudience, setTargetAudience] = useState<
     'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
   });
+  const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
+  const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
+  const [membershipExpiryWithinDays, setMembershipExpiryWithinDays] = useState('all');
+  const [membershipRemainingPercentStage, setMembershipRemainingPercentStage] = useState('all');
+  const [paidFeatureIds, setPaidFeatureIds] = useState<string[]>([]);
+  const [adPlacements, setAdPlacements] = useState<string[]>([]);
+  const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
+  const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
+  const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
+  const [featureStatus, setFeatureStatus] = useState<'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all'>('active');
+  const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
+  const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
+  const [audienceGroupNotice, setAudienceGroupNotice] = useState('');
+  const [audienceGroupBusy, setAudienceGroupBusy] = useState(false);
+  const buildStructuredAudienceFilters = () => ({
+    ...Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])),
+    ...(smsAlertPackageStatus !== 'all' ? { smsAlertPackageStatus } : {}),
+    ...(membershipStatusFilter !== 'all' ? { membershipStatus: [membershipStatusFilter] } : {}),
+    ...(membershipExpiryWithinDays !== 'all' ? { membershipExpiryWithinDays: Number(membershipExpiryWithinDays) } : {}),
+    ...(membershipRemainingPercentStage !== 'all' ? { membershipRemainingPercentStage: Number(membershipRemainingPercentStage) } : {}),
+    ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
+    ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
+    ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
+    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {})
+  });
+  const handleLoadAudienceGroups = async () => {
+    try {
+      const result = await api.broadcasts.getAudienceGroups();
+      if (result?.success) setAudienceGroups(Array.isArray(result.groups) ? result.groups : []);
+    } catch { /* groups can be refreshed when the tab is reopened */ }
+  };
+  const handleSaveDynamicAudienceGroup = async () => {
+    const filters = buildStructuredAudienceFilters();
+    if (!newAudienceGroupName.trim()) { setAudienceGroupNotice('Enter a group name first.'); return; }
+    if (!Object.keys(filters).length) { setAudienceGroupNotice('Choose at least one filter before saving a dynamic group.'); return; }
+    setAudienceGroupBusy(true);
+    setAudienceGroupNotice('');
+    try {
+      const result = await api.broadcasts.createAudienceGroup({ name: newAudienceGroupName.trim(), targetAudience, filters });
+      if (!result?.success) throw new Error(result?.message || 'Could not save dynamic group.');
+      setNewAudienceGroupName('');
+      setAudienceGroupNotice(`Dynamic group saved. Current matching audience: ${result.estimatedRecipients ?? 0}.`);
+      await handleLoadAudienceGroups();
+    } catch (error: any) {
+      setAudienceGroupNotice(error?.message || 'Could not save dynamic group.');
+    } finally { setAudienceGroupBusy(false); }
+  };
+  const handleApplyDynamicAudienceGroup = (groupId: string) => {
+    const group = audienceGroups.find(item => item.id === groupId);
+    if (!group) return;
+    const filters = group.filters || {};
+    setTargetAudience(group.targetAudience || 'All Users');
+    setAudienceFilters({
+      city: (filters.city || []).join(', '), province: (filters.province || []).join(', '),
+      country: (filters.country || []).join(', '), profession: (filters.profession || []).join(', '),
+      skills: (filters.skills || []).join(', '), education: (filters.education || []).join(', '),
+      experience: (filters.experience || []).join(', '), jobCategory: (filters.jobCategory || []).join(', ')
+    });
+    setSmsAlertPackageStatus(filters.smsAlertPackageStatus || 'all');
+    setMembershipStatusFilter((filters.membershipStatus || ['all'])[0]);
+    setMembershipExpiryWithinDays(filters.membershipExpiryWithinDays ? String(filters.membershipExpiryWithinDays) : 'all');
+    setMembershipRemainingPercentStage(filters.membershipRemainingPercentStage ? String(filters.membershipRemainingPercentStage) : 'all');
+    setPaidFeatureIds(filters.paidFeatureIds || []);
+    setAdPlacements(filters.adPlacements || []);
+    setSelectedAudienceUserIds(filters.selectedUserIds || []);
+    setSelectedAudienceSubscriberIds(filters.selectedSubscriberIds || []);
+    setFeatureStatus(filters.featureStatus || 'active');
+    setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
+  };
+  const handleDeleteDynamicAudienceGroup = async (groupId: string) => {
+    setAudienceGroupBusy(true);
+    try {
+      const result = await api.broadcasts.deleteAudienceGroup(groupId);
+      if (!result?.success) throw new Error(result?.message || 'Could not delete group.');
+      await handleLoadAudienceGroups();
+      setAudienceGroupNotice('Dynamic group deleted.');
+    } catch (error: any) { setAudienceGroupNotice(error?.message || 'Could not delete group.'); }
+    finally { setAudienceGroupBusy(false); }
+  };
   const [subject, setSubject] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [manualContactLines, setManualContactLines] = useState('');
+  const [manualContactsEnabled, setManualContactsEnabled] = useState(false);
+  const [manualContactsConsent, setManualContactsConsent] = useState(false);
+  const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
+  const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
+  const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
+  const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
+  const loadAutoSmsJobBroadcast = async () => {
+    try {
+      const result = await api.pricing.get();
+      setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      const rules = result?.pricing?.subscriptionReminderSettings || {};
+      setExpiryRulesSummary({
+        enabled: rules.enabled === true,
+        percentTriggers: Array.isArray(rules.percentTriggers) ? rules.percentTriggers : [],
+        sms: { enabled: rules.smsEnabled === true, daysBefore: Number(rules.smsDaysBefore || rules.daysBefore || 3) },
+        email: { enabled: rules.emailEnabled === true, daysBefore: Number(rules.emailDaysBefore || rules.daysBefore || 3) },
+        whatsapp: { enabled: rules.whatsappEnabled === true, daysBefore: Number(rules.whatsappDaysBefore || rules.daysBefore || 3) }
+      });
+    } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
+  };
+  const saveAutoSmsJobBroadcast = async () => {
+    setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
+    try {
+      const result = await api.pricing.updateSmsJobBroadcastSettings(autoSmsJobBroadcast);
+      if (!result?.success) throw new Error(result?.message || 'Could not save automatic job SMS setting.');
+      setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic SMS for new live jobs is ON.' : 'Automatic SMS for new live jobs is OFF.');
+    } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
+    finally { setAutoSmsJobBroadcastSaving(false); }
+  };
+  const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
+  const [templateName, setTemplateName] = useState('');
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [templateChannel, setTemplateChannel] = useState<'SMS' | 'Email' | 'WhatsApp' | 'Multi-Channel'>('SMS');
+  const [templateAudience, setTemplateAudience] = useState('All Users');
+  const [templateSubject, setTemplateSubject] = useState('');
+  const [templateBody, setTemplateBody] = useState('');
+  const [templateNotice, setTemplateNotice] = useState('');
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const loadSavedTemplates = async () => {
+    try {
+      const result = await api.broadcasts.getTemplates();
+      if (result?.success) setSavedTemplates(Array.isArray(result.templates) ? result.templates : []);
+    } catch { setTemplateNotice('Could not load saved templates.'); }
+  };
+  const handleSaveTemplate = async () => {
+    setTemplateBusy(true); setTemplateNotice('');
+    try {
+      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody };
+      const result = editingTemplateId
+        ? await api.broadcasts.updateTemplate(editingTemplateId, payload)
+        : await api.broadcasts.createTemplate(payload);
+      if (!result?.success) throw new Error(result?.message || 'Template save failed.');
+      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setEditingTemplateId(null);
+      setTemplateNotice(editingTemplateId ? 'Template changes saved.' : 'Template saved and available for reuse.');
+      await loadSavedTemplates();
+    } catch (error: any) { setTemplateNotice(error?.message || 'Template save failed.'); }
+    finally { setTemplateBusy(false); }
+  };
+  const handleDeleteSavedTemplate = async (id: string) => {
+    setTemplateBusy(true);
+    try {
+      const result = await api.broadcasts.deleteTemplate(id);
+      if (!result?.success) throw new Error(result?.message || 'Template delete failed.');
+      await loadSavedTemplates(); setTemplateNotice('Template deleted.');
+    } catch (error: any) { setTemplateNotice(error?.message || 'Template delete failed.'); }
+    finally { setTemplateBusy(false); }
+  };
+
+  const buildManualRecipientRows = () => {
+    if (!manualContactsEnabled) return [];
+    const lines = manualContactLines.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean);
+    const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = channel === 'Multi-Channel'
+      ? selectedMultiChannels
+      : channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' ? [channel] : [];
+    const rows: any[] = [];
+    for (const value of lines) {
+      if (value.includes('@')) {
+        const email = value.toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) continue;
+        if (channels.includes('Email')) rows.push({
+          subscriberId: `manual:email:${email}`, recipientName: email, channel: 'Email',
+          contactMask: email.slice(0, 2) + '***@' + email.split('@')[1],
+          customContact: { email, consentConfirmed: true }
+        });
+      } else {
+        let digits = value.replace(/[^0-9]/g, '');
+        if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
+        else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
+        if (!/^[0-9]{8,15}$/.test(digits)) continue;
+        const phone = '+' + digits;
+        const contactMask = '***' + digits.slice(-4);
+        if (channels.includes('SMS')) rows.push({
+          subscriberId: `manual:sms:${digits}`, recipientName: contactMask, channel: 'SMS',
+          contactMask, customContact: { phone, consentConfirmed: true }
+        });
+        if (channels.includes('WhatsApp')) rows.push({
+          subscriberId: `manual:whatsapp:${digits}`, recipientName: contactMask, channel: 'WhatsApp',
+          contactMask, customContact: { phone, consentConfirmed: true }
+        });
+      }
+    }
+    return rows;
+  };
 
   // Provider Settings state loaded from backend API
   const [safeProviderConfig, setSafeProviderConfig] = useState<SafeCommunicationProviderConfig>({
@@ -524,7 +715,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
         case 'Government Job Seekers': return Array.isArray(u.skills) && u.skills.some(s => /govt|bps/i.test(s));
         case 'Overseas / Gulf Candidates': return !!u.address && /gulf|dubai|uk|saudi|uae/i.test(u.address);
-        case 'Subscribed Members': return false;
+        case 'Subscribed Members': {
+          const expiry = Date.parse(String(u?.subscriptionExpiresAt || ''));
+          return String(u?.membershipStatus || '').toLowerCase() === 'active' && Number.isFinite(expiry) && expiry > Date.now();
+        }
         default: return true;
       }
     });
@@ -549,7 +743,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true) continue;
+        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -638,6 +832,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setMessageBody(
       `Hi {{candidate_name}},\n\n*${ad.headline || ad.title}*\n${ad.bodyText || ''}\n\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit CareerPak'}`
     );
+    setFormError(null);
+  };
+
+  const handleToggleAdForBroadcast = (adId: string) => {
+    setSelectedAdIds(prev => prev.includes(adId) ? prev.filter(id => id !== adId) : [...prev, adId]);
+  };
+  const handleInsertSelectedAds = () => {
+    const picked = safeAds.filter(ad => selectedAdIds.includes(ad.id));
+    if (!picked.length) return;
+    const first = picked[0];
+    setLinkedAdId(picked.map(ad => ad.id).join(','));
+    setTitle(picked.length === 1 ? `Ad Promotion: ${first.title || first.headline || first.id}` : `Ad Campaign Digest (${picked.length} Ads)`);
+    setSubject(picked.length === 1 ? (first.headline || first.title || 'Featured Campaign Alert') : `${picked.length} Featured Offers from Hybrid Job Portal`);
+    setMessageBody(`Hi {{candidate_name}},\\n\\n${picked.map((ad, index) => `${index + 1}. ${ad.headline || ad.title || 'Featured offer'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit our website'}`).join('\\n\\n')}\\n\\nVisit {{website_url}}.`);
     setFormError(null);
   };
 
@@ -734,6 +942,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       }
     }
 
+    if (manualContactsEnabled && manualContactLines.trim() && !manualContactsConsent) {
+      setFormError('Confirm that every manually entered contact has agreed to receive these messages.');
+      return;
+    }
+    if (manualContactsEnabled && manualContactLines.trim() && buildManualRecipientRows().length === 0) {
+      setFormError('No valid manual contacts match the selected channel. Enter international phone numbers or valid email addresses.');
+      return;
+    }
+
     if (!title.trim() || !messageBody.trim()) {
       setFormError('Please provide both campaign title and message content.');
       return;
@@ -748,8 +965,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: messageBody.trim(),
       recipientsCount: audienceCount,
-      categoryFilter: Object.values(audienceFilters).some(value => value.trim())
-        ? JSON.stringify(Object.fromEntries(Object.entries(audienceFilters).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.split(',').map(item => item.trim()).filter(Boolean)])))
+      categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
+        ? JSON.stringify(buildStructuredAudienceFilters())
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined
     };
@@ -777,6 +994,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       }
 
       if (createdCampaign) {
+        const manualRows = buildManualRecipientRows();
+        if (manualRows.length > 0) {
+          const preparedManual = await api.broadcasts.prepareRecipients(createdCampaign.id, manualRows);
+          if (!preparedManual?.success) throw new Error(preparedManual?.message || 'Manual contacts could not be prepared.');
+        }
         setCampaignList((prev) => [createdCampaign!, ...prev.filter((c) => c.id !== createdCampaign!.id)]);
         if (dispatchImmediately) {
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
@@ -1063,8 +1285,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <p className="text-[10px] text-slate-500">No posted jobs loaded.</p>
                   ) : (
                     <div className="space-y-1.5">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.slice(0, 100).map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all loaded (max 100)</button>
+                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                      </div>
                       <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1 pr-1">
-                        {safeJobs.slice(0, 20).map((job) => {
+                        {safeJobs.slice(0, 100).map((job) => {
                           const checked = selectedJobIds.includes(job.id);
                           return (
                             <label
@@ -1123,24 +1349,104 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                   )
                 ) : (
-                  <div className="flex flex-col sm:flex-row gap-1.5">
-                    <select
-                      value={selectedSingleAdId}
-                      onChange={(e) => handleSelectAdCampaign(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white text-[11px] font-semibold"
-                    >
-                      <option value="">Select an Ad Campaign to populate...</option>
-                      {safeAds.map((ad) => (
-                        <option key={ad.id} value={ad.id}>
-                          {ad.title || ad.headline} ({ad.status})
-                        </option>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap justify-end gap-1">
+                      <button type="button" onClick={() => setSelectedAdIds(safeAds.slice(0, 100).map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all loaded (max 100)</button>
+                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
+                      {safeAds.slice(0, 100).map(ad => (
+                        <label key={ad.id} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] cursor-pointer ${selectedAdIds.includes(ad.id) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
+                          <input type="checkbox" checked={selectedAdIds.includes(ad.id)} onChange={() => handleToggleAdForBroadcast(ad.id)} className="accent-emerald-400" />
+                          <span className="truncate">{ad.title || ad.headline || ad.id}</span>
+                          <span className="text-[9px] text-slate-500">({ad.status})</span>
+                        </label>
                       ))}
-                    </select>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected</span>
+                      <button type="button" disabled={!selectedAdIds.length} onClick={handleInsertSelectedAds} className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">Fill Broadcast from Ad(s)</button>
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-black text-white">Automatic SMS for Every New Live Job</div>
+                  <p className="text-[10px] text-slate-400">Send every newly approved job to active SMS Alert package holders, without applying saved job preferences.</p>
+                </div>
+                <input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] text-amber-300">Only opted-in, active SMS Alert subscribers are eligible. This does not send to dummy accounts.</span>
+                <button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
+              </div>
+              {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
+            </div>
+
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-black text-white">Subscription Expiry Reminders</div>
+                <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
+              </div>
+              <p className="text-[10px] leading-relaxed text-slate-300">
+                These settings are read-only here. Change reminder percentages and channel timing in Master Expiry &amp; Usage Rules to avoid duplicate settings.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(['sms', 'whatsapp', 'email'] as const).map((key) => {
+                  const item = expiryRulesSummary?.[key];
+                  const active = expiryRulesSummary?.enabled === true && item?.enabled === true;
+                  const label = key === 'sms' ? 'SMS' : key === 'whatsapp' ? 'WhatsApp' : 'Email';
+                  return <span key={key} className={`rounded-lg border px-2 py-1 text-[9px] font-bold ${active ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-500'}`}>
+                    {label}: {active ? `ON · ${item.daysBefore} day(s) before` : 'OFF'}
+                  </span>;
+                })}
+              </div>
+              <div className="text-[9px] text-slate-400">
+                Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
+                  ? expiryRulesSummary.percentTriggers.map((value: number) => `${value}%`).join(' · ')
+                  : 'No usage milestones loaded / engine is OFF'}
+              </div>
+            </div>
+
+            <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+                <span>Manual Contacts (Optional)</span>
+                <span className="text-[10px] text-slate-500 group-open:hidden">Open only when needed ▾</span>
+                <span className="hidden text-[10px] text-slate-500 group-open:inline">Hide ▴</span>
+              </summary>
+              <div className="mt-3 space-y-2">
+                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-300">
+                  <span>Add recipients outside the selected audience</span>
+                  <input type="checkbox" checked={manualContactsEnabled} onChange={e => setManualContactsEnabled(e.target.checked)} className="w-4 h-4 accent-indigo-400" />
+                </label>
+                {manualContactsEnabled && (
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
+                    <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                    <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">
+                      Import CSV contacts
+                      <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 1024 * 1024) { setFormError('CSV must be 1 MB or smaller.'); return; }
+                        try { setManualContactLines(await file.text()); setFormError(null); }
+                        catch { setFormError('Could not read the selected CSV file.'); }
+                        e.currentTarget.value = '';
+                      }} />
+                    </label>
+                    <label className="flex items-start gap-2 text-[10px] text-amber-200">
+                      <input type="checkbox" checked={manualContactsConsent} onChange={e => setManualContactsConsent(e.target.checked)} className="mt-0.5 accent-amber-400" />
+                      <span>I confirm these manually entered contacts have agreed to receive the selected SMS, Email or WhatsApp messages. Opt-out and provider safety checks still apply.</span>
+                    </label>
+                    <p className="text-[9px] text-slate-500">One contact per line, comma or semicolon. Phone numbers are encrypted in the delivery ledger; history shows masked contacts.</p>
+                  </div>
+                )}
+              </div>
+            </details>
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
@@ -1192,7 +1498,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setChannel(e.target.value as any)}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs"
                     >
-                      <option value="Multi-Channel" disabled={!multiChannelEnabled}>⚡ Multi-Channel (Combined){!multiChannelEnabled ? ' (Off)' : ''}</option>
+                      <option value="Multi-Channel" disabled={!multiChannelEnabled}>⚡ Multi-Channel (select multiple below){!multiChannelEnabled ? ' (Off)' : ''}</option>
                       <option value="Email" disabled={!emailEnabled}>📧 Email {!emailEnabled ? '(Disabled)' : ''}</option>
                       <option value="WhatsApp" disabled={!whatsappEnabled}>💬 WhatsApp {!whatsappEnabled ? '(Disabled)' : ''}</option>
                       <option value="SMS" disabled={!smsEnabled}>📱 SMS {!smsEnabled ? '(Disabled)' : ''}</option>
@@ -1219,31 +1525,125 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {([
-                    ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
-                    ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
-                    ['experience', 'Experience'], ['jobCategory', 'Job Category']
-                  ] as const).map(([key, label]) => (
-                    <label key={key} className="text-[10px] text-slate-400">
-                      {label}
-                      <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
-                        placeholder={`Any ${label.toLowerCase()} (optional)`}
-                        className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+              <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+                  <span>Audience Filters &amp; Recipient Selection</span>
+                  <span className="text-[10px] text-slate-500 group-open:hidden">Open options ▾</span>
+                  <span className="hidden text-[10px] text-slate-500 group-open:inline">Close options ▴</span>
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-300">Optional Audience Filters (comma-separated)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {([
+                      ['city', 'City'], ['province', 'Province / State'], ['country', 'Country'],
+                      ['profession', 'Profession / Job Title'], ['skills', 'Skills'], ['education', 'Education'],
+                      ['experience', 'Experience'], ['jobCategory', 'Job Category']
+                    ] as const).map(([key, label]) => (
+                      <label key={key} className="text-[10px] text-slate-400">
+                        {label}
+                        <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                          placeholder={`Any ${label.toLowerCase()} (optional)`}
+                          className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-800 pt-2">
+                    <label className="text-[10px] text-slate-400">SMS Alert Package Status
+                      <select value={smsAlertPackageStatus} onChange={e => setSmsAlertPackageStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">All SMS package statuses</option><option value="active">Active SMS subscribers</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired SMS subscribers</option><option value="never_purchased">Never purchased SMS package</option>
+                      </select>
                     </label>
-                  ))}
+                    <label className="text-[10px] text-slate-400">Membership Status
+                      <select value={membershipStatusFilter} onChange={e => setMembershipStatusFilter(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">All membership statuses</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Membership Expiry Window
+                      <select value={membershipExpiryWithinDays} onChange={e => setMembershipExpiryWithinDays(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">Any expiry date</option><option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Membership Remaining Term
+                      <select value={membershipRemainingPercentStage} onChange={e => setMembershipRemainingPercentStage(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="all">Any remaining term</option><option value="30">30% stage (more than 20%, up to 30%)</option><option value="20">20% stage (20% or less)</option>
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">Paid Service Status
+                      <select value={featureStatus} onChange={e => setFeatureStatus(e.target.value as any)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="active">Currently active</option><option value="expiring_soon">Expiring soon (7 days)</option><option value="expired">Expired</option><option value="never_purchased">Never purchased</option><option value="all">Purchased (any status)</option>
+                      </select>
+                    </label>
+                    <div className="text-[10px] text-slate-400">
+                      <div className="mb-1">Ad Placement Entitlements</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[
+                          ['feed-inline','Inline Feed'],['top-header','Top Header'],['sidebar','Sidebar'],['popup-modal','Popup'],['toast-float','Floating Toast'],['sms-broadcast','SMS Broadcast'],['promo-discount-banner','Promo Banner'],['dynamic-announcement-card','Announcement']
+                        ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={adPlacements.includes(id)} onChange={() => setAdPlacements(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-emerald-400" />{label}</label>)}
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      <div className="mb-1">Paid Services / Entitlements</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[
+                          ['candidate_premium_membership','Premium Membership'],['sms_alerts','SMS Alerts'],['email_alerts','Email Alerts'],['whatsapp_alerts','WhatsApp Alerts'],['early_access','Early Access'],['cv_builder','CV Builder'],['urgent_job_posting','Urgent Job Posting'],['featured_job_posting','Featured Job Posting'],['pinned_job_posting','Pinned Job Posting'],['vip_job_posting','VIP Job Posting'],['future_job_posting','Future Job Posting'],['premium_job_posting','Premium Job Posting'],['campaign_credits','Ad Campaign Credits']
+                        ].map(([id,label]) => <label key={id} className="flex items-center gap-1"><input type="checkbox" checked={paidFeatureIds.includes(id)} onChange={() => setPaidFeatureIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev,id])} className="accent-indigo-400" />{label}</label>)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-slate-800 pt-2 space-y-2">
+                    <div className="text-[10px] font-bold text-slate-300">Select Specific Users / Subscribers</div>
+                    <input value={audienceSearchQuery} onChange={e => setAudienceSearchQuery(e.target.value)} placeholder="Search by name, username, phone or email…" className="w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                        <div className="text-[9px] text-slate-400 mb-1">Portal accounts · {selectedAudienceUserIds.length} selected</div>
+                        <button type="button" onClick={() => setSelectedAudienceUserIds(safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered accounts (max 200)</button>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {safeUsers.filter((u: any) => !audienceSearchQuery || [u.name,u.username,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                            <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                              <input type="checkbox" checked={selectedAudienceUserIds.includes(String(u.id))} onChange={() => setSelectedAudienceUserIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                              <span className="truncate">{u.name || u.username || u.id} · {u.phone || u.email || 'No contact'}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+                        <div className="text-[9px] text-slate-400 mb-1">SMS / Alert subscribers · {selectedAudienceSubscriberIds.length} selected</div>
+                        <button type="button" onClick={() => setSelectedAudienceSubscriberIds(safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,200).map((u: any) => String(u.id)))} className="text-[9px] text-indigo-300 mb-1">Select filtered subscribers (max 200)</button>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {safeSubscribers.filter((u: any) => !audienceSearchQuery || [u.name,u.phone,u.email].some(v => String(v || '').toLowerCase().includes(audienceSearchQuery.toLowerCase()))).slice(0,30).map((u: any) => (
+                            <label key={u.id} className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                              <input type="checkbox" checked={selectedAudienceSubscriberIds.includes(String(u.id))} onChange={() => setSelectedAudienceSubscriberIds(prev => prev.includes(String(u.id)) ? prev.filter(id => id !== String(u.id)) : [...prev,String(u.id)])} className="accent-indigo-400" />
+                              <span className="truncate">{u.name || u.id} · {u.phone || u.email || 'No contact'} · {u.status}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
+                  </div>
+                  <div className="border-t border-slate-800 pt-2 space-y-2">
+                    <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select defaultValue="" onChange={e => handleApplyDynamicAudienceGroup(e.target.value)} className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                        <option value="">Apply a saved group…</option>
+                        {audienceGroups.map(group => <option key={group.id} value={group.id}>{group.name} ({group.estimatedRecipients ?? '—'} live matches)</option>)}
+                      </select>
+                      <input value={newAudienceGroupName} onChange={e => setNewAudienceGroupName(e.target.value)} placeholder="New group name" className="flex-1 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                      <button type="button" disabled={audienceGroupBusy} onClick={handleSaveDynamicAudienceGroup} className="px-3 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">Save Dynamic Group</button>
+                    </div>
+                    {audienceGroups.length > 0 && <div className="flex flex-wrap gap-1">{audienceGroups.map(group => <span key={group.id} className="inline-flex items-center gap-1 rounded bg-slate-900 border border-slate-800 px-2 py-1 text-[9px] text-slate-300">{group.name} · {group.estimatedRecipients ?? 0}<button type="button" disabled={audienceGroupBusy} onClick={() => handleDeleteDynamicAudienceGroup(group.id)} className="text-rose-300 ml-1">×</button></span>)}</div>}
+                    {audienceGroupNotice && <p className="text-[10px] text-emerald-300">{audienceGroupNotice}</p>}
+                  </div>
+                  <p className="text-[10px] text-amber-300">Expired users can be selected for renewal or promotional campaigns. SMS delivery still requires explicit opt-in and is rechecked before every send. Dynamic group rules are recalculated from current account data at preview and dispatch time.</p>
                 </div>
-                <p className="text-[10px] text-amber-300">Filters are applied again on the server before recipients are queued. Audience count above is the unfiltered base estimate.</p>
-              </div>
+              </details>
 
               {/* Multi-Channel Checkbox Selector */}
               {channel === 'Multi-Channel' && !lockedChannel && (
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-slate-300">Select Active Dispatch Channels:</span>
-                    <span className="text-[10px] text-slate-400">Uses configured APIs</span>
+                    <span className="font-bold text-slate-300">Choose one or more channels:</span>
+                    <span className="text-[10px] text-slate-400">Each selected channel will be used</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {([
@@ -1279,6 +1679,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         </label>
                       );
                     })}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-500" title="Browser Push is not yet supported by the broadcast dispatch backend.">Browser Push · Coming later</span>
                   </div>
                 </div>
               )}
@@ -1793,6 +2194,43 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
       {/* TAB 3: PRE-BUILT TEMPLATES */}
       {activeTab === 'templates' && (
+        <>
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-black text-white">{editingTemplateId ? 'Edit Saved Message Template' : 'Create Reusable Message Template'}</h3>
+            <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Placeholders: {'{{candidate_name}}'} and {'{{website_url}}'}.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+            <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
+              <option value="SMS">SMS</option><option value="Email">Email</option><option value="WhatsApp">WhatsApp</option><option value="Multi-Channel">Multi-Channel</option>
+            </select>
+            <select value={templateAudience} onChange={e => setTemplateAudience(e.target.value)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
+              <option>All Users</option><option>Job Seekers Only</option><option>Employers / Posters</option><option>Subscribed Members</option><option>Unpaid / Expired Users</option><option>Government Job Seekers</option><option>Overseas / Gulf Candidates</option>
+            </select>
+            <input value={templateSubject} onChange={e => setTemplateSubject(e.target.value)} placeholder="Subject / SMS title" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+          </div>
+          <textarea rows={4} value={templateBody} onChange={e => setTemplateBody(e.target.value)} placeholder="Write your welcome, job alert, renewal or ad promotion message..." className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-500">{templateBody.length} characters · Emoji/Unicode may increase SMS segments.</span>
+            <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}</button>
+          </div>
+          {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {savedTemplates.map(tpl => (
+              <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.channel}</span></div>
+                <div className="text-[10px] text-slate-400">{tpl.subject}</div>
+                <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
+                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
+                  <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           
           {/* Template 1 */}
@@ -1912,6 +2350,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           )}
 
         </div>
+        </>
       )}
 
       {activeTab === 'phone-otp' && (

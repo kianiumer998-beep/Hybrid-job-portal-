@@ -38,7 +38,7 @@ class SmsWorkerService:Service(){
   val id=job.getString("id")
   try{
    // Confirm the app received the job before invoking SmsManager.
-   api("/api/android-sim-gateway/device/received","POST",JSONObject().put("jobId",id).put("appVersion","stage-tracking").toString())
+   api("/api/android-sim-gateway/device/received","POST",JSONObject().put("jobId",id).toString())
    api("/api/android-sim-gateway/device/submission-started","POST",JSONObject().put("jobId",id).toString())
    val sms=if(android.os.Build.VERSION.SDK_INT>=31)getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
    val parts=sms.divideMessage(job.getString("message"))

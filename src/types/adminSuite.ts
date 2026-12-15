@@ -62,9 +62,10 @@ export interface BroadcastCampaign {
   id: string;
   title: string;
   channel: 'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel';
-  targetAudience: 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates';
+  targetAudience: 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Premium Members' | 'SMS Subscribers' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates' | `@professional:${string}`;
   categoryFilter?: string;
   linkedAdId?: string;
+  linkedJobId?: string;
   subject: string;
   messageBody: string;
   sentAt?: string;

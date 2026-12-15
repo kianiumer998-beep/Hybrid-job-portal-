@@ -2,11 +2,12 @@ name: Android SMS Gateway APK
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'android-sim-gateway/**'
       - '.github/workflows/android-sms-gateway-apk.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -44,3 +45,17 @@ jobs:
           path: android-sim-gateway/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
           if-no-files-found: error
+      - name: Publish direct-download APK release (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-sms-gateway-latest
+          name: Android SMS Gateway — Latest Test APK
+          body: |
+            Latest automatically built Android SIM Gateway debug APK.
+            This is a private test/debug build, not a Play Store production release.
+            Keep your existing working app installed until the new package is tested and paired successfully.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: android-sim-gateway/app/build/outputs/apk/debug/app-debug.apk

@@ -650,7 +650,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Pull rows eligible for dispatch
-    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly, batchLimit);
+    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly, 10000);
     const channelQueue = queue.filter((row) => activeChannels.includes(row.channel));
 
     let sentCount = 0;
@@ -659,6 +659,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let queuedCount = 0;
 
     const seenContactKeys = new Set<string>();
+    const deduplicatedQueue: Array<{ row: any; person: any }> = [];
+    // Scan the entire pending campaign ledger before selecting this delivery batch.
+    // This prevents a duplicate contact in a later batch from being sent again.
     for (const row of channelQueue) {
       const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
       const rawContact = row.channel === 'Email'
@@ -677,6 +680,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         continue;
       }
       if (contactKey) seenContactKeys.add(contactKey);
+      deduplicatedQueue.push({ row, person });
+    }
+    const dispatchQueue = deduplicatedQueue.slice(0, batchLimit);
+    for (const { row, person } of dispatchQueue) {
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
@@ -742,7 +749,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     res.json({
       success: true,
-      processedCount: channelQueue.length,
+      processedCount: dispatchQueue.length + skippedCount,
       sentCount,
       failedCount,
       skippedCount,

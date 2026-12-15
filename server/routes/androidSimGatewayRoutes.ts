@@ -79,7 +79,7 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
  }catch(e:any){return res.status(400).json({success:false,message:e.message||'Invalid SMS submission result.'});}
 });
 
-/** Carrier delivery receipt callback. SENT remains Android submission; carrier delivery is tracked separately. */
+/** Carrier receipts can arrive before every multipart SMS_SENT callback; retain them while submission is still in progress. */
 androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
  try{
   const a=await deviceAuth(req,res);if(!a)return;
@@ -87,19 +87,26 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
   if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});
   const kind=String(req.body?.kind||'');
   if(!['delivered','delivery_failed','submission_failed'].includes(kind))return res.status(400).json({success:false,message:'Invalid delivery receipt.'});
-  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
-  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
-  const now=new Date().toISOString();
-  const row=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});
+  const filter={_id:new ObjectId(id),status:{$in:['sending','sent']},deviceId:String(a.device._id)};
+  const row=await a.queue.findOne(filter);
   if(!row)return res.status(409).json({success:false,message:'SMS submission record not found for this device.'});
+  const now=new Date().toISOString();
   if(kind==='delivery_failed'||kind==='submission_failed'){
-   await a.queue.updateOne({_id:row._id,status:'sent'},{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
+   await a.queue.updateOne(filter,{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
    return res.json({success:true,deliveryStatus:kind});
   }
-  const indexes=Array.isArray(row.deliveryPartIndexes)?row.deliveryPartIndexes.map((n:any)=>Number(n)).filter((n:number)=>Number.isInteger(n)&&n>=0&&n<256):[];
-  const nextIndexes=Array.from(new Set([...indexes,partIndex]));
-  const delivered=nextIndexes.length>=partCount;
-  await a.queue.updateOne({_id:row._id,status:'sent'},{$set:{deliveryPartCount:partCount,deliveryPartIndexes:nextIndexes,deliveryStatus:delivered?'delivered':'pending',deliveryReportedAt:now,...(delivered?{deliveredAt:now}:{})}});
+  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
+  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
+  await a.queue.updateOne(filter,{$addToSet:{deliveryPartIndexes:partIndex},$set:{deliveryPartCount:partCount,deliveryReportedAt:now}});
+  const updated=await a.queue.findOne(filter);
+  if(!updated)return res.status(409).json({success:false,message:'SMS record changed while recording carrier receipt.'});
+  const indexes=Array.isArray(updated.deliveryPartIndexes)?updated.deliveryPartIndexes:[];
+  const delivered=indexes.length>=partCount;
+  if(updated.status==='sending'){
+   await a.queue.updateOne(filter,{$set:{deliveryStatus:'pending',deliveryReceiptComplete:delivered}});
+   return res.json({success:true,deliveryStatus:'pending',receiptParts:indexes.length,totalParts:partCount});
+  }
+  await a.queue.updateOne(filter,{$set:{deliveryStatus:delivered?'delivered':'pending',...(delivered?{deliveredAt:now}:{})}});
   res.json({success:true,deliveryStatus:delivered?'delivered':'pending'});
  }catch(e:any){res.status(400).json({success:false,message:e.message||'Delivery receipt rejected.'});}
 });

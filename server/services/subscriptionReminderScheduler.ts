@@ -14,6 +14,7 @@ import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
 import { getRemainingSubscriptionPercent, normalizePercentThresholds } from './subscriptionExpiryReminderPolicy';
+import { getQuotaUsageSnapshots, getReachedQuotaMilestones } from './subscriptionQuotaUsagePolicy';
 
 let reminderTask: ReturnType<typeof cron.schedule> | null = null;
 let campaignReminderTask: ReturnType<typeof cron.schedule> | null = null;
@@ -857,6 +858,39 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 }
               }
             }
+          }
+
+          // Quantity-based reminders use the same authoritative usage counters as quota enforcement.
+          // Daily and monthly limits are evaluated independently; missing counters are never guessed.
+          const quotaThresholds = Array.isArray(settings.quotaPercentTriggers)
+            ? settings.quotaPercentTriggers
+            : (Array.isArray(settings.percentTriggers) ? settings.percentTriggers : [80, 90, 100]);
+          const quotaChannels = [
+            { feature: 'email_alerts', channel: 'email' as const, enabled: emailEnabled, optedIn: user.emailAlertsEnabled === true },
+            { feature: 'whatsapp_alerts', channel: 'whatsapp' as const, enabled: whatsappEnabled, optedIn: user.whatsappAlertsEnabled === true },
+            { feature: 'sms_alerts', channel: 'sms' as const, enabled: smsEnabled, optedIn: user.smsAlertsEnabled === true }
+          ];
+          const quotaTokens: Record<string, string> = { ...(user.quotaUsageReminderTokens || {}) };
+          let quotaTokensChanged = false;
+          for (const snapshot of getQuotaUsageSnapshots(user, now)) {
+            const channel = quotaChannels.find(item => item.feature === snapshot.featureId);
+            if (!channel?.enabled || !channel.optedIn || !await hasActiveSubscriptionFeature(String(user.id), snapshot.featureId)) continue;
+            for (const threshold of getReachedQuotaMilestones(snapshot, quotaThresholds)) {
+              const tokenKey = `${snapshot.featureId}:${snapshot.period}:${snapshot.periodKey}:${threshold}`;
+              if (quotaTokens[tokenKey]) continue;
+              const label = snapshot.featureId === 'email_alerts' ? 'Email' : snapshot.featureId === 'whatsapp_alerts' ? 'WhatsApp' : 'SMS';
+              const message = `Your ${label} ${snapshot.period} package has used ${snapshot.used.toLocaleString('en-US')} of ${snapshot.limit.toLocaleString('en-US')} messages (${snapshot.consumedPercent}% consumed). ${snapshot.remaining.toLocaleString('en-US')} messages remain for this ${snapshot.period} period.`;
+              const eventId = `quota-usage-reminder:${String(user.id)}:${tokenKey}`;
+              const sent = await sendConfiguredPremiumAlert(user, channel.channel, `${label} Package Usage Reminder`, message, eventId);
+              if (sent) {
+                quotaTokens[tokenKey] = new Date().toISOString();
+                quotaTokensChanged = true;
+                notified += 1;
+              }
+            }
+          }
+          if (quotaTokensChanged) {
+            await UserRepository.updateAsync(String(user.id), { quotaUsageReminderTokens: quotaTokens });
           }
 
           if (updatedTokens) {

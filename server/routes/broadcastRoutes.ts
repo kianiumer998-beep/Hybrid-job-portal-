@@ -284,8 +284,9 @@ broadcastRouter.post('/professional/preview', requireAdminPermission('settings.m
       return res.status(400).json({ success: false, message: 'Invalid audience selection.' });
     }
     const target = requested.length ? '@professional:' + requested.join('|') : '@professional:none';
-    const filters = parseBroadcastAudienceFilters(req.body?.filters);
+    let filters = parseBroadcastAudienceFilters(req.body?.filters);
     const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
+    filters = await applyProfessionalServiceLifecycle(req.body?.filters, filters, users);
     const matched = [
       ...users.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'user') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')),
       ...subscribers.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'subscriber') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber'))
@@ -549,7 +550,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Resolve audience people map keyed by subscriber/user ID
-    const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    let audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    audienceFilters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, audienceFilters, allUsers);
     let effectiveTargetAudience = campaign.targetAudience;
     try {
       const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));

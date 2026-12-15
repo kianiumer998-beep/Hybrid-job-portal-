@@ -72,7 +72,8 @@ async function applyProfessionalServiceLifecycle(
     for (const ad of ads) {
       const ownerId = String(ad.submittedByUserId || '').trim();
       if (!ownerId) continue;
-      const paid = ad.paymentStatus === 'Paid' || ad.paymentStatus === 'Subscription Credit' || ad.escrowStatus === 'CAPTURED';
+      const paymentStatus = String(ad.paymentStatus || '').toLowerCase();
+      const paid = paymentStatus === 'paid' || paymentStatus === 'subscription credit' || String(ad.escrowStatus || '').toUpperCase() === 'CAPTURED';
       if (!paid) continue;
       allPurchasedOwners.add(ownerId);
       const status = String(ad.status || '').toLowerCase();
@@ -88,7 +89,7 @@ async function applyProfessionalServiceLifecycle(
     let page = 1;
     let totalPages = 1;
     while (page <= totalPages && page <= 100) {
-      const result = await JobRepository.getAll({ page, limit: 1000, includeExpired: true, includeSuspended: true });
+      const result = await JobRepository.getAll({ page, limit: 1000, includeExpired: true, includeSuspended: true, paidCategory: 'all_paid' });
       totalPages = Math.max(1, Number(result.totalPages) || 1);
       for (const job of result.jobs || []) {
         const classification = classifyPaidJob(job, now);

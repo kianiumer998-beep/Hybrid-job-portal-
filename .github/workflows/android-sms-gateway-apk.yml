@@ -1,6 +1,10 @@
 name: Android SMS Gateway APK
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'android-sim-gateway/**'
+      - '.github/workflows/android-sms-gateway-apk.yml'
   push:
     branches: [main]
     paths:

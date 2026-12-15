@@ -413,11 +413,11 @@ async function deliverConfiguredPremiumAlert(user: any, channel: DeliveryChannel
 }
 
 /** Sends a single administrator-requested provider test without consuming a customer subscription quota. */
-export async function sendProviderTestMessage(channel: DeliveryChannel, recipient: string, subject: string, message: string): Promise<boolean> {
+export async function sendProviderTestMessage(channel: DeliveryChannel, recipient: string, subject: string, message: string): Promise<DirectDeliveryResult> {
   const cleanRecipient = String(recipient || '').trim();
-  if (!cleanRecipient || !String(message || '').trim()) return false;
+  if (!cleanRecipient || !String(message || '').trim()) return { ok: false, provider: 'disabled', error: 'A recipient and message are required.' };
   const testUser = channel === 'email' ? { email: cleanRecipient } : { phone: cleanRecipient };
-  return deliverConfiguredPremiumAlert(testUser, channel, String(subject || 'Hybrid Job Portal provider test').slice(0, 120), String(message).slice(0, 1500));
+  return deliverChannelMessageWithDetails(testUser, channel, String(subject || 'Hybrid Job Portal provider test').slice(0, 120), String(message).slice(0, 1500));
 }
 
 /** Applies the paid subscription quota around a real provider delivery. Failed provider

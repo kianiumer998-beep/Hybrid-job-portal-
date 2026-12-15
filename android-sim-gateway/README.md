@@ -3,7 +3,7 @@
 This is a native Android companion for the Hybrid Job Portal. It is not a browser/PWA feature.
 
 ## Build
-The repository workflow `.github/workflows/android-sms-gateway-apk.yml` builds a debug APK with Gradle 8.9 / JDK 17. Open the workflow's latest successful run in GitHub Actions and download the `hybrid-sms-gateway-debug-apk` artifact. Debug APKs are for controlled testing, not Play Store distribution.
+The repository workflow `.github/workflows/android-sms-gateway-apk.yml` builds a debug APK with Gradle 8.9 / JDK 17. After a successful build on `main`, it publishes a persistent direct-download release asset named `hybrid-sms-gateway-debug.apk`. The Admin button downloads that release asset directly; GitHub Actions artifacts remain available as a 30-day fallback. Debug APKs are for controlled testing, not Play Store distribution.
 
 The updated test APK uses a separate Android application ID (`pk.hybridjobs.smsgateway.update`) so it can be installed alongside the existing working APK. **Do not uninstall or replace the existing working app while testing.** Pair the new test app as a separate device in the portal; only switch after the new app has passed real-phone testing.
 
@@ -18,7 +18,7 @@ The updated test APK uses a separate Android application ID (`pk.hybridjobs.smsg
 ## Security and operational notes
 - Pairing codes expire after 10 minutes and are single-use. Device tokens are returned once and stored server-side only as SHA-256 hashes; the Android app stores its token in private app preferences.
 - Revoke a paired device from the Admin API if the phone is lost or replaced.
-- The worker polls the queue and applies a bounded retry policy. The server marks a send as accepted when Android's SmsManager accepts the send request; this is **not** proof of carrier delivery. SIM delivery receipts are not implemented yet.
+- The worker polls the queue and applies a bounded retry policy. The server marks a send as accepted only after Android's per-part `SMS_SENT` callbacks confirm every SMS segment was submitted; this is **not** proof of carrier delivery. Carrier delivery receipts are tracked separately.
 - Android may stop background work due to battery policy, OS restrictions, permissions, or network loss. Keep the foreground service active and exempt the app from battery optimization for testing.
 - A personal SIM may be rate-limited or blocked by the carrier. Do not use SIM rotation to bypass operator restrictions. For production bulk messaging, use an operator-approved A2P SMS provider and comply with consent/opt-out requirements.
 - Android SMS permission is sensitive and Google Play distribution may require policy review. Distribute privately for controlled tests unless the required policy approval is obtained.

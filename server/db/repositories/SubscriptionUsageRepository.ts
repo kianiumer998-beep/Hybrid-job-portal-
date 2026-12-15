@@ -68,10 +68,13 @@ export class SubscriptionUsageRepository {
     const markerKey = featureId + '-' + operationKey(event);
     const marker = 'subscriptionMessageOperations.' + markerKey;
     const usagePath = 'subscriptionMessageUsage.' + featureId + '.' + month + '.used';
+    const dailyKey = now.toISOString().slice(0, 10);
+    const dailyUsagePath = 'subscriptionMessageUsage.' + featureId + '.' + dailyKey + '.used';
     const enabledPath = 'subscriptionEntitlements.' + featureId + '.enabled';
     const expiryPath = 'subscriptionEntitlements.' + featureId + '.expiresAt';
     const unlimitedPath = 'subscriptionEntitlements.' + featureId + '.unlimitedMessages';
     const quotaPath = 'subscriptionEntitlements.' + featureId + '.monthlyMessageQuota';
+    const dailyQuotaPath = 'subscriptionEntitlements.' + featureId + '.dailyMessageQuota';
     const nowIso = now.toISOString();
 
     if (isMongoActive()) {
@@ -91,12 +94,22 @@ export class SubscriptionUsageRepository {
           { $eq: [{ $ifNull: ['$' + unlimitedPath, false] }, true] },
           { $and: [
             { $eq: [{ $type: '$' + unlimitedPath }, 'missing'] },
-            { $eq: [{ $type: '$' + quotaPath }, 'missing'] }
+            { $eq: [{ $type: '$' + quotaPath }, 'missing'] },
+            { $eq: [{ $type: '$' + dailyQuotaPath }, 'missing'] }
           ] },
-          { $lt: [{ $ifNull: ['$' + usagePath, 0] }, { $ifNull: ['$' + quotaPath, 0] }] }
+          { $and: [
+            { $or: [
+              { $eq: [{ $type: '$' + quotaPath }, 'missing'] },
+              { $lt: [{ $ifNull: ['$' + usagePath, 0] }, '$' + quotaPath] }
+            ] },
+            { $or: [
+              { $eq: [{ $type: '$' + dailyQuotaPath }, 'missing'] },
+              { $lt: [{ $ifNull: ['$' + dailyUsagePath, 0] }, '$' + dailyQuotaPath] }
+            ] }
+          ] }
         ] }
       }, {
-        $inc: { [usagePath]: 1 },
+        $inc: { [usagePath]: 1, [dailyUsagePath]: 1 },
         $set: { [marker]: 'RESERVED', updatedAt: nowIso }
       }, { returnDocument: 'after', includeResultMetadata: false } as any);
       if (updated) return { ok: true, reason: 'reserved', month };
@@ -126,11 +139,23 @@ export class SubscriptionUsageRepository {
         (!legacyEntitlement && (entitlement?.enabled !== true || !Number.isFinite(featureExpiry) || featureExpiry <= now.getTime()))) return { ok: false, reason: 'unavailable', month };
     const usage = user.subscriptionMessageUsage || {};
     const used = Number(usage[featureId]?.[month]?.used) || 0;
+    const usedDaily = Number(usage[featureId]?.[dailyKey]?.used) || 0;
     const quota = Number(entitlement?.monthlyMessageQuota);
-    const legacyUnmetered = legacyEntitlement || !entitlement || (entitlement.unlimitedMessages === undefined && entitlement.monthlyMessageQuota === undefined);
-    if (!legacyUnmetered && entitlement.unlimitedMessages !== true && (!Number.isInteger(quota) || quota <= 0 || used >= quota)) return { ok: false, reason: 'quota_exhausted', month };
+    const dailyQuota = Number(entitlement?.dailyMessageQuota);
+    const hasMonthlyLimit = entitlement?.monthlyMessageQuota !== undefined;
+    const hasDailyLimit = entitlement?.dailyMessageQuota !== undefined;
+    const legacyUnmetered = legacyEntitlement || !entitlement || (entitlement.unlimitedMessages === undefined && !hasMonthlyLimit && !hasDailyLimit);
+    if (!legacyUnmetered && entitlement.unlimitedMessages !== true &&
+        ((hasMonthlyLimit && (!Number.isSafeInteger(quota) || quota <= 0 || used >= quota)) ||
+         (hasDailyLimit && (!Number.isSafeInteger(dailyQuota) || dailyQuota <= 0 || usedDaily >= dailyQuota)))) {
+      return { ok: false, reason: 'quota_exhausted', month };
+    }
     await UserRepository.updateAsync(uid, {
-      subscriptionMessageUsage: { ...usage, [featureId]: { ...(usage[featureId] || {}), [month]: { ...(usage[featureId]?.[month] || {}), used: used + 1 } } },
+      subscriptionMessageUsage: { ...usage, [featureId]: {
+        ...(usage[featureId] || {}),
+        [month]: { ...(usage[featureId]?.[month] || {}), used: used + 1 },
+        [dailyKey]: { ...(usage[featureId]?.[dailyKey] || {}), used: usedDaily + 1 }
+      } },
       subscriptionMessageOperations: { ...ops, [markerKey]: 'RESERVED' }
     });
     return { ok: true, reason: 'reserved', month };
@@ -160,11 +185,13 @@ export class SubscriptionUsageRepository {
     const markerKey = featureId + '-' + operationKey(eventId);
     const marker = 'subscriptionMessageOperations.' + markerKey;
     const usagePath = 'subscriptionMessageUsage.' + featureId + '.' + month + '.used';
+    const dailyKey = new Date().toISOString().slice(0, 10);
+    const dailyUsagePath = 'subscriptionMessageUsage.' + featureId + '.' + dailyKey + '.used';
     const now = new Date().toISOString();
     if (isMongoActive()) {
       const coll = await getUsersCollection();
       const result = await coll.updateOne({ id: uid, [marker]: 'RESERVED', [usagePath]: { $gt: 0 } }, {
-        $inc: { [usagePath]: -1 }, $set: { [marker]: 'FAILED', updatedAt: now }
+        $inc: { [usagePath]: -1, [dailyUsagePath]: -1 }, $set: { [marker]: 'FAILED', updatedAt: now }
       });
       if (result.modifiedCount === 1) return true;
       return Boolean(await coll.findOne({ id: uid, [marker]: 'FAILED' }));
@@ -175,8 +202,14 @@ export class SubscriptionUsageRepository {
     if (user.subscriptionMessageOperations?.[markerKey] !== 'RESERVED') return false;
     const usage = user.subscriptionMessageUsage || {};
     const used = Math.max(0, (Number(usage[featureId]?.[month]?.used) || 0) - 1);
+    const dailyKey = new Date().toISOString().slice(0, 10);
+    const usedDaily = Math.max(0, (Number(usage[featureId]?.[dailyKey]?.used) || 0) - 1);
     await UserRepository.updateAsync(uid, {
-      subscriptionMessageUsage: { ...usage, [featureId]: { ...(usage[featureId] || {}), [month]: { ...(usage[featureId]?.[month] || {}), used } } },
+      subscriptionMessageUsage: { ...usage, [featureId]: {
+        ...(usage[featureId] || {}),
+        [month]: { ...(usage[featureId]?.[month] || {}), used },
+        [dailyKey]: { ...(usage[featureId]?.[dailyKey] || {}), used: usedDaily }
+      } },
       subscriptionMessageOperations: { ...user.subscriptionMessageOperations, [markerKey]: 'FAILED' }
     });
     return true;

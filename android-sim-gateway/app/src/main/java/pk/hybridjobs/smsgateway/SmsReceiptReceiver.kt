@@ -16,19 +16,25 @@ class SmsReceiptReceiver:BroadcastReceiver(){
    try{
     val jobId=intent.getStringExtra("jobId")?:return@Thread
     val action=intent.action?:return@Thread
-    val kind=when(action){
-     "pk.hybridjobs.smsgateway.SMS_DELIVERED"->if(resultCode==Activity.RESULT_OK)"delivered" else "delivery_failed"
-     "pk.hybridjobs.smsgateway.SMS_SENT"->if(resultCode==Activity.RESULT_OK)return@Thread else "submission_failed"
-     else->return@Thread
-    }
+    val resultCodeValue=resultCode
+    val isSubmission=action=="pk.hybridjobs.smsgateway.SMS_SENT"
+    val endpoint=if(isSubmission)"/api/android-sim-gateway/device/submission" else "/api/android-sim-gateway/device/delivery"
     val prefs=context.getSharedPreferences("gateway",Context.MODE_PRIVATE)
     val base=prefs.getString("server","")?:return@Thread
     val token=prefs.getString("token","")?:return@Thread
-    val body=JSONObject().put("jobId",jobId).put("kind",kind).put("partIndex",intent.getIntExtra("partIndex",0)).put("partCount",intent.getIntExtra("partCount",1)).put("error","Android SMS resultCode=$resultCode").toString()
+    val body=if(isSubmission){
+     JSONObject().put("jobId",jobId).put("success",resultCodeValue==Activity.RESULT_OK).put("error","Android SMS submission resultCode=$resultCodeValue").toString()
+    }else{
+     val kind=when(action){
+      "pk.hybridjobs.smsgateway.SMS_DELIVERED"->if(resultCodeValue==Activity.RESULT_OK)"delivered" else "delivery_failed"
+      else->return@Thread
+     }
+     JSONObject().put("jobId",jobId).put("kind",kind).put("partIndex",intent.getIntExtra("partIndex",0)).put("partCount",intent.getIntExtra("partCount",1)).put("error","Android SMS resultCode=$resultCodeValue").toString()
+    }
     var lastError:Exception?=null
     for(attempt in 0..2){
      try{
-      val connection=URL(base+"/api/android-sim-gateway/device/delivery").openConnection() as HttpURLConnection
+      val connection=URL(base+endpoint).openConnection() as HttpURLConnection
       connection.connectTimeout=10000;connection.readTimeout=10000;connection.requestMethod="POST"
       connection.setRequestProperty("X-Device-Token",token);connection.setRequestProperty("Content-Type","application/json");connection.doOutput=true
       connection.outputStream.use{it.write(body.toByteArray())}

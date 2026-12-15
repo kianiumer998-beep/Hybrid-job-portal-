@@ -189,10 +189,11 @@ broadcastRouter.delete('/templates/:templateId', requireAdminPermission('setting
 // Dynamic audience groups: membership is recalculated from current account/entitlement data on every preview.
 async function resolveDynamicGroup(group: any) {
   const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
-  const filters = parseBroadcastAudienceFilters(group.filters);
+  let filters = parseBroadcastAudienceFilters(group.filters);
   const targetAudience = Array.isArray(group.targetAudiences) && group.targetAudiences.length
     ? '@professional:' + group.targetAudiences.join('|')
     : String(group.targetAudience || 'All Users');
+  filters = await applyProfessionalServiceLifecycle(group.filters, filters, users);
   const userMatches = users.filter((person: any) =>
     matchesBroadcastTargetAudience(person, targetAudience, 'user') &&
     matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')

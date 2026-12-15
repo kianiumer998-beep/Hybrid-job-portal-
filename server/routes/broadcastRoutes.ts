@@ -138,14 +138,14 @@ async function applyProfessionalServiceLifecycle(
     const id = String(user?.id || user?._id || '').trim();
     if (!selectedUserSet.has(id)) continue;
     const email = String(user?.email || '').trim().toLowerCase();
-    const phone = String(user?.phone || user?.phoneNumber || '').replace(/\\D/g, '');
+    const phone = String(user?.phone || user?.phoneNumber || '').replace(/\D/g, '');
     if (email) ownerContacts.add('email:' + email);
     if (phone) ownerContacts.add('phone:' + phone);
   }
   const subscriberMatches = subscribers.filter(subscriber => {
     const id = String(subscriber?.id || subscriber?._id || '').trim();
     const email = String(subscriber?.email || '').trim().toLowerCase();
-    const phone = String(subscriber?.phone || subscriber?.phoneNumber || '').replace(/\\D/g, '');
+    const phone = String(subscriber?.phone || subscriber?.phoneNumber || '').replace(/\D/g, '');
     return (id && selectedUserSet.has(id)) || (email && ownerContacts.has('email:' + email)) || (phone && ownerContacts.has('phone:' + phone));
   }).map(subscriber => String(subscriber?.id || subscriber?._id || '').trim()).filter(Boolean);
   const existingSubscriberSelection = Array.isArray(filters.selectedSubscriberIds) && filters.selectedSubscriberIds.length

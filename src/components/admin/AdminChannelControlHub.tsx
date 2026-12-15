@@ -624,6 +624,9 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [providerTestMessage, setProviderTestMessage] = useState<string | null>(null);
   const [providerTestError, setProviderTestError] = useState<string | null>(null);
   const [deliveryLogs, setDeliveryLogs] = useState<any[]>([]);
+  const [deliveryLogStatusFilter, setDeliveryLogStatusFilter] = useState('ALL');
+  const [deliveryLogPage, setDeliveryLogPage] = useState(1);
+  const [deliveryLogPageSize, setDeliveryLogPageSize] = useState(10);
 
   const loadProviderConfig = async () => {
     setIsLoadingProviders(true);
@@ -810,9 +813,14 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
 
   const ChannelIcon = channelMeta.icon;
   const filteredChannelLogs = useMemo(
-    () => deliveryLogs.filter((row: any) => String(row?.channel || '').toLowerCase() === currentGatewayChannel),
-    [deliveryLogs, currentGatewayChannel]
+    () => deliveryLogs.filter((row: any) =>
+      String(row?.channel || '').toLowerCase() === currentGatewayChannel &&
+      (deliveryLogStatusFilter === 'ALL' || String(row?.status || '').toUpperCase() === deliveryLogStatusFilter)
+    ),
+    [deliveryLogs, currentGatewayChannel, deliveryLogStatusFilter]
   );
+  const deliveryLogTotalPages = Math.max(1, Math.ceil(filteredChannelLogs.length / deliveryLogPageSize));
+  const paginatedChannelLogs = filteredChannelLogs.slice((deliveryLogPage - 1) * deliveryLogPageSize, deliveryLogPage * deliveryLogPageSize);
 
   const handleToggleChannelMasterSwitch = async (targetFlag: keyof AdminFeatureFlags = flagKey) => {
     if (!canManageSettings || isTogglingFlag) return;
@@ -1755,6 +1763,10 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                     })}
                   </div>
                 )}
+                {filteredChannelLogs.length > 0 && <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2 text-[10px] text-slate-400">
+                  <span>Page {deliveryLogPage} / {deliveryLogTotalPages}</span>
+                  <div className="flex gap-2"><button type="button" disabled={deliveryLogPage <= 1} onClick={() => setDeliveryLogPage(p => Math.max(1, p - 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" disabled={deliveryLogPage >= deliveryLogTotalPages} onClick={() => setDeliveryLogPage(p => Math.min(deliveryLogTotalPages, p + 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40">Next</button></div>
+                </div>}
               </div>
             </>
           )}
@@ -2330,11 +2342,21 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
 
               {/* Channel Delivery Logs */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-black text-white">
-                    Recent {currentGatewayChannel.toUpperCase()} Delivery Logs ({filteredChannelLogs.length})
+                    {currentGatewayChannel.toUpperCase()} Network & Delivery Logs ({filteredChannelLogs.length})
                   </h4>
-                  <span className="text-[10px] text-slate-500">90-day retention</span>
+                  <span className="text-[10px] text-slate-500">Recent 50 loaded · 90-day retention</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-[10px] text-slate-400">Status
+                    <select value={deliveryLogStatusFilter} onChange={e => { setDeliveryLogStatusFilter(e.target.value); setDeliveryLogPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white">
+                      <option value="ALL">All statuses</option><option value="SENT">Sent</option><option value="FAILED">Failed</option><option value="QUEUED">Queued</option><option value="SENDING">Sending</option><option value="DELIVERED">Delivered</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-slate-400">Rows/page
+                    <select value={deliveryLogPageSize} onChange={e => { setDeliveryLogPageSize(Number(e.target.value)); setDeliveryLogPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option></select>
+                  </label>
                 </div>
                 {filteredChannelLogs.length === 0 ? (
                   <p className="text-[11px] text-slate-500">
@@ -2352,7 +2374,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
-                        {filteredChannelLogs.slice(0, 20).map((log: any, idx: number) => (
+                        {paginatedChannelLogs.map((log: any, idx: number) => (
                           <tr key={`${log.eventId || idx}-${log.channel}`} className="text-slate-300">
                             <td className="py-1.5 px-2 font-mono">{log.provider || '—'}</td>
                             <td className={`py-1.5 px-2 font-bold ${log.status === 'SENT' ? 'text-emerald-300' : 'text-rose-300'}`}>

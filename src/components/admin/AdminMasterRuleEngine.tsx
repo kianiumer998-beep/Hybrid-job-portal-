@@ -122,6 +122,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   // Custom % input toggle
   const [showCustomInput, setShowCustomInput] = useState<boolean>(false);
   const [customPercentInput, setCustomPercentInput] = useState<string>('');
+  const [expandedRepeatMilestone, setExpandedRepeatMilestone] = useState<number | null>(null);
 
   // Repeat Cadence: none, 5%, 10%, 2d, 3d
   const [repeatMode, setRepeatMode] = useState<'none' | 'percent-5' | 'percent-10' | 'days-2' | 'days-3'>(() => {
@@ -291,6 +292,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     setPercentTriggers((prev) => {
       if (prev.includes(val)) {
         if (prev.length === 1) return prev; // Keep at least one
+        if (expandedRepeatMilestone === val) setExpandedRepeatMilestone(null);
         return prev.filter((p) => p !== val).sort((a, b) => a - b);
       }
       return [...prev, val].sort((a, b) => a - b);
@@ -304,7 +306,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       if (!percentTriggers.includes(parsed)) {
         setAutomationProfile('custom');
         setPercentTriggers((prev) => [...prev, parsed].sort((a, b) => a - b));
+        setMilestoneRepeatOffsets((prev) => ({ ...prev, [String(parsed)]: 0 }));
       }
+      setExpandedRepeatMilestone(parsed);
       setCustomPercentInput('');
       setShowCustomInput(false);
     }
@@ -423,9 +427,12 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
 
     try {
       const anyChannelActive = inAppEnabled || whatsappEnabled || emailEnabled || smsEnabled;
-      const computedRepeatMode = repeatMode === 'none' ? 'none' : repeatMode.startsWith('days') ? 'days' : 'percent';
-      const computedRepeatPercent = repeatMode === 'percent-10' ? 10 : 5;
-      const computedRepeatDays = repeatMode === 'days-3' ? 3 : 2;
+      const savedMilestoneOffsets = Object.fromEntries(percentTriggers.map((pct) => [String(pct), Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(pct)] ?? 0) || 0))]));
+      const hasMilestoneRepeats = Object.values(savedMilestoneOffsets).some((offset) => Number(offset) > 0);
+      // Per-milestone offsets are the single source of truth; the former global repeat controls are removed.
+      const computedRepeatMode = hasMilestoneRepeats ? 'percent' : 'none';
+      const computedRepeatPercent = 5;
+      const computedRepeatDays = 2;
 
       const payload = {
         subscriptionReminderSettings: {
@@ -450,7 +457,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           repeatMode: computedRepeatMode,
           repeatIntervalPercent: computedRepeatPercent,
           repeatDaysInterval: computedRepeatDays,
-          milestoneRepeatOffsets: Object.fromEntries(percentTriggers.map((pct) => [String(pct), Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(pct)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)) || 0))])),
+          milestoneRepeatOffsets: savedMilestoneOffsets,
           targetFeatureIds: selectedFeatureIds,
           targetScopes: {
             whatsappPackages: scopes.whatsappPackages,
@@ -899,28 +906,95 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         </div>
 
         {/* Milestone Buttons Bar */}
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <label className="text-[11px] font-bold text-slate-300">
-            Trigger a reminder when a selected service has used this percentage of its quota. 100% means the quota is fully used.
+            Select a usage percentage. Custom percentages appear here immediately and remain visible after saving.
           </label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[20, 25, 30, 40, 50, 60, 75, 80, 90, 100].map((preset) => {
+          <div className="flex flex-wrap items-start gap-2">
+            {Array.from(new Set([20, 25, 30, 40, 50, 60, 75, 80, 90, 100, ...percentTriggers])).sort((a, b) => a - b).map((preset) => {
               const isActive = percentTriggers.includes(preset);
+              const repeatOffset = Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(preset)] ?? 0) || 0));
+              const isExpanded = expandedRepeatMilestone === preset;
               return (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={!canManagePricing}
-                  onClick={() => toggleMilestone(preset)}
-                  className={`min-h-[32px] px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-sm'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-white'
-                  }`}
-                >
-                  {isActive && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  <span>{preset}%</span>
-                </button>
+                <div key={preset} className="flex flex-col items-start gap-1">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!canManagePricing}
+                      onClick={() => toggleMilestone(preset)}
+                      aria-pressed={isActive}
+                      className={`min-h-[32px] px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${
+                        isActive
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-sm'
+                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      {isActive && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      <span>{preset}%</span>
+                    </button>
+                    {isActive && (
+                      <button
+                        type="button"
+                        disabled={!canManagePricing}
+                        aria-label={`Configure repeat reminder for ${preset}% milestone`}
+                        aria-expanded={isExpanded}
+                        title={`Set additional usage repeat for ${preset}%`}
+                        onClick={() => setExpandedRepeatMilestone(isExpanded ? null : preset)}
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                          isExpanded
+                            ? 'bg-indigo-500 text-white border-indigo-400'
+                            : 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40 hover:bg-indigo-900'
+                        }`}
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  {isActive && isExpanded && (
+                    <div className="w-52 rounded-xl border border-indigo-500/40 bg-indigo-950/40 p-2.5 space-y-2">
+                      <div className="text-[10px] font-black text-indigo-200">{preset}% milestone repeat</div>
+                      <div className="text-[10px] text-slate-300">Send the next reminder after this much additional quota usage:</div>
+                      <div className="flex flex-wrap gap-1">
+                        {[0, 5, 10, 15, 20, 25, 50].map((offset) => (
+                          <button
+                            key={offset}
+                            type="button"
+                            disabled={!canManagePricing}
+                            onClick={() => {
+                              setAutomationProfile('custom');
+                              setMilestoneRepeatOffsets((prev) => ({ ...prev, [String(preset)]: offset }));
+                            }}
+                            className={`px-2 py-1 rounded-md border text-[10px] font-bold ${
+                              repeatOffset === offset
+                                ? 'bg-indigo-400 text-slate-950 border-indigo-300'
+                                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-indigo-400'
+                            }`}
+                          >
+                            {offset === 0 ? 'Once' : `+${offset}%`}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="flex items-center justify-between gap-2 text-[10px] text-slate-300">
+                        Custom offset (0–50%)
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          step={1}
+                          disabled={!canManagePricing}
+                          value={repeatOffset}
+                          onChange={(event) => {
+                            const value = event.target.value === '' ? 0 : Math.min(50, Math.max(0, Number(event.target.value) || 0));
+                            setAutomationProfile('custom');
+                            setMilestoneRepeatOffsets((prev) => ({ ...prev, [String(preset)]: value }));
+                          }}
+                          className="w-16 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-right text-white"
+                        />
+                      </label>
+                      <p className="text-[9px] text-slate-500">0% = one alert only. Example: +10% sends another reminder at 10% more usage after this milestone.</p>
+                    </div>
+                  )}
+                </div>
               );
             })}
 
@@ -950,8 +1024,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 />
                 <button
                   type="button"
+                  disabled={!canManagePricing || !customPercentInput.trim() || Number(customPercentInput) < 1 || Number(customPercentInput) > 100}
                   onClick={handleAddCustomPercent}
-                  className="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   Add
                 </button>
@@ -965,6 +1040,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               </div>
             )}
           </div>
+          <p className="text-[10px] text-emerald-300">Selected: {percentTriggers.map((pct) => `${pct}%`).join(' • ')}. Added thresholds appear as buttons above; use the adjacent + button to set their repeat offset. Click “Save Master Rules” to persist changes.</p>
         </div>
 
         {/* Visual Progress Bar */}
@@ -982,55 +1058,11 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
         </div>
 
-        {/* Repeat Follow-Up Cadence */}
-        <div className="space-y-1.5 pt-2 border-t border-slate-800">
-          <label className="text-[11px] font-bold text-slate-300">
-            After a milestone alert, choose whether and when another reminder may be sent.
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs">
-            {[
-              { id: 'none', label: 'No Repeat (Once)', desc: 'Only at selected milestones' },
-              { id: 'percent-5', label: 'Every 5% Usage', desc: 'After every additional 5% usage' },
-              { id: 'percent-10', label: 'Every 10% Usage', desc: 'After every additional 10% usage' },
-              { id: 'days-2', label: 'Every 2 Days', desc: 'Every 2 days' },
-              { id: 'days-3', label: 'Every 3 Days', desc: 'Every 3 days' }
-            ].map((item) => {
-              const isSelected = repeatMode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={!canManagePricing}
-                  onClick={() => {
-                    setAutomationProfile('custom');
-                    setRepeatMode(item.id as any);
-                    const nextOffset = item.id === 'percent-10' ? 10 : item.id === 'percent-5' ? 5 : 0;
-                    setMilestoneRepeatOffsets(Object.fromEntries(percentTriggers.map((pct) => [String(pct), nextOffset])));
-                  }}
-                  className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                    isSelected
-                      ? 'bg-indigo-500/20 border-indigo-400 text-white font-bold shadow-sm'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                  }`}
-                >
-                  <span className="text-[11px] font-bold block">{item.label}</span>
-                  <span className="text-[9px] text-slate-500 block mt-0.5">{item.desc}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="space-y-2 pt-2 border-t border-slate-800">
-          <label className="text-[11px] font-bold text-slate-300">Per-milestone repeat offset (additional quota usage %)</label>
-          <p className="text-[10px] text-slate-500">0 = one alert at this milestone only. 5 = repeat after every additional 5% usage from this milestone.</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-            {percentTriggers.map((pct) => (
-              <label key={pct} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px] text-slate-300">
-                <span>{pct}%</span>
-                <input type="number" min={0} max={50} step={1} disabled={!canManagePricing} value={milestoneRepeatOffsets[String(pct)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)} onChange={(event) => { setAutomationProfile('custom'); setMilestoneRepeatOffsets((prev) => ({ ...prev, [String(pct)]: Math.min(50, Math.max(0, Number(event.target.value) || 0)) })); }} className="w-14 rounded bg-slate-900 border border-slate-700 px-1.5 py-1 text-right text-white" />
-              </label>
-            ))}
-          </div>
+        {/* One repeat control per selected milestone; replaces duplicate global and lower repeat controls. */}
+        <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/20 p-3 space-y-1.5">
+          <div className="text-[11px] font-bold text-indigo-200">Per-Milestone Repeat · Additional Quota Usage</div>
+          <p className="text-[10px] text-slate-400">Each selected percentage has its own + button. Configure repeat from that milestone; the same setting controls the follow-up reminder, so there is no duplicate global repeat option.</p>
+          <div className="text-[10px] text-slate-300">{percentTriggers.length} active milestones · {percentTriggers.filter((pct) => Number(milestoneRepeatOffsets[String(pct)] || 0) > 0).length} configured to repeat.</div>
         </div>
       </div>
 

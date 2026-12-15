@@ -75,6 +75,15 @@ const DEFAULT_TEMPLATE_SUBJECT = '⚡ {{portal_name}} Alert: {{package_name}} is
 const DEFAULT_TEMPLATE_BODY =
   'Assalam-o-Alaikum {{user_name}},\n\nYour active {{package_name}} on CareerPak has reached {{usage_percent}}% utilization.\n• Days Remaining: {{days_remaining}} day(s)\n• Expiry Date: {{expiry_date}}\n• Available Quota: {{remaining_quota}}\n\nRenew or upgrade now in your Employer Dashboard to avoid any service disruption.';
 
+
+const MASTER_REMINDER_TEMPLATE_PRESETS = [
+  { id: 'general', label: 'General Reminder', subject: DEFAULT_TEMPLATE_SUBJECT, body: DEFAULT_TEMPLATE_BODY },
+  { id: 'expiry', label: 'Subscription Expiry', subject: '{{portal_name}}: {{package_name}} expires in {{days_remaining}} day(s)', body: 'Assalam-o-Alaikum {{user_name}}, your {{package_name}} expires on {{expiry_date}}. Please renew before expiry to avoid interruption.' },
+  { id: 'quota', label: 'Message Quota Usage', subject: '{{portal_name}}: {{package_name}} usage is {{usage_percent}}%', body: 'Assalam-o-Alaikum {{user_name}}, {{usage_percent}}% of your {{package_name}} has been used. Remaining quota: {{remaining_quota}}. Please renew or upgrade when needed.' },
+  { id: 'campaign', label: 'Campaign Credits & Recipients', subject: '{{portal_name}}: Campaign usage update', body: 'Assalam-o-Alaikum {{user_name}}, your {{package_name}} has used {{usage_percent}}%. Remaining credits or recipient capacity: {{remaining_quota}}.' }
+] as const;
+
+
 export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   pricing,
   onUpdatePricing,
@@ -122,6 +131,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     }
     return Number(reminderRaw.repeatIntervalPercent) === 10 ? 'percent-10' : 'percent-5';
   });
+  const [milestoneRepeatOffsets, setMilestoneRepeatOffsets] = useState<Record<string, number>>(
+    reminderRaw.milestoneRepeatOffsets && typeof reminderRaw.milestoneRepeatOffsets === 'object' ? reminderRaw.milestoneRepeatOffsets : {}
+  );
 
   // Multi-Channel Delivery Flags
   const [inAppEnabled, setInAppEnabled] = useState<boolean>(reminderRaw.inAppEnabled !== false);
@@ -142,6 +154,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [smsDaysBefore, setSmsDaysBefore] = useState<number>(
     Number.isInteger(Number(reminderRaw.smsDaysBefore)) ? Number(reminderRaw.smsDaysBefore) : (Number(reminderRaw.daysBefore) || 1)
   );
+
+  const [selectedFeatureIds, setSelectedFeatureIds] = useState<string[]>(() => Array.isArray(reminderRaw.targetFeatureIds) ? reminderRaw.targetFeatureIds : (pricing?.subscriptionFeatureCatalog || []).filter((item: any) => item?.enabled === true).map((item: any) => String(item.id)));
 
   // 9 Explicit Monitored Scopes
   const [scopes, setScopes] = useState<MasterMonitoredScopes>(() => {
@@ -170,6 +184,11 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [templateBody, setTemplateBody] = useState<string>(
     reminderRaw.templateBody || DEFAULT_TEMPLATE_BODY
   );
+  const [templatePreset, setTemplatePreset] = useState<string>(() => {
+    const currentSubject = reminderRaw.templateSubject || DEFAULT_TEMPLATE_SUBJECT;
+    const currentBody = reminderRaw.templateBody || DEFAULT_TEMPLATE_BODY;
+    return MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.subject === currentSubject && item.body === currentBody)?.id || 'custom';
+  });
 
   // Save, Simulation & Live Test State
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -177,6 +196,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [isDispatchingLive, setIsDispatchingLive] = useState<boolean>(false);
+  const [isSimulating, setIsSimulating] = useState<boolean>(false);
+  const [simulationReport, setSimulationReport] = useState<any>(null);
   const [dispatchNotice, setDispatchNotice] = useState<string | null>(null);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
 
@@ -189,6 +210,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     if (Array.isArray(s.percentTriggers) && s.percentTriggers.length > 0) {
       setPercentTriggers(s.percentTriggers.map((n: any) => Math.min(100, Math.max(1, Number(n) || 1))).sort((a: number, b: number) => a - b));
     }
+    if (s.milestoneRepeatOffsets && typeof s.milestoneRepeatOffsets === 'object') setMilestoneRepeatOffsets(s.milestoneRepeatOffsets);
+    if (Array.isArray(s.targetFeatureIds)) setSelectedFeatureIds(s.targetFeatureIds);
+    else if (Array.isArray(pricing?.subscriptionFeatureCatalog)) setSelectedFeatureIds(pricing.subscriptionFeatureCatalog.filter((item: any) => item?.enabled === true).map((item: any) => String(item.id)));
     if (s.inAppDaysBefore) setInAppDaysBefore(Number(s.inAppDaysBefore));
     if (s.whatsappDaysBefore) setWhatsappDaysBefore(Number(s.whatsappDaysBefore));
     if (s.emailDaysBefore) setEmailDaysBefore(Number(s.emailDaysBefore));
@@ -214,6 +238,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     }
     if (s.templateSubject) setTemplateSubject(s.templateSubject);
     if (s.templateBody) setTemplateBody(s.templateBody);
+    const matchingTemplate = MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.subject === (s.templateSubject || DEFAULT_TEMPLATE_SUBJECT) && item.body === (s.templateBody || DEFAULT_TEMPLATE_BODY));
+    setTemplatePreset(matchingTemplate?.id || 'custom');
   }, [pricing]);
 
   // Apply Automation Profile
@@ -221,6 +247,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     setAutomationProfile(profile);
     if (profile === 'auto-pilot') {
       setPercentTriggers([20, 30, 50, 80, 100]);
+      setMilestoneRepeatOffsets({ '20': 10, '30': 10, '50': 10, '80': 10, '100': 0 });
       setRepeatMode('percent-10');
       setInAppEnabled(true);
       setEmailEnabled(true);
@@ -233,6 +260,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       setScopes(DEFAULT_SCOPES);
     } else if (profile === 'high-urgency') {
       setPercentTriggers([20, 40, 60, 80, 95, 100]);
+      setMilestoneRepeatOffsets({ '20': 5, '40': 5, '60': 5, '80': 5, '95': 5, '100': 0 });
       setRepeatMode('percent-5');
       setInAppEnabled(true);
       setEmailEnabled(true);
@@ -245,6 +273,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       setScopes(DEFAULT_SCOPES);
     } else if (profile === 'balanced') {
       setPercentTriggers([50, 80, 100]);
+      setMilestoneRepeatOffsets({ '50': 0, '80': 0, '100': 0 });
       setRepeatMode('none');
       setInAppEnabled(true);
       setEmailEnabled(true);
@@ -342,9 +371,24 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     };
   }, [users, ads, jobs]);
 
+  const handleSafeSimulation = async () => {
+    if (!canManagePricing) return;
+    setIsSimulating(true);
+    setSimulationReport(null);
+    setDispatchError(null);
+    try {
+      const result = await api.pricing.simulateReminder();
+      if (!result?.success || result.previewOnly !== true) throw new Error(result?.message || 'Simulation could not be completed.');
+      setSimulationReport(result);
+    } catch (error: any) {
+      setDispatchError(error?.message || 'Could not run safe simulation.');
+    } finally { setIsSimulating(false); }
+  };
+
   // Live Test Dispatch
   const handleTestDispatchNow = async () => {
     if (!canManagePricing) return;
+    if (!window.confirm('This action runs a real reminder dispatch and may send In-App, Email, WhatsApp or SMS notifications to eligible users. Continue only if you intend to send live messages.')) return;
     setIsDispatchingLive(true);
     setDispatchNotice(null);
     setDispatchError(null);
@@ -406,6 +450,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           repeatMode: computedRepeatMode,
           repeatIntervalPercent: computedRepeatPercent,
           repeatDaysInterval: computedRepeatDays,
+          milestoneRepeatOffsets: Object.fromEntries(percentTriggers.map((pct) => [String(pct), Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(pct)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)) || 0))])),
+          targetFeatureIds: selectedFeatureIds,
           targetScopes: {
             whatsappPackages: scopes.whatsappPackages,
             emailPackages: scopes.emailPackages,
@@ -549,106 +595,25 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           <span className="text-[10px] text-slate-400">Choose one preset first; it fills the settings in Steps 3 and 4. You can adjust them afterwards.</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-          {/* Profile: Recommended Auto-Pilot */}
-          <button
-            type="button"
+        <div className="space-y-2">
+          <label htmlFor="master-automation-profile" className="block text-[10px] font-bold text-slate-300">Selected mode: <span className="text-amber-300">{automationProfile === 'auto-pilot' ? 'Autopilot' : automationProfile === 'high-urgency' ? 'High Urgent Alert' : automationProfile === 'balanced' ? 'Standard Balance' : 'Custom Tailor'}</span></label>
+          <select
+            id="master-automation-profile"
+            value={automationProfile}
             disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('auto-pilot')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'auto-pilot'
-                ? 'bg-amber-500/15 border-amber-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
+            onChange={(event) => {
+              const next = event.target.value as AutomationProfile;
+              if (next === 'custom') setAutomationProfile('custom');
+              else handleApplyProfile(next);
+            }}
+            className="w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white"
           >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>🚀</span> Auto-Pilot (Recommended)
-                </span>
-                {automationProfile === 'auto-pilot' && <Check className="w-3.5 h-3.5 text-amber-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                20%, 30%, 50%, 80%, 100% + Repeat every 10% usage + In-App, WhatsApp &amp; Email.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-amber-300">Recommended preset</span>
-          </button>
-
-          {/* Profile: High Urgency */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('high-urgency')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'high-urgency'
-                ? 'bg-rose-500/15 border-rose-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>⚡</span> High Urgency Alert
-                </span>
-                {automationProfile === 'high-urgency' && <Check className="w-3.5 h-3.5 text-rose-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                20%, 40%, 60%, 80%, 95%, 100% + Repeat every 5% + All 4 channels with SMS.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-rose-300">Frequent alerts</span>
-          </button>
-
-          {/* Profile: Balanced */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => handleApplyProfile('balanced')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'balanced'
-                ? 'bg-sky-500/15 border-sky-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>🛡️</span> Standard Balanced
-                </span>
-                {automationProfile === 'balanced' && <Check className="w-3.5 h-3.5 text-sky-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                50%, 80%, 100% milestones + No repeat + In-App and Email only.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-sky-300">Balanced alerts</span>
-          </button>
-
-          {/* Profile: Custom */}
-          <button
-            type="button"
-            disabled={!canManagePricing}
-            onClick={() => setAutomationProfile('custom')}
-            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-              automationProfile === 'custom'
-                ? 'bg-purple-500/15 border-purple-400 text-white shadow-sm'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-black text-white text-xs flex items-center gap-1.5">
-                  <span>⚙️</span> Custom Tailored
-                </span>
-                {automationProfile === 'custom' && <Check className="w-3.5 h-3.5 text-purple-400 stroke-[3]" />}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                Choose your own usage thresholds, repeat intervals and notification channels.
-              </p>
-            </div>
-            <span className="mt-2 text-[9px] font-bold text-purple-300">Custom settings</span>
-          </button>
+            <option value="auto-pilot">Autopilot (Recommended)</option>
+            <option value="high-urgency">High Urgent Alert</option>
+            <option value="balanced">Standard Balance</option>
+            <option value="custom">Custom Tailor (edit settings manually)</option>
+          </select>
+          <p className="text-[10px] text-slate-400">Preset select karne se recommended thresholds, repeat aur channels load honge. Custom Tailor mein current settings edit kar sakte hain.</p>
         </div>
         <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[10px] leading-relaxed text-amber-100/80">
           <strong className="text-amber-300">How presets work:</strong> selecting a preset replaces the current milestone, repeat, channel and monitored-service selections. Choose Custom Tailored to edit your own combination.
@@ -907,6 +872,16 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             />
           </div>
         </div>
+        <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/20 p-3 space-y-2">
+          <div className="text-xs font-black text-white">Individual subscription services</div>
+          <p className="text-[10px] text-slate-400">Select the exact enabled services from the Admin Subscription Feature Catalog. Only checked services are monitored; an empty selection disables catalog-specific reminders.</p>
+          {(pricing?.subscriptionFeatureCatalog || []).filter((item: any) => item?.enabled === true).map((item: any) => {
+            const id = String(item.id || '');
+            const checked = selectedFeatureIds.includes(id);
+            return <label key={id} className="flex items-center gap-2 text-xs text-slate-300 py-1"><input type="checkbox" disabled={!canManagePricing} checked={checked} onChange={() => setSelectedFeatureIds(prev => checked ? prev.filter(value => value !== id) : [...prev, id])} className="accent-indigo-400" /><span>{String(item.label || id)}</span><span className="ml-auto text-[9px] text-slate-500">{id}</span></label>;
+          })}
+          {!(pricing?.subscriptionFeatureCatalog || []).some((item: any) => item?.enabled === true) && <div className="text-[10px] text-slate-500">No enabled catalog entries found. The existing 9 service scopes remain available.</div>}
+        </div>
       </div>
 
       {/* STEP 3: USAGE MILESTONE TRIGGERS & REPEAT CADENCE */}
@@ -1029,6 +1004,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                   onClick={() => {
                     setAutomationProfile('custom');
                     setRepeatMode(item.id as any);
+                    const nextOffset = item.id === 'percent-10' ? 10 : item.id === 'percent-5' ? 5 : 0;
+                    setMilestoneRepeatOffsets(Object.fromEntries(percentTriggers.map((pct) => [String(pct), nextOffset])));
                   }}
                   className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     isSelected
@@ -1041,6 +1018,18 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+        <div className="space-y-2 pt-2 border-t border-slate-800">
+          <label className="text-[11px] font-bold text-slate-300">Per-milestone repeat offset (additional quota usage %)</label>
+          <p className="text-[10px] text-slate-500">0 = one alert at this milestone only. 5 = repeat after every additional 5% usage from this milestone.</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            {percentTriggers.map((pct) => (
+              <label key={pct} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[10px] text-slate-300">
+                <span>{pct}%</span>
+                <input type="number" min={0} max={50} step={1} disabled={!canManagePricing} value={milestoneRepeatOffsets[String(pct)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)} onChange={(event) => { setAutomationProfile('custom'); setMilestoneRepeatOffsets((prev) => ({ ...prev, [String(pct)]: Math.min(50, Math.max(0, Number(event.target.value) || 0)) })); }} className="w-14 rounded bg-slate-900 border border-slate-700 px-1.5 py-1 text-right text-white" />
+              </label>
+            ))}
           </div>
         </div>
       </div>
@@ -1352,13 +1341,24 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             </div>
 
             <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Reusable template preset</label>
+              <select value={templatePreset} onChange={(event) => {
+                const preset = MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.id === event.target.value);
+                setTemplatePreset(event.target.value);
+                if (preset) { setTemplateSubject(preset.subject); setTemplateBody(preset.body); }
+              }} disabled={!canManagePricing} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs">
+                {MASTER_REMINDER_TEMPLATE_PRESETS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                <option value="custom">Custom / Current Template</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-[11px] font-bold text-slate-300 mb-1">
                 Notification Subject / Title:
               </label>
               <input
                 type="text"
                 value={templateSubject}
-                onChange={(e) => setTemplateSubject(e.target.value)}
+                onChange={(e) => { setTemplatePreset('custom'); setTemplateSubject(e.target.value); }}
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-xs focus:outline-none focus:border-amber-500 font-mono"
               />
             </div>
@@ -1371,6 +1371,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setTemplatePreset('general');
                     setTemplateSubject(DEFAULT_TEMPLATE_SUBJECT);
                     setTemplateBody(DEFAULT_TEMPLATE_BODY);
                   }}
@@ -1382,7 +1383,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <textarea
                 rows={4}
                 value={templateBody}
-                onChange={(e) => setTemplateBody(e.target.value)}
+                onChange={(e) => { setTemplatePreset('custom'); setTemplateBody(e.target.value); }}
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-amber-500 leading-relaxed"
               />
             </div>
@@ -1404,10 +1405,20 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
               <span className="text-[10px] text-slate-400 block">
                 {simulationMetrics.atMilestone} at &gt;=50% utilization • {simulationMetrics.nearExpiry} near final expiry (&lt;=3 days)
               </span>
+              <span className="text-[10px] text-emerald-300 block">Preview only: simulation does not send messages. “Run Test Dispatch Now” is a separate live-send action.</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!canManagePricing || isSimulating}
+              onClick={handleSafeSimulation}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-bold border border-indigo-500 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${isSimulating ? 'animate-spin' : ''}`} />
+              <span>{isSimulating ? 'Simulating...' : 'Run Safe Simulation'}</span>
+            </button>
             <button
               type="button"
               disabled={!canManagePricing || isDispatchingLive}
@@ -1429,6 +1440,14 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
         </div>
 
+        {simulationReport && (
+          <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs space-y-1">
+            <div className="font-black text-indigo-200">Safe server-side simulation — preview only</div>
+            <div className="text-slate-200">Scanned {simulationReport.scannedAccounts} accounts • {simulationReport.eligibleReminderGroups} eligible reminder groups</div>
+            <div className="text-slate-300">Email: {simulationReport.channelCounts?.email || 0} • WhatsApp: {simulationReport.channelCounts?.whatsapp || 0} • SMS: {simulationReport.channelCounts?.sms || 0} • In-App: {simulationReport.channelCounts?.inApp || 0}</div>
+            <div className="text-[10px] text-emerald-300">No message sent and no quota reserved.</div>
+          </div>
+        )}
         {dispatchNotice && (
           <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-2 animate-fadeIn">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { PricingRepository, AuditRepository } from '../db/repositories';
+import { PricingRepository, AuditRepository, UserRepository } from '../db/repositories';
+import { getQuotaUsageSnapshots, getQuotaMilestoneStages, getCampaignCreditUsageSnapshots } from '../services/subscriptionQuotaUsagePolicy';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { dispatchEarlyAccessReminderNow, runSubscriptionReminderTick } from '../services/subscriptionReminderScheduler';
 
@@ -261,6 +262,113 @@ pricingRouter.put('/', requireAdminPermission('finance.manage'), async (req, res
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error updating pricing' });
+  }
+});
+
+// Server-side dry-run: evaluate real persisted accounts and entitlements without sending or reserving anything.
+pricingRouter.post('/reminders/simulate', requireAdminPermission('finance.manage'), async (req, res) => {
+  try {
+    const [pricing, users] = await Promise.all([PricingRepository.get(), UserRepository.getAllAsync()]);
+    const settings = pricing?.subscriptionReminderSettings || {};
+    const scopes = settings.targetScopes || {};
+    const counts: Record<string, number> = { email: 0, whatsapp: 0, sms: 0, inApp: 0 };
+    const breakdown: Array<{ type: string; period?: string; eligibleAccounts: number; channelCounts: Record<string, number> }> = [];
+    const increment = (type: string, period: string | undefined, user: any, enabled: Record<string, boolean>) => {
+      const channelCounts: Record<string, number> = { email: 0, whatsapp: 0, sms: 0, inApp: 0 };
+      if (enabled.email && user.emailAlertsEnabled === true && String(user.email || '').trim()) { counts.email++; channelCounts.email++; }
+      if (enabled.whatsapp && user.whatsappAlertsEnabled === true && String(user.whatsappNumber || user.phone || '').trim()) { counts.whatsapp++; channelCounts.whatsapp++; }
+      if (enabled.sms && user.smsAlertsEnabled === true && String(user.phone || user.whatsappNumber || '').trim()) { counts.sms++; channelCounts.sms++; }
+      if (enabled.inApp) { counts.inApp++; channelCounts.inApp++; }
+      const existing = breakdown.find(item => item.type === type && item.period === period);
+      if (existing) {
+        existing.eligibleAccounts++;
+        for (const key of Object.keys(channelCounts)) existing.channelCounts[key] += channelCounts[key];
+      } else breakdown.push({ type, period, eligibleAccounts: 1, channelCounts });
+    };
+    const now = new Date();
+    const nowMs = now.getTime();
+    const repeatIsDue = (token: unknown, repeatOffset: number) => {
+      if (repeatOffset > 0 || settings.repeatMode !== 'days') return !token;
+      const last = Date.parse(String(token || ''));
+      const days = Number.isInteger(Number(settings.repeatDaysInterval)) && Number(settings.repeatDaysInterval) >= 1 ? Math.min(30, Number(settings.repeatDaysInterval)) : 2;
+      return !Number.isFinite(last) || nowMs - last >= days * 86400000;
+    };
+    for (const user of users || []) {
+      if (!user?.id || user.membershipStatus !== 'Active') continue;
+      const selected = Array.isArray(settings.targetFeatureIds) ? settings.targetFeatureIds : [];
+      const featureSelected = (id: string) => !Array.isArray(settings.targetFeatureIds) || selected.includes(id);
+      const expiry = Date.parse(String(user.subscriptionExpiresAt || user.expiryDate || ''));
+      const ids = Array.isArray(user.subscriptionFeatureIds) ? user.subscriptionFeatureIds : [];
+      const membershipExpiry = Date.parse(String(user.subscriptionExpiresAt || ''));
+      const activeFeature = (id: string) => {
+        const entitlement = user.subscriptionEntitlements?.[id];
+        return ids.includes(id) && entitlement?.enabled === true && membershipExpiry > nowMs && Date.parse(String(entitlement.expiresAt || '')) > nowMs;
+      };
+      const deliveryChannels = {
+        email: settings.emailEnabled === true && activeFeature('email_alerts'),
+        whatsapp: settings.whatsappEnabled === true && activeFeature('whatsapp_alerts'),
+        sms: settings.smsEnabled === true && activeFeature('sms_alerts')
+      };
+      const legacyPremium = ids.length === 0 && ['premium', 'premium membership', 'premium plan', 'premium member'].includes(String(user.membershipTier || user.subscriptionPlanName || '').trim().toLowerCase());
+      const premiumFeature = user.subscriptionEntitlements?.candidate_premium_membership;
+      const premiumFeatureActive = (ids.includes('candidate_premium_membership') && premiumFeature?.enabled === true && Date.parse(String(premiumFeature.expiresAt || '')) > nowMs) || legacyPremium;
+      if (scopes.employerSubscriptions !== false && featureSelected('candidate_premium_membership') && premiumFeatureActive && Number.isFinite(expiry) && expiry > nowMs) {
+        const daysLeft = (expiry - nowMs) / 86400000;
+        const expiryChannels = {
+          inApp: settings.inAppEnabled !== false && daysLeft <= Number(settings.inAppDaysBefore ?? settings.daysBefore ?? 3) && daysLeft > 0,
+          email: deliveryChannels.email && daysLeft <= Number(settings.emailDaysBefore ?? settings.daysBefore ?? 3) && daysLeft > 0,
+          whatsapp: deliveryChannels.whatsapp && daysLeft <= Number(settings.whatsappDaysBefore ?? settings.daysBefore ?? 3) && daysLeft > 0,
+          sms: deliveryChannels.sms && daysLeft <= Number(settings.smsDaysBefore ?? settings.daysBefore ?? 1) && daysLeft > 0
+        };
+        if (Object.values(expiryChannels).some(Boolean)) increment('subscription-expiry', undefined, user, expiryChannels);
+      }
+      const quotaThresholds = Array.isArray(settings.quotaPercentTriggers) ? settings.quotaPercentTriggers : (settings.percentTriggers || [80, 90, 100]);
+      const quotaChannels = [
+        { id: 'email_alerts', channel: 'email', scope: 'emailPackages' },
+        { id: 'whatsapp_alerts', channel: 'whatsapp', scope: 'whatsappPackages' },
+        { id: 'sms_alerts', channel: 'sms', scope: 'smsPackages' }
+      ];
+      for (const snapshot of getQuotaUsageSnapshots(user, new Date())) {
+        const config = quotaChannels.find(item => item.id === snapshot.featureId);
+        if (!config || scopes[config.scope] === false || !featureSelected(config.id)) continue;
+        const channelEnabled = deliveryChannels[config.channel as keyof typeof deliveryChannels];
+        const optedIn = config.channel === 'email' ? user.emailAlertsEnabled === true : config.channel === 'whatsapp' ? user.whatsappAlertsEnabled === true : user.smsAlertsEnabled === true;
+        if (!channelEnabled || !optedIn || !activeFeature(config.id)) continue;
+        const milestones = getQuotaMilestoneStages(snapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, settings.repeatMode === 'percent' ? Number(settings.repeatIntervalPercent) || 0 : 0);
+        const tokens = user.quotaUsageReminderTokens || {};
+        if (milestones.some(milestone => {
+          const dayRepeat = settings.repeatMode === 'days' && milestone.repeatOffset === 0;
+          const tokenKey = `${snapshot.featureId}:${snapshot.period}:${snapshot.periodKey}:${milestone.threshold}${dayRepeat ? ':days' : `:stage:${milestone.stage}`}`;
+          return repeatIsDue(tokens[tokenKey], milestone.repeatOffset);
+        })) increment('message-quota', snapshot.period, user, { email: config.channel === 'email', whatsapp: config.channel === 'whatsapp', sms: config.channel === 'sms', inApp: false });
+      }
+      const campaignFeatureActive = activeFeature('campaign_credits');
+      if (scopes.adCampaignsPlcSic !== false && featureSelected('campaign_credits') && campaignFeatureActive) {
+        for (const credit of getCampaignCreditUsageSnapshots(user)) {
+          const creditSnapshot = { featureId: 'campaign_credits', period: 'monthly' as const, used: credit.used, limit: credit.total, remaining: credit.remaining, consumedPercent: credit.consumedPercent, periodKey: new Date().toISOString().slice(0, 7) };
+          const repeatOffset = settings.repeatMode === 'percent' ? Number(settings.repeatIntervalPercent) || 0 : 0;
+          const tokens = user.quotaUsageReminderTokens || {};
+          const milestones = getQuotaMilestoneStages(creditSnapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, repeatOffset);
+          if (milestones.some(milestone => {
+            const dayRepeat = settings.repeatMode === 'days' && milestone.repeatOffset === 0;
+            const tokenKey = `campaign_credits:${credit.placement}:${credit.durationHours}h:${creditSnapshot.periodKey}:${milestone.threshold}${dayRepeat ? ':days' : `:stage:${milestone.stage}`}`;
+            return repeatIsDue(tokens[tokenKey], milestone.repeatOffset);
+          }) && Object.values(deliveryChannels).some(Boolean)) increment('campaign-credit', credit.placement + ':' + credit.durationHours + 'h', user, deliveryChannels);
+        }
+      }
+
+    }
+    return res.json({
+      success: true,
+      previewOnly: true,
+      scannedAccounts: (users || []).length,
+      eligibleReminderGroups: breakdown.reduce((sum, item) => sum + item.eligibleAccounts, 0),
+      channelCounts: counts,
+      breakdown,
+      message: 'Dry-run only. No notification was sent and no quota was reserved.'
+    });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not simulate reminder eligibility.' });
   }
 });
 

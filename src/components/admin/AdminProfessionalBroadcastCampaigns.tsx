@@ -117,7 +117,12 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     const selectedMasterDays = channels.filter(ch => ch === 'SMS' ? masterRules?.sms === true : ch === 'Email' ? masterRules?.email === true : masterRules?.whatsapp === true).map(ch => ch === 'SMS' ? Number(masterRules?.days?.sms) : ch === 'Email' ? Number(masterRules?.days?.email) : Number(masterRules?.days?.whatsapp)).filter(v => Number.isInteger(v) && v >= 1 && v <= 365);
     const fallbackMasterDays = Number(masterRules?.days?.default);
     const masterExpiryDays = selectedMasterDays.length ? Math.min(...selectedMasterDays) : Number.isInteger(fallbackMasterDays) && fallbackMasterDays >= 1 && fallbackMasterDays <= 365 ? fallbackMasterDays : undefined;
-    return { ...effectiveFilters, ...(deliveryMode === 'individual' && individualUserId ? { selectedUserIds: [individualUserId] } : {}), ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterExpiryDays ? { featureExpiryWithinDays: masterExpiryDays } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind, lifecycle, selectedJob, selectedAd, featureIds, channels, targetAudiences: activeAudience, masterRuleSnapshot: masterRules?.percentTriggers || [], masterExpiryDays, targetScopes: masterRules?.targetScopes || {} } };
+    const savedResolver = selectedGroup && !isEditingGroup ? (effectiveFilters as any).professionalCampaign : null;
+    const resolverKind = savedResolver?.kind || kind;
+    const resolverFeatureIds = Array.isArray(savedResolver?.featureIds) ? savedResolver.featureIds : featureIds;
+    const resolverScopes = savedResolver?.targetScopes || masterRules?.targetScopes || {};
+    const resolverExpiryDays = Number(savedResolver?.masterExpiryDays) || masterExpiryDays;
+    return { ...effectiveFilters, ...(deliveryMode === 'individual' && individualUserId ? { selectedUserIds: [individualUserId] } : {}), ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterExpiryDays ? { featureExpiryWithinDays: masterExpiryDays } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind: resolverKind, lifecycle, selectedJob, selectedAd, featureIds: resolverFeatureIds, channels, targetAudiences: activeAudience, masterRuleSnapshot: masterRules?.percentTriggers || [], masterExpiryDays: resolverExpiryDays, targetScopes: resolverScopes } };
   };
 
   const runAudiencePreview = async (targetAudiences = activeAudience, currentFilters = effectiveFilters) => {
@@ -156,6 +161,8 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     setFeatureIds(Array.isArray(group.filters?.paidFeatureIds) ? group.filters.paidFeatureIds : []);
     setLifecycle(group.filters?.featureStatus || 'all');
     setUsageMilestone(group.filters?.membershipRemainingPercentStage !== undefined ? String(100 - Number(group.filters.membershipRemainingPercentStage)) : '');
+    setSelectedJob(group.filters?.professionalCampaign?.selectedJob || '');
+    setSelectedAd(group.filters?.professionalCampaign?.selectedAd || '');
     setGroupName(group.name);
     setGroupDescription(group.description || '');
   };

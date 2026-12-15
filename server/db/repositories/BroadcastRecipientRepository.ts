@@ -130,7 +130,7 @@ export const BroadcastRecipientRepository = {
 
   async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
-    const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
+    const safeLimit = Math.min(10000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed', 'WaitingForProvider']
       : ['WaitingForProvider', 'Failed'];

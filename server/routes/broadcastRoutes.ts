@@ -97,12 +97,12 @@ async function applyProfessionalServiceLifecycle(
         const ownerId = String(job.submittedByUserId || '').trim();
         if (!ownerId) continue;
         allPurchasedOwners.add(ownerId);
-        const rawExpiry = job.expiryDate || job.deadlineDate || job.deadline || job.closingDeadline;
+        const rawExpiry = job.subscriptionSlotExpiresAt || job.expiryDate || job.deadlineDate || job.deadline || job.closingDeadline;
         const parsedExpiry = parseDeadlineTimestamp(String(rawExpiry || ''));
-        const effectiveExpiry = parsedExpiry === null ? null : (job.expiryDate ? parsedExpiry : parsedExpiry + 86400000);
-        const expired = classification.isExpired;
-        const expiring = !expired && effectiveExpiry !== null && effectiveExpiry > now && effectiveExpiry <= expiryLimit;
-        const active = !expired;
+        const effectiveExpiry = parsedExpiry === null ? null : (job.subscriptionSlotExpiresAt || job.expiryDate ? parsedExpiry : parsedExpiry + 86400000);
+        const expired = classification.isExpired || classification.isSlotExpired;
+        const active = !expired && !classification.isSuspendedInactive;
+        const expiring = active && effectiveExpiry !== null && effectiveExpiry > now && effectiveExpiry <= expiryLimit;
         if ((lifecycle === 'expired' && expired) || (lifecycle === 'expiring_soon' && expiring) || (lifecycle === 'active' && active)) matchingOwners.add(ownerId);
       }
       page += 1;

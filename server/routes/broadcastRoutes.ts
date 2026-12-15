@@ -91,6 +91,7 @@ async function applyProfessionalServiceLifecycle(
     while (page <= totalPages && page <= 100) {
       const result = await JobRepository.getAll({ page, limit: 1000, includeExpired: true, includeSuspended: true, paidCategory: 'all_paid' });
       totalPages = Math.max(1, Number(result.totalPages) || 1);
+      if (totalPages > 100) throw new Error('Paid Job lifecycle scan exceeds the safe 100,000-job limit. Narrow the selected audience before preview or dispatch.');
       for (const job of result.jobs || []) {
         const classification = classifyPaidJob(job, now);
         if (!classification.isPaid) continue;

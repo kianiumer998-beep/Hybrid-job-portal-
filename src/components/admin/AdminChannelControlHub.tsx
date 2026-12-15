@@ -204,6 +204,13 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     finally { setSimGatewayBusy(false); }
   };
 
+  useEffect(() => {
+    if (subTab !== 'gateway' || !canManageSettings) return;
+    void refreshSimGateway();
+    const timer = window.setInterval(() => { void refreshSimGateway(); }, 10000);
+    return () => window.clearInterval(timer);
+  }, [subTab, canManageSettings]);
+
   // Reset invalid sub-tab when switching channels
   useEffect(() => {
     if (activeChannel === 'combined') {

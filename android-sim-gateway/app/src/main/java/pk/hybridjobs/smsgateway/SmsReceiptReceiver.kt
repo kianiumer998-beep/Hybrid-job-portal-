@@ -11,12 +11,13 @@ import java.net.URL
 
 class SmsReceiptReceiver:BroadcastReceiver(){
  override fun onReceive(context:Context,intent:Intent){
+  val callbackResultCode=resultCode
   val pendingResult=goAsync()
   Thread{
    try{
     val jobId=intent.getStringExtra("jobId")?:return@Thread
     val action=intent.action?:return@Thread
-    val resultCodeValue=resultCode
+    val resultCodeValue=callbackResultCode
     val isSubmission=action=="pk.hybridjobs.smsgateway.SMS_SENT"
     val endpoint=if(isSubmission)"/api/android-sim-gateway/device/submission" else "/api/android-sim-gateway/device/delivery"
     val prefs=context.getSharedPreferences("gateway",Context.MODE_PRIVATE)

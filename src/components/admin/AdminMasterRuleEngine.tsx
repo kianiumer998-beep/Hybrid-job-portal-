@@ -289,10 +289,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   // Toggle single milestone
   const toggleMilestone = (val: number) => {
     setAutomationProfile('custom');
+    if (percentTriggers.includes(val) && expandedRepeatMilestone === val) setExpandedRepeatMilestone(null);
     setPercentTriggers((prev) => {
       if (prev.includes(val)) {
         if (prev.length === 1) return prev; // Keep at least one
-        if (expandedRepeatMilestone === val) setExpandedRepeatMilestone(null);
         return prev.filter((p) => p !== val).sort((a, b) => a - b);
       }
       return [...prev, val].sort((a, b) => a - b);
@@ -427,7 +427,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
 
     try {
       const anyChannelActive = inAppEnabled || whatsappEnabled || emailEnabled || smsEnabled;
-      const savedMilestoneOffsets = Object.fromEntries(percentTriggers.map((pct) => [String(pct), Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(pct)] ?? 0) || 0))]));
+      const savedMilestoneOffsets = Object.fromEntries(percentTriggers.map((pct) => [String(pct), Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(pct)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)) || 0))]));
       const hasMilestoneRepeats = Object.values(savedMilestoneOffsets).some((offset) => Number(offset) > 0);
       // Per-milestone offsets are the single source of truth; the former global repeat controls are removed.
       const computedRepeatMode = hasMilestoneRepeats ? 'percent' : 'none';
@@ -913,7 +913,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           <div className="flex flex-wrap items-start gap-2">
             {Array.from(new Set([20, 25, 30, 40, 50, 60, 75, 80, 90, 100, ...percentTriggers])).sort((a, b) => a - b).map((preset) => {
               const isActive = percentTriggers.includes(preset);
-              const repeatOffset = Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(preset)] ?? 0) || 0));
+              const repeatOffset = Math.min(50, Math.max(0, Number(milestoneRepeatOffsets[String(preset)] ?? (repeatMode === 'percent-10' ? 10 : repeatMode === 'percent-5' ? 5 : 0)) || 0));
               const isExpanded = expandedRepeatMilestone === preset;
               return (
                 <div key={preset} className="flex flex-col items-start gap-1">

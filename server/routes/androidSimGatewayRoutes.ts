@@ -108,6 +108,7 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
   const now=new Date().toISOString();
   if(kind==='delivery_failed'||kind==='submission_failed'){
    await a.queue.updateOne(filter,{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
+   await recordStage(a.queue,new ObjectId(id),kind==='delivery_failed'?'carrierDeliveryFailed':'androidSubmissionFailed');
    return res.json({success:true,deliveryStatus:kind});
   }
   const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
@@ -122,6 +123,7 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
    return res.json({success:true,deliveryStatus:'pending',receiptParts:indexes.length,totalParts:partCount});
   }
   await a.queue.updateOne(filter,{$set:{deliveryStatus:delivered?'delivered':'pending',...(delivered?{deliveredAt:now}:{})}});
+  if(delivered)await recordStage(a.queue,new ObjectId(id),'carrierDelivered');
   res.json({success:true,deliveryStatus:delivered?'delivered':'pending'});
  }catch(e:any){res.status(400).json({success:false,message:e.message||'Delivery receipt rejected.'});}
 });

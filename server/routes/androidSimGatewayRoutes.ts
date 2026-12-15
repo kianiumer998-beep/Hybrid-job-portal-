@@ -38,33 +38,44 @@ androidSimGatewayRouter.get('/device/next',async(req,res)=>{
 androidSimGatewayRouter.post('/device/result',async(req,res)=>{
  try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const ok=req.body?.success===true;const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const retry= !ok && Number(current.attempts||0)<3;const r=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},{$set:{status:ok?'sent':retry?'queued':'failed',...(ok?{completedAt:new Date().toISOString(),providerMessageId:String(req.body?.providerMessageId||'').slice(0,120)}:{error:String(req.body?.error||'SMS send failed').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(current.attempts||1)*30000)).toISOString(),lastRetryAt:new Date().toISOString()}:{completedAt:new Date().toISOString()})})},$unset:retry?{deviceId:'',leaseUntil:''}:{}});if(!r.modifiedCount)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const broadcast=current.broadcastDelivery;if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(ok||!retry)){try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:ok?'Sent':'Failed',providerMessageId:String(req.body?.providerMessageId||''),failureReason:ok?undefined:String(req.body?.error||'Android SIM send failed')});}catch(ledgerError:any){console.error('[Android SIM Gateway] Broadcast ledger reconciliation failed:',ledgerError?.message||ledgerError);}}const premium=current.premiumDelivery;if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(ok||!retry)){try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:ok?'SENT':'FAILED'});}catch(logError:any){console.error('[Android SIM Gateway] Subscription delivery log reconciliation failed:',logError?.message||logError);}}res.json({success:true});}catch(e:any){res.status(400).json({success:false,message:e.message||'Invalid result.'});}
 });
-/** Android's SMS_SENT callback is the authoritative submission result. Do not mark a job sent merely because sendMultipartTextMessage() returned. */
+/** Android's SMS_SENT callbacks are authoritative. Wait for every multipart segment before marking a message sent. */
 androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
  try{
   const a=await deviceAuth(req,res);if(!a)return;
   const id=String(req.body?.jobId||'');
   if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});
-  const ok=req.body?.success===true;
-  const now=new Date().toISOString();
   const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});
   if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device or is no longer awaiting submission.'});
-  const retry=!ok&&Number(current.attempts||0)<3;
-  const update=ok
+  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
+  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
+  const ok=req.body?.success===true;
+  const now=new Date().toISOString();
+  await a.queue.updateOne(
+   {_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},
+   {$addToSet:{submissionPartIndexes:partIndex},$set:{submissionPartCount:partCount,...(!ok?{submissionFailed:true}:{})}}
+  );
+  const progress=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});
+  if(!progress)return res.status(409).json({success:false,message:'SMS job changed before submission result was recorded.'});
+  const receivedParts=Array.isArray(progress.submissionPartIndexes)?progress.submissionPartIndexes.length:0;
+  if(receivedParts<partCount)return res.json({success:true,status:'sending',submittedParts:receivedParts,totalParts:partCount});
+  const submissionOk=progress.submissionFailed!==true;
+  const retry=!submissionOk&&Number(progress.attempts||0)<3;
+  const update=submissionOk
    ? {$set:{status:'sent',completedAt:now,submissionAcceptedAt:now,deliveryStatus:'pending'},$unset:{leaseUntil:''}}
-   : {$set:{status:retry?'queued':'failed',error:String(req.body?.error||'Android rejected SMS submission.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(current.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:''}};
+   : {$set:{status:retry?'queued':'failed',error:String(req.body?.error||'Android rejected one or more SMS segments.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(progress.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:''}};
   const changed=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},update);
-  if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS job changed before submission result was recorded.'});
-  const broadcast=current.broadcastDelivery;
-  if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(ok||!retry)){
-   try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:ok?'Sent':'Failed',failureReason:ok?undefined:String(req.body?.error||'Android SIM submission failed')});}
+  if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS submission result was already finalized.'});
+  const broadcast=progress.broadcastDelivery;
+  if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(submissionOk||!retry)){
+   try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:submissionOk?'Sent':'Failed',failureReason:submissionOk?undefined:String(req.body?.error||'Android SIM submission failed')});}
    catch(error:any){console.error('[Android SIM Gateway] Broadcast submission reconciliation failed:',error?.message||error);}
   }
-  const premium=current.premiumDelivery;
-  if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(ok||!retry)){
-   try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:ok?'SENT':'FAILED'});}
+  const premium=progress.premiumDelivery;
+  if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(submissionOk||!retry)){
+   try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:submissionOk?'SENT':'FAILED'});}
    catch(error:any){console.error('[Android SIM Gateway] Subscription submission reconciliation failed:',error?.message||error);}
   }
-  return res.json({success:true,status:ok?'sent':retry?'queued':'failed'});
+  return res.json({success:true,status:submissionOk?'sent':retry?'queued':'failed'});
  }catch(e:any){return res.status(400).json({success:false,message:e.message||'Invalid SMS submission result.'});}
 });
 

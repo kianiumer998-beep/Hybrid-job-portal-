@@ -315,7 +315,7 @@ communicationProviderRouter.post('/test', requireAdminPermission('settings.manag
   const subject = 'Hybrid Job Portal — Provider Test';
   const message = 'This is a test message from Hybrid Job Portal. Your selected communication provider accepted this test.';
   try {
-    const sent = await sendProviderTestMessage(channel as 'email' | 'whatsapp' | 'sms', recipient, subject, message);
+    const delivery = await sendProviderTestMessage(channel as 'email' | 'whatsapp' | 'sms', recipient, subject, message);
     const maskedRecipient = channel === 'email'
       ? recipient.replace(/^(.{1,2})[^@]*(@.*)$/, '$1***$2')
       : '***' + recipient.replace(/[^0-9]/g, '').slice(-4);
@@ -324,11 +324,14 @@ communicationProviderRouter.post('/test', requireAdminPermission('settings.manag
       role: req.user?.role || 'Administrator',
       action: 'Communication Provider Test',
       target: channel,
-      status: sent ? 'Success' : 'Warning',
-      metadata: { channel, recipient: maskedRecipient, acceptedByProvider: sent }
+      status: delivery.ok ? 'Success' : 'Warning',
+      metadata: { channel, recipient: maskedRecipient, acceptedByProvider: delivery.ok, queued: delivery.queued === true, provider: delivery.provider || 'unknown' }
     }, 'POST /api/settings/communication/providers/test');
-    if (!sent) return res.status(502).json({ success: false, message: 'The provider did not accept the test. Check its enabled state, sender details and saved credentials.' });
-    return res.json({ success: true, message: 'Test message accepted by the selected provider.', ...(audit.persisted ? {} : { auditPersisted: false, auditWarning: audit.auditWarning }) });
+    if (!delivery.ok) return res.status(502).json({ success: false, message: delivery.error || 'The provider did not accept the test. Check its enabled state, sender details and saved credentials.' });
+    const successMessage = delivery.queued
+      ? 'Test SMS queued on Android SIM Gateway. It will show SENT only after the handset confirms SMS submission; carrier delivery is tracked separately.'
+      : `Test message accepted by ${delivery.provider || 'the selected provider'}.`;
+    return res.json({ success: true, queued: delivery.queued === true, provider: delivery.provider || 'unknown', message: successMessage, ...(audit.persisted ? {} : { auditPersisted: false, auditWarning: audit.auditWarning }) });
   } catch (error: any) {
     return res.status(502).json({ success: false, message: error?.message || 'Provider test failed.' });
   }

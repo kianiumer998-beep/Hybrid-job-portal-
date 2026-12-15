@@ -45,11 +45,11 @@ A physical Android SIM delivery test is still required before relying on the And
 
 ## Android SIM test
 
-1. Use the successful **Android SMS Gateway APK** workflow artifact to install the private debug APK on the Android test phone.
+1. Use the Admin **Download Latest APK** button to download the private debug APK directly from the latest successful main-branch release. The GitHub Actions artifact remains a 30-day fallback.
 2. Grant the SMS permission requested by Android and keep the selected SIM active for SMS.
 3. In the portal, open **Admin → Broadcast Center → Providers** and create a one-time Android SIM pairing code.
 4. Enter the code in the companion app and pair the phone. Confirm the device appears online in the Android SIM Gateway panel.
-5. Send one provider test SMS to a number you control and have permission to use. Confirm the handset sends it and the queue status changes from queued/sending to sent or failed.
+5. Send one provider test SMS to a number you control and have permission to use. Confirm the handset's Android `SMS_SENT` callback changes the queue status from queued/sending to sent or failed. `Sent` means Android accepted every SMS segment for carrier submission; it does not guarantee recipient delivery. Check the separate carrier delivery status for a delivery receipt.
 6. Repeat with the phone offline, then online, to verify lease recovery and bounded retries.
 
 The backend build and CI checks do not prove physical handset delivery. A real-phone test must be recorded separately. Do not use a personal SIM for unapproved bulk traffic or rotate SIMs to evade operator limits. Production bulk messaging should use an operator-approved A2P SMS provider.

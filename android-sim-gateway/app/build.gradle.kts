@@ -9,5 +9,5 @@ android {
     compileSdk = 35
     // Use a separate package so a newly generated debug key cannot overwrite or break
     // the user's already-working APK. The new build can be tested side-by-side.
-    defaultConfig { applicationId = "pk.hybridjobs.smsgateway.update"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "1.1.0" }
+    defaultConfig { applicationId = "pk.hybridjobs.smsgateway.update"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "1.1.1" }
 }

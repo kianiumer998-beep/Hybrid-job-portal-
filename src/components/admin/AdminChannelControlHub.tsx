@@ -1857,9 +1857,10 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                   </div>
                   <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1">
                     <div className="text-xs font-bold text-white">Android SMS Gateway App</div>
-                    <p className="text-[10px] text-slate-400">Open the APK build workflow, select the latest successful run, and download its hybrid-sms-gateway-debug-apk artifact.</p>
-                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Open APK build & downloads</a>
-                    <p className="text-[10px] text-amber-300">Test/debug build only. Download only from a successful run. Keep your existing working app installed until this test build is confirmed on your phone.</p>
+                    <p className="text-[10px] text-slate-400">Download the latest Android SIM Gateway test APK directly. The APK is published automatically after a successful build on main.</p>
+                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/releases/download/android-sms-gateway-latest/hybrid-sms-gateway-debug.apk" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Download Latest APK</a>
+                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800">View Build Status</a>
+                    <p className="text-[10px] text-amber-300">Test/debug build only. Keep your existing working app installed until this separate test build is confirmed on your phone.</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>

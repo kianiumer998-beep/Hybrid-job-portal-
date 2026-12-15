@@ -33,12 +33,57 @@ androidSimGatewayRouter.post('/device/pair',async(req,res)=>{
  try{const code=String(req.body?.pairingCode||'').toUpperCase(),{devices}=await store();if(!/^[A-F0-9]{8}$/.test(code))return res.status(400).json({success:false,message:'Invalid pairing code.'});const token=crypto.randomBytes(32).toString('base64url');const paired=await devices.updateOne({pairingCodeHash:hash(code),active:false,pairingExpiresAt:{$gt:new Date().toISOString()}},{$set:{tokenHash:hash(token),active:true,deviceName:String(req.body?.deviceName||'Android SIM').slice(0,60),pairedAt:new Date().toISOString()},$unset:{pairingCodeHash:'',pairingExpiresAt:''}});if(!paired.modifiedCount)return res.status(410).json({success:false,message:'Pairing code expired or already used.'});res.setHeader('Cache-Control','no-store');res.json({success:true,deviceToken:token});}catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing failed.'});}
 });
 androidSimGatewayRouter.get('/device/next',async(req,res)=>{
- try{const a=await deviceAuth(req,res);if(!a)return;const control=await a.settings.findOne({_id:'control'});const smsPolicy=await getSmsOperationsPolicy();if(control?.paused===true||!smsPolicy.enabled){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:true,job:null});}const now=new Date().toISOString();await a.queue.updateMany({status:'sending',leaseUntil:{$lte:now},attempts:{$gte:3}},{$set:{status:'failed',completedAt:now,error:'Delivery lease expired after maximum attempts.'},$unset:{deviceId:'',leaseUntil:''}});const claimed=await a.queue.findOneAndUpdate({$or:[{status:'queued',scheduledAt:{$lte:now}},{status:'sending',leaseUntil:{$lte:now},attempts:{$lt:3}}]},{$set:{status:'sending',deviceId:String(a.device._id),claimedAt:now,leaseUntil:new Date(Date.now()+120000).toISOString()},$inc:{attempts:1}},{sort:{createdAt:1},returnDocument:'after'});const item=(claimed as any)?.value||claimed;res.setHeader('Cache-Control','no-store');res.json({success:true,job:item?{id:String(item._id),to:item.to,message:item.messageEncrypted?decryptSensitiveSmsPayload(item.messageEncrypted,String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'')):item.message}:null});}catch(e:any){res.status(503).json({success:false,message:e.message||'Queue unavailable.'});}
+ try{const a=await deviceAuth(req,res);if(!a)return;const control=await a.settings.findOne({_id:'control'});const smsPolicy=await getSmsOperationsPolicy();if(control?.paused===true||!smsPolicy.enabled){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:true,job:null});}const now=new Date().toISOString();await a.queue.updateMany({status:'sending',leaseUntil:{$lte:now},attempts:{$gte:3}},{$set:{status:'failed',completedAt:now,error:'Delivery lease expired after maximum attempts.'},$unset:{deviceId:'',leaseUntil:''}});const claimed=await a.queue.findOneAndUpdate({$or:[{status:'queued',scheduledAt:{$lte:now}},{status:'sending',leaseUntil:{$lte:now},attempts:{$lt:3}}]},{$set:{status:'sending',deviceId:String(a.device._id),claimedAt:now,leaseUntil:new Date(Date.now()+120000).toISOString()},$unset:{submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''},$inc:{attempts:1}},{sort:{createdAt:1},returnDocument:'after'});const item=(claimed as any)?.value||claimed;res.setHeader('Cache-Control','no-store');res.json({success:true,job:item?{id:String(item._id),to:item.to,message:item.messageEncrypted?decryptSensitiveSmsPayload(item.messageEncrypted,String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'')):item.message}:null});}catch(e:any){res.status(503).json({success:false,message:e.message||'Queue unavailable.'});}
 });
 androidSimGatewayRouter.post('/device/result',async(req,res)=>{
  try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const ok=req.body?.success===true;const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const retry= !ok && Number(current.attempts||0)<3;const r=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},{$set:{status:ok?'sent':retry?'queued':'failed',...(ok?{completedAt:new Date().toISOString(),providerMessageId:String(req.body?.providerMessageId||'').slice(0,120)}:{error:String(req.body?.error||'SMS send failed').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(current.attempts||1)*30000)).toISOString(),lastRetryAt:new Date().toISOString()}:{completedAt:new Date().toISOString()})})},$unset:retry?{deviceId:'',leaseUntil:''}:{}});if(!r.modifiedCount)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const broadcast=current.broadcastDelivery;if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(ok||!retry)){try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:ok?'Sent':'Failed',providerMessageId:String(req.body?.providerMessageId||''),failureReason:ok?undefined:String(req.body?.error||'Android SIM send failed')});}catch(ledgerError:any){console.error('[Android SIM Gateway] Broadcast ledger reconciliation failed:',ledgerError?.message||ledgerError);}}const premium=current.premiumDelivery;if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(ok||!retry)){try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:ok?'SENT':'FAILED'});}catch(logError:any){console.error('[Android SIM Gateway] Subscription delivery log reconciliation failed:',logError?.message||logError);}}res.json({success:true});}catch(e:any){res.status(400).json({success:false,message:e.message||'Invalid result.'});}
 });
-/** Carrier delivery receipt callback. SENT remains Android submission; carrier delivery is tracked separately. */
+/** Android's SMS_SENT callbacks are authoritative. Wait for every multipart segment before marking a message sent. */
+androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
+ try{
+  const a=await deviceAuth(req,res);if(!a)return;
+  const id=String(req.body?.jobId||'');
+  if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});
+  const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});
+  if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device or is no longer awaiting submission.'});
+  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
+  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
+  const ok=req.body?.success===true;
+  const now=new Date().toISOString();
+  await a.queue.updateOne(
+   {_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},
+   {$addToSet:{submissionPartIndexes:partIndex},$set:{submissionPartCount:partCount,...(!ok?{submissionFailed:true,submissionError:String(req.body?.error||'Android rejected an SMS segment.').slice(0,300)}:{})}}
+  );
+  const progress=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});
+  if(!progress)return res.status(409).json({success:false,message:'SMS job changed before submission result was recorded.'});
+  const receivedParts=Array.isArray(progress.submissionPartIndexes)?progress.submissionPartIndexes.length:0;
+  if(receivedParts<partCount)return res.json({success:true,status:'sending',submittedParts:receivedParts,totalParts:partCount});
+  const submissionOk=progress.submissionFailed!==true;
+  const retry=!submissionOk&&Number(progress.attempts||0)<3;
+  const update=submissionOk
+   ? {$set:{status:'sent',completedAt:now,submissionAcceptedAt:now,deliveryStatus:progress.deliveryReceiptComplete===true?'delivered':String(progress.deliveryStatus||'pending'),...(progress.deliveryReceiptComplete===true?{deliveredAt:now}:{})},$unset:{leaseUntil:''}}
+   : {$set:{status:retry?'queued':'failed',error:String(progress.submissionError||req.body?.error||'Android rejected one or more SMS segments.').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(progress.attempts||1)*30000)).toISOString(),lastRetryAt:now}:{completedAt:now})},$unset:{deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}};
+  const changed=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},update);
+  if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS submission result was already finalized.'});
+  if(submissionOk){
+   const latest=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});
+   if(latest?.deliveryReceiptComplete===true&&latest.deliveryStatus!=='delivered')await a.queue.updateOne({_id:new ObjectId(id),status:'sent'},{$set:{deliveryStatus:'delivered',deliveredAt:now}});
+  }
+  const broadcast=progress.broadcastDelivery;
+  if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(submissionOk||!retry)){
+   try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:submissionOk?'Sent':'Failed',failureReason:submissionOk?undefined:String(req.body?.error||'Android SIM submission failed')});}
+   catch(error:any){console.error('[Android SIM Gateway] Broadcast submission reconciliation failed:',error?.message||error);}
+  }
+  const premium=progress.premiumDelivery;
+  if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(submissionOk||!retry)){
+   try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:submissionOk?'SENT':'FAILED'});}
+   catch(error:any){console.error('[Android SIM Gateway] Subscription submission reconciliation failed:',error?.message||error);}
+  }
+  return res.json({success:true,status:submissionOk?'sent':retry?'queued':'failed'});
+ }catch(e:any){return res.status(400).json({success:false,message:e.message||'Invalid SMS submission result.'});}
+});
+
+/** Carrier receipts can arrive before every multipart SMS_SENT callback; retain them while submission is still in progress. */
 androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
  try{
   const a=await deviceAuth(req,res);if(!a)return;
@@ -46,19 +91,26 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
   if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});
   const kind=String(req.body?.kind||'');
   if(!['delivered','delivery_failed','submission_failed'].includes(kind))return res.status(400).json({success:false,message:'Invalid delivery receipt.'});
-  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
-  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
-  const now=new Date().toISOString();
-  const row=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});
+  const filter={_id:new ObjectId(id),status:{$in:['sending','sent']},deviceId:String(a.device._id)};
+  const row=await a.queue.findOne(filter);
   if(!row)return res.status(409).json({success:false,message:'SMS submission record not found for this device.'});
+  const now=new Date().toISOString();
   if(kind==='delivery_failed'||kind==='submission_failed'){
-   await a.queue.updateOne({_id:row._id,status:'sent'},{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
+   await a.queue.updateOne(filter,{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
    return res.json({success:true,deliveryStatus:kind});
   }
-  const indexes=Array.isArray(row.deliveryPartIndexes)?row.deliveryPartIndexes.map((n:any)=>Number(n)).filter((n:number)=>Number.isInteger(n)&&n>=0&&n<256):[];
-  const nextIndexes=Array.from(new Set([...indexes,partIndex]));
-  const delivered=nextIndexes.length>=partCount;
-  await a.queue.updateOne({_id:row._id,status:'sent'},{$set:{deliveryPartCount:partCount,deliveryPartIndexes:nextIndexes,deliveryStatus:delivered?'delivered':'pending',deliveryReportedAt:now,...(delivered?{deliveredAt:now}:{})}});
+  const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
+  const partCount=Math.max(1,Math.min(256,Number(req.body?.partCount)||1));
+  await a.queue.updateOne(filter,{$addToSet:{deliveryPartIndexes:partIndex},$set:{deliveryPartCount:partCount,deliveryReportedAt:now}});
+  const updated=await a.queue.findOne(filter);
+  if(!updated)return res.status(409).json({success:false,message:'SMS record changed while recording carrier receipt.'});
+  const indexes=Array.isArray(updated.deliveryPartIndexes)?updated.deliveryPartIndexes:[];
+  const delivered=indexes.length>=partCount;
+  if(updated.status==='sending'){
+   await a.queue.updateOne(filter,{$set:{deliveryStatus:'pending',deliveryReceiptComplete:delivered}});
+   return res.json({success:true,deliveryStatus:'pending',receiptParts:indexes.length,totalParts:partCount});
+  }
+  await a.queue.updateOne(filter,{$set:{deliveryStatus:delivered?'delivered':'pending',...(delivered?{deliveredAt:now}:{})}});
   res.json({success:true,deliveryStatus:delivered?'delivered':'pending'});
  }catch(e:any){res.status(400).json({success:false,message:e.message||'Delivery receipt rejected.'});}
 });
@@ -75,7 +127,7 @@ androidSimGatewayRouter.get('/history',requireAdminPermission('settings.manage')
   const allowedStatuses=['queued','sending','sent','failed','cancelled'];
   const filter=status&&allowedStatuses.includes(status)?{status}:{};
   const rows=await queue.find(filter).sort({createdAt:-1}).limit(limit).project({
-   to:1,message:1,messageEncrypted:1,status:1,deliveryStatus:1,deliveryError:1,deliveryReportedAt:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
+   to:1,message:1,messageEncrypted:1,status:1,submissionAcceptedAt:1,deliveryStatus:1,deliveryError:1,deliveryReportedAt:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
   }).toArray();
   const items=rows.map((row:any)=>({
    id:String(row._id),
@@ -110,7 +162,7 @@ androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings
   const rate=await reserveSmsRateSlot();
   if(rate.ok === false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
-  const r=await queue.updateOne({_id:id,status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString(),to:phone},$unset:{error:'',deviceId:'',leaseUntil:''}});
+  const r=await queue.updateOne({_id:id,status:'failed'},{$set:{status:'queued',scheduledAt:new Date().toISOString(),retriedAt:new Date().toISOString(),to:phone},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}});
   if(!r.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry; refresh the queue.'});}
   reservation=null;
   res.json({success:true,message:'SMS queued for retry.'});

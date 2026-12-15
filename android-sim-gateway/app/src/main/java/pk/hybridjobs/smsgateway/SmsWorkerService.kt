@@ -44,8 +44,9 @@ class SmsWorkerService:Service(){
     sent.add(PendingIntent.getBroadcast(this,("s$id-$index").hashCode(),sentIntent,flags))
     delivered.add(PendingIntent.getBroadcast(this,("d$id-$index").hashCode(),deliveryIntent,flags))
    }
+   // The handset's SMS_SENT PendingIntent reports the real submission result.
+   // Do not mark the queue item sent just because SmsManager returned without throwing.
    sms.sendMultipartTextMessage(job.getString("to"),null,parts,sent,delivered)
-   api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",true).toString())
   }catch(e:Exception){
    try{api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",false).put("error",e.message?:"SMS failed").toString())}catch(reportError:Exception){Log.e("HybridSms","Could not report SMS submission failure",reportError)}
   }

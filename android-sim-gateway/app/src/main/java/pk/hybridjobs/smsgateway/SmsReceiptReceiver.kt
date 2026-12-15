@@ -23,7 +23,7 @@ class SmsReceiptReceiver:BroadcastReceiver(){
     val base=prefs.getString("server","")?:return@Thread
     val token=prefs.getString("token","")?:return@Thread
     val body=if(isSubmission){
-     JSONObject().put("jobId",jobId).put("success",resultCodeValue==Activity.RESULT_OK).put("error","Android SMS submission resultCode=$resultCodeValue").toString()
+     JSONObject().put("jobId",jobId).put("success",resultCodeValue==Activity.RESULT_OK).put("partIndex",intent.getIntExtra("partIndex",0)).put("partCount",intent.getIntExtra("partCount",1)).put("error","Android SMS submission resultCode=$resultCodeValue").toString()
     }else{
      val kind=when(action){
       "pk.hybridjobs.smsgateway.SMS_DELIVERED"->if(resultCodeValue==Activity.RESULT_OK)"delivered" else "delivery_failed"

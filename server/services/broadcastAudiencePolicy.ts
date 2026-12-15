@@ -19,7 +19,8 @@ export interface BroadcastAudienceFilters {
   selectedUserIds?: string[];
   selectedSubscriberIds?: string[];
   membershipExpiryWithinDays?: number;
-  membershipRemainingPercentStage?: 20 | 30;
+  membershipRemainingPercentStage?: number;
+  featureExpiryWithinDays?: number;
 }
 
 function values(input: unknown): string[] {
@@ -62,7 +63,9 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
   const expiryDays = Number(parsed.membershipExpiryWithinDays);
   if (Number.isInteger(expiryDays) && expiryDays >= 1 && expiryDays <= 365) result.membershipExpiryWithinDays = expiryDays;
   const remainingStage = Number(parsed.membershipRemainingPercentStage);
-  if (remainingStage === 20 || remainingStage === 30) result.membershipRemainingPercentStage = remainingStage;
+  if (Number.isInteger(remainingStage) && remainingStage >= 0 && remainingStage <= 99) result.membershipRemainingPercentStage = remainingStage;
+  const featureExpiryDays = Number(parsed.featureExpiryWithinDays);
+  if (Number.isInteger(featureExpiryDays) && featureExpiryDays >= 1 && featureExpiryDays <= 365) result.featureExpiryWithinDays = featureExpiryDays;
   return result;
 }
 
@@ -77,10 +80,10 @@ function featureRecord(person: any, featureId: string): any {
   return person?.subscriptionEntitlements?.[featureId] || null;
 }
 
-function featureExpiringSoon(person: any, featureId: string, now: number): boolean {
+function featureExpiringSoon(person: any, featureId: string, now: number, withinDays = 7): boolean {
   if (featureStatus(person, featureId, now) !== 'active') return false;
   const expiry = Date.parse(String(featureRecord(person, featureId)?.expiresAt || person?.subscriptionExpiresAt || ''));
-  return Number.isFinite(expiry) && expiry <= now + 7 * 86400000;
+  return Number.isFinite(expiry) && expiry <= now + Math.max(1, Math.min(365, withinDays)) * 86400000;
 }
 
 function featureStatus(person: any, featureId: string, now: number): 'active' | 'expired' | 'never_purchased' {
@@ -154,7 +157,7 @@ export function matchesBroadcastAudienceFilters(
     if (wanted === 'all') {
       if (!states.some(state => state !== 'never_purchased')) return false;
     } else if (wanted === 'expiring_soon') {
-      if (!filters.paidFeatureIds.some(id => featureExpiringSoon(person, id, now))) return false;
+      if (!filters.paidFeatureIds.some(id => featureExpiringSoon(person, id, now, filters.featureExpiryWithinDays || filters.membershipExpiryWithinDays || 7))) return false;
     } else if (wanted === 'never_purchased') {
       if (!states.every(state => state === 'never_purchased')) return false;
     } else if (wanted === 'expired') {
@@ -180,10 +183,10 @@ export function matchesBroadcastAudienceFilters(
     const window = filters.membershipExpiryWithinDays * 86400000;
     if (!Number.isFinite(expiry) || expiry <= now || expiry > now + window) return false;
   }
-  if (filters.membershipRemainingPercentStage) {
+  if (filters.membershipRemainingPercentStage !== undefined) {
     const remaining = getRemainingSubscriptionPercent(person, now);
     const stage = filters.membershipRemainingPercentStage;
-    if (remaining === null || remaining <= 0 || remaining > stage || (stage === 30 && remaining <= 20)) return false;
+    if (remaining === null || remaining > stage || (stage > 0 && remaining <= 0) || (stage === 30 && remaining <= 20)) return false;
   }
   return true;
 }

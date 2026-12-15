@@ -6,6 +6,8 @@ export interface BroadcastAudienceGroup {
   id: string;
   name: string;
   targetAudience: string;
+  targetAudiences?: string[];
+  description?: string;
   filters: BroadcastAudienceFilters;
   mode: 'dynamic';
   createdAt: string;
@@ -34,20 +36,25 @@ export const BroadcastAudienceGroupRepository = {
     return rows.map(({ _id, ...row }: any) => row as BroadcastAudienceGroup);
   },
 
-  async create(input: { name: unknown; targetAudience: unknown; filters: unknown }): Promise<BroadcastAudienceGroup> {
+  async create(input: { name: unknown; description?: unknown; targetAudience: unknown; targetAudiences?: unknown; filters: unknown }): Promise<BroadcastAudienceGroup> {
     const name = String(input?.name || '').trim().slice(0, 80);
     if (name.length < 2) throw new Error('Group name must contain at least 2 characters.');
-    const allowed = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
-    const targetAudience = String(input?.targetAudience || 'All Users').trim();
-    if (!allowed.includes(targetAudience)) throw new Error('Invalid target audience for dynamic group.');
+    const allowed = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Premium Members','SMS Subscribers','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    const rawAudiences = Array.isArray(input?.targetAudiences) ? input.targetAudiences : [input?.targetAudience || 'All Users'];
+    const targetAudiences = Array.from(new Set(rawAudiences.map((value: any) => String(value || '').trim()).filter((value: string) => allowed.includes(value)))).slice(0, 9);
+    if (rawAudiences.some((value: any) => !allowed.includes(String(value || '').trim()))) throw new Error('Invalid target audience for dynamic group.');
+    const targetAudience = targetAudiences[0] || '@professional:none';
+    const description = String(input?.description || '').trim().slice(0, 500);
     const filters = parseBroadcastAudienceFilters(input?.filters);
-    if (!Object.keys(filters).length) throw new Error('Add at least one filter before saving a dynamic group.');
+    if (!targetAudiences.length && !Object.keys(filters).length) throw new Error('Select at least one portal audience or add a filter before saving a dynamic group.');
     const collection = await this.collection();
     const now = new Date().toISOString();
     const record: BroadcastAudienceGroup = {
       id: 'bag-' + crypto.randomUUID(),
       name,
       targetAudience,
+      targetAudiences,
+      description,
       filters,
       mode: 'dynamic',
       createdAt: now,
@@ -55,6 +62,29 @@ export const BroadcastAudienceGroupRepository = {
     };
     await collection.insertOne(record as any);
     return record;
+  },
+
+  async update(id: string, input: { name: unknown; description?: unknown; targetAudiences?: unknown; targetAudience?: unknown; filters: unknown }): Promise<BroadcastAudienceGroup | null> {
+    const cleanId = String(id || '').trim().slice(0, 120);
+    if (!cleanId) throw new Error('Group ID is required.');
+    const name = String(input?.name || '').trim().slice(0, 80);
+    if (name.length < 2) throw new Error('Group name must contain at least 2 characters.');
+    const allowed = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Premium Members','SMS Subscribers','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    const rawAudiences = Array.isArray(input?.targetAudiences) ? input.targetAudiences : [input?.targetAudience || 'All Users'];
+    const targetAudiences = Array.from(new Set(rawAudiences.map((value: any) => String(value || '').trim()).filter((value: string) => allowed.includes(value)))).slice(0, 7);
+    if (rawAudiences.some((value: any) => !allowed.includes(String(value || '').trim()))) throw new Error('Invalid target audience for dynamic group.');
+    const targetAudience = targetAudiences[0] || '@professional:none';
+    const description = String(input?.description || '').trim().slice(0, 500);
+    const filters = parseBroadcastAudienceFilters(input?.filters);
+    if (!targetAudiences.length && !Object.keys(filters).length) throw new Error('Select at least one portal audience or add a filter before saving a dynamic group.');
+    const collection = await this.collection();
+    const updatedAt = new Date().toISOString();
+    const result = await collection.updateOne({ id: cleanId }, { $set: { name, description, targetAudience, targetAudiences, filters, updatedAt } });
+    if (!result.matchedCount) return null;
+    const record = await collection.findOne({ id: cleanId });
+    if (!record) return null;
+    const { _id, ...safe } = record as any;
+    return safe as BroadcastAudienceGroup;
   },
 
   async delete(id: string): Promise<boolean> {

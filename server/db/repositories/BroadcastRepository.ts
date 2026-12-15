@@ -20,13 +20,15 @@ export const ALLOWED_AUDIENCES = [
   'Job Seekers Only',
   'Employers / Posters',
   'Subscribed Members',
+  'Premium Members',
+  'SMS Subscribers',
   'Unpaid / Expired Users',
   'Government Job Seekers',
   'Overseas / Gulf Candidates'
 ] as const;
 
 export type BroadcastChannel = (typeof ALLOWED_CHANNELS)[number];
-export type BroadcastAudience = (typeof ALLOWED_AUDIENCES)[number];
+export type BroadcastAudience = (typeof ALLOWED_AUDIENCES)[number] | `@professional:${string}`;
 
 // Collection-instance-safe index initialization tracking
 const inFlightInitMap = new WeakMap<Collection<any>, Promise<void>>();
@@ -59,10 +61,15 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
   }
 
   // 3. Target Audience
-  if (!payload.targetAudience || !ALLOWED_AUDIENCES.includes(payload.targetAudience)) {
+  const targetAudience = String(payload.targetAudience || '').trim();
+  const isProfessionalAudience = targetAudience.startsWith('@professional:') &&
+    (targetAudience === '@professional:none' ||
+      targetAudience.slice('@professional:'.length).split('|').filter(Boolean).length > 0 &&
+      targetAudience.slice('@professional:'.length).split('|').filter(Boolean).every((item: string) => ALLOWED_AUDIENCES.includes(item as any)));
+  if (!ALLOWED_AUDIENCES.includes(targetAudience as any) && !isProfessionalAudience) {
     return {
       valid: false,
-      error: `Invalid target audience "${payload.targetAudience}". Allowed audiences: ${ALLOWED_AUDIENCES.join(', ')}.`
+      error: `Invalid target audience "${payload.targetAudience}". Allowed audiences: ${ALLOWED_AUDIENCES.join(', ')} or a valid Professional audience selection.`
     };
   }
 
@@ -87,6 +94,7 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
     : 'All Categories';
 
   const cleanLinkedAdId = typeof payload.linkedAdId === 'string' ? payload.linkedAdId.trim().slice(0, 160) : '';
+  const cleanLinkedJobId = typeof payload.linkedJobId === 'string' ? payload.linkedJobId.trim().slice(0, 160) : '';
 
   // 7. Recipients Count
   let cleanRecipientsCount = 0;
@@ -99,11 +107,12 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
     clean: {
       title: cleanTitle,
       channel: payload.channel as BroadcastChannel,
-      targetAudience: payload.targetAudience as BroadcastAudience,
+      targetAudience: targetAudience as BroadcastAudience,
       subject: rawSubject,
       messageBody: cleanMessageBody,
       categoryFilter: cleanCategoryFilter,
       linkedAdId: cleanLinkedAdId || undefined,
+      linkedJobId: cleanLinkedJobId || undefined,
       recipientsCount: cleanRecipientsCount
     }
   };

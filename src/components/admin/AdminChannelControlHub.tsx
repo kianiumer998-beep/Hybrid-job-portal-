@@ -44,10 +44,11 @@ import { WhatsAppSupportConfig } from '../WhatsAppStickyButton';
 import { AdminWhatsAppManager } from './AdminWhatsAppManager';
 import { AdminBroadcastCenter } from './AdminBroadcastCenter';
 import { AdminMasterRuleEngine } from './AdminMasterRuleEngine';
+import { AdminProfessionalBroadcastCampaigns } from './AdminProfessionalBroadcastCampaigns';
 
 export type AdminChannelKey = 'whatsapp' | 'email' | 'sms' | 'combined';
 type SingleChannelKey = 'whatsapp' | 'email' | 'sms';
-type ChannelSubTab = 'pricing' | 'broadcast' | 'widget' | 'gateway' | 'rule-engine' | 'phone-otp' | 'sms-history';
+type ChannelSubTab = 'pricing' | 'broadcast' | 'professional-broadcast' | 'widget' | 'gateway' | 'rule-engine' | 'phone-otp' | 'sms-history';
 
 interface AdminChannelControlHubProps {
   activeChannel: AdminChannelKey;
@@ -214,7 +215,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   // Reset invalid sub-tab when switching channels
   useEffect(() => {
     if (activeChannel === 'combined') {
-      if (subTab !== 'rule-engine' && subTab !== 'broadcast' && subTab !== 'gateway') {
+      if (subTab !== 'rule-engine' && subTab !== 'broadcast' && subTab !== 'professional-broadcast' && subTab !== 'gateway') {
         setSubTab('rule-engine');
       }
     } else {
@@ -843,6 +844,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     ? [
         { id: 'rule-engine', label: '⚡ Master Expiry & Usage Rule Engine' },
         { id: 'broadcast', label: '📣 Broadcast & Multi-Channel Center' },
+        { id: 'professional-broadcast', label: '🚀 Professional Broadcast Campaigns' },
         { id: 'gateway', label: '🔌 Channel Gateways & Delivery Logs' },
         { id: 'phone-otp', label: '🔐 Registration Phone OTP' },
         { id: 'sms-history', label: '📜 Android SMS History' }
@@ -1011,6 +1013,18 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
           jobs={jobs}
           onSwitchToBroadcast={() => setSubTab('broadcast')}
           onSwitchToGateways={() => setSubTab('gateway')}
+        />
+      )}
+
+      {/* NEW ISOLATED PROFESSIONAL CAMPAIGN WORKSPACE — legacy Broadcast Center remains unchanged */}
+      {subTab === 'professional-broadcast' && activeChannel === 'combined' && (
+        <AdminProfessionalBroadcastCampaigns
+          users={users}
+          subscribers={subscribers}
+          jobs={jobs}
+          ads={ads}
+          featureFlags={featureFlags}
+          canManageSettings={canManageSettings}
         />
       )}
 

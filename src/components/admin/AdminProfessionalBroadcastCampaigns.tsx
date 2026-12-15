@@ -112,7 +112,6 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
 
   const activeAudience = selectedGroup && !isEditingGroup ? (groups.find(g => g.id === selectedGroup)?.targetAudiences || (groups.find(g => g.id === selectedGroup)?.targetAudience ? [groups.find(g => g.id === selectedGroup)!.targetAudience!] : [])) : audiences;
   const effectiveFilters = selectedGroup && !isEditingGroup ? (groups.find(g => g.id === selectedGroup)?.filters || {}) : filters;
-  const audienceToken = activeAudience.length ? '@professional:' + activeAudience.join('|') : '@professional:none';
 
   const runAudiencePreview = async (targetAudiences = activeAudience, currentFilters = effectiveFilters) => {
     const result = await api.broadcasts.previewProfessionalAudience({ targetAudiences, filters: currentFilters });
@@ -188,7 +187,7 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
       const fallbackMasterDays = Number(masterRules?.days?.default);
       const masterExpiryDays = selectedMasterDays.length ? Math.min(...selectedMasterDays) : Number.isInteger(fallbackMasterDays) && fallbackMasterDays >= 1 && fallbackMasterDays <= 365 ? fallbackMasterDays : undefined;
       if (deliveryMode === 'individual' && !individualUserId) throw new Error('Individual delivery ke liye aik portal user select karein.');
-      const filterPayload = { ...effectiveFilters, ...(deliveryMode === 'individual' ? { selectedUserIds: [individualUserId] } : {}), ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterExpiryDays ? { featureExpiryWithinDays: masterExpiryDays } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind, lifecycle, selectedJob, selectedAd, featureIds, channels, masterRuleSnapshot: masterRules?.percentTriggers || [], masterExpiryDays, targetScopes: masterRules?.targetScopes || {} } };
+      const filterPayload = { ...effectiveFilters, ...(deliveryMode === 'individual' ? { selectedUserIds: [individualUserId] } : {}), ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterExpiryDays ? { featureExpiryWithinDays: masterExpiryDays } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind, lifecycle, selectedJob, selectedAd, featureIds, channels, targetAudiences: activeAudience, masterRuleSnapshot: masterRules?.percentTriggers || [], masterExpiryDays, targetScopes: masterRules?.targetScopes || {} } };
       const preview = await runAudiencePreview(activeAudience, filterPayload);
       if (mode !== 'draft') {
         const manualEstimate = includeManual || activeAudience.length === 0 ? manualContacts.length : 0;
@@ -197,7 +196,7 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
       }
       const campaign = await api.broadcasts.create({
         title: title.trim(), channel: channels.length === 1 ? channels[0] : 'Multi-Channel',
-        targetAudience: audienceToken, categoryFilter: JSON.stringify(filterPayload),
+        targetAudience: activeAudience[0] || 'All Users', categoryFilter: JSON.stringify(filterPayload),
         subject: subject.trim() || title.trim(), messageBody: message.trim(),
         recipientsCount: 0, linkedAdId: selectedAd || undefined, linkedJobId: selectedJob || undefined
       });

@@ -139,9 +139,15 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
   if(!changed.modifiedCount)return res.status(409).json({success:false,message:'SMS submission result was already finalized.'});
   if(submissionOk){
    const latest=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});
-   if(latest?.deliveryReceiptComplete===true&&latest.deliveryStatus!=='delivered')await a.queue.updateOne({_id:new ObjectId(id),status:'sent'},{$set:{deliveryStatus:'delivered',deliveredAt:now}});
+   if(latest?.deliveryReceiptComplete===true&&latest.deliveryStatus!=='delivered'){
+    await a.queue.updateOne({_id:new ObjectId(id),status:'sent'},{$set:{deliveryStatus:'delivered',deliveredAt:now}});
+    await recordStage(a.queue,new ObjectId(id),'carrierDelivered');
+   }
   }
-  if(submissionOk||!retry)await reconcileBroadcastOutcome(progress.broadcastDelivery,submissionOk?'Sent':'Failed',undefined,submissionOk?undefined:String(req.body?.error||'Android SIM submission failed'));
+  if(submissionOk||!retry){
+   const finalOutcome=progress.deliveryStatus==='delivery_failed'?'Failed':progress.deliveryReceiptComplete===true?'Delivered':submissionOk?'Sent':'Failed';
+   await reconcileBroadcastOutcome(progress.broadcastDelivery,finalOutcome,undefined,finalOutcome==='Failed'?String(progress.deliveryError||req.body?.error||'Android SIM submission failed'):undefined);
+  }
   const premium=progress.premiumDelivery;
   if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(submissionOk||!retry)){
    try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:submissionOk?'SENT':'FAILED'});}

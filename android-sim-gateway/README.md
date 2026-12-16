@@ -5,19 +5,19 @@ This is a native Android companion for the Hybrid Job Portal. It is not a browse
 ## Build
 The repository workflow `.github/workflows/android-sms-gateway-apk.yml` builds a debug APK with Gradle 8.9 / JDK 17. After a successful build on `main`, it publishes a persistent direct-download release asset named `hybrid-sms-gateway-debug.apk`. The Admin button downloads that release asset directly; GitHub Actions artifacts remain available as a 30-day fallback. Debug APKs are for controlled testing, not Play Store distribution.
 
-The updated test APK uses a separate Android application ID (`pk.hybridjobs.smsgateway.update`) so it can be installed alongside the existing working APK. **Do not uninstall or replace the existing working app while testing.** Before testing the new app, stop the old app's SMS service so two paired phones/apps do not compete to claim the same queue. Pair the new test app as a separate device in the portal; it identifies itself as `Android SIM (callback v1.1.1)`. Only switch after the new app has passed real-phone testing.
+This build keeps the repository's existing Android application ID and updates the same SMS Gateway companion app; it does not create another app or a second paid service. Do not keep multiple APK versions active on the same phone. The portal now allows only one active paired Android SMS Gateway device: pairing a replacement device revokes the previous device token and marks its record inactive.
 
 ## Pair and activate
 1. Deploy the backend branch to a test environment first. Do not use production until the branch has passed checks and been approved.
 2. In Admin > SMS Gateway, generate a one-time pairing code.
 3. Install the APK on the Android phone. Enter the portal HTTPS base URL (without `/api`) and the pairing code, then tap Pair.
-4. Grant the Android SMS permission and start the foreground service.
+4. Grant the Android SMS permission, then use **TURN ON** in the app. The screen shows CONNECTED only after a recent successful authenticated server poll.
 5. Keep the phone powered, connected to the internet, SIM registered, and the app allowed to run without battery optimization.
 6. Confirm the device's last-seen status in Admin before sending a controlled test message.
 
 ## Security and operational notes
 - Pairing codes expire after 10 minutes and are single-use. Device tokens are returned once and stored server-side only as SHA-256 hashes; the Android app stores its token in private app preferences.
-- Revoke a paired device from the Admin API if the phone is lost or replaced.
+- **TURN OFF** stops background polling but keeps this phone's saved pairing token. **TURN ON** reuses that token and does not require a new pairing code.
 - The worker polls the queue and applies a bounded retry policy. The server marks a send as accepted only after Android's per-part `SMS_SENT` callbacks confirm every SMS segment was submitted; this is **not** proof of carrier delivery. Carrier delivery receipts are tracked separately.
 - Android may stop background work due to battery policy, OS restrictions, permissions, or network loss. Keep the foreground service active and exempt the app from battery optimization for testing.
 - A personal SIM may be rate-limited or blocked by the carrier. Do not use SIM rotation to bypass operator restrictions. For production bulk messaging, use an operator-approved A2P SMS provider and comply with consent/opt-out requirements.

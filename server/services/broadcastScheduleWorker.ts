@@ -34,11 +34,23 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     UserRepository.getAllAsync(),
     SubscriberRepository.getAllSubscribers()
   ]);
+  // Professional campaigns persist their exact channel selection in categoryFilter.
+  // Do not expand a selected Email + SMS campaign into all three channels on scheduled dispatch.
+  let savedProfessionalChannels: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
+  try {
+    const stored = JSON.parse(String(campaign.categoryFilter || '{}'));
+    const values = stored?.professionalCampaign?.channels;
+    if (Array.isArray(values)) {
+      savedProfessionalChannels = Array.from(new Set(values.filter((value: any): value is 'Email' | 'WhatsApp' | 'SMS' =>
+        value === 'Email' || value === 'WhatsApp' || value === 'SMS'
+      )));
+    }
+  } catch { /* Legacy campaigns keep their original channel defaults. */ }
   const requested: Array<'Email' | 'WhatsApp' | 'SMS'> =
     campaign.channel === 'Email' ? ['Email'] :
     campaign.channel === 'WhatsApp' ? ['WhatsApp'] :
     campaign.channel === 'SMS' ? ['SMS'] :
-    campaign.channel === 'Multi-Channel' ? ['Email', 'WhatsApp', 'SMS'] : [];
+    campaign.channel === 'Multi-Channel' ? (savedProfessionalChannels.length ? savedProfessionalChannels : ['Email', 'WhatsApp', 'SMS']) : [];
   const enabledRequested = requested.filter((channel) =>
     channel === 'Email' ? flags.enableEmailAlerts === true :
       channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true

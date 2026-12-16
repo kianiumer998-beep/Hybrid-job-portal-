@@ -1022,6 +1022,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: (() => {
         let content = messageBody.trim();
+        if (!includeRecipientGreeting) content = content.replace(/\{\{\s*candidate_name\s*\}\}/gi, 'there');
         if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(content) && !/^hello\b/i.test(content)) {
           content = 'Hello {{candidate_name}},\n\n' + content;
         }
@@ -1872,7 +1873,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
               <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-52 overflow-y-auto">
                 {messageBody ? (() => {
-                  let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, 'Ahmad Khan').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
+                  let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, includeRecipientGreeting ? 'Ahmad Khan' : 'there').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
                   if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\n\n' + preview;
                   if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\n\nBest wishes,\n' + brandSignature.trim() + '\nCareerPak';
                   return preview;

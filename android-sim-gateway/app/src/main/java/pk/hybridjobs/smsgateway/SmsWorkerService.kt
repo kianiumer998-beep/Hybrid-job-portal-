@@ -31,9 +31,13 @@ class SmsWorkerService:Service(){
   val code=c.responseCode
   val stream=if(code in 200..299)c.inputStream else c.errorStream
   val response=stream.bufferedReader().use{it.readText()}
-  if(code !in 200..299)throw IllegalStateException("Gateway HTTP $code: $response")
+  if(code !in 200..299){
+   if(code==401&&path.endsWith("/device/next"))p.edit().putBoolean("device_auth_error",true).apply()
+   throw IllegalStateException("Gateway HTTP $code: $response")
+  }
   if(path.endsWith("/device/next")){
-   p.edit().putLong("last_successful_poll_at",System.currentTimeMillis()).putBoolean("worker_running",true).apply()
+   p.edit().putLong("last_successful_poll_at",System.currentTimeMillis())
+    .putBoolean("worker_running",true).putBoolean("device_auth_error",false).apply()
   }
   return response
  }

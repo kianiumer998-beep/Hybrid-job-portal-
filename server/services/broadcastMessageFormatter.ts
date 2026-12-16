@@ -21,7 +21,10 @@ export function renderBroadcastMessage(
   recipientName: string,
   websiteUrl: string
 ): { text: string; html?: string } {
-  const body = personalize(rawBody, recipientName, websiteUrl).replace(/\r\n/g, '\n').trim();
+  const personalizedBody = personalize(rawBody, recipientName, websiteUrl).replace(/\r\n/g, '\n').trim();
+  const body = channel === 'email' || /^CAREERPAK\b/i.test(personalizedBody)
+    ? personalizedBody
+    : 'CAREERPAK\n\n' + personalizedBody;
   const lines = body.split('\n').map(line => line.trim()).filter((line, index, all) => line || (index > 0 && all[index - 1] !== ''));
   if (channel === 'sms') {
     const text = lines

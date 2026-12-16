@@ -16,7 +16,7 @@ async function recordStage(queue:any,id:ObjectId,stage:string,fields:Record<stri
  return at;
 }
 let deviceIndexMigration: Promise<void> | null = null;
-async function ensureDeviceTokenHashIndex(devices: ReturnType<Awaited<ReturnType<typeof getMongoDb>>['collection']>) {
+async function ensureDeviceTokenHashIndex(devices:any) {
  if (!deviceIndexMigration) {
   deviceIndexMigration = (async () => {
    const indexes = await devices.listIndexes().toArray();

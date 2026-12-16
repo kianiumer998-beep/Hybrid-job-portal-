@@ -34,6 +34,7 @@ import {
 } from '../../types/adminSuite';
 import { api } from '../../services/api';
 import { AdminBulkNotificationTool } from './AdminBulkNotificationTool';
+import { AdminProfessionalBroadcastCampaigns } from './AdminProfessionalBroadcastCampaigns';
 
 interface AdminBroadcastCenterProps {
   campaigns?: BroadcastCampaign[];
@@ -54,6 +55,8 @@ interface AdminBroadcastCenterProps {
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
+  unifiedComposer?: boolean;
+  canManageSettings?: boolean;
 }
 
 export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
@@ -74,7 +77,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   initialTab,
   lockedChannel,
   hideProvidersTab = false,
-  embedded = false
+  embedded = false,
+  unifiedComposer = false,
+  canManageSettings = false
 }) => {
   const safeCampaigns = Array.isArray(campaigns) ? campaigns : [];
   const safeUsers = Array.isArray(users) ? users : [];
@@ -1234,7 +1239,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       )}
 
       {/* TAB 1: COMPOSE CAMPAIGN */}
-      {activeTab === 'compose' && (
+      {activeTab === 'compose' && unifiedComposer && (
+        <AdminProfessionalBroadcastCampaigns
+          users={safeUsers}
+          subscribers={safeSubscribers}
+          jobs={safeJobs}
+          ads={safeAds}
+          featureFlags={featureFlags || ({} as AdminFeatureFlags)}
+          canManageSettings={canManageSettings}
+        />
+      )}
+
+      {activeTab === 'compose' && !unifiedComposer && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
           {/* Main Compose Form */}
           <form onSubmit={handleDispatchCampaign} className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 space-y-3 shadow-lg">

@@ -436,27 +436,30 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       : channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' ? [channel] : [];
     const rows: any[] = [];
     for (const value of lines) {
-      if (value.includes('@')) {
-        const email = value.toLowerCase();
+      const contactParts = value.split('|');
+      const manualName = contactParts.length > 1 ? contactParts.shift()!.trim().slice(0, 80) : '';
+      const contactValue = contactParts.join('|').trim();
+      if (contactValue.includes('@')) {
+        const email = contactValue.toLowerCase();
         if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) continue;
         if (channels.includes('Email')) rows.push({
-          subscriberId: `manual:email:${email}`, recipientName: email, channel: 'Email',
+          subscriberId: `manual:email:${email}`, recipientName: manualName || email, channel: 'Email',
           contactMask: email.slice(0, 2) + '***@' + email.split('@')[1],
           customContact: { email, consentConfirmed: true }
         });
       } else {
-        let digits = value.replace(/[^0-9]/g, '');
+        let digits = contactValue.replace(/[^0-9]/g, '');
         if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
         else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
         if (!/^[0-9]{8,15}$/.test(digits)) continue;
         const phone = '+' + digits;
         const contactMask = '***' + digits.slice(-4);
         if (channels.includes('SMS')) rows.push({
-          subscriberId: `manual:sms:${digits}`, recipientName: contactMask, channel: 'SMS',
+          subscriberId: `manual:sms:${digits}`, recipientName: manualName || contactMask, channel: 'SMS',
           contactMask, customContact: { phone, consentConfirmed: true }
         });
         if (channels.includes('WhatsApp')) rows.push({
-          subscriberId: `manual:whatsapp:${digits}`, recipientName: contactMask, channel: 'WhatsApp',
+          subscriberId: `manual:whatsapp:${digits}`, recipientName: manualName || contactMask, channel: 'WhatsApp',
           contactMask, customContact: { phone, consentConfirmed: true }
         });
       }
@@ -1496,7 +1499,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 {manualContactsEnabled && (
                   <div className="space-y-2">
                     <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
-                    <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                    <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'Ali Khan | +923001234567\nSara Ahmed | +923111234567\nCustomer | customer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                    <p className="text-[10px] text-slate-500">Optional name format: Name | phone number or Name | email. If no name is entered, the contact details are used as the fallback greeting.</p>
                     <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">
                       Import CSV contacts
                       <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => {

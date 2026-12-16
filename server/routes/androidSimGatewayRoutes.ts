@@ -15,9 +15,59 @@ async function recordStage(queue:any,id:ObjectId,stage:string,fields:Record<stri
  await queue.updateOne({_id:id},{$set:{[stage+'At']:at,...fields},$push:{stageEvents:{$each:[{stage,at}],$slice:-40}}});
  return at;
 }
+let deviceTokenIndexMigration: Promise<void> | null = null;
+async function ensureDeviceTokenHashIndex(devices: any) {
+ if (!deviceTokenIndexMigration) {
+  deviceTokenIndexMigration = (async () => {
+   const indexes = await devices.listIndexes().toArray();
+   const tokenIndexes = indexes.filter((index: any) =>
+    index?.key && index.key.tokenHash === 1 && Object.keys(index.key).length === 1
+   );
+   const correct = tokenIndexes.some((index: any) =>
+    index.unique === true &&
+    index.partialFilterExpression?.tokenHash?.$type === 'string'
+   );
+   if (correct) return;
+
+   // Preserve every device document. Only replace the incompatible index definition.
+   // Before creating a unique partial index, fail safely if actual string hashes collide.
+   const duplicates = await devices.aggregate([
+    { $match: { tokenHash: { $type: 'string' } } },
+    { $group: { _id: '$tokenHash', count: { $sum: 1 } } },
+    { $match: { count: { $gt: 1 } } },
+    { $limit: 1 }
+   ]).toArray();
+   if (duplicates.length) {
+    throw new Error('Android device token migration stopped: duplicate non-empty token hashes exist. Device records were not changed.');
+   }
+
+   for (const index of tokenIndexes) {
+    if (index.name && index.name !== '_id_') {
+     try { await devices.dropIndex(index.name); }
+     catch (error: any) {
+      if (error?.codeName !== 'IndexNotFound' && error?.code !== 27) throw error;
+     }
+    }
+   }
+   await devices.createIndex(
+    { tokenHash: 1 },
+    { unique: true, name: 'tokenHash_1', partialFilterExpression: { tokenHash: { $type: 'string' } } }
+   );
+  })().catch((error) => {
+   deviceTokenIndexMigration = null;
+   throw error;
+  });
+ }
+ return deviceTokenIndexMigration;
+}
 async function store() {
- const db = await getMongoDb(), devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
- await Promise.all([devices.createIndex({tokenHash:1},{unique:true}), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
+ const db = await getMongoDb();
+ const devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
+ await Promise.all([
+  ensureDeviceTokenHashIndex(devices),
+  queue.createIndex({status:1,createdAt:1}),
+  queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})
+ ]);
  return {devices,queue,settings};
 }
 async function deviceAuth(req:any,res:any) {

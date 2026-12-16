@@ -7,6 +7,7 @@ import { BroadcastScheduleRepository } from '../db/repositories/BroadcastSchedul
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
+import { applyProfessionalServiceLifecycle } from './professionalBroadcastLifecycle';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
@@ -62,7 +63,8 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   const waitingChannels = enabledRequested.filter((channel) => !active.includes(channel));
   if (!active.length) return { complete: false, note: 'Waiting for a selected, globally enabled communication provider to become ready.' };
 
-  const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  let filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  filters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, filters, users, subscribers);
   const personById = new Map<string, any>();
   const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string }> = [];
   const addPerson = (person: any) => {

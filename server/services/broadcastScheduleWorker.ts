@@ -106,18 +106,21 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   const sent = Number(summary.counts.Sent || 0) + Number(summary.counts.Delivered || 0);
   const queued = Number(summary.counts.Queued || 0);
   const failed = Number(summary.counts.Failed || 0);
+  // Queued is not a completed delivery: Android SIM and assisted-mode items still
+  // need a handset/provider outcome before the scheduled campaign can be closed.
+  const pending = waiting + queued;
   await BroadcastRepository.markCampaignDeliveryResult(campaign.id, {
-    status: waiting > 0 ? 'Scheduled' : (sent + queued > 0 ? 'Sent' : 'Failed'),
+    status: pending > 0 ? 'Scheduled' : (sent > 0 ? 'Sent' : 'Failed'),
     sentAt: new Date().toISOString(),
     recipientsCount: summary.total,
     sentCount: sent,
     failedCount: failed
   });
-  return waiting > 0 || waitingChannels.length > 0
+  return pending > 0 || waitingChannels.length > 0
     ? { complete: false, note: waitingChannels.length
-        ? `Processed ready channels; waiting for provider readiness: ${waitingChannels.join(', ')}. Remaining recipient rows: ${waiting}.`
-        : `Processed a batch; ${waiting} recipients remain queued for the next scheduler tick.` }
-    : { complete: true, note: `Automatic dispatch finished: ${sent} sent, ${queued} queued, ${failed} failed.` };
+        ? `Processed ready channels; waiting for provider readiness: ${waitingChannels.join(', ')}. ${waiting} recipients await dispatch and ${queued} await handset/provider confirmation.`
+        : `Processed a batch; ${waiting} recipients await dispatch and ${queued} await handset/provider confirmation.` }
+    : { complete: true, note: `Automatic dispatch finished: ${sent} sent/delivered, ${failed} failed. No queued deliveries remain.` };
 }
 
 export async function processDueBroadcastSchedules(now = new Date()): Promise<number> {

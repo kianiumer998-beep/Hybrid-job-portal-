@@ -40,7 +40,7 @@ export const BroadcastTemplateRepository = {
     const audience = String(input?.audience || 'All Users');
     if (name.length < 2 || !subject || !body) throw new Error('Template name, subject and message body are required.');
     if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel)) throw new Error('Invalid template channel.');
-    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Premium Members','SMS Subscribers','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
     if (!allowedAudiences.includes(audience)) throw new Error('Invalid template audience.');
     const collection = await this.collection();
     const now = new Date().toISOString();
@@ -58,7 +58,7 @@ export const BroadcastTemplateRepository = {
     const body = String(input?.body || '').trim().slice(0, 4000);
     const channel = String(input?.channel || 'SMS');
     const audience = String(input?.audience || 'All Users');
-    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Premium Members','SMS Subscribers','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
     if (!cleanId || name.length < 2 || !subject || !body) throw new Error('Template ID, name, subject and body are required.');
     if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel) || !allowedAudiences.includes(audience)) throw new Error('Invalid template channel or audience.');
     const collection = await this.collection();

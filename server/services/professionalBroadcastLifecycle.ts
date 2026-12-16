@@ -6,7 +6,7 @@ import { matchesBroadcastAudienceFilters } from './broadcastAudiencePolicy';
  * Read-only lifecycle resolver shared by preview, immediate dispatch and scheduled dispatch.
  * It derives Ad/Job owners from authoritative records and never mutates Master Engine settings.
  */
-async function applyProfessionalServiceLifecycle(
+export async function applyProfessionalServiceLifecycle(
   rawFilters: unknown,
   filters: any,
   users: any[],

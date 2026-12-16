@@ -450,7 +450,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const baseAudienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const channelAudienceFilters = new Map<ChannelName, any>();
     for (const channel of activeChannels) {
-      channelAudienceFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, { ...baseAudienceFilters }, allUsers, allSubscribers, Date.now(), channel));
+      const channelDays = Number((JSON.parse(String(campaign.categoryFilter || '{}')) as any)?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
+      const channelFilters = { ...baseAudienceFilters, ...(Number.isInteger(channelDays) && channelDays >= 1 && channelDays <= 365 ? { featureExpiryWithinDays: channelDays, membershipExpiryWithinDays: channelDays } : {}) };
+      channelAudienceFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, channelFilters, allUsers, allSubscribers, Date.now(), channel));
     }
     let effectiveTargetAudience: string = campaign.targetAudience;
     try {

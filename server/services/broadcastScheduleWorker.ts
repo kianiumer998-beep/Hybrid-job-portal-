@@ -66,7 +66,9 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   const baseFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
   const channelFilters = new Map<'Email' | 'WhatsApp' | 'SMS', any>();
   for (const channel of active) {
-    channelFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, { ...baseFilters }, users, subscribers, Date.now(), channel));
+    const channelDays = Number((JSON.parse(String(campaign.categoryFilter || '{}')) as any)?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
+    const channelSpecificFilters = { ...baseFilters, ...(Number.isInteger(channelDays) && channelDays >= 1 && channelDays <= 365 ? { featureExpiryWithinDays: channelDays, membershipExpiryWithinDays: channelDays } : {}) };
+    channelFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, channelSpecificFilters, users, subscribers, Date.now(), channel));
   }
   const personById = new Map<string, any>();
   const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string }> = [];

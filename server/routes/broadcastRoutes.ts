@@ -449,8 +449,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     // Resolve audience people map keyed by subscriber/user ID
     const baseAudienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const channelAudienceFilters = new Map<ChannelName, any>();
+    let storedProfessionalFilters: any = {};
+    try { storedProfessionalFilters = JSON.parse(String(campaign.categoryFilter || '{}')); } catch { /* Legacy category filters are not JSON. */ }
     for (const channel of activeChannels) {
-      const channelDays = Number((JSON.parse(String(campaign.categoryFilter || '{}')) as any)?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
+      const channelDays = Number(storedProfessionalFilters?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
       const channelFilters = { ...baseAudienceFilters, ...(Number.isInteger(channelDays) && channelDays >= 1 && channelDays <= 365 ? { featureExpiryWithinDays: channelDays, membershipExpiryWithinDays: channelDays } : {}) };
       channelAudienceFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, channelFilters, allUsers, allSubscribers, Date.now(), channel));
     }

@@ -2319,12 +2319,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
           <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
             <div className="text-xs font-black text-white">Professional Starter Templates</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'Hello {{candidate_name}},\\n\\nA new job opportunity is available. Select the job in the composer to insert its enabled details and direct website link.\\n\\nVisit {{website_url}}. Thank you for being with us.' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'Hello {{candidate_name}},\\n\\nPlease review the selected advertisement and its destination link in this message.\\n\\nWelcome to {{website_url}}. Thank you for being with us.' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'Hello {{candidate_name}},\\n\\nYour subscription is due for renewal. Please visit your account to review the renewal details and continue your subscribed services.\\n\\nView your account: {{website_url}}\\nThank you.' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'Hello {{candidate_name}},\\n\\nPlease review this important service update. For details, visit {{website_url}}. Thank you for being with us.' }
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\\n\\nHello {{candidate_name}},\\n\\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\\n\\nExplore more opportunities: {{website_url}}' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\\n\\nHello {{candidate_name}},\\n\\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\\n\\nVisit: {{website_url}}' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\\n\\nHello {{candidate_name}},\\n\\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\\n\\nManage your account: {{website_url}}' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe would like to share an important service update. Please review the information and follow any instructions provided.\\n\\nMore information: {{website_url}}' },
+                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe are contacting you with an important update. Please read the message below carefully:\\n\\n[Write your notification here]\\n\\nVisit CareerPak: {{website_url}}' }
               ].map((tpl) => (
                 <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
                   <div className="text-[11px] font-bold text-white">{tpl.name}</div>

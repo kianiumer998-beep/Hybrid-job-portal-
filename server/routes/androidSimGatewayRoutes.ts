@@ -331,7 +331,7 @@ androidSimGatewayRouter.post('/devices/:id/revoke',requireAdminPermission('setti
 
 androidSimGatewayRouter.post('/control',requireAdminPermission('settings.manage'),async(req,res)=>{try{const paused=req.body?.paused===true;const {settings}=await store();await settings.updateOne({_id:'control'},{$set:{paused,updatedAt:new Date().toISOString(),updatedBy:String((req as any).user?.userId||(req as any).user?.id||'admin')}},{upsert:true});res.setHeader('Cache-Control','no-store');res.json({success:true,paused});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not update gateway control.'});}});
 /** Explicit administrator retry. Carrier-pending rows require duplicate-risk confirmation because the carrier may have accepted the original SMS. */
-androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings.manage'),async(req,res)=>{
+androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('settings.manage'),async(req,res)=>{
  let reservation:any=null;
  try{
   if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false,message:'Invalid queue id.'});

@@ -1798,7 +1798,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div className="mt-3 grid gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
                   <label className="flex items-center gap-2 text-[11px] text-slate-200">
                     <input type="checkbox" checked={includeRecipientGreeting} onChange={(e) => setIncludeRecipientGreeting(e.target.checked)} className="accent-indigo-500" />
-                    Personalize greeting with recipient name ({{'{{candidate_name}}'}})
+                    Personalize greeting with recipient name
                   </label>
                   <label className="flex items-center gap-2 text-[11px] text-slate-200">
                     <input type="checkbox" checked={includeBrandSignature} onChange={(e) => setIncludeBrandSignature(e.target.checked)} className="accent-indigo-500" />

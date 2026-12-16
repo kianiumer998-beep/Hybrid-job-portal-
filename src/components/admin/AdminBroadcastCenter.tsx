@@ -816,11 +816,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const getPublicWebsiteUrl = () => typeof window !== 'undefined' ? window.location.origin : '{{website_url}}';
   const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/?jobId=${encodeURIComponent(String(job.id || ''))}`;
 
-  const handleInsertSelectedJobs = () => {
-    const picked = safeJobs.filter((j) => selectedJobIds.includes(j.id));
-    if (picked.length === 0) return;
-    const first = picked[0];
-    setLinkedAdId(picked.map((j) => j.id).join(','));
+  const handleInsertSelectedContent = () => {
+    const pickedJobs = safeJobs.filter((job) => selectedJobIds.includes(job.id));
+    const adIds = Array.from(new Set([...selectedAdIds, ...(selectedSingleAdId ? [selectedSingleAdId] : [])]));
+    const pickedAds = safeAds.filter((ad) => adIds.includes(ad.id));
+    if (!pickedJobs.length && !pickedAds.length) return;
+
     const valueFor = (job: any, field: string): string => {
       const values: Record<string, unknown> = {
         title: job.title, company: job.company || job.companyName,
@@ -834,26 +835,47 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       const value = values[field];
       return value == null || String(value).trim() === '' ? '' : String(value).trim();
     };
-    const formatJob = (job: any, index: number) => {
+    const jobContent = pickedJobs.map((job: any, index: number) => {
       const fields = digestFields.map(field => {
         const value = valueFor(job, field);
         return value ? `${digestFieldLabels[field] || field}: ${value}` : '';
-      }).filter(Boolean);
+      }).filter(Boolean).filter(line => !line.startsWith('Job title:'));
       return [
         `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
-        ...fields.filter(line => !line.startsWith('Job title:')),
+        ...fields,
         `View job details: ${getPublicJobUrl(job)}`
       ].join('\\n');
-    };
-    setTitle(picked.length === 1 ? `Job Alert: ${first.title || 'New Opportunity'}` : `Job Opportunities: ${picked.length} Openings`);
-    setSubject(picked.length === 1
-      ? `New Job Opportunity: ${first.title || 'Now Available'}`
-      : `${picked.length} New Job Opportunities`);
+    });
+    const adContent = pickedAds.map((ad: any, index: number) => {
+      const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
+      return [
+        `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
+        ad.bodyText || '',
+        `${ad.ctaText || 'View Details'}: ${destination}`
+      ].filter(Boolean).join('\\n');
+    });
+    const sections = [
+      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+    ].filter(Boolean);
+    const selectionLabel = [
+      pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',
+      pickedAds.length ? `${pickedAds.length} Ad${pickedAds.length === 1 ? '' : 's'}` : ''
+    ].filter(Boolean).join(' + ');
+    setLinkedAdId(pickedAds.length ? pickedAds.map(ad => ad.id).join(',') : pickedJobs.map(job => job.id).join(','));
+    setTitle(`Selected Updates: ${selectionLabel}`);
+    setSubject(pickedJobs.length && pickedAds.length
+      ? `New Jobs & Important Updates from Our Website`
+      : pickedJobs.length
+        ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
+        : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\n${picked.length === 1 ? 'A new job opportunity is available for you:' : `Explore these ${picked.length} job opportunities:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nVisit our website for more opportunities: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
+      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
     );
     setFormError(null);
   };
+
+  const handleInsertSelectedJobs = () => handleInsertSelectedContent();
 
   const handleSelectAdCampaign = (adId: string) => {
     setSelectedSingleAdId(adId);
@@ -872,20 +894,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const handleToggleAdForBroadcast = (adId: string) => {
     setSelectedAdIds(prev => prev.includes(adId) ? prev.filter(id => id !== adId) : [...prev, adId]);
   };
-  const handleInsertSelectedAds = () => {
-    const picked = safeAds.filter(ad => selectedAdIds.includes(ad.id));
-    if (!picked.length) return;
-    const first = picked[0];
-    setLinkedAdId(picked.map(ad => ad.id).join(','));
-    setTitle(picked.length === 1 ? `Advertisement: ${first.title || first.headline || first.id}` : `Advertisement Updates: ${picked.length} Items`);
-    setSubject(picked.length === 1 ? (first.headline || first.title || 'Important Advertisement') : `${picked.length} Updates from Our Website`);
-    const adItems = picked.map((ad, index) => {
-      const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
-      return `${index + 1}. ${ad.headline || ad.title || 'Announcement'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'View Details'}: ${destination}`;
-    }).join('\\n\\n');
-    setMessageBody(`Hello {{candidate_name}},\\n\\nPlease review these selected announcements and offers:\\n\\n${adItems}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`);
-    setFormError(null);
-  };
+  const handleInsertSelectedAds = () => handleInsertSelectedContent();
 
   const toggleMultiChannelChoice = (ch: 'Email' | 'WhatsApp' | 'SMS') => {
     setSelectedMultiChannels((prev) =>

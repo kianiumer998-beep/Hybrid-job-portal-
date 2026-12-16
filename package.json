@@ -30,10 +30,12 @@
     "test:broadcast-audience": "tsx server/tests/broadcast_audience_policy_tests.ts",
     "test:broadcast-segments": "tsx server/tests/broadcast_audience_segments_tests.ts && tsx server/tests/broadcast_target_policy_tests.ts",
     "test:subscription-expiry-percent": "tsx server/tests/subscription_expiry_percentage_policy_tests.ts",
+    "test:broadcast-contact-dedupe": "tsx server/tests/broadcast_contact_dedupe_tests.ts",
     "test:sms-operations-policy": "tsx server/tests/sms_operations_policy_tests.ts",
     "test:subscribed-member-audience": "tsx server/tests/subscribed_member_audience_policy_tests.ts",
     "test:whatsapp-qr": "tsx server/tests/whatsapp_qr_gateway_tests.ts",
-    "test:communication-provider-isolation": "tsx server/tests/communication_provider_isolation_tests.ts"
+    "test:communication-provider-isolation": "tsx server/tests/communication_provider_isolation_tests.ts",
+    "test:professional-broadcast": "npm run test:broadcast-contact-dedupe && npm run test:broadcast-segments && npm run test:subscription-expiry-percent"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

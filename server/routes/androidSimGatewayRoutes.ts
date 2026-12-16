@@ -145,7 +145,7 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
    }
   }
   if(submissionOk||!retry){
-   const finalOutcome=progress.deliveryStatus==='delivery_failed'?'Failed':progress.deliveryReceiptComplete===true?'Delivered':submissionOk?'Sent':'Failed';
+   const finalOutcome=(progress.deliveryStatus==='delivery_failed'||progress.deliveryStatus==='submission_failed')?'Failed':progress.deliveryReceiptComplete===true?'Delivered':submissionOk?'Sent':'Failed';
    await reconcileBroadcastOutcome(progress.broadcastDelivery,finalOutcome,undefined,finalOutcome==='Failed'?String(progress.deliveryError||req.body?.error||'Android SIM submission failed'):undefined);
   }
   const premium=progress.premiumDelivery;
@@ -172,7 +172,7 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
   if(kind==='delivery_failed'||kind==='submission_failed'){
    await a.queue.updateOne(filter,{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
    await recordStage(a.queue,new ObjectId(id),kind==='delivery_failed'?'carrierDeliveryFailed':'androidSubmissionFailed');
-   if(kind==='delivery_failed')await reconcileBroadcastOutcome(row.broadcastDelivery,'Failed',undefined,String(req.body?.error||'Carrier reported SMS delivery failure.'));
+   await reconcileBroadcastOutcome(row.broadcastDelivery,'Failed',undefined,String(req.body?.error||(kind==='delivery_failed'?'Carrier reported SMS delivery failure.':'Android reported SMS submission failure.')));
    return res.json({success:true,deliveryStatus:kind});
   }
   const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));

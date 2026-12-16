@@ -85,6 +85,12 @@ async function deviceAuth(req:any,res:any) {
  if(token.length<32){res.status(401).json({success:false,message:'Device token required.'});return null;}
  const {devices,queue,settings}=await store(), device=await devices.findOne({tokenHash:hash(token),active:true});
  if(!device){res.status(401).json({success:false,message:'Invalid or revoked device.'});return null;}
+ const control=await settings.findOne({_id:'control'});
+ // Once a phone is paired, only its device ID may authenticate. This also
+ // immediately blocks older app installs even if a stale active flag remains.
+ if(control?.activeDeviceId && String(control.activeDeviceId)!==String(device._id)){
+  res.status(401).json({success:false,message:'This device was replaced by another paired SMS Gateway phone.'});return null;
+ }
  await devices.updateOne({_id:device._id},{$set:{lastSeenAt:new Date().toISOString()}});
  return {devices,queue,settings,device};
 }
@@ -95,7 +101,22 @@ androidSimGatewayRouter.post('/pairing',requireAdminPermission('settings.manage'
  try{const code=crypto.randomBytes(4).toString('hex').toUpperCase(),expiresAt=new Date(Date.now()+600000).toISOString(),{devices}=await store();await devices.insertOne({label:String(req.body?.label||'Android SIM').slice(0,60),pairingCodeHash:hash(code),pairingExpiresAt:expiresAt,active:false,createdAt:new Date().toISOString()});res.setHeader('Cache-Control','no-store');res.json({success:true,pairingCode:code,expiresAt});}catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing code creation failed.'});}
 });
 androidSimGatewayRouter.post('/device/pair',async(req,res)=>{
- try{const code=String(req.body?.pairingCode||'').toUpperCase(),{devices}=await store();if(!/^[A-F0-9]{8}$/.test(code))return res.status(400).json({success:false,message:'Invalid pairing code.'});const token=crypto.randomBytes(32).toString('base64url');const paired=await devices.updateOne({pairingCodeHash:hash(code),active:false,pairingExpiresAt:{$gt:new Date().toISOString()}},{$set:{tokenHash:hash(token),active:true,deviceName:String(req.body?.deviceName||'Android SIM').slice(0,60),pairedAt:new Date().toISOString()},$unset:{pairingCodeHash:'',pairingExpiresAt:''}});if(!paired.modifiedCount)return res.status(410).json({success:false,message:'Pairing code expired or already used.'});res.setHeader('Cache-Control','no-store');res.json({success:true,deviceToken:token});}catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing failed.'});}
+ try{
+  const code=String(req.body?.pairingCode||'').toUpperCase(),{devices,settings}=await store();
+  if(!/^[A-F0-9]{8}$/.test(code))return res.status(400).json({success:false,message:'Invalid pairing code.'});
+  const now=new Date().toISOString(),codeHash=hash(code);
+  const candidate=await devices.findOne({pairingCodeHash:codeHash,active:false,pairingExpiresAt:{$gt:now}});
+  if(!candidate)return res.status(410).json({success:false,message:'Pairing code expired or already used.'});
+  const token=crypto.randomBytes(32).toString('base64url');
+  const paired=await devices.updateOne({_id:candidate._id,pairingCodeHash:codeHash,active:false,pairingExpiresAt:{$gt:now}},{$set:{tokenHash:hash(token),active:true,deviceName:String(req.body?.deviceName||'Android SIM').slice(0,60),pairedAt:now},$unset:{pairingCodeHash:'',pairingExpiresAt:''}});
+  if(!paired.modifiedCount)return res.status(410).json({success:false,message:'Pairing code expired or already used.'});
+  // The control document is the single authoritative active-device pointer.
+  // Old paired apps are rejected immediately, and their records are marked inactive.
+  await settings.updateOne({_id:'control'},{$set:{activeDeviceId:String(candidate._id),activeDeviceChangedAt:now}},{upsert:true});
+  await devices.updateMany({_id:{$ne:candidate._id},active:true},{$set:{active:false,revokedAt:now,revocationReason:'Replaced by a newly paired SMS Gateway device'}});
+  res.setHeader('Cache-Control','no-store');
+  res.json({success:true,deviceToken:token,activeDeviceOnly:true});
+ }catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing failed.'});}
 });
 androidSimGatewayRouter.get('/device/next',async(req,res)=>{
  try{const a=await deviceAuth(req,res);if(!a)return;const control=await a.settings.findOne({_id:'control'});const smsPolicy=await getSmsOperationsPolicy();if(control?.paused===true||!smsPolicy.enabled){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:true,job:null});}const now=new Date().toISOString();const activeForDevice=await a.queue.findOne({status:'sending',deviceId:String(a.device._id),leaseUntil:{$gt:now}},{projection:{_id:1}});if(activeForDevice){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:false,job:null,waitingForSubmission:true});}await a.queue.updateMany({status:'sending',leaseUntil:{$lte:now},attempts:{$gte:3}},{$set:{status:'failed',completedAt:now,error:'Delivery lease expired after maximum attempts.'},$unset:{deviceId:'',leaseUntil:''}});const claimed=await a.queue.findOneAndUpdate({$or:[{status:'queued',scheduledAt:{$lte:now}},{status:'sending',leaseUntil:{$lte:now},attempts:{$lt:3}}]},{$set:{status:'sending',deviceId:String(a.device._id),claimedAt:now,leaseUntil:new Date(Date.now()+120000).toISOString()},$unset:{submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''},$inc:{attempts:1}},{sort:{createdAt:1},returnDocument:'after'});const item=(claimed as any)?.value||claimed;if(item?._id)await recordStage(a.queue,item._id,'devicePolled');res.setHeader('Cache-Control','no-store');res.json({success:true,job:item?{id:String(item._id),to:item.to,message:item.messageEncrypted?decryptSensitiveSmsPayload(item.messageEncrypted,String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'')):item.message}:null});}catch(e:any){res.status(503).json({success:false,message:e.message||'Queue unavailable.'});}

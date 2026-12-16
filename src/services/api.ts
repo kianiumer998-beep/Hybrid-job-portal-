@@ -669,7 +669,7 @@ export const api = {
       return safeFetchJson(`${API_BASE}/scraper/runs/page?${params.toString()}`, { headers: getAuthHeader() });
     },
     async retrySources(sourceIds?: string[], retryAllFailed?: boolean) {
-      return safeFetchJson(`${API_BASE}/scraper/retry`, {
+      return safeFetchJson(`${API_BASE}/scraper/retry-manual`, {
         method: 'POST',
         headers: getAuthHeader(),
         body: JSON.stringify({ sourceIds, retryAllFailed })

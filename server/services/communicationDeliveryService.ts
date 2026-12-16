@@ -139,7 +139,7 @@ export async function deliverChannelMessageWithDetails(
   subject: string,
   message: string,
   idempotencyKey?: string,
-  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean }
+  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean; emailHtml?: string }
 ): Promise<DirectDeliveryResult> {
   let smsRateReservation: SmsRateReservation | null = null;
   const releaseSmsReservation = async () => {
@@ -168,7 +168,7 @@ export async function deliverChannelMessageWithDetails(
         const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: config.smtpSenderEmail, to: [recipient], subject, text: message })
+          body: JSON.stringify({ from: config.smtpSenderEmail, to: [recipient], subject, text: message, ...(deliveryContext?.emailHtml ? { html: deliveryContext.emailHtml } : {}) })
         });
         if (!response.ok) {
           return {
@@ -196,7 +196,7 @@ export async function deliverChannelMessageWithDetails(
             personalizations: [{ to: [{ email: recipient }] }],
             from: { email: config.smtpSenderEmail },
             subject,
-            content: [{ type: 'text/plain', value: message }]
+            content: [{ type: 'text/plain', value: message }, ...(deliveryContext?.emailHtml ? [{ type: 'text/html', value: deliveryContext.emailHtml }] : [])]
           })
         });
         if (!response.ok) {

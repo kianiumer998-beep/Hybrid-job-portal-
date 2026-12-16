@@ -84,8 +84,6 @@ class MainActivity : Activity() {
   val base=server.text.toString().trim().trimEnd('/')
   val pin=code.text.toString().trim().uppercase()
   if(!base.startsWith("https://")||pin.length!=8){connectionStatus.text="HTTPS URL and 8-character code required.";return}
-  stopService(Intent(this,SmsWorkerService::class.java))
-  getSharedPreferences("gateway",MODE_PRIVATE).edit().putBoolean("service_enabled",false).putBoolean("worker_running",false).apply()
   Thread{
    try{
     val c=java.net.URL("$base/api/android-sim-gateway/device/pair").openConnection() as java.net.HttpURLConnection
@@ -94,6 +92,10 @@ class MainActivity : Activity() {
     c.outputStream.use{it.write("""{"pairingCode":"$pin","deviceName":"Android SIM Gateway (ON-OFF)"}""".toByteArray())}
     val response=c.inputStream.bufferedReader().use{it.readText()}
     val token=org.json.JSONObject(response).getString("deviceToken")
+    runOnUiThread{
+     stopService(Intent(this,SmsWorkerService::class.java))
+     getSharedPreferences("gateway",MODE_PRIVATE).edit().putBoolean("service_enabled",false).putBoolean("worker_running",false).apply()
+    }
     getSharedPreferences("gateway",MODE_PRIVATE).edit()
      .putString("server",base).putString("token",token)
      .putBoolean("service_enabled",false).putBoolean("worker_running",false)
@@ -121,7 +123,8 @@ class MainActivity : Activity() {
 
  private fun startGatewayService(){
   val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
-  prefs.edit().putBoolean("service_enabled",true).putBoolean("device_auth_error",false).apply()
+  prefs.edit().putBoolean("service_enabled",true).putBoolean("worker_running",false)
+   .putBoolean("device_auth_error",false).putLong("last_successful_poll_at",0L).apply()
   try{
    startForegroundService(Intent(this,SmsWorkerService::class.java))
    renderState()

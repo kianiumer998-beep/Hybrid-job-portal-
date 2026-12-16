@@ -1429,8 +1429,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 })}
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('Expiring Soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Subscribed Members'); setMembershipStatusFilter('Expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('Expiring Soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('Expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
               </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
@@ -1674,7 +1674,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <span className="font-bold text-slate-300">Choose one or more channels:</span>
                     <span className="text-[10px] text-slate-400">Each selected channel will be used</span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
                     {([
                       { id: 'Email', enabled: emailEnabled, ready: channelReadiness?.email?.ready },
                       { id: 'WhatsApp', enabled: whatsappEnabled, ready: channelReadiness?.whatsapp?.ready },
@@ -1709,6 +1710,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       );
                     })}
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-500" title="Browser Push is not yet supported by the broadcast dispatch backend.">Browser Push · Coming later</span>
+                    </div>
+                    <div className="flex gap-1"><button type="button" onClick={() => setSelectedMultiChannels([...(emailEnabled ? ['Email' as const] : []), ...(whatsappEnabled ? ['WhatsApp' as const] : []), ...(smsEnabled ? ['SMS' as const] : [])])} disabled={!multiChannelEnabled} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-indigo-200 disabled:opacity-30">Select all active</button><button type="button" onClick={() => setSelectedMultiChannels([])} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-slate-300">Clear</button></div>
                   </div>
                 </div>
               )}

@@ -358,6 +358,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualContactLines, setManualContactLines] = useState('');
   const [manualContactsEnabled, setManualContactsEnabled] = useState(false);
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
+  const [includeRecipientGreeting, setIncludeRecipientGreeting] = useState(true);
+  const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
+  const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
@@ -1014,7 +1017,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       channel,
       targetAudience,
       subject: subject.trim() || title.trim(),
-      messageBody: messageBody.trim(),
+      messageBody: (() => {
+        let content = messageBody.trim();
+        if (includeRecipientGreeting && !/\\{\\{\\s*candidate_name\\s*\\}\\}/i.test(content) && !/^hello\\b/i.test(content)) {
+          content = 'Hello {{candidate_name}},\\n\\n' + content;
+        }
+        if (includeBrandSignature && brandSignature.trim() && !content.toLowerCase().includes(brandSignature.trim().toLowerCase())) {
+          content += '\\n\\nBest wishes,\\n' + brandSignature.trim() + '\\n{{website_url}}';
+        }
+        return content;
+      })(),
       recipientsCount: audienceCount,
       categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
         ? JSON.stringify(buildStructuredAudienceFilters())
@@ -1778,6 +1790,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   placeholder="Type your broadcast message or select Job(s) above..."
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xs leading-relaxed"
                 />
+                <div className="mt-3 grid gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <input type="checkbox" checked={includeRecipientGreeting} onChange={(e) => setIncludeRecipientGreeting(e.target.checked)} className="accent-indigo-500" />
+                    Personalize greeting with recipient name ({{'{{candidate_name}}'}})
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <input type="checkbox" checked={includeBrandSignature} onChange={(e) => setIncludeBrandSignature(e.target.checked)} className="accent-indigo-500" />
+                    Add professional closing / signature
+                  </label>
+                  {includeBrandSignature && (
+                    <input value={brandSignature} onChange={(e) => setBrandSignature(e.target.value)} maxLength={80} placeholder="CareerPak Support Team" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-[11px] text-white" />
+                  )}
+                  <p className="text-[10px] leading-relaxed text-slate-500">The recipient name and signature are applied at dispatch time. Email gets a branded HTML layout; WhatsApp gets readable formatting; SMS stays compact plain text.</p>
+                </div>
               </div>
             </div>
 

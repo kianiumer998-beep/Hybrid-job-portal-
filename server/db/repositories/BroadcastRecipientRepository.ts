@@ -37,7 +37,7 @@ function safeText(value: unknown, max = 300): string {
 }
 
 export function getBroadcastContactFingerprint(contact: string, channel: 'Email' | 'WhatsApp' | 'SMS'): string {
-  const normalized = channel === 'Email' ? String(contact || '').trim().toLowerCase() : String(contact || '').replace(/\\D/g, '');
+  const normalized = channel === 'Email' ? String(contact || '').trim().toLowerCase() : String(contact || '').replace(/\D/g, '');
   if (!normalized) return '';
   const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
   if (secret.length < 32) throw new Error('Contact deduplication unavailable: configure a 32-character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.');

@@ -32,7 +32,7 @@ class SmsWorkerService:Service(){
   val stream=if(code in 200..299)c.inputStream else c.errorStream
   val response=stream.bufferedReader().use{it.readText()}
   if(code !in 200..299){
-   if(code==401&&path.endsWith("/device/next"))p.edit().putBoolean("device_auth_error",true).apply()
+   if(code==401&&path.endsWith("/device/next")&&p.getBoolean("service_enabled",false))p.edit().putBoolean("device_auth_error",true).apply()
    throw IllegalStateException("Gateway HTTP $code: $response")
   }
   if(path.endsWith("/device/next")){

@@ -17,7 +17,7 @@ async function recordStage(queue:any,id:ObjectId,stage:string,fields:Record<stri
 }
 async function store() {
  const db = await getMongoDb(), devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
- await Promise.all([devices.createIndex({tokenHash:1},{unique:true}), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
+ await Promise.all([devices.createIndex({tokenHash:1},{unique:true,partialFilterExpression:{tokenHash:{$type:'string'}}}), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
  return {devices,queue,settings};
 }
 async function deviceAuth(req:any,res:any) {

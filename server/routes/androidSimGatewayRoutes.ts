@@ -330,4 +330,46 @@ androidSimGatewayRouter.post('/queue',requireAdminPermission('settings.manage'),
 androidSimGatewayRouter.post('/devices/:id/revoke',requireAdminPermission('settings.manage'),async(req,res)=>{try{if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false});const {devices}=await store();const r=await devices.updateOne({_id:new ObjectId(req.params.id)},{$set:{active:false,revokedAt:new Date().toISOString()},$unset:{tokenHash:''}});res.json({success:r.modifiedCount>0});}catch{res.status(400).json({success:false,message:'Invalid device.'});}});
 
 androidSimGatewayRouter.post('/control',requireAdminPermission('settings.manage'),async(req,res)=>{try{const paused=req.body?.paused===true;const {settings}=await store();await settings.updateOne({_id:'control'},{$set:{paused,updatedAt:new Date().toISOString(),updatedBy:String((req as any).user?.userId||(req as any).user?.id||'admin')}},{upsert:true});res.setHeader('Cache-Control','no-store');res.json({success:true,paused});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not update gateway control.'});}});
+/** Explicit administrator retry. Carrier-pending rows require duplicate-risk confirmation because the carrier may have accepted the original SMS. */
+androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings.manage'),async(req,res)=>{
+ let reservation:any=null;
+ try{
+  if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false,message:'Invalid queue id.'});
+  const {queue}=await store(),id=new ObjectId(req.params.id);
+  const item=await queue.findOne({_id:id});
+  if(!item)return res.status(404).json({success:false,message:'SMS history item not found.'});
+  const carrierPending=item.status==='sent'&&String(item.deliveryStatus||'pending')==='pending';
+  if(item.status!=='failed'&&!carrierPending)return res.status(409).json({success:false,message:'Only failed or carrier-pending SMS can be manually retried.'});
+  if(carrierPending&&req.body?.confirmPossibleDuplicate!==true)return res.status(409).json({success:false,confirmationRequired:true,message:'The network may already have accepted this SMS. Confirm possible duplicate delivery before retrying.'});
+  const phone=normalizeSmsE164(item.to);
+  if(!phone)return res.status(400).json({success:false,message:'The saved recipient number is invalid; recreate this SMS.'});
+  if(await isSmsNumberOptedOut(phone))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot be retried.'});
+  const rate=await reserveSmsRateSlot();
+  if(rate.ok===false)return res.status(429).json({success:false,message:rate.reason});
+  reservation=rate.reservation;
+  const now=new Date().toISOString();
+  const changed=await queue.updateOne({_id:id,status:item.status,...(carrierPending?{deliveryStatus:'pending'}:{})},{$set:{status:'queued',scheduledAt:now,retriedAt:now,lastRetryAt:now,to:phone,adminRetryRequested:true,adminRetryReason:carrierPending?'Carrier pending; administrator accepted duplicate-delivery risk':'Previously failed'},$push:{stageEvents:{$each:[{stage:'adminManualRetry',at:now}],$slice:-40}},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}});
+  if(!changed.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry. Refresh history.'});}
+  reservation=null;
+  return res.json({success:true,message:'SMS queued for manual retry. It will be sent by the normal queue worker.'});
+ }catch(e:any){if(reservation)await releaseSmsRateSlot(reservation).catch(()=>{});return res.status(503).json({success:false,message:e.message||'Manual retry failed.'});}
+});
+/** Mark an item complete without sending it again. Active transmission cannot be force-completed. */
+androidSimGatewayRouter.post('/queue/:id/complete',requireAdminPermission('settings.manage'),async(req,res)=>{
+ try{
+  if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false,message:'Invalid queue id.'});
+  const {queue}=await store(),id=new ObjectId(req.params.id),item=await queue.findOne({_id:id});
+  if(!item)return res.status(404).json({success:false,message:'SMS history item not found.'});
+  if(item.status==='sending')return res.status(409).json({success:false,message:'This SMS is currently being submitted. Wait for the handset result, then refresh history.'});
+  if(item.status==='cancelled'||item.deliveryStatus==='admin_completed')return res.json({success:true,message:'SMS is already completed.'});
+  const now=new Date().toISOString();
+  const queued=item.status==='queued';
+  const update=await queue.updateOne({_id:id,status:item.status},{$set:{...(queued?{status:'cancelled',cancelledAt:now}:{deliveryStatus:'admin_completed',adminCompletedAt:now}),adminCompletedReason:String(req.body?.reason||'Completed manually by administrator').slice(0,240)},$push:{stageEvents:{$each:[{stage:'adminMarkedComplete',at:now}],$slice:-40}},$unset:queued?{scheduledAt:''}:{}});
+  if(!update.modifiedCount)return res.status(409).json({success:false,message:'SMS status changed before completion. Refresh history.'});
+  if(item.broadcastDelivery?.campaignId&&item.broadcastDelivery?.subscriberId){
+   await reconcileBroadcastOutcome(item.broadcastDelivery,'Failed',undefined,'Administrator marked SMS complete without retrying.');
+  }
+  return res.json({success:true,message:'SMS marked complete. It will not be sent again.'});
+ }catch(e:any){return res.status(503).json({success:false,message:e.message||'Could not complete SMS.'});}
+});
 androidSimGatewayRouter.post('/queue/:id/cancel',requireAdminPermission('settings.manage'),async(req,res)=>{try{if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false,message:'Invalid queue id.'});const {queue}=await store();const id=new ObjectId(req.params.id);const item=await queue.findOne({_id:id,status:'queued'});if(!item)return res.json({success:false,message:'Only queued SMS can be cancelled.'});const r=await queue.updateOne({_id:id,status:'queued'},{$set:{status:'cancelled',cancelledAt:new Date().toISOString()},$unset:{scheduledAt:''}});if(r.modifiedCount){const broadcast=item.broadcastDelivery;if(broadcast?.campaignId&&broadcast?.subscriberId){try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:String(broadcast.campaignId),subscriberId:String(broadcast.subscriberId),channel:'SMS',outcome:'Skipped',failureReason:'SMS cancelled by administrator before dispatch.'});}catch(err:any){console.error('[Android SIM Gateway] Could not reconcile cancelled broadcast:',err?.message||err);}}const premium=item.premiumDelivery;if(premium?.eventId&&premium?.userId&&premium?.featureId){try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:String(premium.eventId),userId:String(premium.userId),featureId:String(premium.featureId),channel:'sms',provider:'android-sim',status:'FAILED'});}catch(err:any){console.error('[Android SIM Gateway] Could not reconcile cancelled subscription SMS:',err?.message||err);}}}res.json({success:r.modifiedCount>0,message:r.modifiedCount?'Queued SMS cancelled.':'Only queued SMS can be cancelled.'});}catch(e:any){res.status(503).json({success:false,message:e.message||'Cancel failed.'});}});

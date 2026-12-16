@@ -9,7 +9,7 @@ import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { classifyPaidJob } from '../../src/utils/adminPaidJobs';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
-import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
+import { BroadcastRecipientRepository, BroadcastRecipientStatus, getBroadcastContactFingerprint } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
   deliverChannelMessageWithDetails,
@@ -585,7 +585,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       if (Array.isArray(storedAudiences)) effectiveTargetAudience = storedAudiences.length ? '@professional:' + storedAudiences.join('|') : '@professional:none';
     } catch { /* Legacy campaign filters retain their stored targetAudience. */ }
     const personById = new Map<string, any>();
-    const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
+    const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string; contactFingerprint?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
 
     const addPerson = (person: any) => {
@@ -609,7 +609,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             subscriberId,
             recipientName: name || email,
             channel: 'Email',
-            contactMask: maskEmail(email)
+            contactMask: maskEmail(email),
+            contactFingerprint: getBroadcastContactFingerprint(email, 'Email')
           });
         } else if (ch === 'WhatsApp') {
           if (!phone) continue;
@@ -617,7 +618,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             subscriberId,
             recipientName: name || maskPhone(phone),
             channel: 'WhatsApp',
-            contactMask: maskPhone(phone)
+            contactMask: maskPhone(phone),
+            contactFingerprint: getBroadcastContactFingerprint(phone, 'WhatsApp')
           });
         } else if (ch === 'SMS') {
           // Marketing/broadcast SMS must be explicitly opted in by the recipient.
@@ -626,7 +628,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             subscriberId,
             recipientName: name || maskPhone(phone),
             channel: 'SMS',
-            contactMask: maskPhone(phone)
+            contactMask: maskPhone(phone),
+            contactFingerprint: getBroadcastContactFingerprint(phone, 'SMS')
           });
         }
       }

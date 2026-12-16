@@ -2,11 +2,12 @@ import cron from 'node-cron';
 import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
-import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
+import { BroadcastRecipientRepository, getBroadcastContactFingerprint } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
+import { applyProfessionalServiceLifecycle } from './professionalBroadcastLifecycle';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
@@ -34,11 +35,23 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     UserRepository.getAllAsync(),
     SubscriberRepository.getAllSubscribers()
   ]);
+  // Professional campaigns persist their exact channel selection in categoryFilter.
+  // Do not expand a selected Email + SMS campaign into all three channels on scheduled dispatch.
+  let savedProfessionalChannels: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
+  try {
+    const stored = JSON.parse(String(campaign.categoryFilter || '{}'));
+    const values = stored?.professionalCampaign?.channels;
+    if (Array.isArray(values)) {
+      savedProfessionalChannels = Array.from(new Set(values.filter((value: any): value is 'Email' | 'WhatsApp' | 'SMS' =>
+        value === 'Email' || value === 'WhatsApp' || value === 'SMS'
+      )));
+    }
+  } catch { /* Legacy campaigns keep their original channel defaults. */ }
   const requested: Array<'Email' | 'WhatsApp' | 'SMS'> =
     campaign.channel === 'Email' ? ['Email'] :
     campaign.channel === 'WhatsApp' ? ['WhatsApp'] :
     campaign.channel === 'SMS' ? ['SMS'] :
-    campaign.channel === 'Multi-Channel' ? ['Email', 'WhatsApp', 'SMS'] : [];
+    campaign.channel === 'Multi-Channel' ? (savedProfessionalChannels.length ? savedProfessionalChannels : ['Email', 'WhatsApp', 'SMS']) : [];
   const enabledRequested = requested.filter((channel) =>
     channel === 'Email' ? flags.enableEmailAlerts === true :
       channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true
@@ -50,26 +63,38 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   const waitingChannels = enabledRequested.filter((channel) => !active.includes(channel));
   if (!active.length) return { complete: false, note: 'Waiting for a selected, globally enabled communication provider to become ready.' };
 
-  const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  const baseFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  const channelFilters = new Map<'Email' | 'WhatsApp' | 'SMS', any>();
+  let storedProfessionalFilters: any = {};
+  try { storedProfessionalFilters = JSON.parse(String(campaign.categoryFilter || '{}')); } catch { /* Legacy category filters are not JSON. */ }
+  for (const channel of active) {
+    const channelDays = Number(storedProfessionalFilters?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
+    const channelSpecificFilters = { ...baseFilters, ...(Number.isInteger(channelDays) && channelDays >= 1 && channelDays <= 365 ? { featureExpiryWithinDays: channelDays, membershipExpiryWithinDays: channelDays } : {}) };
+    channelFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, channelSpecificFilters, users, subscribers, Date.now(), channel));
+  }
   const personById = new Map<string, any>();
-  const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }> = [];
-  const addPerson = (person: any) => {
+  const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string }> = [];
+  const addPerson = (person: any, eligibleChannels: Array<'Email' | 'WhatsApp' | 'SMS'>) => {
     const id = String(person?.id || '').trim();
     if (!id) return;
     personById.set(id, person);
     const email = String(person?.email || '').trim();
     const phone = String(person?.phone || person?.phoneNumber || person?.whatsappNumber || '').trim();
-    for (const channel of active) {
+    for (const channel of eligibleChannels) {
       const contact = channel === 'Email' ? email : phone;
       if (!contact || (channel === 'SMS' && !hasSmsBroadcastConsent(person))) continue;
-      prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel) });
+      prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel), contactFingerprint: getBroadcastContactFingerprint(contact, channel) });
     }
   };
   for (const user of users) {
-    if (matchesTarget(user, campaign.targetAudience) && matchesBroadcastAudienceFilters(user, filters, Date.now(), 'user')) addPerson(user);
+    if (!matchesTarget(user, campaign.targetAudience)) continue;
+    const eligible = active.filter(channel => matchesBroadcastAudienceFilters(user, channelFilters.get(channel) || baseFilters, Date.now(), 'user'));
+    if (eligible.length) addPerson(user, eligible);
   }
   for (const subscriber of subscribers) {
-    if (matchesTarget(subscriber, campaign.targetAudience, true) && matchesBroadcastAudienceFilters(subscriber, filters, Date.now(), 'subscriber')) addPerson(subscriber);
+    if (!matchesTarget(subscriber, campaign.targetAudience, true)) continue;
+    const eligible = active.filter(channel => matchesBroadcastAudienceFilters(subscriber, channelFilters.get(channel) || baseFilters, Date.now(), 'subscriber'));
+    if (eligible.length) addPerson(subscriber, eligible);
   }
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);

@@ -856,6 +856,7 @@ export const api = {
       messageBody: string;
       recipientsCount?: number;
       linkedAdId?: string;
+      linkedJobId?: string;
     }) {
       return safeFetchJson<{ success: boolean; campaign?: BroadcastCampaign; message?: string }>(
         `${API_BASE}/broadcasts`,
@@ -884,12 +885,22 @@ export const api = {
         method: 'DELETE', headers: getAuthHeader()
       });
     },
+    async previewProfessionalAudience(data: { targetAudiences: string[]; filters: Record<string, any> }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/professional/preview`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
     async getAudienceGroups() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, { headers: getAuthHeader() });
     },
-    async createAudienceGroup(data: { name: string; targetAudience: string; filters: Record<string, any> }) {
+    async createAudienceGroup(data: { name: string; description?: string; targetAudience: string; targetAudiences?: string[]; filters: Record<string, any> }) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/groups`, {
         method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data)
+      });
+    },
+    async updateAudienceGroup(groupId: string, data: { name: string; description?: string; targetAudience: string; targetAudiences?: string[]; filters: Record<string, any> }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/groups/${encodeURIComponent(groupId)}`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
     async previewAudienceGroup(groupId: string) {

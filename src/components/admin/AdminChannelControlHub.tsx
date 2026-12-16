@@ -1785,6 +1785,8 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
         <AdminBroadcastCenter
           embedded
           hideProvidersTab
+          unifiedComposer={activeChannel === 'combined'}
+          canManageSettings={canManageSettings}
           lockedChannel={activeChannel === 'combined' ? undefined : channelLabelCaps}
           initialTab={broadcastInitialTab}
           campaigns={broadcastCampaigns}

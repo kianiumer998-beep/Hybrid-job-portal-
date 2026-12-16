@@ -20,6 +20,7 @@ export interface BroadcastRecipientRecord {
   status: BroadcastRecipientStatus;
   contactMask?: string;
   customContactEncrypted?: { iv: string; tag: string; ciphertext: string };
+  contactFingerprint?: string;
   providerMessageId?: string;
   failureReason?: string;
   attempts: number;
@@ -35,6 +36,14 @@ function safeText(value: unknown, max = 300): string {
   return String(value ?? '').trim().slice(0, max);
 }
 
+export function getBroadcastContactFingerprint(contact: string, channel: 'Email' | 'WhatsApp' | 'SMS'): string {
+  const normalized = channel === 'Email' ? String(contact || '').trim().toLowerCase() : String(contact || '').replace(/\D/g, '');
+  if (!normalized) return '';
+  const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
+  if (secret.length < 32) throw new Error('Contact deduplication unavailable: configure a 32-character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.');
+  return crypto.createHmac('sha256', secret).update(channel + '|' + normalized).digest('hex');
+}
+
 export const BroadcastRecipientRepository = {
   async collection(): Promise<Collection<BroadcastRecipientRecord>> {
     if (!isMongoConfigured()) throw new Error('MongoDB is not configured.');
@@ -42,6 +51,7 @@ export const BroadcastRecipientRepository = {
     const collection = db.collection<BroadcastRecipientRecord>(COLLECTION);
     if (!indexesReady.has(collection)) {
       await collection.createIndex({ campaignId: 1, subscriberId: 1, channel: 1 }, { unique: true, name: 'uniq_campaign_recipient_channel' });
+      await collection.createIndex({ campaignId: 1, channel: 1, contactFingerprint: 1 }, { unique: true, partialFilterExpression: { contactFingerprint: { $type: 'string' } }, name: 'uniq_campaign_channel_contact_fingerprint' });
       await collection.createIndex({ campaignId: 1, status: 1, updatedAt: -1 }, { name: 'idx_campaign_recipient_status' });
       await collection.createIndex({ subscriberId: 1, updatedAt: -1 }, { name: 'idx_recipient_history' });
       indexesReady.add(collection);
@@ -51,7 +61,7 @@ export const BroadcastRecipientRepository = {
 
   async prepare(
     campaignId: string,
-    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean }; customContactEncrypted?: BroadcastRecipientRecord['customContactEncrypted'] }>
+    recipients: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string; customContact?: { phone?: string; email?: string; consentConfirmed: boolean }; customContactEncrypted?: BroadcastRecipientRecord['customContactEncrypted'] }>
   ) {
     const id = safeText(campaignId, 160);
     if (!id) throw new Error('Campaign ID is required.');
@@ -59,11 +69,13 @@ export const BroadcastRecipientRepository = {
     const collection = await this.collection();
     const now = new Date().toISOString();
     const unique = new Map<string, typeof recipients[number]>();
+    const fingerprints = new Set<string>();
     for (const recipient of recipients) {
       const subscriberId = safeText(recipient?.subscriberId, 160);
       const channel = recipient?.channel;
       if (!subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(channel)) continue;
       let customContactEncrypted: BroadcastRecipientRecord['customContactEncrypted'];
+      let contactFingerprint = safeText(recipient.contactFingerprint, 128);
       if (recipient.customContact) {
         const phone = safeText(recipient.customContact.phone, 40);
         const email = safeText(recipient.customContact.email, 254);
@@ -77,16 +89,28 @@ export const BroadcastRecipientRepository = {
         const secret = String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '');
         if (secret.length < 32) throw new Error('Manual contact encryption is unavailable: configure a 32-character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.');
         customContactEncrypted = encryptSensitiveSmsPayload(JSON.stringify({ phone, email, consentConfirmed: true }), secret);
+        contactFingerprint = getBroadcastContactFingerprint(channel === 'Email' ? email : phone, channel);
+      }
+      if (contactFingerprint) {
+        if (fingerprints.has(contactFingerprint)) continue;
+        fingerprints.add(contactFingerprint);
       }
       unique.set(subscriberId + ':' + channel, {
         subscriberId,
         recipientName: safeText(recipient.recipientName, 120) || undefined,
         channel,
         contactMask: safeText(recipient.contactMask, 80),
+        ...(contactFingerprint ? { contactFingerprint } : {}),
         ...(customContactEncrypted ? { customContactEncrypted } : {})
       });
     }
-    const docs = Array.from(unique.values()).map((r) => ({
+    const candidateRows = Array.from(unique.values());
+    const candidateFingerprints = candidateRows.map(r => (r as any).contactFingerprint).filter(Boolean);
+    const existingFingerprints = candidateFingerprints.length
+      ? new Set((await collection.find({ campaignId: id, channel: { $in: Array.from(new Set(candidateRows.map(r => r.channel))) }, contactFingerprint: { $in: candidateFingerprints } }, { projection: { contactFingerprint: 1 } }).toArray()).map((row: any) => String(row.contactFingerprint)))
+      : new Set<string>();
+    const deduplicatedRows = candidateRows.filter(r => !(r as any).contactFingerprint || !existingFingerprints.has(String((r as any).contactFingerprint)));
+    const docs = deduplicatedRows.map((r) => ({
       id: 'bcr-' + crypto.createHash('sha256').update(id + '|' + r.subscriberId + '|' + r.channel).digest('hex'),
       campaignId: id,
       subscriberId: r.subscriberId,
@@ -94,6 +118,7 @@ export const BroadcastRecipientRepository = {
       channel: r.channel,
       status: 'WaitingForProvider' as const,
       contactMask: r.contactMask,
+      ...((r as any).contactFingerprint ? { contactFingerprint: (r as any).contactFingerprint } : {}),
       ...(r.customContactEncrypted ? { customContactEncrypted: r.customContactEncrypted } : {}),
       attempts: 0,
       createdAt: now,
@@ -110,7 +135,7 @@ export const BroadcastRecipientRepository = {
       }
     }
     const total = await collection.countDocuments({ campaignId: id });
-    return { campaignId: id, eligible: unique.size, newlyPrepared: inserted, totalRecipients: total, deliveryEnabled: false, status: 'WaitingForProvider' as const };
+    return { campaignId: id, eligible: deduplicatedRows.length, newlyPrepared: inserted, totalRecipients: total, deliveryEnabled: false, status: 'WaitingForProvider' as const };
   },
 
   async list(campaignId: string, page = 1, pageSize = 50, statusFilter?: BroadcastRecipientStatus | 'ALL') {
@@ -130,7 +155,7 @@ export const BroadcastRecipientRepository = {
 
   async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
-    const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
+    const safeLimit = Math.min(10000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed', 'WaitingForProvider']
       : ['WaitingForProvider', 'Failed'];

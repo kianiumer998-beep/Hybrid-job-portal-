@@ -8,7 +8,8 @@ import { isMongoConfigured } from '../db/mongodb';
 import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
-import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
+import { applyProfessionalServiceLifecycle } from '../services/professionalBroadcastLifecycle';
+import { BroadcastRecipientRepository, BroadcastRecipientStatus, getBroadcastContactFingerprint } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import {
   deliverChannelMessageWithDetails,
@@ -84,13 +85,17 @@ broadcastRouter.delete('/templates/:templateId', requireAdminPermission('setting
 // Dynamic audience groups: membership is recalculated from current account/entitlement data on every preview.
 async function resolveDynamicGroup(group: any) {
   const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
-  const filters = parseBroadcastAudienceFilters(group.filters);
+  let filters = parseBroadcastAudienceFilters(group.filters);
+  const targetAudience = Array.isArray(group.targetAudiences) && group.targetAudiences.length
+    ? '@professional:' + group.targetAudiences.join('|')
+    : String(group.targetAudience || 'All Users');
+  filters = await applyProfessionalServiceLifecycle(group.filters, filters, users, subscribers);
   const userMatches = users.filter((person: any) =>
-    matchesBroadcastTargetAudience(person, group.targetAudience, 'user') &&
+    matchesBroadcastTargetAudience(person, targetAudience, 'user') &&
     matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')
   );
   const subscriberMatches = subscribers.filter((person: any) =>
-    matchesBroadcastTargetAudience(person, group.targetAudience, 'subscriber') &&
+    matchesBroadcastTargetAudience(person, targetAudience, 'subscriber') &&
     matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber')
   );
   return {
@@ -117,12 +122,31 @@ broadcastRouter.post('/groups', requireAdminPermission('settings.manage'), async
   try {
     const group = await BroadcastAudienceGroupRepository.create({
       name: req.body?.name,
+      description: req.body?.description,
       targetAudience: req.body?.targetAudience,
+      targetAudiences: req.body?.targetAudiences,
       filters: req.body?.filters
     });
     return res.status(201).json({ success: true, group, ...(await resolveDynamicGroup(group)) });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not save dynamic audience group.' });
+  }
+});
+
+broadcastRouter.put('/groups/:groupId', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const group = await BroadcastAudienceGroupRepository.update(String(req.params.groupId || ''), {
+      name: req.body?.name,
+      description: req.body?.description,
+      targetAudience: req.body?.targetAudience,
+      targetAudiences: req.body?.targetAudiences,
+      filters: req.body?.filters
+    });
+    if (!group) return res.status(404).json({ success: false, message: 'Audience group not found.' });
+    return res.json({ success: true, group, ...(await resolveDynamicGroup(group)) });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not update audience group.' });
   }
 });
 
@@ -144,6 +168,49 @@ broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.mana
     return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Audience group not found.' });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' });
+  }
+});
+
+// Professional audience preview: read-only, no provider calls and no recipient records created.
+broadcastRouter.post('/professional/preview', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const allowed = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Premium Members','SMS Subscribers','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
+    const requested = Array.isArray(req.body?.targetAudiences) ? req.body.targetAudiences : [];
+    if (requested.length > 9 || requested.some((value: any) => !allowed.includes(String(value)))) {
+      return res.status(400).json({ success: false, message: 'Invalid audience selection.' });
+    }
+    const target = requested.length ? '@professional:' + requested.join('|') : '@professional:none';
+    let filters = parseBroadcastAudienceFilters(req.body?.filters);
+    const [users, subscribers] = await Promise.all([UserRepository.getAllAsync(), SubscriberRepository.getAllSubscribers()]);
+    filters = await applyProfessionalServiceLifecycle(req.body?.filters, filters, users, subscribers);
+    const matched = [
+      ...users.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'user') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'user')),
+      ...subscribers.filter((person: any) => matchesBroadcastTargetAudience(person, target, 'subscriber') && matchesBroadcastAudienceFilters(person, filters, Date.now(), 'subscriber'))
+    ];
+    const ids = new Set<string>();
+    const emails = new Set<string>();
+    const phones = new Set<string>();
+    const smsPhones = new Set<string>();
+    for (const person of matched) {
+      const id = String(person?.id || person?._id || '').trim();
+      if (id) ids.add(id);
+      const email = String(person?.email || '').trim().toLowerCase();
+      const phone = String(person?.phone || person?.phoneNumber || '').replace(/\D/g, '');
+      if (email) emails.add(email);
+      if (phone) phones.add(phone);
+      if (phone && hasSmsBroadcastConsent(person)) smsPhones.add(phone);
+    }
+    return res.json({
+      success: true,
+      evaluatedAt: new Date().toISOString(),
+      matchedRecords: matched.length,
+      uniquePortalAccounts: ids.size,
+      uniqueContacts: { email: emails.size, whatsapp: phones.size, smsOptedIn: smsPhones.size },
+      filtersApplied: Object.keys(filters)
+    });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not preview professional audience.' });
   }
 });
 
@@ -169,7 +236,7 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
   }
 
   try {
-    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId } = req.body;
+    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId, linkedJobId } = req.body;
 
     // Check authoritative backend feature flags
     const flags = await FeatureFlagsRepository.getFlags();
@@ -218,7 +285,8 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
       messageBody,
       categoryFilter,
       recipientsCount,
-      linkedAdId
+      linkedAdId,
+      linkedJobId
     });
 
     res.status(201).json({ success: true, campaign: created });
@@ -339,6 +407,12 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       SubscriberRepository.getAllSubscribers()
     ]);
 
+    let savedProfessionalChannels: ChannelName[] = [];
+    try {
+      const stored = JSON.parse(String(campaign.categoryFilter || '{}'));
+      const values = stored?.professionalCampaign?.channels;
+      if (Array.isArray(values)) savedProfessionalChannels = values.filter((value: any): value is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(value));
+    } catch { /* Legacy category filters are not JSON; retain legacy channel defaults. */ }
     const campaignChannels: ChannelName[] =
       campaign.channel === 'Email'
         ? ['Email']
@@ -347,7 +421,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         : campaign.channel === 'SMS'
         ? ['SMS']
         : campaign.channel === 'Multi-Channel'
-        ? (requestedChannels && requestedChannels.length > 0 ? requestedChannels : ['Email', 'WhatsApp', 'SMS'])
+        ? (requestedChannels && requestedChannels.length > 0 ? requestedChannels : savedProfessionalChannels.length ? savedProfessionalChannels : ['Email', 'WhatsApp', 'SMS'])
         : [];
 
     if (campaignChannels.length === 0) {
@@ -373,12 +447,26 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Resolve audience people map keyed by subscriber/user ID
-    const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    const baseAudienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    const channelAudienceFilters = new Map<ChannelName, any>();
+    let storedProfessionalFilters: any = {};
+    try { storedProfessionalFilters = JSON.parse(String(campaign.categoryFilter || '{}')); } catch { /* Legacy category filters are not JSON. */ }
+    for (const channel of activeChannels) {
+      const channelDays = Number(storedProfessionalFilters?.professionalCampaign?.masterRules?.days?.[channel.toLowerCase()]);
+      const channelFilters = { ...baseAudienceFilters, ...(Number.isInteger(channelDays) && channelDays >= 1 && channelDays <= 365 ? { featureExpiryWithinDays: channelDays, membershipExpiryWithinDays: channelDays } : {}) };
+      channelAudienceFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, channelFilters, allUsers, allSubscribers, Date.now(), channel));
+    }
+    let effectiveTargetAudience: string = campaign.targetAudience;
+    try {
+      const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));
+      const storedAudiences = storedFilters?.professionalCampaign?.targetAudiences;
+      if (Array.isArray(storedAudiences)) effectiveTargetAudience = storedAudiences.length ? '@professional:' + storedAudiences.join('|') : '@professional:none';
+    } catch { /* Legacy campaign filters retain their stored targetAudience. */ }
     const personById = new Map<string, any>();
-    const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
+    const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string; contactFingerprint?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
 
-    const addPerson = (person: any) => {
+    const addPerson = (person: any, eligibleChannels: ChannelName[]) => {
       const subscriberId = String(person?.id || '').trim();
       if (!subscriberId) return;
       if (!personById.has(subscriberId)) {
@@ -392,14 +480,15 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
       }
 
-      for (const ch of activeChannels) {
+      for (const ch of eligibleChannels) {
         if (ch === 'Email') {
           if (!email) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || email,
             channel: 'Email',
-            contactMask: maskEmail(email)
+            contactMask: maskEmail(email),
+            contactFingerprint: getBroadcastContactFingerprint(email, 'Email')
           });
         } else if (ch === 'WhatsApp') {
           if (!phone) continue;
@@ -407,7 +496,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             subscriberId,
             recipientName: name || maskPhone(phone),
             channel: 'WhatsApp',
-            contactMask: maskPhone(phone)
+            contactMask: maskPhone(phone),
+            contactFingerprint: getBroadcastContactFingerprint(phone, 'WhatsApp')
           });
         } else if (ch === 'SMS') {
           // Marketing/broadcast SMS must be explicitly opted in by the recipient.
@@ -416,23 +506,22 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             subscriberId,
             recipientName: name || maskPhone(phone),
             channel: 'SMS',
-            contactMask: maskPhone(phone)
+            contactMask: maskPhone(phone),
+            contactFingerprint: getBroadcastContactFingerprint(phone, 'SMS')
           });
         }
       }
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, campaign.targetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters, Date.now(), 'user')) {
-        audienceDiagnostics.audienceMatched++;
-        addPerson(u);
-      }
+      if (!matchesAudienceUser(u, effectiveTargetAudience)) continue;
+      const eligible = activeChannels.filter(channel => matchesBroadcastAudienceFilters(u, channelAudienceFilters.get(channel) || baseAudienceFilters, Date.now(), 'user'));
+      if (eligible.length) { audienceDiagnostics.audienceMatched++; addPerson(u, eligible); }
     }
-    for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, campaign.targetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters, Date.now(), 'subscriber')) {
-        audienceDiagnostics.audienceMatched++;
-        addPerson(s);
-      }
+    for (const subscriber of allSubscribers) {
+      if (!matchesAudienceSubscriber(subscriber, effectiveTargetAudience)) continue;
+      const eligible = activeChannels.filter(channel => matchesBroadcastAudienceFilters(subscriber, channelAudienceFilters.get(channel) || baseAudienceFilters, Date.now(), 'subscriber'));
+      if (eligible.length) { audienceDiagnostics.audienceMatched++; addPerson(subscriber, eligible); }
     }
 
     // Prepare ledger entries if not already created
@@ -441,7 +530,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Pull rows eligible for dispatch
-    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly, batchLimit);
+    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly, 10000);
     const channelQueue = queue.filter((row) => activeChannels.includes(row.channel));
 
     let sentCount = 0;
@@ -449,8 +538,32 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let skippedCount = 0;
     let queuedCount = 0;
 
+    const seenContactKeys = new Set<string>();
+    const deduplicatedQueue: Array<{ row: any; person: any }> = [];
+    // Scan the entire pending campaign ledger before selecting this delivery batch.
+    // This prevents a duplicate contact in a later batch from being sent again.
     for (const row of channelQueue) {
       const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
+      const rawContact = row.channel === 'Email'
+        ? String(person?.email || '').trim().toLowerCase()
+        : String(person?.phone || person?.phoneNumber || '').replace(/\D/g, '');
+      const contactKey = rawContact ? row.channel + ':' + rawContact : '';
+      if (contactKey && seenContactKeys.has(contactKey)) {
+        await BroadcastRecipientRepository.recordProviderOutcome({
+          campaignId: campaign.id,
+          subscriberId: row.subscriberId,
+          channel: row.channel,
+          outcome: 'Skipped',
+          failureReason: 'Duplicate contact excluded: the same normalized contact is already included for this channel.'
+        });
+        skippedCount++;
+        continue;
+      }
+      if (contactKey) seenContactKeys.add(contactKey);
+      deduplicatedQueue.push({ row, person });
+    }
+    const dispatchQueue = deduplicatedQueue.slice(0, batchLimit);
+    for (const { row, person } of dispatchQueue) {
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
@@ -516,7 +629,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     res.json({
       success: true,
-      processedCount: channelQueue.length,
+      processedCount: dispatchQueue.length + skippedCount,
       sentCount,
       failedCount,
       skippedCount,

@@ -63,27 +63,34 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   const waitingChannels = enabledRequested.filter((channel) => !active.includes(channel));
   if (!active.length) return { complete: false, note: 'Waiting for a selected, globally enabled communication provider to become ready.' };
 
-  let filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
-  filters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, filters, users, subscribers);
+  const baseFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+  const channelFilters = new Map<'Email' | 'WhatsApp' | 'SMS', any>();
+  for (const channel of active) {
+    channelFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, { ...baseFilters }, users, subscribers, Date.now(), channel));
+  }
   const personById = new Map<string, any>();
   const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string }> = [];
-  const addPerson = (person: any) => {
+  const addPerson = (person: any, eligibleChannels: Array<'Email' | 'WhatsApp' | 'SMS'>) => {
     const id = String(person?.id || '').trim();
     if (!id) return;
     personById.set(id, person);
     const email = String(person?.email || '').trim();
     const phone = String(person?.phone || person?.phoneNumber || person?.whatsappNumber || '').trim();
-    for (const channel of active) {
+    for (const channel of eligibleChannels) {
       const contact = channel === 'Email' ? email : phone;
       if (!contact || (channel === 'SMS' && !hasSmsBroadcastConsent(person))) continue;
       prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel), contactFingerprint: getBroadcastContactFingerprint(contact, channel) });
     }
   };
   for (const user of users) {
-    if (matchesTarget(user, campaign.targetAudience) && matchesBroadcastAudienceFilters(user, filters, Date.now(), 'user')) addPerson(user);
+    if (!matchesTarget(user, campaign.targetAudience)) continue;
+    const eligible = active.filter(channel => matchesBroadcastAudienceFilters(user, channelFilters.get(channel) || baseFilters, Date.now(), 'user'));
+    if (eligible.length) addPerson(user, eligible);
   }
   for (const subscriber of subscribers) {
-    if (matchesTarget(subscriber, campaign.targetAudience, true) && matchesBroadcastAudienceFilters(subscriber, filters, Date.now(), 'subscriber')) addPerson(subscriber);
+    if (!matchesTarget(subscriber, campaign.targetAudience, true)) continue;
+    const eligible = active.filter(channel => matchesBroadcastAudienceFilters(subscriber, channelFilters.get(channel) || baseFilters, Date.now(), 'subscriber'));
+    if (eligible.length) addPerson(subscriber, eligible);
   }
   await BroadcastRecipientRepository.prepare(campaign.id, prepared.slice(0, 10000));
   const rows = await BroadcastRecipientRepository.listWaitingForDispatch(campaign.id, 500);

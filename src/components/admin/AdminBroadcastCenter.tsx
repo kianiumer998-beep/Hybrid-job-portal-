@@ -256,7 +256,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [selectedAdIds, setSelectedAdIds] = useState<string[]>([]);
   const [targetAudience, setTargetAudience] = useState<
-    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
+    'No Audience' | 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
@@ -678,6 +678,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   // Calculate exact audience count from actual available records
   const calculateAudienceCount = () => {
     switch (targetAudience) {
+      case 'No Audience': return 0;
       case 'All Users': {
         const seenEmails = new Set<string>();
         const seenIds = new Set<string>();
@@ -725,6 +726,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const buildCampaignRecipientRows = (camp: BroadcastCampaign) => {
     const selectedUsers = safeUsers.filter(u => {
       switch (camp.targetAudience) {
+        case 'No Audience': return false;
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
         case 'Employers / Posters': return u?.role?.toLowerCase()?.includes('employer') || !!u?.companyName;
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
@@ -737,7 +739,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         default: return true;
       }
     });
-    const selectedSubscribers = camp.targetAudience === 'Subscribed Members'
+    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : camp.targetAudience === 'Subscribed Members'
       ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
@@ -963,6 +965,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
     if (manualContactsEnabled && manualContactLines.trim() && buildManualRecipientRows().length === 0) {
       setFormError('No valid manual contacts match the selected channel. Enter international phone numbers or valid email addresses.');
+      return;
+    }
+    if (targetAudience === 'No Audience' && (!manualContactsEnabled || buildManualRecipientRows().length === 0)) {
+      setFormError('No Audience is manual-only. Enable Manual Contacts, add valid contacts and select at least one active channel.');
       return;
     }
 

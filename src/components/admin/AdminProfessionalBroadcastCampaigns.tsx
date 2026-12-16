@@ -174,8 +174,9 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     const savedResolver = selectedGroup && !isEditingGroup ? (effectiveFilters as any).professionalCampaign : null;
     const resolverKind = savedResolver?.kind || kind;
     const resolverFeatureIds = Array.isArray(savedResolver?.featureIds) ? savedResolver.featureIds : featureIds;
-    const resolverScopes = savedResolver?.targetScopes || masterRules?.targetScopes || {};
-    const resolverExpiryDays = Number(savedResolver?.masterExpiryDays) || masterExpiryDays;
+    const resolverScopes = masterRules?.targetScopes || savedResolver?.targetScopes || {};
+    // Current saved Master Engine settings always override older snapshots inside saved groups.
+    const resolverExpiryDays = masterExpiryDays;
     return { ...effectiveFilters, ...(deliveryMode === 'individual' && individualUserId ? { selectedUserIds: [individualUserId] } : {}), ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterExpiryDays ? { featureExpiryWithinDays: masterExpiryDays } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind: resolverKind, lifecycle, selectedJob, selectedAd, selectedJobIds, selectedAdIds, featureIds: resolverFeatureIds, channels, targetAudiences: activeAudience, masterRuleSnapshot: masterRules?.percentTriggers || [], masterExpiryDays: resolverExpiryDays, masterRules: { enabled: masterRules?.enabled === true, channels: { inApp: true, email: masterRules?.email === true, whatsapp: masterRules?.whatsapp === true, sms: masterRules?.sms === true }, days: masterRules?.days || {}, percentTriggers: masterRules?.percentTriggers || [], targetFeatureIds: masterRules?.targetFeatureIds || [], targetScopes: resolverScopes }, targetScopes: resolverScopes } };
   };
 

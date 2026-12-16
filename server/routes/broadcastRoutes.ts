@@ -447,8 +447,11 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Resolve audience people map keyed by subscriber/user ID
-    let audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
-    audienceFilters = await applyProfessionalServiceLifecycle(campaign.categoryFilter, audienceFilters, allUsers, allSubscribers);
+    const baseAudienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    const channelAudienceFilters = new Map<ChannelName, any>();
+    for (const channel of activeChannels) {
+      channelAudienceFilters.set(channel, await applyProfessionalServiceLifecycle(campaign.categoryFilter, { ...baseAudienceFilters }, allUsers, allSubscribers, Date.now(), channel));
+    }
     let effectiveTargetAudience: string = campaign.targetAudience;
     try {
       const storedFilters = JSON.parse(String(campaign.categoryFilter || '{}'));
@@ -459,7 +462,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string; contactFingerprint?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
 
-    const addPerson = (person: any) => {
+    const addPerson = (person: any, eligibleChannels: ChannelName[]) => {
       const subscriberId = String(person?.id || '').trim();
       if (!subscriberId) return;
       if (!personById.has(subscriberId)) {
@@ -473,7 +476,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
       }
 
-      for (const ch of activeChannels) {
+      for (const ch of eligibleChannels) {
         if (ch === 'Email') {
           if (!email) continue;
           preparedRows.push({
@@ -507,16 +510,14 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
 
     for (const u of allUsers) {
-      if (matchesAudienceUser(u, effectiveTargetAudience) && matchesBroadcastAudienceFilters(u, audienceFilters, Date.now(), 'user')) {
-        audienceDiagnostics.audienceMatched++;
-        addPerson(u);
-      }
+      if (!matchesAudienceUser(u, effectiveTargetAudience)) continue;
+      const eligible = activeChannels.filter(channel => matchesBroadcastAudienceFilters(u, channelAudienceFilters.get(channel) || baseAudienceFilters, Date.now(), 'user'));
+      if (eligible.length) { audienceDiagnostics.audienceMatched++; addPerson(u, eligible); }
     }
-    for (const s of allSubscribers) {
-      if (matchesAudienceSubscriber(s, effectiveTargetAudience) && matchesBroadcastAudienceFilters(s, audienceFilters, Date.now(), 'subscriber')) {
-        audienceDiagnostics.audienceMatched++;
-        addPerson(s);
-      }
+    for (const subscriber of allSubscribers) {
+      if (!matchesAudienceSubscriber(subscriber, effectiveTargetAudience)) continue;
+      const eligible = activeChannels.filter(channel => matchesBroadcastAudienceFilters(subscriber, channelAudienceFilters.get(channel) || baseAudienceFilters, Date.now(), 'subscriber'));
+      if (eligible.length) { audienceDiagnostics.audienceMatched++; addPerson(subscriber, eligible); }
     }
 
     // Prepare ledger entries if not already created

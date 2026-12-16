@@ -2286,10 +2286,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="text-xs font-black text-white">Professional Starter Templates</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
               {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'Hello {{candidate_name}},\\n\\nA new job opportunity is available.\\n\\nJob: {{job_title}}\\nCompany: {{company_name}}\\nLocation: {{location}}\\nView details: {{job_url}}\\n\\nVisit {{website_url}}. Thank you for being with us.' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'Hello {{candidate_name}},\\n\\n{{ad_title}}\\n{{ad_description}}\\n\\nView details: {{ad_url}}\\n\\nWelcome to {{website_url}}. Thank you for being with us.' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'Hello {{candidate_name}},\\n\\nYour subscription {{package_name}} is due for renewal on {{expiry_date}}. Renew to continue using your subscribed services.\\n\\nView your account: {{website_url}}\\nThank you.' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'Hello {{candidate_name}},\\n\\n{{service_message}}\\n\\nFor details, visit {{website_url}}. Thank you for being with us.' }
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'Hello {{candidate_name}},\\n\\nA new job opportunity is available. Select the job in the composer to insert its enabled details and direct website link.\\n\\nVisit {{website_url}}. Thank you for being with us.' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'Hello {{candidate_name}},\\n\\nPlease review the selected advertisement and its destination link in this message.\\n\\nWelcome to {{website_url}}. Thank you for being with us.' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'Hello {{candidate_name}},\\n\\nYour subscription is due for renewal. Please visit your account to review the renewal details and continue your subscribed services.\\n\\nView your account: {{website_url}}\\nThank you.' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'Hello {{candidate_name}},\\n\\nPlease review this important service update. For details, visit {{website_url}}. Thank you for being with us.' }
               ].map((tpl) => (
                 <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
                   <div className="text-[11px] font-bold text-white">{tpl.name}</div>

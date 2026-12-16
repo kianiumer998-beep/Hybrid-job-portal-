@@ -246,6 +246,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const toggleDigestField = (field: string) => setDigestFields(prev => prev.includes(field) ? prev.filter(item => item !== field) : [...prev, field]);
   const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
+  const [jobPickerPage, setJobPickerPage] = useState(1);
+  const [adPickerPage, setAdPickerPage] = useState(1);
+  const pickerPageSize = 20;
+  const jobPickerPages = Math.max(1, Math.ceil(safeJobs.length / pickerPageSize));
+  const adPickerPages = Math.max(1, Math.ceil(safeAds.length / pickerPageSize));
+  const visiblePickerJobs = safeJobs.slice((jobPickerPage - 1) * pickerPageSize, jobPickerPage * pickerPageSize);
+  const visiblePickerAds = safeAds.slice((adPickerPage - 1) * pickerPageSize, adPickerPage * pickerPageSize);
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [selectedAdIds, setSelectedAdIds] = useState<string[]>([]);
   const [targetAudience, setTargetAudience] = useState<
@@ -1276,14 +1283,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onClick={() => setPickerTab('jobs')}
                       className={`px-2 py-1 rounded font-bold cursor-pointer ${pickerTab === 'jobs' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
-                      Jobs ({safeJobs.length})
+                      Jobs ({safeJobs.length}) · {selectedJobIds.length} selected
                     </button>
                     <button
                       type="button"
                       onClick={() => setPickerTab('ads')}
                       className={`px-2 py-1 rounded font-bold cursor-pointer ${pickerTab === 'ads' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}
                     >
-                      Ads ({safeAds.length})
+                      Ads ({safeAds.length}) · {selectedAdIds.length} selected
                     </button>
                   </div>
                 </div>
@@ -1294,11 +1301,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   ) : (
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap justify-end gap-1">
-                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.slice(0, 100).map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all loaded (max 100)</button>
-                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all {safeJobs.length}</button>
+                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Deselect all</button>
                       </div>
                       <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1 pr-1">
-                        {safeJobs.slice(0, 100).map((job) => {
+                        {visiblePickerJobs.map((job) => {
                           const checked = selectedJobIds.includes(job.id);
                           return (
                             <label
@@ -1341,10 +1348,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           ))}
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[10px] text-slate-400">
-                          {selectedJobIds.length} job(s) selected
+                          {selectedJobIds.length} job(s) selected · Page {jobPickerPage} of {jobPickerPages}
                         </span>
+                        <div className="flex items-center gap-1"><button type="button" disabled={jobPickerPage <= 1} onClick={() => setJobPickerPage(p => Math.max(1, p - 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Previous</button><button type="button" disabled={jobPickerPage >= jobPickerPages} onClick={() => setJobPickerPage(p => Math.min(jobPickerPages, p + 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Next</button></div>
                         <button
                           type="button"
                           disabled={selectedJobIds.length === 0}
@@ -1359,11 +1367,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 ) : (
                   <div className="space-y-2">
                     <div className="flex flex-wrap justify-end gap-1">
-                      <button type="button" onClick={() => setSelectedAdIds(safeAds.slice(0, 100).map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all loaded (max 100)</button>
-                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                      <button type="button" onClick={() => setSelectedAdIds(safeAds.map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all {safeAds.length}</button>
+                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Deselect all</button>
                     </div>
                     <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
-                      {safeAds.slice(0, 100).map(ad => (
+                      {visiblePickerAds.map(ad => (
                         <label key={ad.id} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] cursor-pointer ${selectedAdIds.includes(ad.id) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
                           <input type="checkbox" checked={selectedAdIds.includes(ad.id)} onChange={() => handleToggleAdForBroadcast(ad.id)} className="accent-emerald-400" />
                           <span className="truncate">{ad.title || ad.headline || ad.id}</span>
@@ -1371,8 +1379,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         </label>
                       ))}
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected · Page {adPickerPage} of {adPickerPages}</span>
+                      <div className="flex items-center gap-1"><button type="button" disabled={adPickerPage <= 1} onClick={() => setAdPickerPage(p => Math.max(1, p - 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Previous</button><button type="button" disabled={adPickerPage >= adPickerPages} onClick={() => setAdPickerPage(p => Math.min(adPickerPages, p + 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Next</button></div>
                       <button type="button" disabled={!selectedAdIds.length} onClick={handleInsertSelectedAds} className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">Fill Broadcast from Ad(s)</button>
                     </div>
                   </div>
@@ -1413,6 +1422,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   </span>;
                 })}
               </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('Expiring Soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Subscribed Members'); setMembershipStatusFilter('Expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+              </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
                   ? expiryRulesSummary.percentTriggers.map((value: number) => `${value}%`).join(' · ')
@@ -1420,14 +1433,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             </div>
 
-            <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
-                <span>Manual Contacts (Optional)</span>
+            <details className="rounded-xl border-2 border-indigo-400/50 bg-indigo-500/10 p-3 group shadow-lg shadow-indigo-950/20">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-black text-indigo-100">
+                <span>✦ Manual Contacts · Optional / Manual-only</span>
                 <span className="text-[10px] text-slate-500 group-open:hidden">Open only when needed ▾</span>
                 <span className="hidden text-[10px] text-slate-500 group-open:inline">Hide ▴</span>
               </summary>
               <div className="mt-3 space-y-2">
-                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-300">
+                <p className="rounded-lg border border-indigo-400/30 bg-slate-950/70 p-2 text-[10px] leading-relaxed text-indigo-100">Use this section to message contacts who are not in the portal audience. Add one phone number or email per line and confirm consent. Manual-only mode is available from Target Audience → No Audience.</p>
+                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-200">
                   <span>Add recipients outside the selected audience</span>
                   <input type="checkbox" checked={manualContactsEnabled} onChange={e => setManualContactsEnabled(e.target.checked)} className="w-4 h-4 accent-indigo-400" />
                 </label>
@@ -1522,6 +1536,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     onChange={(e) => setTargetAudience(e.target.value as any)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs"
                   >
+                    <option value="No Audience">No Audience · Manual contacts only</option>
                     <option value="All Users">All Users (~{audienceCount})</option>
                     <option value="Job Seekers Only">Job Seekers Only</option>
                     <option value="Employers / Posters">Employers &amp; Posters</option>

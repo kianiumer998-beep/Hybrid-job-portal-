@@ -390,6 +390,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templateChannel, setTemplateChannel] = useState<'SMS' | 'Email' | 'WhatsApp' | 'Multi-Channel'>('SMS');
   const [templateAudience, setTemplateAudience] = useState('All Users');
+  const [templateCategory, setTemplateCategory] = useState<'Jobs' | 'Ads' | 'Subscription' | 'Service' | 'General'>('Jobs');
   const [templateSubject, setTemplateSubject] = useState('');
   const [templateBody, setTemplateBody] = useState('');
   const [templateNotice, setTemplateNotice] = useState('');
@@ -403,12 +404,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const handleSaveTemplate = async () => {
     setTemplateBusy(true); setTemplateNotice('');
     try {
-      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody };
+      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, category: templateCategory, subject: templateSubject, body: templateBody };
       const result = editingTemplateId
         ? await api.broadcasts.updateTemplate(editingTemplateId, payload)
         : await api.broadcasts.createTemplate(payload);
       if (!result?.success) throw new Error(result?.message || 'Template save failed.');
-      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setEditingTemplateId(null);
+      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setTemplateCategory('Jobs'); setEditingTemplateId(null);
       setTemplateNotice(editingTemplateId ? 'Template changes saved.' : 'Template saved and available for reuse.');
       await loadSavedTemplates();
     } catch (error: any) { setTemplateNotice(error?.message || 'Template save failed.'); }
@@ -812,10 +813,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     );
   };
 
+  const getPublicWebsiteUrl = () => typeof window !== 'undefined' ? window.location.origin : '{{website_url}}';
+  const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/?jobId=${encodeURIComponent(String(job.id || ''))}`;
+
   const handleInsertSelectedJobs = () => {
     const picked = safeJobs.filter((j) => selectedJobIds.includes(j.id));
     if (picked.length === 0) return;
-
     const first = picked[0];
     setLinkedAdId(picked.map((j) => j.id).join(','));
     const valueFor = (job: any, field: string): string => {
@@ -836,14 +839,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         const value = valueFor(job, field);
         return value ? `${digestFieldLabels[field] || field}: ${value}` : '';
       }).filter(Boolean);
-      return `${index + 1}. ${fields.join(' | ') || valueFor(job, 'title') || 'Job opening'}`;
+      return [
+        `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
+        ...fields.filter(line => !line.startsWith('Job title:')),
+        `View job details: ${getPublicJobUrl(job)}`
+      ].join('\\n');
     };
-    setTitle(picked.length === 1 ? `Job Alert: ${first.title} (${first.company})` : `Multi-Job Digest (${picked.length} Openings)`);
+    setTitle(picked.length === 1 ? `Job Alert: ${first.title || 'New Opportunity'}` : `Job Opportunities: ${picked.length} Openings`);
     setSubject(picked.length === 1
-      ? `New Job Opening: ${first.title} at ${first.company}`
-      : `🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
+      ? `New Job Opportunity: ${first.title || 'Now Available'}`
+      : `${picked.length} New Job Opportunities`);
     setMessageBody(
-      `Hi {{candidate_name}},\\n\\n${picked.length === 1 ? 'A job matching your preferences is available:' : `Check out these ${picked.length} top opportunities live right now:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nLog in to CareerPak to view full details and apply!`
+      `Hello {{candidate_name}},\\n\\n${picked.length === 1 ? 'A new job opportunity is available for you:' : `Explore these ${picked.length} job opportunities:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nVisit our website for more opportunities: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
     );
     setFormError(null);
   };
@@ -853,10 +860,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     const ad = safeAds.find((a) => a.id === adId);
     if (!ad) return;
     setLinkedAdId(ad.id);
-    setTitle(`Ad Promotion: ${ad.title || ad.headline || ad.id}`);
-    setSubject(ad.headline || ad.title || 'Featured Campaign Alert');
+    const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
+    setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
+    setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hi {{candidate_name}},\n\n*${ad.headline || ad.title}*\n${ad.bodyText || ''}\n\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit CareerPak'}`
+      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -869,9 +877,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     if (!picked.length) return;
     const first = picked[0];
     setLinkedAdId(picked.map(ad => ad.id).join(','));
-    setTitle(picked.length === 1 ? `Ad Promotion: ${first.title || first.headline || first.id}` : `Ad Campaign Digest (${picked.length} Ads)`);
-    setSubject(picked.length === 1 ? (first.headline || first.title || 'Featured Campaign Alert') : `${picked.length} Featured Offers from Hybrid Job Portal`);
-    setMessageBody(`Hi {{candidate_name}},\\n\\n${picked.map((ad, index) => `${index + 1}. ${ad.headline || ad.title || 'Featured offer'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit our website'}`).join('\\n\\n')}\\n\\nVisit {{website_url}}.`);
+    setTitle(picked.length === 1 ? `Advertisement: ${first.title || first.headline || first.id}` : `Advertisement Updates: ${picked.length} Items`);
+    setSubject(picked.length === 1 ? (first.headline || first.title || 'Important Advertisement') : `${picked.length} Updates from Our Website`);
+    const adItems = picked.map((ad, index) => {
+      const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
+      return `${index + 1}. ${ad.headline || ad.title || 'Announcement'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'View Details'}: ${destination}`;
+    }).join('\\n\\n');
+    setMessageBody(`Hello {{candidate_name}},\\n\\nPlease review these selected announcements and offers:\\n\\n${adItems}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`);
     setFormError(null);
   };
 
@@ -2255,6 +2267,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+            <select value={templateCategory} onChange={e => setTemplateCategory(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs"><option value="Jobs">Jobs</option><option value="Ads">Ads</option><option value="Subscription">Subscription</option><option value="Service">Service Notifications</option><option value="General">General</option></select>
             <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
               <option value="SMS">SMS</option><option value="Email">Email</option><option value="WhatsApp">WhatsApp</option><option value="Multi-Channel">Multi-Channel</option>
             </select>
@@ -2269,15 +2282,32 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}</button>
           </div>
           {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
+          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+            <div className="text-xs font-black text-white">Professional Starter Templates</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {[
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'Hello {{candidate_name}},\\n\\nA new job opportunity is available.\\n\\nJob: {{job_title}}\\nCompany: {{company_name}}\\nLocation: {{location}}\\nView details: {{job_url}}\\n\\nVisit {{website_url}}. Thank you for being with us.' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'Hello {{candidate_name}},\\n\\n{{ad_title}}\\n{{ad_description}}\\n\\nView details: {{ad_url}}\\n\\nWelcome to {{website_url}}. Thank you for being with us.' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'Hello {{candidate_name}},\\n\\nYour subscription {{package_name}} is due for renewal on {{expiry_date}}. Renew to continue using your subscribed services.\\n\\nView your account: {{website_url}}\\nThank you.' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'Hello {{candidate_name}},\\n\\n{{service_message}}\\n\\nFor details, visit {{website_url}}. Thank you for being with us.' }
+              ].map((tpl) => (
+                <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
+                  <div className="text-[11px] font-bold text-white">{tpl.name}</div>
+                  <div className="text-[9px] text-slate-400">{tpl.category} · Starter</div>
+                  <button type="button" onClick={() => { setTemplateName(tpl.name); setTemplateCategory(tpl.category as any); setTemplateChannel('Multi-Channel'); setTemplateAudience('All Users'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setEditingTemplateId(null); setTemplateNotice('Starter loaded. Review and save it as your reusable template.'); }} className="w-full rounded bg-indigo-500/15 border border-indigo-400/30 px-2 py-1.5 text-[10px] font-bold text-indigo-200">Load & Customize</button>
+                </div>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {savedTemplates.map(tpl => (
               <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.channel}</span></div>
+                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.category || 'General'} · {tpl.channel}</span></div>
                 <div className="text-[10px] text-slate-400">{tpl.subject}</div>
                 <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
-                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
+                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateCategory(tpl.category || 'General'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
                   <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
                 </div>
               </div>

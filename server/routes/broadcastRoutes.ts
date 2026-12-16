@@ -32,10 +32,14 @@ function maskPhone(phone: string): string {
 }
 
 function matchesAudienceUser(user: any, targetAudience: string): boolean {
+  // Manual-only campaigns must never fall through to the portal audience.
+  if (String(targetAudience || '').trim().toLowerCase() === 'no audience') return false;
   return matchesBroadcastTargetAudience(user, targetAudience, 'user');
 }
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
+  // Manual-only campaigns must never fall through to the portal audience.
+  if (String(targetAudience || '').trim().toLowerCase() === 'no audience') return false;
   return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
 }
 

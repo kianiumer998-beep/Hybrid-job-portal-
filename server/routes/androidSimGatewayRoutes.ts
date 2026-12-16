@@ -15,6 +15,16 @@ async function recordStage(queue:any,id:ObjectId,stage:string,fields:Record<stri
  await queue.updateOne({_id:id},{$set:{[stage+'At']:at,...fields},$push:{stageEvents:{$each:[{stage,at}],$slice:-40}}});
  return at;
 }
+async function reconcileBroadcastOutcome(broadcast:any,outcome:'Sent'|'Delivered'|'Failed',providerMessageId?:string,failureReason?:string) {
+ const campaignId=String(broadcast?.campaignId||broadcast?.broadcastCampaignId||'');
+ const subscriberId=String(broadcast?.subscriberId||broadcast?.broadcastSubscriberId||'');
+ if(!campaignId||!subscriberId)return;
+ try {
+  await BroadcastRecipientRepository.recordProviderOutcome({campaignId,subscriberId,channel:'SMS',outcome,providerMessageId,failureReason});
+ } catch(error:any) {
+  console.error('[Android SIM Gateway] Broadcast ledger reconciliation failed:',error?.message||error);
+ }
+}
 let deviceTokenIndexMigration: Promise<void> | null = null;
 async function ensureDeviceTokenHashIndex(devices: any) {
  if (!deviceTokenIndexMigration) {
@@ -97,7 +107,7 @@ androidSimGatewayRouter.post('/device/submission-started',async(req,res)=>{
  try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const filter={_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)};const row=await a.queue.findOne(filter);if(!row)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});if(!row.submissionStartedAt)await recordStage(a.queue,new ObjectId(id),'submissionStarted');return res.json({success:true,stage:'submission_started'});}catch(e:any){return res.status(503).json({success:false,message:e.message||'Could not record SMS submission start.'});}
 });
 androidSimGatewayRouter.post('/device/result',async(req,res)=>{
- try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const ok=req.body?.success===true;const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const retry= !ok && Number(current.attempts||0)<3;const r=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},{$set:{status:ok?'sent':retry?'queued':'failed',...(ok?{completedAt:new Date().toISOString(),providerMessageId:String(req.body?.providerMessageId||'').slice(0,120)}:{error:String(req.body?.error||'SMS send failed').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(current.attempts||1)*30000)).toISOString(),lastRetryAt:new Date().toISOString()}:{completedAt:new Date().toISOString()})})},$unset:retry?{deviceId:'',leaseUntil:''}:{}});if(!r.modifiedCount)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const broadcast=current.broadcastDelivery;if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(ok||!retry)){try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:ok?'Sent':'Failed',providerMessageId:String(req.body?.providerMessageId||''),failureReason:ok?undefined:String(req.body?.error||'Android SIM send failed')});}catch(ledgerError:any){console.error('[Android SIM Gateway] Broadcast ledger reconciliation failed:',ledgerError?.message||ledgerError);}}const premium=current.premiumDelivery;if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(ok||!retry)){try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:ok?'SENT':'FAILED'});}catch(logError:any){console.error('[Android SIM Gateway] Subscription delivery log reconciliation failed:',logError?.message||logError);}}res.json({success:true});}catch(e:any){res.status(400).json({success:false,message:e.message||'Invalid result.'});}
+ try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const ok=req.body?.success===true;const current=await a.queue.findOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)});if(!current)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});const retry= !ok && Number(current.attempts||0)<3;const r=await a.queue.updateOne({_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)},{$set:{status:ok?'sent':retry?'queued':'failed',...(ok?{completedAt:new Date().toISOString(),providerMessageId:String(req.body?.providerMessageId||'').slice(0,120)}:{error:String(req.body?.error||'SMS send failed').slice(0,300),...(retry?{scheduledAt:new Date(Date.now()+Math.min(300000,Number(current.attempts||1)*30000)).toISOString(),lastRetryAt:new Date().toISOString()}:{completedAt:new Date().toISOString()})})},$unset:retry?{deviceId:'',leaseUntil:''}:{}});if(!r.modifiedCount)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});if(ok||!retry)await reconcileBroadcastOutcome(current.broadcastDelivery,ok?'Sent':'Failed',String(req.body?.providerMessageId||''),ok?undefined:String(req.body?.error||'Android SIM send failed'));const premium=current.premiumDelivery;if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(ok||!retry)){try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:ok?'SENT':'FAILED'});}catch(logError:any){console.error('[Android SIM Gateway] Subscription delivery log reconciliation failed:',logError?.message||logError);}}res.json({success:true});}catch(e:any){res.status(400).json({success:false,message:e.message||'Invalid result.'});}
 });
 /** Android's SMS_SENT callbacks are authoritative. Wait for every multipart segment before marking a message sent. */
 androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
@@ -131,11 +141,7 @@ androidSimGatewayRouter.post('/device/submission',async(req,res)=>{
    const latest=await a.queue.findOne({_id:new ObjectId(id),status:'sent',deviceId:String(a.device._id)});
    if(latest?.deliveryReceiptComplete===true&&latest.deliveryStatus!=='delivered')await a.queue.updateOne({_id:new ObjectId(id),status:'sent'},{$set:{deliveryStatus:'delivered',deliveredAt:now}});
   }
-  const broadcast=progress.broadcastDelivery;
-  if(broadcast&&typeof broadcast.campaignId==='string'&&typeof broadcast.subscriberId==='string'&&(submissionOk||!retry)){
-   try{await BroadcastRecipientRepository.recordProviderOutcome({campaignId:broadcast.campaignId,subscriberId:broadcast.subscriberId,channel:'SMS',outcome:submissionOk?'Sent':'Failed',failureReason:submissionOk?undefined:String(req.body?.error||'Android SIM submission failed')});}
-   catch(error:any){console.error('[Android SIM Gateway] Broadcast submission reconciliation failed:',error?.message||error);}
-  }
+  if(submissionOk||!retry)await reconcileBroadcastOutcome(progress.broadcastDelivery,submissionOk?'Sent':'Failed',undefined,submissionOk?undefined:String(req.body?.error||'Android SIM submission failed'));
   const premium=progress.premiumDelivery;
   if(premium&&typeof premium.eventId==='string'&&typeof premium.userId==='string'&&typeof premium.featureId==='string'&&(submissionOk||!retry)){
    try{const {SubscriptionUsageRepository}=await import('../db/repositories/SubscriptionUsageRepository');await SubscriptionUsageRepository.logMessageDelivery({eventId:premium.eventId,userId:premium.userId,featureId:premium.featureId,channel:'sms',provider:'android-sim',status:submissionOk?'SENT':'FAILED'});}
@@ -160,6 +166,7 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
   if(kind==='delivery_failed'||kind==='submission_failed'){
    await a.queue.updateOne(filter,{$set:{deliveryStatus:kind,deliveryError:String(req.body?.error||'Android or carrier reported SMS failure.').slice(0,240),deliveryReportedAt:now}});
    await recordStage(a.queue,new ObjectId(id),kind==='delivery_failed'?'carrierDeliveryFailed':'androidSubmissionFailed');
+   if(kind==='delivery_failed')await reconcileBroadcastOutcome(row.broadcastDelivery,'Failed',undefined,String(req.body?.error||'Carrier reported SMS delivery failure.'));
    return res.json({success:true,deliveryStatus:kind});
   }
   const partIndex=Math.max(0,Math.min(255,Number(req.body?.partIndex)||0));
@@ -174,7 +181,10 @@ androidSimGatewayRouter.post('/device/delivery',async(req,res)=>{
    return res.json({success:true,deliveryStatus:'pending',receiptParts:indexes.length,totalParts:partCount});
   }
   await a.queue.updateOne(filter,{$set:{deliveryStatus:delivered?'delivered':'pending',...(delivered?{deliveredAt:now}:{})}});
-  if(delivered)await recordStage(a.queue,new ObjectId(id),'carrierDelivered');
+  if(delivered){
+   await recordStage(a.queue,new ObjectId(id),'carrierDelivered');
+   await reconcileBroadcastOutcome(updated.broadcastDelivery,'Delivered',String(updated.providerMessageId||''));
+  }
   res.json({success:true,deliveryStatus:delivered?'delivered':'pending'});
  }catch(e:any){res.status(400).json({success:false,message:e.message||'Delivery receipt rejected.'});}
 });

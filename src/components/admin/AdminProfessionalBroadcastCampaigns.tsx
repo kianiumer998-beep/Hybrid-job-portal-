@@ -96,6 +96,39 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     }
   }, [kind]);
 
+  useEffect(() => {
+    // Autofill a useful starter message when the campaign type changes; never overwrite admin-written content.
+    const defaults: Record<CampaignKind, { title: string; subject: string; message: string }> = {
+      job: { title: 'Job Opportunity Update', subject: 'New job opportunity', message: 'A job opportunity is available on our portal. Visit the website to review the details and apply if it matches your profile.' },
+      ad: { title: 'Advertisement Campaign Update', subject: 'An update from our advertisers', message: 'A new advertisement campaign is available. Visit our portal to view the campaign details.' },
+      subscription: { title: 'Subscription Status Update', subject: 'Your subscription status', message: 'This is an update about your subscription and available services. Please visit your account to review your current plan and options.' },
+      renewal: { title: 'Subscription Renewal Reminder', subject: 'Your plan renewal reminder', message: 'Your subscription may need attention. Please sign in to review your plan status and renewal options.' },
+      custom: { title: 'Portal Announcement', subject: 'Important portal announcement', message: 'We have an important update to share with you. Please visit our portal for more information.' }
+    };
+    const next = defaults[kind];
+    setTitle(old => old.trim() ? old : next.title);
+    setSubject(old => old.trim() ? old : next.subject);
+    setMessage(old => old.trim() ? old : next.message);
+  }, [kind]);
+
+  useEffect(() => {
+    const job: any = jobs.find((item: any) => String(item.id) === selectedJob);
+    if (!job) return;
+    const jobTitle = String(job.title || 'Job Opportunity').trim();
+    setTitle(old => old.trim() ? old : `Job: ${jobTitle}`);
+    setSubject(old => old.trim() ? old : `Opportunity: ${jobTitle}`);
+    setMessage(old => old.trim() ? old : `A job opportunity is available: ${jobTitle}. Sign in to the portal to review the complete job details and apply.`);
+  }, [selectedJob, jobs]);
+
+  useEffect(() => {
+    const ad: any = ads.find((item: any) => String(item.id) === selectedAd);
+    if (!ad) return;
+    const adTitle = String(ad.title || ad.name || 'Advertisement').trim();
+    setTitle(old => old.trim() ? old : `Ad: ${adTitle}`);
+    setSubject(old => old.trim() ? old : `Campaign: ${adTitle}`);
+    setMessage(old => old.trim() ? old : `Please view the advertisement campaign “${adTitle}” on our portal for more information.`);
+  }, [selectedAd, ads]);
+
   function toggle<T extends string>(value: T, list: T[], setter: (v: T[]) => void) { setter(list.includes(value) ? list.filter(v => v !== value) : [...list, value]); }
   const enabledChannels = CHANNELS.filter(ch => ch === 'Email' ? featureFlags?.enableEmailAlerts === true : ch === 'WhatsApp' ? featureFlags?.enableWhatsAppAlerts === true : featureFlags?.enableSmsAlerts === true);
   const manualContacts = useMemo(() => {
@@ -139,7 +172,8 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     try {
       const masterDays = channels.filter(ch => ch === 'SMS' ? masterRules?.sms === true : ch === 'Email' ? masterRules?.email === true : masterRules?.whatsapp === true).map(ch => ch === 'SMS' ? Number(masterRules?.days?.sms) : ch === 'Email' ? Number(masterRules?.days?.email) : Number(masterRules?.days?.whatsapp)).filter(v => Number.isInteger(v) && v >= 1 && v <= 365);
       const groupFilters = { ...effectiveFilters, ...(featureIds.length ? { paidFeatureIds: featureIds, featureStatus: lifecycle } : {}), ...(lifecycle === 'expiring_soon' && masterDays.length ? { featureExpiryWithinDays: Math.min(...masterDays) } : {}), ...(usageMilestone ? { membershipRemainingPercentStage: Math.max(0, 100 - Number(usageMilestone)) } : {}), professionalCampaign: { kind, lifecycle, selectedJob, selectedAd, featureIds, targetAudiences: activeAudience, masterExpiryDays: masterDays.length ? Math.min(...masterDays) : Number(masterRules?.days?.default) || undefined, targetScopes: masterRules?.targetScopes || {} } };
-      const payload = { name: groupName.trim(), description: groupDescription.trim(), targetAudience: activeAudience[0] || 'All Users', targetAudiences: activeAudience, filters: groupFilters };
+      const encodedAudience = activeAudience.length ? `@professional:${activeAudience.join('|')}` : '@professional:none';
+      const payload = { name: groupName.trim(), description: groupDescription.trim(), targetAudience: encodedAudience, targetAudiences: activeAudience, filters: groupFilters };
       const result = selectedGroup && isEditingGroup ? await api.broadcasts.updateAudienceGroup(selectedGroup, payload) : await api.broadcasts.createAudienceGroup(payload);
       if (!result?.success) throw new Error(result?.message || 'Group save nahi hua.');
       const fresh = await api.broadcasts.getAudienceGroups();
@@ -207,7 +241,7 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
       }
       const campaign = await api.broadcasts.create({
         title: title.trim(), channel: channels.length === 1 ? channels[0] : 'Multi-Channel',
-        targetAudience: activeAudience[0] || 'All Users', categoryFilter: JSON.stringify(filterPayload),
+        targetAudience: activeAudience.length ? `@professional:${activeAudience.join('|')}` : '@professional:none', categoryFilter: JSON.stringify(filterPayload),
         subject: subject.trim() || title.trim(), messageBody: message.trim(),
         recipientsCount: 0, linkedAdId: selectedAd || undefined, linkedJobId: selectedJob || undefined
       });

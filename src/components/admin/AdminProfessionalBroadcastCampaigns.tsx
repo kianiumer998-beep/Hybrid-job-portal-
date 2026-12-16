@@ -69,8 +69,8 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     return { countries, provinces, cities };
   }, [users, subscribers, filters.country, filters.province]);
 
-  const filteredJobs = useMemo(() => jobs.filter((j: any) => !jobQuery || String(j.title || '').toLowerCase().includes(jobQuery.toLowerCase())).slice(0, 200), [jobs, jobQuery]);
-  const filteredAds = useMemo(() => ads.filter((a: any) => !adQuery || String(a.title || a.name || '').toLowerCase().includes(adQuery.toLowerCase())).slice(0, 200), [ads, adQuery]);
+  const filteredJobs = useMemo(() => jobs.filter((j: any) => !jobQuery || String(j.title || '').toLowerCase().includes(jobQuery.toLowerCase())), [jobs, jobQuery]);
+  const filteredAds = useMemo(() => ads.filter((a: any) => !adQuery || String(a.title || a.name || '').toLowerCase().includes(adQuery.toLowerCase())), [ads, adQuery]);
 
   useEffect(() => {
     let alive = true;

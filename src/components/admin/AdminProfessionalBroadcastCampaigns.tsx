@@ -115,18 +115,18 @@ export const AdminProfessionalBroadcastCampaigns: React.FC<Props> = ({ users, su
     const job: any = jobs.find((item: any) => String(item.id) === selectedJob);
     if (!job) return;
     const jobTitle = String(job.title || 'Job Opportunity').trim();
-    setTitle(old => old.trim() ? old : `Job: ${jobTitle}`);
-    setSubject(old => old.trim() ? old : `Opportunity: ${jobTitle}`);
-    setMessage(old => old.trim() ? old : `A job opportunity is available: ${jobTitle}. Sign in to the portal to review the complete job details and apply.`);
+    setTitle(old => !old.trim() || old === 'Job Opportunity Update' ? `Job: ${jobTitle}` : old);
+    setSubject(old => !old.trim() || old === 'New job opportunity' ? `Opportunity: ${jobTitle}` : old);
+    setMessage(old => !old.trim() || old === 'A job opportunity is available on our portal. Visit the website to review the details and apply if it matches your profile.' ? `A job opportunity is available: ${jobTitle}. Sign in to the portal to review the complete job details and apply.` : old);
   }, [selectedJob, jobs]);
 
   useEffect(() => {
     const ad: any = ads.find((item: any) => String(item.id) === selectedAd);
     if (!ad) return;
     const adTitle = String(ad.title || ad.name || 'Advertisement').trim();
-    setTitle(old => old.trim() ? old : `Ad: ${adTitle}`);
-    setSubject(old => old.trim() ? old : `Campaign: ${adTitle}`);
-    setMessage(old => old.trim() ? old : `Please view the advertisement campaign “${adTitle}” on our portal for more information.`);
+    setTitle(old => !old.trim() || old === 'Advertisement Campaign Update' ? `Ad: ${adTitle}` : old);
+    setSubject(old => !old.trim() || old === 'An update from our advertisers' ? `Campaign: ${adTitle}` : old);
+    setMessage(old => !old.trim() || old === 'A new advertisement campaign is available. Visit our portal to view the campaign details.' ? `Please view the advertisement campaign “${adTitle}” on our portal for more information.` : old);
   }, [selectedAd, ads]);
 
   function toggle<T extends string>(value: T, list: T[], setter: (v: T[]) => void) { setter(list.includes(value) ? list.filter(v => v !== value) : [...list, value]); }

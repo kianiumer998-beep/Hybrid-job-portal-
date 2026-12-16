@@ -132,7 +132,7 @@ export const BroadcastRecipientRepository = {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
-      ? ['Failed', 'WaitingForProvider']
+      ? ['Failed']
       : ['WaitingForProvider', 'Failed'];
     const items = await collection
       .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })

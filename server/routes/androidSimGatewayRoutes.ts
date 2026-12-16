@@ -15,9 +15,33 @@ async function recordStage(queue:any,id:ObjectId,stage:string,fields:Record<stri
  await queue.updateOne({_id:id},{$set:{[stage+'At']:at,...fields},$push:{stageEvents:{$each:[{stage,at}],$slice:-40}}});
  return at;
 }
+let deviceIndexMigration: Promise<void> | null = null;
+async function ensureDeviceTokenHashIndex(devices: ReturnType<Awaited<ReturnType<typeof getMongoDb>>['collection']>) {
+ if (!deviceIndexMigration) {
+  deviceIndexMigration = (async () => {
+   const indexes = await devices.listIndexes().toArray();
+   const existing = indexes.find((index:any) => index.name === 'tokenHash_1');
+   if (existing) {
+    const keys = Object.entries(existing.key || {});
+    const isExpectedKey = keys.length === 1 && keys[0][0] === 'tokenHash' && keys[0][1] === 1;
+    const hasExpectedFilter = JSON.stringify(existing.partialFilterExpression || null) === JSON.stringify({tokenHash: {$type: 'string'}});
+    if (!isExpectedKey) throw new Error('Unexpected tokenHash_1 index definition; manual database review is required.');
+    if (existing.unique !== true || !hasExpectedFilter) {
+     // Replace only this known tokenHash index. Existing device records are never deleted.
+     await devices.dropIndex('tokenHash_1');
+    }
+   }
+   await devices.createIndex({tokenHash:1},{unique:true,partialFilterExpression:{tokenHash:{$type:'string'}}});
+  })().catch(error => {
+   deviceIndexMigration = null;
+   throw error;
+  });
+ }
+ await deviceIndexMigration;
+}
 async function store() {
  const db = await getMongoDb(), devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
- await Promise.all([devices.createIndex({tokenHash:1},{unique:true,partialFilterExpression:{tokenHash:{$type:'string'}}}), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
+ await Promise.all([ensureDeviceTokenHashIndex(devices), queue.createIndex({status:1,createdAt:1}), queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})]);
  return {devices,queue,settings};
 }
 async function deviceAuth(req:any,res:any) {

@@ -33,7 +33,7 @@ export function renderBroadcastMessage(
   }
   if (channel === 'whatsapp') {
     const text = lines.map(line => {
-      if (/^(JOB OPPORTUNITIES|ANNOUNCEMENTS & OFFERS|IMPORTANT UPDATE|JOB DETAILS|CAREERPAK(?:\\s*\\|[^]*)?|CAREER OPPORTUNITY)$/i.test(line)) return '*' + line + '*';
+      if (/^(JOB OPPORTUNITIES|ANNOUNCEMENTS & OFFERS|IMPORTANT UPDATE|JOB DETAILS|CAREERPAK(?:\s*\|[^]*)?|CAREER OPPORTUNITY)$/i.test(line)) return '*' + line + '*';
       if (/^\d+[.)]\s+/.test(line)) return '*' + line + '*';
       if (/^(Job title|Position|Company|Organization|Location|Job Type|Category|Salary|Education|Experience|Apply before|Apply link|View job details):/i.test(line)) {
         const at = line.indexOf(':');

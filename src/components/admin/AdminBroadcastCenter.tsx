@@ -1019,11 +1019,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       subject: subject.trim() || title.trim(),
       messageBody: (() => {
         let content = messageBody.trim();
-        if (includeRecipientGreeting && !/\\{\\{\\s*candidate_name\\s*\\}\\}/i.test(content) && !/^hello\\b/i.test(content)) {
-          content = 'Hello {{candidate_name}},\\n\\n' + content;
+        if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(content) && !/^hello\b/i.test(content)) {
+          content = 'Hello {{candidate_name}},\n\n' + content;
         }
         if (includeBrandSignature && brandSignature.trim() && !content.toLowerCase().includes(brandSignature.trim().toLowerCase())) {
-          content += '\\n\\nBest wishes,\\n' + brandSignature.trim() + '\\n{{website_url}}';
+          content += '\n\nBest wishes,\n' + brandSignature.trim() + '\n{{website_url}}';
         }
         return content;
       })(),

@@ -261,6 +261,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
   });
+  const locationRecords = [...safeUsers, ...safeSubscribers, ...safeJobs];
+  const locationValue = (record: any, key: 'country' | 'province' | 'city') => String(key === 'province' ? (record?.province || record?.state || record?.region || '') : key === 'city' ? (record?.city || record?.locationCity || '') : (record?.country || record?.countryName || '')).trim();
+  const uniqueLocationValues = (records: any[], key: 'country' | 'province' | 'city') => Array.from(new Set(records.map(record => locationValue(record, key)).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const countryOptions = uniqueLocationValues(locationRecords, 'country');
+  const provinceRecords = locationRecords.filter(record => !audienceFilters.country || locationValue(record, 'country').toLowerCase() === audienceFilters.country.toLowerCase());
+  const provinceOptions = uniqueLocationValues(provinceRecords, 'province');
+  const cityRecords = provinceRecords.filter(record => !audienceFilters.province || locationValue(record, 'province').toLowerCase() === audienceFilters.province.toLowerCase());
+  const cityOptions = uniqueLocationValues(cityRecords, 'city');
   const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
   const [membershipExpiryWithinDays, setMembershipExpiryWithinDays] = useState('all');
@@ -1570,9 +1578,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     ] as const).map(([key, label]) => (
                       <label key={key} className="text-[10px] text-slate-400">
                         {label}
-                        <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
-                          placeholder={`Any ${label.toLowerCase()} (optional)`}
-                          className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                        {key === 'country' || key === 'province' || key === 'city' ? (
+                          <select value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value, ...(key === 'country' ? { province: '', city: '' } : key === 'province' ? { city: '' } : {}) }))} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                            <option value="">Any {label}</option>
+                            {(key === 'country' ? countryOptions : key === 'province' ? provinceOptions : cityOptions).map(value => <option key={value} value={value}>{value}</option>)}
+                          </select>
+                        ) : (
+                          <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                            placeholder={`Any ${label.toLowerCase()} (optional)`}
+                            className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                        )}
                       </label>
                     ))}
                   </div>

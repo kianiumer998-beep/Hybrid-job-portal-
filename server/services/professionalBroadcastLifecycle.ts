@@ -11,7 +11,8 @@ export async function applyProfessionalServiceLifecycle(
   filters: any,
   users: any[],
   subscribers: any[] = [],
-  now = Date.now()
+  now = Date.now(),
+  channel?: 'Email' | 'WhatsApp' | 'SMS'
 ): Promise<any> {
   let stored: any = {};
   try { stored = typeof rawFilters === 'string' ? JSON.parse(rawFilters) : (rawFilters || {}); } catch { return filters; }
@@ -24,7 +25,8 @@ export async function applyProfessionalServiceLifecycle(
   if (!wantsAds && !wantsJobs) return filters;
   const lifecycle = String(campaign.lifecycle || filters.featureStatus || 'active');
   if (lifecycle === 'all') return filters;
-  const expiryDays = Math.max(1, Math.min(365, Number(campaign.masterExpiryDays) || 7));
+  const channelExpiryDays = channel ? Number(campaign.masterRules?.days?.[channel.toLowerCase()]) : 0;
+  const expiryDays = Math.max(1, Math.min(365, channelExpiryDays || Number(campaign.masterExpiryDays) || 7));
   const expiryLimit = now + expiryDays * 86400000;
   const allPurchasedOwners = new Set<string>();
   const matchingOwners = new Set<string>();

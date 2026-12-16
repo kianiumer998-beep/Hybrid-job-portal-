@@ -2,7 +2,7 @@ import cron from 'node-cron';
 import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
-import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
+import { BroadcastRecipientRepository, getBroadcastContactFingerprint } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { hasSmsBroadcastConsent } from './smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
@@ -64,7 +64,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
 
   const filters = parseBroadcastAudienceFilters(campaign.categoryFilter);
   const personById = new Map<string, any>();
-  const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string }> = [];
+  const prepared: Array<{ subscriberId: string; recipientName?: string; channel: 'Email' | 'WhatsApp' | 'SMS'; contactMask?: string; contactFingerprint?: string }> = [];
   const addPerson = (person: any) => {
     const id = String(person?.id || '').trim();
     if (!id) return;
@@ -74,7 +74,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     for (const channel of active) {
       const contact = channel === 'Email' ? email : phone;
       if (!contact || (channel === 'SMS' && !hasSmsBroadcastConsent(person))) continue;
-      prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel) });
+      prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel), contactFingerprint: getBroadcastContactFingerprint(contact, channel) });
     }
   };
   for (const user of users) {

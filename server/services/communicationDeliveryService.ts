@@ -348,8 +348,7 @@ export async function deliverChannelMessageWithDetails(
             : { message: String(message).slice(0, 1200) };
           const queuedAt = new Date().toISOString();
           await queue.insertOne({ to: rawPhone, ...messagePayload, idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: queuedAt, queuedAt, stageEvents: [{ stage: 'queued', at: queuedAt }], scheduledAt: queuedAt, provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId && deliveryContext?.broadcastSubscriberId ? { broadcastDelivery: { campaignId: deliveryContext.broadcastCampaignId, subscriberId: deliveryContext.broadcastSubscriberId, channel: deliveryContext.broadcastChannel || 'SMS' } } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
-          // Queue acceptance is not a carrier submission; release the reservation now.
-          await releaseSmsReservation();
+          // Keep the reserved slot: queue admission is the SMS rate-limit boundary for Android SIM sends.
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) {

@@ -1873,8 +1873,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-52 overflow-y-auto">
                 {messageBody ? (() => {
                   let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, 'Ahmad Khan').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
-                  if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\\n\\n' + preview;
-                  if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\\n\\nBest wishes,\\n' + brandSignature.trim() + '\\nCareerPak';
+                  if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\n\n' + preview;
+                  if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\n\nBest wishes,\n' + brandSignature.trim() + '\nCareerPak';
                   return preview;
                 })() : (
                   <span className="text-slate-600 italic">Message preview will appear here...</span>

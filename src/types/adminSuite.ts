@@ -58,6 +58,18 @@ export interface CurrencyExchangeConfig {
   };
 }
 
+export interface BroadcastMessageTemplate {
+  id: string;
+  name: string;
+  channel: 'Email' | 'WhatsApp' | 'SMS' | 'Multi-Channel';
+  audience: string;
+  category?: 'Jobs' | 'Ads' | 'Subscription' | 'Service' | 'General';
+  subject: string;
+  body: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   title: string;

@@ -26,6 +26,27 @@ async function reconcileBroadcastOutcome(broadcast:any,outcome:'Sent'|'Delivered
  }
 }
 let deviceTokenIndexMigration: Promise<void> | null = null;
+let singleDeviceMigration: Promise<void> | null = null;
+async function ensureSingleActiveDevice(devices:any,settings:any) {
+ if(!singleDeviceMigration){
+  singleDeviceMigration=(async()=>{
+   const control=await settings.findOne({_id:'control'});
+   if(control?.singleDeviceEnforcedAt)return;
+   const existing=control?.activeDeviceId
+    ? await devices.findOne({_id:ObjectId.isValid(String(control.activeDeviceId))?new ObjectId(String(control.activeDeviceId)):null,active:true})
+    : null;
+   const latest=existing||await devices.findOne({active:true},{sort:{pairedAt:-1,createdAt:-1}});
+   const now=new Date().toISOString();
+   const activeDeviceId=latest?String(latest._id):'';
+   await settings.updateOne({_id:'control'},{$set:{singleDeviceEnforcedAt:now,...(activeDeviceId?{activeDeviceId,activeDeviceChangedAt:control?.activeDeviceChangedAt||now}:{})}},{upsert:true});
+   const canonical=await settings.findOne({_id:'control'});
+   if(canonical?.activeDeviceId&&ObjectId.isValid(String(canonical.activeDeviceId))){
+    await devices.updateMany({_id:{$ne:new ObjectId(String(canonical.activeDeviceId))},active:true},{$set:{active:false,revokedAt:now,revocationReason:'Only one active Android SMS Gateway device is allowed'}});
+   }
+  })().catch(error=>{singleDeviceMigration=null;throw error;});
+ }
+ return singleDeviceMigration;
+}
 async function ensureDeviceTokenHashIndex(devices: any) {
  if (!deviceTokenIndexMigration) {
   deviceTokenIndexMigration = (async () => {
@@ -72,9 +93,10 @@ async function ensureDeviceTokenHashIndex(devices: any) {
 }
 async function store() {
  const db = await getMongoDb();
- const devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string}>('android_sms_gateway_settings');
+ const devices = db.collection(DEVICES), queue = db.collection(QUEUE), settings = db.collection<{_id:string;paused?:boolean;updatedAt?:string;updatedBy?:string;activeDeviceId?:string;activeDeviceChangedAt?:string;singleDeviceEnforcedAt?:string}>('android_sms_gateway_settings');
  await Promise.all([
   ensureDeviceTokenHashIndex(devices),
+  ensureSingleActiveDevice(devices,settings),
   queue.createIndex({status:1,createdAt:1}),
   queue.createIndex({idempotencyKey:1},{unique:true,sparse:true})
  ]);
@@ -112,7 +134,7 @@ androidSimGatewayRouter.post('/device/pair',async(req,res)=>{
   if(!paired.modifiedCount)return res.status(410).json({success:false,message:'Pairing code expired or already used.'});
   // The control document is the single authoritative active-device pointer.
   // Old paired apps are rejected immediately, and their records are marked inactive.
-  await settings.updateOne({_id:'control'},{$set:{activeDeviceId:String(candidate._id),activeDeviceChangedAt:now}},{upsert:true});
+  await settings.updateOne({_id:'control'},{$set:{activeDeviceId:String(candidate._id),activeDeviceChangedAt:now,singleDeviceEnforcedAt:now}},{upsert:true});
   await devices.updateMany({_id:{$ne:candidate._id},active:true},{$set:{active:false,revokedAt:now,revocationReason:'Replaced by a newly paired SMS Gateway device'}});
   res.setHeader('Cache-Control','no-store');
   res.json({success:true,deviceToken:token,activeDeviceOnly:true});

@@ -94,7 +94,7 @@ class MainActivity : Activity() {
     val token=org.json.JSONObject(response).getString("deviceToken")
     runOnUiThread{
      stopService(Intent(this,SmsWorkerService::class.java))
-     getSharedPreferences("gateway",MODE_PRIVATE).edit().putBoolean("service_enabled",false).putBoolean("worker_running",false).apply()
+     getSharedPreferences("gateway",MODE_PRIVATE).edit().putBoolean("service_enabled",false).putBoolean("worker_running",false).putBoolean("device_auth_error",false).apply()
     }
     getSharedPreferences("gateway",MODE_PRIVATE).edit()
      .putString("server",base).putString("token",token)

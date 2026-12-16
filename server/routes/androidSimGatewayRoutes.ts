@@ -348,7 +348,7 @@ androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('s
   if(rate.ok===false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
   const now=new Date().toISOString();
-  const changed=await queue.updateOne({_id:id,status:item.status,...(carrierPending?{deliveryStatus:'pending'}:{})},{$set:{status:'queued',scheduledAt:now,retriedAt:now,lastRetryAt:now,to:phone,adminRetryRequested:true,adminRetryReason:carrierPending?'Carrier pending; administrator accepted duplicate-delivery risk':'Previously failed'},$push:{stageEvents:{$each:[{stage:'adminManualRetry',at:now}],$slice:-40}},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''} as any);
+  const changed=await queue.updateOne({_id:id,status:item.status,...(carrierPending?{deliveryStatus:'pending'}:{})},{$set:{status:'queued',scheduledAt:now,retriedAt:now,lastRetryAt:now,to:phone,adminRetryRequested:true,adminRetryReason:carrierPending?'Carrier pending; administrator accepted duplicate-delivery risk':'Previously failed'},$push:{stageEvents:{$each:[{stage:'adminManualRetry',at:now}],$slice:-40}},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}} as any);
   if(!changed.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry. Refresh history.'});}
   reservation=null;
   return res.json({success:true,message:'SMS queued for manual retry. It will be sent by the normal queue worker.'});
@@ -364,7 +364,7 @@ androidSimGatewayRouter.post('/queue/:id/complete',requireAdminPermission('setti
   if(item.status==='cancelled'||item.deliveryStatus==='admin_completed')return res.json({success:true,message:'SMS is already completed.'});
   const now=new Date().toISOString();
   const queued=item.status==='queued';
-  const update=await queue.updateOne({_id:id,status:item.status},{$set:{...(queued?{status:'cancelled',cancelledAt:now}:{deliveryStatus:'admin_completed',adminCompletedAt:now}),adminCompletedReason:String(req.body?.reason||'Completed manually by administrator').slice(0,240)},$push:{stageEvents:{$each:[{stage:'adminMarkedComplete',at:now}],$slice:-40}},$unset:queued?{scheduledAt:''}:{} as any);
+  const update=await queue.updateOne({_id:id,status:item.status},{$set:{...(queued?{status:'cancelled',cancelledAt:now}:{deliveryStatus:'admin_completed',adminCompletedAt:now}),adminCompletedReason:String(req.body?.reason||'Completed manually by administrator').slice(0,240)},$push:{stageEvents:{$each:[{stage:'adminMarkedComplete',at:now}],$slice:-40}},$unset:queued?{scheduledAt:''}:{}} as any);
   if(!update.modifiedCount)return res.status(409).json({success:false,message:'SMS status changed before completion. Refresh history.'});
   if(item.broadcastDelivery?.campaignId&&item.broadcastDelivery?.subscriberId){
    await reconcileBroadcastOutcome(item.broadcastDelivery,'Failed',undefined,'Administrator marked SMS complete without retrying.');

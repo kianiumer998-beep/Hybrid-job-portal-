@@ -16,7 +16,9 @@ class SmsWorkerService:Service(){
   val id="hybrid_sms"
   if(android.os.Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"SMS Gateway",NotificationManager.IMPORTANCE_LOW))
   val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
-  startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connected to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
+  startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connecting to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
+  val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
+  prefs.edit().putBoolean("service_enabled",true).putBoolean("worker_running",true).apply()
   if(!running){running=true;Thread{poll()}.start()}
   return START_STICKY
  }
@@ -29,7 +31,14 @@ class SmsWorkerService:Service(){
   val code=c.responseCode
   val stream=if(code in 200..299)c.inputStream else c.errorStream
   val response=stream.bufferedReader().use{it.readText()}
-  if(code !in 200..299)throw IllegalStateException("Gateway HTTP $code: $response")
+  if(code !in 200..299){
+   if(code==401&&path.endsWith("/device/next")&&p.getBoolean("service_enabled",false))p.edit().putBoolean("device_auth_error",true).apply()
+   throw IllegalStateException("Gateway HTTP $code: $response")
+  }
+  if(path.endsWith("/device/next")){
+   p.edit().putLong("last_successful_poll_at",System.currentTimeMillis())
+    .putBoolean("worker_running",true).putBoolean("device_auth_error",false).apply()
+  }
   return response
  }
  private fun poll(){while(running){try{
@@ -58,6 +67,13 @@ class SmsWorkerService:Service(){
    try{api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",false).put("error",e.message?:"SMS failed").toString())}catch(reportError:Exception){Log.e("HybridSms","Could not report SMS submission failure",reportError)}
   }
  }catch(e:Exception){Log.e("HybridSms","SMS worker poll failed",e);try{Thread.sleep(15000)}catch(_:Exception){}}}}
- override fun onDestroy(){running=false;super.onDestroy()}
+ override fun onDestroy(){
+  running=false
+  getSharedPreferences("gateway",Context.MODE_PRIVATE).edit()
+   .putBoolean("worker_running",false)
+   .putBoolean("service_enabled",false)
+   .apply()
+  super.onDestroy()
+ }
  override fun onBind(intent:Intent?):IBinder?=null
 }

@@ -132,7 +132,7 @@ export const BroadcastRecipientRepository = {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
-      ? ['Failed', 'WaitingForProvider']
+      ? ['Failed']
       : ['WaitingForProvider', 'Failed'];
     const items = await collection
       .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })
@@ -220,12 +220,24 @@ export const BroadcastRecipientRepository = {
     } else {
       updateOp.$unset = { failureReason: '' };
     }
+    // Keep delivery states monotonic: a late "Sent" callback must never downgrade
+    // a carrier-confirmed Delivered record, and later callbacks must not revive Skipped.
+    const eligibleStatuses =
+      input.outcome === 'Delivered'
+        ? ['WaitingForProvider', 'Queued', 'Sent', 'Failed', 'Delivered']
+        : input.outcome === 'Sent'
+          ? ['WaitingForProvider', 'Queued', 'Failed', 'Sent']
+          : input.outcome === 'Queued'
+            ? ['WaitingForProvider', 'Queued', 'Failed']
+            : ['WaitingForProvider', 'Queued', 'Sent', 'Failed'];
     const result = await collection.updateOne(
-      { id, status: { $in: ['WaitingForProvider', 'Queued', 'Sent', 'Failed'] } },
+      { id, status: { $in: eligibleStatuses } },
       updateOp
     );
     if (result.matchedCount === 0) {
-      throw new Error('Recipient record not found or is not in a provider-eligible state.');
+      const existing = await collection.findOne({ id });
+      if (!existing) throw new Error('Recipient record not found.');
+      return { success: true, status: existing.status, unchanged: true };
     }
     return { success: true, status: input.outcome };
   },

@@ -3,7 +3,7 @@ import { CommunicationProviderRepository } from '../db/repositories/Communicatio
 import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
 import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
-import { isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
+import { getSmsOperationsPolicy, isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -119,11 +119,16 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
     else smsReady = true;
   } else {
     try {
-      const db = await getMongoDb();
-      const paired = await db.collection('android_sms_devices').countDocuments({ active: true });
-      if (paired > 0) { smsReady = true; smsReason = undefined; }
-      else smsReason = 'No Android SIM device is paired. Pair a phone in the Android SIM Gateway.';
-    } catch { smsReason = 'SMS adapter is Disabled and Android SIM gateway is not available.'; }
+      const policy = await getSmsOperationsPolicy();
+      if (policy.enabled !== true) {
+        smsReason = 'SMS operations are paused in SMS Gateway policy.';
+      } else {
+        const db = await getMongoDb();
+        const paired = await db.collection('android_sms_devices').countDocuments({ active: true });
+        if (paired > 0) { smsReady = true; smsReason = undefined; }
+        else smsReason = 'No Android SIM device is paired. Pair a phone in the Android SIM Gateway.';
+      }
+    } catch { smsReason = 'Android SIM gateway or SMS operations policy is not available.'; }
   }
 
   return {
@@ -341,7 +346,9 @@ export async function deliverChannelMessageWithDetails(
           const messagePayload = deliveryContext?.sensitiveMessage
             ? { messageEncrypted: encryptSensitiveSmsPayload(String(message).slice(0, 1200), String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '')) }
             : { message: String(message).slice(0, 1200) };
-          await queue.insertOne({ to: rawPhone, ...messagePayload, idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: new Date().toISOString(), scheduledAt: new Date().toISOString(), provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId ? { broadcastDelivery: deliveryContext } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
+          const queuedAt = new Date().toISOString();
+          await queue.insertOne({ to: rawPhone, ...messagePayload, idempotencyKey: eventKey, status: 'queued', attempts: 0, createdAt: queuedAt, queuedAt, stageEvents: [{ stage: 'queued', at: queuedAt }], scheduledAt: queuedAt, provider: 'android-sim', ...(deliveryContext?.broadcastCampaignId && deliveryContext?.broadcastSubscriberId ? { broadcastDelivery: { campaignId: deliveryContext.broadcastCampaignId, subscriberId: deliveryContext.broadcastSubscriberId, channel: deliveryContext.broadcastChannel || 'SMS' } } : {}), ...(deliveryContext?.premiumDelivery ? { premiumDelivery: deliveryContext.premiumDelivery } : {}) });
+          // Keep the reserved slot: queue admission is the SMS rate-limit boundary for Android SIM sends.
           return { ok: true, provider: 'android-sim', messageId: eventKey, queued: true };
         } catch (error: any) {
           if (error?.code === 11000) {

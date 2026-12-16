@@ -669,7 +669,7 @@ export const api = {
       return safeFetchJson(`${API_BASE}/scraper/runs/page?${params.toString()}`, { headers: getAuthHeader() });
     },
     async retrySources(sourceIds?: string[], retryAllFailed?: boolean) {
-      return safeFetchJson(`${API_BASE}/scraper/retry`, {
+      return safeFetchJson(`${API_BASE}/scraper/retry-manual`, {
         method: 'POST',
         headers: getAuthHeader(),
         body: JSON.stringify({ sourceIds, retryAllFailed })
@@ -1635,6 +1635,16 @@ export const api = {
     async getAndroidSmsHistory(limit = 100, status = '') {
       const qs = new URLSearchParams({ limit: String(limit), ...(status ? { status } : {}) }).toString();
       return safeFetchJson<{ success: boolean; items?: Array<{ id: string; recipientMasked: string; messagePreview: string; status: string; attempts: number; error: string; createdAt?: string | null; completedAt?: string | null; scheduledAt?: string | null; lastRetryAt?: string | null; providerMessageId?: string }> ; message?: string }>(`${API_BASE}/android-sim-gateway/history?${qs}`, { headers: getAuthHeader() });
+    },
+    async retryAndroidSms(id: string, confirmPossibleDuplicate = false) {
+      return safeFetchJson<{ success: boolean; confirmationRequired?: boolean; message?: string }>(`${API_BASE}/android-sim-gateway/queue/${encodeURIComponent(id)}/retry`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ confirmPossibleDuplicate })
+      });
+    },
+    async completeAndroidSms(id: string, reason = 'Completed manually by administrator') {
+      return safeFetchJson<{ success: boolean; message?: string }>(`${API_BASE}/android-sim-gateway/queue/${encodeURIComponent(id)}/complete`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ reason })
+      });
     },
     async updateSmsOptOut(payload: { phone: string; active: boolean }) {
       return safeFetchJson<{ success: boolean; message?: string }>(`${API_BASE}/settings/communication/providers/sms-policy/opt-outs`, {

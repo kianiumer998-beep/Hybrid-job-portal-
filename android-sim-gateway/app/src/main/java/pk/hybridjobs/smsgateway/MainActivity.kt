@@ -42,14 +42,8 @@ class MainActivity : Activity() {
   pairButton=Button(this).apply{text="Pair this phone";setOnClickListener{pair()}}
   onButton=Button(this).apply{text="TURN ON";setOnClickListener{turnOn()}}
   offButton=Button(this).apply{text="TURN OFF";setOnClickListener{turnOff()}}
-  box.addView(connectionStatus)
-  box.addView(serviceStatus)
-  box.addView(details)
-  box.addView(server)
-  box.addView(code)
-  box.addView(pairButton)
-  box.addView(onButton)
-  box.addView(offButton)
+  box.addView(connectionStatus);box.addView(serviceStatus);box.addView(details)
+  box.addView(server);box.addView(code);box.addView(pairButton);box.addView(onButton);box.addView(offButton)
   setContentView(ScrollView(this).apply{addView(box)})
   val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
   server.setText(prefs.getString("server","")?:"")
@@ -64,22 +58,24 @@ class MainActivity : Activity() {
   val token=prefs.getString("token","")?:""
   val enabled=prefs.getBoolean("service_enabled",false)
   val workerRunning=prefs.getBoolean("worker_running",false)
+  val authError=prefs.getBoolean("device_auth_error",false)
   val lastPoll=prefs.getLong("last_successful_poll_at",0L)
-  val connected=enabled&&workerRunning&&lastPoll>0L&&(System.currentTimeMillis()-lastPoll)<=45000L
+  val connected=enabled&&workerRunning&&!authError&&lastPoll>0L&&(System.currentTimeMillis()-lastPoll)<=45000L
   connectionStatus.text=when{
+   authError->"🔴 PAIRING REVOKED — PAIR AGAIN"
    connected->"🟢 CONNECTED"
    enabled->"🟠 WAITING FOR CONNECTION"
    else->"🔴 DISCONNECTED"
   }
-  serviceStatus.text="SMS Service: "+if(enabled)"ON" else "OFF"
+  serviceStatus.text="SMS Service: "+(if(enabled)"ON" else "OFF")
   val lastSeen=if(lastPoll>0L)DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(Date(lastPoll)) else "Not connected yet"
   val paired=token.length>=32
-  details.text="Device pairing: "+if(paired)"Saved" else "Not paired"+
-   "\nBackground worker: "+if(workerRunning)"Running" else "Stopped"+
+  details.text="Device pairing: "+(if(paired)"Saved" else "Not paired")+
+   "\nBackground worker: "+(if(workerRunning)"Running" else "Stopped")+
    "\nLast successful server connection: $lastSeen"+
-   if(enabled&&!connected)"\nConnection is not confirmed. Check internet and server URL." else ""
-  pairButton.isEnabled=!paired
-  pairButton.text=if(paired)"Phone Paired (pair again only if replaced)" else "Pair this phone"
+   if(authError)"\nThis phone was replaced by another paired device. Pair it again to use this phone." else if(enabled&&!connected)"\nConnection is not confirmed. Check internet and server URL." else ""
+  pairButton.isEnabled=true
+  pairButton.text=if(paired)"Pair / Replace this phone" else "Pair this phone"
   onButton.isEnabled=!enabled
   offButton.isEnabled=enabled
  }
@@ -88,6 +84,8 @@ class MainActivity : Activity() {
   val base=server.text.toString().trim().trimEnd('/')
   val pin=code.text.toString().trim().uppercase()
   if(!base.startsWith("https://")||pin.length!=8){connectionStatus.text="HTTPS URL and 8-character code required.";return}
+  stopService(Intent(this,SmsWorkerService::class.java))
+  getSharedPreferences("gateway",MODE_PRIVATE).edit().putBoolean("service_enabled",false).putBoolean("worker_running",false).apply()
   Thread{
    try{
     val c=java.net.URL("$base/api/android-sim-gateway/device/pair").openConnection() as java.net.HttpURLConnection
@@ -99,7 +97,7 @@ class MainActivity : Activity() {
     getSharedPreferences("gateway",MODE_PRIVATE).edit()
      .putString("server",base).putString("token",token)
      .putBoolean("service_enabled",false).putBoolean("worker_running",false)
-     .putLong("last_successful_poll_at",0L).apply()
+     .putBoolean("device_auth_error",false).putLong("last_successful_poll_at",0L).apply()
     runOnUiThread{code.setText("");renderState();connectionStatus.text="🟢 PAIRED — press TURN ON to connect."}
    }catch(e:Exception){runOnUiThread{connectionStatus.text="Pairing failed: "+(e.message?:"Unknown error")}}
   }.start()
@@ -123,7 +121,7 @@ class MainActivity : Activity() {
 
  private fun startGatewayService(){
   val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
-  prefs.edit().putBoolean("service_enabled",true).apply()
+  prefs.edit().putBoolean("service_enabled",true).putBoolean("device_auth_error",false).apply()
   try{
    startForegroundService(Intent(this,SmsWorkerService::class.java))
    renderState()

@@ -18,6 +18,7 @@ import { Database } from '../db/database';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { resolveSubscriptionPackage } from '../services/subscriptionEntitlements';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 
 export const transactionRouter = Router();
 
@@ -2364,23 +2365,28 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
             }
           });
 
-          // Send payment/verification SMS only when the account explicitly opted in.
+          // Payment status is transactional; use configured event templates when enabled.
           try {
-            const [recipient, flags] = await Promise.all([
+            const [recipient, transactionalConfig] = await Promise.all([
               UserRepository.getByIdAsync(String(tx.userId)),
-              FeatureFlagsRepository.getFlags()
+              getTransactionalMessageConfig()
             ]);
-            if (recipient?.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(recipient.phone || '').trim()) {
-              await deliverChannelMessageWithDetails(
-                recipient,
-                'sms',
-                notifTitle,
-                notifMessage,
-                verifyEventId + ':sms'
-              );
+            if (recipient && transactionalConfig.masterEnabled === true) {
+              if (transactionalConfig.events?.payment_status?.enabled === true) {
+                await sendConfiguredTransactionalEvent(recipient, 'payment_status', {
+                  subject: notifTitle,
+                  message: notifMessage
+                });
+              }
+            } else if (recipient) {
+              // Preserve the existing SMS opt-in path while the transactional center is OFF.
+              const flags = await FeatureFlagsRepository.getFlags();
+              if (recipient.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(recipient.phone || '').trim()) {
+                await deliverChannelMessageWithDetails(recipient, 'sms', notifTitle, notifMessage, verifyEventId + ':sms');
+              }
             }
           } catch (smsErr: any) {
-            console.warn('[Payment Lifecycle SMS] Could not queue payment status alert:', smsErr?.message || smsErr);
+            console.warn('[Payment Lifecycle Message] Could not queue payment status alert:', smsErr?.message || smsErr);
           }
         } catch (notifErr) {
           console.error('[Notification Verification Trigger Error]:', notifErr);

@@ -2033,6 +2033,19 @@ export default function App() {
 
   // Modal States
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+
+  // Public job links from broadcast messages use ?jobId=<id>; resolve after jobs load.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requestedJobId = new URLSearchParams(window.location.search).get('jobId');
+    if (!requestedJobId) return;
+    const matchingJob = jobs.find((job) => String(job.id) === requestedJobId);
+    if (matchingJob) {
+      setActiveTab('jobs');
+      setSelectedJob(matchingJob);
+    }
+  }, [jobs]);
+
   const [applyingJob, setApplyingJob] = useState<Job | null>(null);
   const [subscriptionModalOpen, setSubscriptionModalOpen] = useState<boolean>(false);
   const [subscriptionInitialCategory, setSubscriptionInitialCategory] = useState<any | undefined>(undefined);
@@ -6157,7 +6170,7 @@ export default function App() {
 
       <JobDetailModal
         job={selectedJob}
-        onClose={() => setSelectedJob(null)}
+        onClose={() => { setSelectedJob(null); if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('jobId')) { const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete('jobId'); window.history.replaceState({}, '', nextUrl.toString()); } }}
         onApply={handleApplyClick}
         isSaved={selectedJob ? savedJobIds.includes(selectedJob.id) : false}
         onToggleSave={handleToggleSaveJob}

@@ -945,11 +945,13 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
     }
 
     let notificationSent = false;
+    let transactionalRecipientUserId = '';
     // Check source type and scraper flags authoritatively
     // Only notify genuine user-posted listings with a verified submittedByUserId
     if (target && sourceType === 'user_posted' && target.submittedByUserId) {
       try {
         const recipientUserId = String(target.submittedByUserId);
+        transactionalRecipientUserId = recipientUserId;
         const recipient = await UserRepository.getByIdAsync(recipientUserId);
         if (recipient) {
           const rejectionReason = reason || 'Details did not meet submission criteria.';
@@ -981,13 +983,13 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
       }
     }
 
-    if (recipientUserId) {
+    if (transactionalRecipientUserId) {
       try {
         const transactionalConfig = await getTransactionalMessageConfig();
         if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.job_status_update?.enabled === true) {
-          const owner = await UserRepository.getByIdAsync(String(recipientUserId));
+          const owner = await UserRepository.getByIdAsync(transactionalRecipientUserId);
           if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
-            message: `Your job submission "${target.title}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`
+            message: `Your job submission "${target?.title || 'Job listing'}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`
           });
         }
       } catch (transactionalError: any) {

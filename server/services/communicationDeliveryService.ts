@@ -156,9 +156,9 @@ export async function deliverChannelMessageWithDetails(
   try {
     const config = await CommunicationProviderRepository.getConfig();
     if (deliveryContext?.providerOverride) {
-      if (channel === 'email') config.emailProvider = deliveryContext.providerOverride;
-      else if (channel === 'whatsapp') config.whatsappProvider = deliveryContext.providerOverride;
-      else if (channel === 'sms') config.smsProvider = deliveryContext.providerOverride;
+      if (channel === 'email') config.emailProvider = deliveryContext.providerOverride as any;
+      else if (channel === 'whatsapp') config.whatsappProvider = deliveryContext.providerOverride as any;
+      else if (channel === 'sms') config.smsProvider = deliveryContext.providerOverride as any;
     }
     if (channel === 'email') {
       const provider = config.emailProvider || 'smtp';

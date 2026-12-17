@@ -170,6 +170,9 @@ async function dispatchJob(job: any): Promise<any> {
       break;
     }
     const user: any = userMap.get(userId);
+    // This recipient is now claimed by this batch. All configured channels for
+    // this recipient are processed before the next master-switch check.
+    processedUsers++;
     if (!user) {
       const reserved = await reserveDeliveryLog({
         messageId: job.id, userId, channel: 'N/A', status: 'Processing', provider: 'directory',
@@ -237,7 +240,6 @@ async function dispatchJob(job: any): Promise<any> {
         });
       }
     }
-    processedUsers++;
   }
 
   const nextCursor = cursor + processedUsers;

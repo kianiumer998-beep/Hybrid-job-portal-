@@ -100,11 +100,11 @@ export async function saveTransactionalMessageConfig(input: any): Promise<any> {
 }
 
 function renderTemplate(template: string, user: any, message: string): string {
-  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '');
+  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
   return String(template || '')
-    .replace(/\\{\\{\\s*candidate_name\\s*\\}\\}/gi, String(user?.name || 'there'))
-    .replace(/\\{\\{\\s*website_url\\s*\\}\\}/gi, websiteUrl)
-    .replace(/\\{\\{\\s*message\\s*\\}\\}/gi, message);
+    .replace(/\{\{\s*candidate_name\s*\}\}/gi, String(user?.name || 'there'))
+    .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl)
+    .replace(/\{\{\s*message\s*\}\}/gi, message);
 }
 
 function providerOverride(channel: TransactionalChannel, selected: string): string | undefined {

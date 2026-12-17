@@ -259,6 +259,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
   if (!definition || !config.masterEnabled || !event?.enabled) return { ok: false, skipped: true, reason: 'Transactional event is disabled.' };
+  await ensureTransactionalIndexes();
   const flags = await FeatureFlagsRepository.getFlags();
   const readiness = await getCommunicationChannelReadiness();
   const results: any[] = [];

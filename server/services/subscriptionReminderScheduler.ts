@@ -235,7 +235,8 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
         if (transactionalConfig.events?.subscription_renewal?.enabled === true) {
           await sendConfiguredTransactionalEvent(user, 'subscription_renewal', {
             subject: 'Subscription Automatically Renewed',
-            message: renewalMessage
+            message: renewalMessage,
+            eventKey: renewalEventId
           });
         }
       } else {

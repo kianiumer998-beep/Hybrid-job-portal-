@@ -279,7 +279,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
   const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
   const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
-  const [smsRecipientPolicy, setSmsRecipientPolicy] = useState<'consented_only' | 'all_selected'>('consented_only');
+  const [recipientPolicies, setRecipientPolicies] = useState<Record<'Email' | 'WhatsApp' | 'SMS', 'consented_only' | 'all_selected'>>({
+    Email: 'consented_only', WhatsApp: 'consented_only', SMS: 'consented_only'
+  });
   const [featureStatus, setFeatureStatus] = useState<'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
@@ -295,7 +297,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
     ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
     ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {}),
-    ...(channel === 'SMS' || channel === 'Multi-Channel' ? { smsRecipientPolicy } : {})
+    ...(channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' || channel === 'Multi-Channel'
+      ? { recipientPolicies: { ...recipientPolicies } } : {})
   });
   const handleLoadAudienceGroups = async () => {
     try {
@@ -338,6 +341,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setAdPlacements(filters.adPlacements || []);
     setSelectedAudienceUserIds(filters.selectedUserIds || []);
     setSelectedAudienceSubscriberIds(filters.selectedSubscriberIds || []);
+    setRecipientPolicies({
+      Email: filters.recipientPolicies?.Email || 'consented_only',
+      WhatsApp: filters.recipientPolicies?.WhatsApp || 'consented_only',
+      SMS: filters.recipientPolicies?.SMS || filters.smsRecipientPolicy || 'consented_only'
+    });
     setFeatureStatus(filters.featureStatus || 'active');
     setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
   };
@@ -787,7 +795,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       ? new Set(savedAudienceFilters.selectedSubscriberIds.map((id: unknown) => String(id)))
       : null;
     const hasExplicitSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
-    const includeSelectedWithoutMarketingConsent = savedAudienceFilters.smsRecipientPolicy === 'all_selected';
+    const savedPolicies = savedAudienceFilters.recipientPolicies || {};
+    const hasExplicitManualSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
+    const policyFor = (channelName: 'Email' | 'WhatsApp' | 'SMS') =>
+      savedPolicies[channelName] || (channelName === 'SMS' ? savedAudienceFilters.smsRecipientPolicy : undefined) || 'consented_only';
     const selectedUsers = safeUsers.filter(u => {
       if (hasExplicitSelection && (!selectedUserIds || !selectedUserIds.has(String(u?.id || '')))) return false;
       switch (camp.targetAudience) {
@@ -825,7 +836,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && !includeSelectedWithoutMarketingConsent && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
+        // "All Selected" expands the ledger only for explicitly selected IDs.
+        // Dispatch rechecks opt-in server-side for every promotional channel.
+        if (policyFor(ch) === 'all_selected' && !hasExplicitManualSelection) continue;
+        if (policyFor(ch) === 'consented_only') {
+          if (ch === 'Email' && person?.emailAlertsEnabled !== true && person?.emailEnabled !== true) continue;
+          if (ch === 'WhatsApp' && person?.whatsappAlertsEnabled !== true && person?.whatsappEnabled !== true) continue;
+          if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
+        }
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -1753,17 +1771,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                     {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
                   </div>
-                  {(channel === 'SMS' || channel === 'Multi-Channel') && (
-                    <div className="rounded-lg border border-indigo-400/30 bg-indigo-500/5 p-3 space-y-2">
-                      <div className="text-[10px] font-bold text-slate-200">SMS Recipient Permission</div>
-                      <label className="flex items-start gap-2 text-[10px] text-slate-300">
-                        <input type="radio" name="smsRecipientPolicy" checked={smsRecipientPolicy === 'consented_only'} onChange={() => setSmsRecipientPolicy('consented_only')} className="mt-0.5" />
-                        <span><strong>Only Recipients with SMS Permission</strong><br />Only explicitly opted-in recipients are prepared.</span>
-                      </label>
-                      <label className="flex items-start gap-2 text-[10px] text-slate-300">
-                        <input type="radio" name="smsRecipientPolicy" checked={smsRecipientPolicy === 'all_selected'} onChange={() => setSmsRecipientPolicy('all_selected')} className="mt-0.5" />
-                        <span><strong>All Selected Recipients</strong><br />All manually selected contacts appear in the ledger, but promotional SMS still cannot be sent to users without permission or who replied STOP.</span>
-                      </label>
+                  {(channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' || channel === 'Multi-Channel') && (
+                    <div className="rounded-lg border border-indigo-400/30 bg-indigo-500/5 p-3 space-y-3">
+                      <div className="text-[10px] font-bold text-slate-200">Recipient Permission — per channel</div>
+                      {(['Email', 'WhatsApp', 'SMS'] as const)
+                        .filter((item) => channel === 'Multi-Channel' ? selectedMultiChannels.includes(item) : channel === item)
+                        .map((item) => (
+                          <div key={item} className="space-y-1.5 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                            <div className="text-[10px] font-semibold text-slate-200">{item}</div>
+                            <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                              <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'consented_only'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'consented_only' }))} className="mt-0.5" />
+                              <span><strong>Only Recipients with {item} Permission</strong><br />Only contacts with an explicit channel opt-in are prepared.</span>
+                            </label>
+                            <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                              <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'all_selected'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'all_selected' }))} className="mt-0.5" />
+                              <span><strong>All Selected Recipients</strong><br />Only manually selected contacts appear in the ledger. Promotional delivery still requires permission and respects unsubscribe / STOP.</span>
+                            </label>
+                          </div>
+                        ))}
+                      <p className="text-[9px] text-amber-300">All Selected never bypasses an opt-out. It only changes ledger visibility; the server rechecks consent before each promotional send.</p>
                     </div>
                   )}
                   <div className="border-t border-slate-800 pt-2 space-y-2">

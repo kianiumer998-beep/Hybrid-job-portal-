@@ -131,6 +131,11 @@ async function writeDeliveryLog(row: any) {
 
 async function dispatchJob(job: any): Promise<any> {
   await ensureTransactionalIndexes();
+  const operationalConfig = await getTransactionalMessageConfig();
+  if (operationalConfig.masterEnabled !== true) {
+    await (await getMongoDb()).collection('transactional_message_jobs').updateOne({ id: job.id }, { $set: { status: 'Paused', error: 'Transactional master switch was turned OFF before dispatch.' } });
+    return { sent: 0, failed: 0, pending: 0, skipped: 0, status: 'Paused' };
+  }
   const [flags, readiness] = await Promise.all([FeatureFlagsRepository.getFlags(), getCommunicationChannelReadiness()]);
   const users = await UserRepository.getAllAsync();
   const userMap = new Map(users.map((user: any) => [String(user.id), user]));

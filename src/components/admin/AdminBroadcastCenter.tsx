@@ -86,6 +86,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
   const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
+  const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [recipientPage, setRecipientPage] = useState(1);
@@ -246,14 +247,29 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const toggleDigestField = (field: string) => setDigestFields(prev => prev.includes(field) ? prev.filter(item => item !== field) : [...prev, field]);
   const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
+  const [jobPickerPage, setJobPickerPage] = useState(1);
+  const [adPickerPage, setAdPickerPage] = useState(1);
+  const pickerPageSize = 20;
+  const jobPickerPages = Math.max(1, Math.ceil(safeJobs.length / pickerPageSize));
+  const adPickerPages = Math.max(1, Math.ceil(safeAds.length / pickerPageSize));
+  const visiblePickerJobs = safeJobs.slice((jobPickerPage - 1) * pickerPageSize, jobPickerPage * pickerPageSize);
+  const visiblePickerAds = safeAds.slice((adPickerPage - 1) * pickerPageSize, adPickerPage * pickerPageSize);
   const [selectedSingleAdId, setSelectedSingleAdId] = useState('');
   const [selectedAdIds, setSelectedAdIds] = useState<string[]>([]);
   const [targetAudience, setTargetAudience] = useState<
-    'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
+    'No Audience' | 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates'
   >('Job Seekers Only');
   const [audienceFilters, setAudienceFilters] = useState({
     city: '', province: '', country: '', profession: '', skills: '', education: '', experience: '', jobCategory: ''
   });
+  const locationRecords = [...safeUsers, ...safeSubscribers, ...safeJobs];
+  const locationValue = (record: any, key: 'country' | 'province' | 'city') => String(key === 'province' ? (record?.province || record?.state || record?.region || '') : key === 'city' ? (record?.city || record?.locationCity || '') : (record?.country || record?.countryName || '')).trim();
+  const uniqueLocationValues = (records: any[], key: 'country' | 'province' | 'city') => Array.from(new Set(records.map(record => locationValue(record, key)).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const countryOptions = uniqueLocationValues(locationRecords, 'country');
+  const provinceRecords = locationRecords.filter(record => !audienceFilters.country || locationValue(record, 'country').toLowerCase() === audienceFilters.country.toLowerCase());
+  const provinceOptions = uniqueLocationValues(provinceRecords, 'province');
+  const cityRecords = provinceRecords.filter(record => !audienceFilters.province || locationValue(record, 'province').toLowerCase() === audienceFilters.province.toLowerCase());
+  const cityOptions = uniqueLocationValues(cityRecords, 'city');
   const [smsAlertPackageStatus, setSmsAlertPackageStatus] = useState<'all' | 'active' | 'expiring_soon' | 'expired' | 'never_purchased'>('all');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('all');
   const [membershipExpiryWithinDays, setMembershipExpiryWithinDays] = useState('all');
@@ -342,6 +358,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualContactLines, setManualContactLines] = useState('');
   const [manualContactsEnabled, setManualContactsEnabled] = useState(false);
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
+  const [includeRecipientGreeting, setIncludeRecipientGreeting] = useState(true);
+  const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
+  const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
@@ -374,6 +393,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templateChannel, setTemplateChannel] = useState<'SMS' | 'Email' | 'WhatsApp' | 'Multi-Channel'>('SMS');
   const [templateAudience, setTemplateAudience] = useState('All Users');
+  const [templateCategory, setTemplateCategory] = useState<'Jobs' | 'Ads' | 'Subscription' | 'Service' | 'General'>('Jobs');
   const [templateSubject, setTemplateSubject] = useState('');
   const [templateBody, setTemplateBody] = useState('');
   const [templateNotice, setTemplateNotice] = useState('');
@@ -387,12 +407,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const handleSaveTemplate = async () => {
     setTemplateBusy(true); setTemplateNotice('');
     try {
-      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, subject: templateSubject, body: templateBody };
+      const payload = { name: templateName, channel: templateChannel, audience: templateAudience, category: templateCategory, subject: templateSubject, body: templateBody };
       const result = editingTemplateId
         ? await api.broadcasts.updateTemplate(editingTemplateId, payload)
         : await api.broadcasts.createTemplate(payload);
       if (!result?.success) throw new Error(result?.message || 'Template save failed.');
-      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setEditingTemplateId(null);
+      setTemplateName(''); setTemplateSubject(''); setTemplateBody(''); setTemplateCategory('Jobs'); setEditingTemplateId(null);
       setTemplateNotice(editingTemplateId ? 'Template changes saved.' : 'Template saved and available for reuse.');
       await loadSavedTemplates();
     } catch (error: any) { setTemplateNotice(error?.message || 'Template save failed.'); }
@@ -416,27 +436,30 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       : channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' ? [channel] : [];
     const rows: any[] = [];
     for (const value of lines) {
-      if (value.includes('@')) {
-        const email = value.toLowerCase();
+      const contactParts = value.split('|');
+      const manualName = contactParts.length > 1 ? contactParts.shift()!.trim().slice(0, 80) : '';
+      const contactValue = contactParts.join('|').trim();
+      if (contactValue.includes('@')) {
+        const email = contactValue.toLowerCase();
         if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) continue;
         if (channels.includes('Email')) rows.push({
-          subscriberId: `manual:email:${email}`, recipientName: email, channel: 'Email',
+          subscriberId: `manual:email:${email}`, recipientName: manualName || email, channel: 'Email',
           contactMask: email.slice(0, 2) + '***@' + email.split('@')[1],
           customContact: { email, consentConfirmed: true }
         });
       } else {
-        let digits = value.replace(/[^0-9]/g, '');
+        let digits = contactValue.replace(/[^0-9]/g, '');
         if (/^03[0-9]{9}$/.test(digits)) digits = '92' + digits.slice(1);
         else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
         if (!/^[0-9]{8,15}$/.test(digits)) continue;
         const phone = '+' + digits;
         const contactMask = '***' + digits.slice(-4);
         if (channels.includes('SMS')) rows.push({
-          subscriberId: `manual:sms:${digits}`, recipientName: contactMask, channel: 'SMS',
+          subscriberId: `manual:sms:${digits}`, recipientName: manualName || contactMask, channel: 'SMS',
           contactMask, customContact: { phone, consentConfirmed: true }
         });
         if (channels.includes('WhatsApp')) rows.push({
-          subscriberId: `manual:whatsapp:${digits}`, recipientName: contactMask, channel: 'WhatsApp',
+          subscriberId: `manual:whatsapp:${digits}`, recipientName: manualName || contactMask, channel: 'WhatsApp',
           contactMask, customContact: { phone, consentConfirmed: true }
         });
       }
@@ -673,6 +696,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   // Calculate exact audience count from actual available records
   const calculateAudienceCount = () => {
     switch (targetAudience) {
+      case 'No Audience': return 0;
       case 'All Users': {
         const seenEmails = new Set<string>();
         const seenIds = new Set<string>();
@@ -720,6 +744,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const buildCampaignRecipientRows = (camp: BroadcastCampaign) => {
     const selectedUsers = safeUsers.filter(u => {
       switch (camp.targetAudience) {
+        case 'No Audience': return false;
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
         case 'Employers / Posters': return u?.role?.toLowerCase()?.includes('employer') || !!u?.companyName;
         case 'Unpaid / Expired Users': return u?.plan === 'Free' || u?.membershipStatus === 'Expired';
@@ -732,7 +757,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         default: return true;
       }
     });
-    const selectedSubscribers = camp.targetAudience === 'Subscribed Members'
+    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : camp.targetAudience === 'Subscribed Members'
       ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
@@ -796,12 +821,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     );
   };
 
-  const handleInsertSelectedJobs = () => {
-    const picked = safeJobs.filter((j) => selectedJobIds.includes(j.id));
-    if (picked.length === 0) return;
+  const getPublicWebsiteUrl = () => typeof window !== 'undefined' ? window.location.origin : '{{website_url}}';
+  const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/?jobId=${encodeURIComponent(String(job.id || ''))}`;
 
-    const first = picked[0];
-    setLinkedAdId(picked.map((j) => j.id).join(','));
+  const handleInsertSelectedContent = () => {
+    const pickedJobs = safeJobs.filter((job) => selectedJobIds.includes(job.id));
+    const adIds = Array.from(new Set([...selectedAdIds, ...(selectedSingleAdId ? [selectedSingleAdId] : [])]));
+    const pickedAds = safeAds.filter((ad) => adIds.includes(ad.id));
+    if (!pickedJobs.length && !pickedAds.length) return;
+
     const valueFor = (job: any, field: string): string => {
       const values: Record<string, unknown> = {
         title: job.title, company: job.company || job.companyName,
@@ -815,32 +843,58 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       const value = values[field];
       return value == null || String(value).trim() === '' ? '' : String(value).trim();
     };
-    const formatJob = (job: any, index: number) => {
+    const jobContent = pickedJobs.map((job: any, index: number) => {
       const fields = digestFields.map(field => {
         const value = valueFor(job, field);
         return value ? `${digestFieldLabels[field] || field}: ${value}` : '';
-      }).filter(Boolean);
-      return `${index + 1}. ${fields.join(' | ') || valueFor(job, 'title') || 'Job opening'}`;
-    };
-    setTitle(picked.length === 1 ? `Job Alert: ${first.title} (${first.company})` : `Multi-Job Digest (${picked.length} Openings)`);
-    setSubject(picked.length === 1
-      ? `New Job Opening: ${first.title} at ${first.company}`
-      : `🔥 ${picked.length} New Job Openings Matched for You on CareerPak`);
+      }).filter(Boolean).filter(line => !line.startsWith('Job title:'));
+      return [
+        `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
+        ...fields,
+        `View job details: ${getPublicJobUrl(job)}`
+      ].join('\\n');
+    });
+    const adContent = pickedAds.map((ad: any, index: number) => {
+      const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
+      return [
+        `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
+        ad.bodyText || '',
+        `${ad.ctaText || 'View Details'}: ${destination}`
+      ].filter(Boolean).join('\\n');
+    });
+    const sections = [
+      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+    ].filter(Boolean);
+    const selectionLabel = [
+      pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',
+      pickedAds.length ? `${pickedAds.length} Ad${pickedAds.length === 1 ? '' : 's'}` : ''
+    ].filter(Boolean).join(' + ');
+    setLinkedAdId(pickedAds.length ? pickedAds.map(ad => ad.id).join(',') : pickedJobs.map(job => job.id).join(','));
+    setTitle(`Selected Updates: ${selectionLabel}`);
+    setSubject(pickedJobs.length && pickedAds.length
+      ? `New Jobs & Important Updates from Our Website`
+      : pickedJobs.length
+        ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
+        : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hi {{candidate_name}},\\n\\n${picked.length === 1 ? 'A job matching your preferences is available:' : `Check out these ${picked.length} top opportunities live right now:`}\\n\\n${picked.map(formatJob).join('\\n\\n')}\\n\\nLog in to CareerPak to view full details and apply!`
+      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
     );
     setFormError(null);
   };
+
+  const handleInsertSelectedJobs = () => handleInsertSelectedContent();
 
   const handleSelectAdCampaign = (adId: string) => {
     setSelectedSingleAdId(adId);
     const ad = safeAds.find((a) => a.id === adId);
     if (!ad) return;
     setLinkedAdId(ad.id);
-    setTitle(`Ad Promotion: ${ad.title || ad.headline || ad.id}`);
-    setSubject(ad.headline || ad.title || 'Featured Campaign Alert');
+    const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
+    setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
+    setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hi {{candidate_name}},\n\n*${ad.headline || ad.title}*\n${ad.bodyText || ''}\n\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit CareerPak'}`
+      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -848,16 +902,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const handleToggleAdForBroadcast = (adId: string) => {
     setSelectedAdIds(prev => prev.includes(adId) ? prev.filter(id => id !== adId) : [...prev, adId]);
   };
-  const handleInsertSelectedAds = () => {
-    const picked = safeAds.filter(ad => selectedAdIds.includes(ad.id));
-    if (!picked.length) return;
-    const first = picked[0];
-    setLinkedAdId(picked.map(ad => ad.id).join(','));
-    setTitle(picked.length === 1 ? `Ad Promotion: ${first.title || first.headline || first.id}` : `Ad Campaign Digest (${picked.length} Ads)`);
-    setSubject(picked.length === 1 ? (first.headline || first.title || 'Featured Campaign Alert') : `${picked.length} Featured Offers from Hybrid Job Portal`);
-    setMessageBody(`Hi {{candidate_name}},\\n\\n${picked.map((ad, index) => `${index + 1}. ${ad.headline || ad.title || 'Featured offer'}\\n${ad.bodyText || ''}\\n${ad.ctaText || 'Learn More'}: ${ad.ctaUrl || 'Visit our website'}`).join('\\n\\n')}\\n\\nVisit {{website_url}}.`);
-    setFormError(null);
-  };
+  const handleInsertSelectedAds = () => handleInsertSelectedContent();
 
   const toggleMultiChannelChoice = (ch: 'Email' | 'WhatsApp' | 'SMS') => {
     setSelectedMultiChannels((prev) =>
@@ -960,6 +1005,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       setFormError('No valid manual contacts match the selected channel. Enter international phone numbers or valid email addresses.');
       return;
     }
+    if (targetAudience === 'No Audience' && (!manualContactsEnabled || buildManualRecipientRows().length === 0)) {
+      setFormError('No Audience is manual-only. Enable Manual Contacts, add valid contacts and select at least one active channel.');
+      return;
+    }
 
     if (!title.trim() || !messageBody.trim()) {
       setFormError('Please provide both campaign title and message content.');
@@ -973,7 +1022,17 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       channel,
       targetAudience,
       subject: subject.trim() || title.trim(),
-      messageBody: messageBody.trim(),
+      messageBody: (() => {
+        let content = messageBody.trim();
+        if (!includeRecipientGreeting) content = content.replace(/\{\{\s*candidate_name\s*\}\}/gi, 'there');
+        if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(content) && !/^hello\b/i.test(content)) {
+          content = 'Hello {{candidate_name}},\n\n' + content;
+        }
+        if (includeBrandSignature && brandSignature.trim() && !content.toLowerCase().includes(brandSignature.trim().toLowerCase())) {
+          content += '\n\nBest wishes,\n' + brandSignature.trim() + '\n{{website_url}}';
+        }
+        return content;
+      })(),
       recipientsCount: audienceCount,
       categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
         ? JSON.stringify(buildStructuredAudienceFilters())
@@ -1278,14 +1337,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onClick={() => setPickerTab('jobs')}
                       className={`px-2 py-1 rounded font-bold cursor-pointer ${pickerTab === 'jobs' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
-                      Jobs ({safeJobs.length})
+                      Jobs ({safeJobs.length}) · {selectedJobIds.length} selected
                     </button>
                     <button
                       type="button"
                       onClick={() => setPickerTab('ads')}
                       className={`px-2 py-1 rounded font-bold cursor-pointer ${pickerTab === 'ads' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}
                     >
-                      Ads ({safeAds.length})
+                      Ads ({safeAds.length}) · {selectedAdIds.length} selected
                     </button>
                   </div>
                 </div>
@@ -1296,11 +1355,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   ) : (
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap justify-end gap-1">
-                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.slice(0, 100).map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all loaded (max 100)</button>
-                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                        <button type="button" onClick={() => setSelectedJobIds(safeJobs.map(job => job.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-amber-200">Select all {safeJobs.length}</button>
+                        <button type="button" onClick={() => setSelectedJobIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Deselect all</button>
                       </div>
                       <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1 pr-1">
-                        {safeJobs.slice(0, 100).map((job) => {
+                        {visiblePickerJobs.map((job) => {
                           const checked = selectedJobIds.includes(job.id);
                           return (
                             <label
@@ -1343,10 +1402,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           ))}
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[10px] text-slate-400">
-                          {selectedJobIds.length} job(s) selected
+                          {selectedJobIds.length} job(s) selected · Page {jobPickerPage} of {jobPickerPages}
                         </span>
+                        <div className="flex items-center gap-1"><button type="button" disabled={jobPickerPage <= 1} onClick={() => setJobPickerPage(p => Math.max(1, p - 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Previous</button><button type="button" disabled={jobPickerPage >= jobPickerPages} onClick={() => setJobPickerPage(p => Math.min(jobPickerPages, p + 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Next</button></div>
                         <button
                           type="button"
                           disabled={selectedJobIds.length === 0}
@@ -1361,11 +1421,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 ) : (
                   <div className="space-y-2">
                     <div className="flex flex-wrap justify-end gap-1">
-                      <button type="button" onClick={() => setSelectedAdIds(safeAds.slice(0, 100).map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all loaded (max 100)</button>
-                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Clear</button>
+                      <button type="button" onClick={() => setSelectedAdIds(safeAds.map(ad => ad.id))} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-emerald-200">Select all {safeAds.length}</button>
+                      <button type="button" onClick={() => setSelectedAdIds([])} className="text-[9px] px-2 py-1 rounded bg-slate-800 text-slate-300">Deselect all</button>
                     </div>
                     <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
-                      {safeAds.slice(0, 100).map(ad => (
+                      {visiblePickerAds.map(ad => (
                         <label key={ad.id} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10px] cursor-pointer ${selectedAdIds.includes(ad.id) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
                           <input type="checkbox" checked={selectedAdIds.includes(ad.id)} onChange={() => handleToggleAdForBroadcast(ad.id)} className="accent-emerald-400" />
                           <span className="truncate">{ad.title || ad.headline || ad.id}</span>
@@ -1373,8 +1433,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         </label>
                       ))}
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-400">{selectedAdIds.length} ad(s) selected · Page {adPickerPage} of {adPickerPages}</span>
+                      <div className="flex items-center gap-1"><button type="button" disabled={adPickerPage <= 1} onClick={() => setAdPickerPage(p => Math.max(1, p - 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Previous</button><button type="button" disabled={adPickerPage >= adPickerPages} onClick={() => setAdPickerPage(p => Math.min(adPickerPages, p + 1))} className="px-2 py-1 rounded bg-slate-800 disabled:opacity-30">Next</button></div>
                       <button type="button" disabled={!selectedAdIds.length} onClick={handleInsertSelectedAds} className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">Fill Broadcast from Ad(s)</button>
                     </div>
                   </div>
@@ -1415,6 +1476,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   </span>;
                 })}
               </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+              </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
                   ? expiryRulesSummary.percentTriggers.map((value: number) => `${value}%`).join(' · ')
@@ -1422,21 +1487,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             </div>
 
-            <details className="rounded-xl border border-slate-800 bg-slate-950 p-3 group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
-                <span>Manual Contacts (Optional)</span>
+            <details className="rounded-xl border-2 border-indigo-400/50 bg-indigo-500/10 p-3 group shadow-lg shadow-indigo-950/20">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-black text-indigo-100">
+                <span>✦ Manual Contacts · Optional / Manual-only</span>
                 <span className="text-[10px] text-slate-500 group-open:hidden">Open only when needed ▾</span>
                 <span className="hidden text-[10px] text-slate-500 group-open:inline">Hide ▴</span>
               </summary>
               <div className="mt-3 space-y-2">
-                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-300">
+                <p className="rounded-lg border border-indigo-400/30 bg-slate-950/70 p-2 text-[10px] leading-relaxed text-indigo-100">Use this section to message contacts who are not in the portal audience. Add one phone number or email per line and confirm consent. Manual-only mode is available from Target Audience → No Audience.</p>
+                <label className="flex items-center justify-between gap-3 text-[10px] text-slate-200">
                   <span>Add recipients outside the selected audience</span>
                   <input type="checkbox" checked={manualContactsEnabled} onChange={e => setManualContactsEnabled(e.target.checked)} className="w-4 h-4 accent-indigo-400" />
                 </label>
                 {manualContactsEnabled && (
                   <div className="space-y-2">
                     <div className="text-[11px] font-bold text-slate-300">Manual Phone Numbers / Email Addresses (optional)</div>
-                    <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'+923001234567\n+923111234567\ncustomer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                    <textarea rows={3} value={manualContactLines} onChange={e => setManualContactLines(e.target.value)} placeholder={'Ali Khan | +923001234567\nSara Ahmed | +923111234567\nCustomer | customer@example.com'} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs font-mono" />
+                    <p className="text-[10px] text-slate-500">Optional name format: Name | phone number or Name | email. If no name is entered, the contact details are used as the fallback greeting.</p>
                     <label className="inline-flex items-center gap-2 text-[10px] text-indigo-300 cursor-pointer">
                       Import CSV contacts
                       <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => {
@@ -1524,6 +1591,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     onChange={(e) => setTargetAudience(e.target.value as any)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold text-xs"
                   >
+                    <option value="No Audience">No Audience · Manual contacts only</option>
                     <option value="All Users">All Users (~{audienceCount})</option>
                     <option value="Job Seekers Only">Job Seekers Only</option>
                     <option value="Employers / Posters">Employers &amp; Posters</option>
@@ -1551,9 +1619,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     ] as const).map(([key, label]) => (
                       <label key={key} className="text-[10px] text-slate-400">
                         {label}
-                        <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
-                          placeholder={`Any ${label.toLowerCase()} (optional)`}
-                          className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                        {key === 'country' || key === 'province' || key === 'city' ? (
+                          <select value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value, ...(key === 'country' ? { province: '', city: '' } : key === 'province' ? { city: '' } : {}) }))} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
+                            <option value="">Any {label}</option>
+                            {(key === 'country' ? countryOptions : key === 'province' ? provinceOptions : cityOptions).map(value => <option key={value} value={value}>{value}</option>)}
+                          </select>
+                        ) : (
+                          <input value={audienceFilters[key]} onChange={e => setAudienceFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                            placeholder={`Any ${label.toLowerCase()} (optional)`}
+                            className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs" />
+                        )}
                       </label>
                     ))}
                   </div>
@@ -1565,12 +1640,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </label>
                     <label className="text-[10px] text-slate-400">Membership Status
                       <select value={membershipStatusFilter} onChange={e => setMembershipStatusFilter(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                        <option value="all">All membership statuses</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
+                        <option value="all">All membership statuses</option><option value="active">Active</option><option value="expiring soon">Expiring Soon</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="unpaid">Unpaid</option><option value="pending">Pending</option>
                       </select>
                     </label>
                     <label className="text-[10px] text-slate-400">Membership Expiry Window
                       <select value={membershipExpiryWithinDays} onChange={e => setMembershipExpiryWithinDays(e.target.value)} className="mt-1 w-full px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs">
-                        <option value="all">Any expiry date</option><option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
+                        <option value="all">Any expiry date</option>{membershipExpiryWithinDays !== 'all' && !['7','15','30','60'].includes(membershipExpiryWithinDays) && <option value={membershipExpiryWithinDays}>Expires within {membershipExpiryWithinDays} days (Master Rule)</option>}<option value="7">Expires within 7 days</option><option value="15">Expires within 15 days</option><option value="30">Expires within 30 days</option><option value="60">Expires within 60 days</option>
                       </select>
                     </label>
                     <label className="text-[10px] text-slate-400">Membership Remaining Term
@@ -1655,7 +1730,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <span className="font-bold text-slate-300">Choose one or more channels:</span>
                     <span className="text-[10px] text-slate-400">Each selected channel will be used</span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
                     {([
                       { id: 'Email', enabled: emailEnabled, ready: channelReadiness?.email?.ready },
                       { id: 'WhatsApp', enabled: whatsappEnabled, ready: channelReadiness?.whatsapp?.ready },
@@ -1690,6 +1766,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       );
                     })}
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-500" title="Browser Push is not yet supported by the broadcast dispatch backend.">Browser Push · Coming later</span>
+                    </div>
+                    <div className="flex gap-1"><button type="button" onClick={() => setSelectedMultiChannels([...(emailEnabled ? ['Email' as const] : []), ...(whatsappEnabled ? ['WhatsApp' as const] : []), ...(smsEnabled ? ['SMS' as const] : [])])} disabled={!multiChannelEnabled} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-indigo-200 disabled:opacity-30">Select all active</button><button type="button" onClick={() => setSelectedMultiChannels([])} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-slate-300">Clear</button></div>
                   </div>
                 </div>
               )}
@@ -1719,6 +1797,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   placeholder="Type your broadcast message or select Job(s) above..."
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xs leading-relaxed"
                 />
+                <div className="mt-3 grid gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <input type="checkbox" checked={includeRecipientGreeting} onChange={(e) => setIncludeRecipientGreeting(e.target.checked)} className="accent-indigo-500" />
+                    Personalize greeting with recipient name
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <input type="checkbox" checked={includeBrandSignature} onChange={(e) => setIncludeBrandSignature(e.target.checked)} className="accent-indigo-500" />
+                    Add professional closing / signature
+                  </label>
+                  {includeBrandSignature && (
+                    <input value={brandSignature} onChange={(e) => setBrandSignature(e.target.value)} maxLength={80} placeholder="CareerPak Support Team" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-[11px] text-white" />
+                  )}
+                  <p className="text-[10px] leading-relaxed text-slate-500">The recipient name and signature are applied at dispatch time. Email gets a branded HTML layout; WhatsApp gets readable formatting; SMS stays compact plain text.</p>
+                </div>
               </div>
             </div>
 
@@ -1782,7 +1874,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               )}
 
               <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-52 overflow-y-auto">
-                {messageBody ? messageBody.replace('{{candidate_name}}', 'Ahmad Khan') : (
+                {messageBody ? (() => {
+                  let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, includeRecipientGreeting ? 'Ahmad Khan' : 'there').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
+                  if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\n\n' + preview;
+                  if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\n\nBest wishes,\n' + brandSignature.trim() + '\nCareerPak';
+                  return preview;
+                })() : (
                   <span className="text-slate-600 italic">Message preview will appear here...</span>
                 )}
               </div>
@@ -1869,6 +1966,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <h3 className="text-sm font-bold text-white">Subscriber Plans & Expiry</h3>
             <p className="text-xs text-slate-400 mt-1">Uses the existing subscriber records and reconciled subscription status. No duplicate subscription store is created.</p>
           </div>
+          <div className="flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-950 p-1">
+            <button type="button" onClick={() => setSubscriberSegmentTab('subscription')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'subscription' ? 'bg-indigo-500 text-white' : 'text-slate-400'}`}>Subscription</button>
+            <button type="button" onClick={() => setSubscriberSegmentTab('renewal')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'renewal' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'}`}>Expiry &amp; Renewal</button>
+          </div>
+          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(['Active', 'Expiring Soon', 'Pending', 'Expired'] as const).map(status => (
               <div key={status} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
@@ -1880,7 +1982,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="text-slate-500 border-b border-slate-800"><tr><th className="py-2 pr-3">Subscriber</th><th className="py-2 pr-3">Plan</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Expiry</th><th className="py-2 pr-3">Email</th><th className="py-2 pr-3">WhatsApp</th><th className="py-2">SMS</th></tr></thead>
-              <tbody>{safeSubscribers.map(sub => <tr key={sub.id} className="border-b border-slate-800/70">
+              <tbody>{safeSubscribers.filter(sub => subscriberSegmentTab === 'renewal' ? (sub.status === 'Expiring Soon' || sub.status === 'Expired') : (sub.status === 'Active' || sub.status === 'Pending')).map(sub => <tr key={sub.id} className="border-b border-slate-800/70">
                 <td className="py-2 pr-3"><div className="text-slate-200">{sub.name}</div><div className="text-[10px] text-slate-500">{sub.email}</div></td>
                 <td className="py-2 pr-3 text-slate-300">{sub.plan}</td>
                 <td className="py-2 pr-3 text-slate-300">{sub.status}</td>
@@ -2212,6 +2314,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
+            <select value={templateCategory} onChange={e => setTemplateCategory(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs"><option value="Jobs">Jobs</option><option value="Ads">Ads</option><option value="Subscription">Subscription</option><option value="Service">Service Notifications</option><option value="General">General</option></select>
             <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
               <option value="SMS">SMS</option><option value="Email">Email</option><option value="WhatsApp">WhatsApp</option><option value="Multi-Channel">Multi-Channel</option>
             </select>
@@ -2226,15 +2329,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}</button>
           </div>
           {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
+          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+            <div className="text-xs font-black text-white">Professional Starter Templates</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {[
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\\n\\nHello {{candidate_name}},\\n\\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\\n\\nExplore more opportunities: {{website_url}}' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\\n\\nHello {{candidate_name}},\\n\\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\\n\\nVisit: {{website_url}}' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\\n\\nHello {{candidate_name}},\\n\\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\\n\\nManage your account: {{website_url}}' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe would like to share an important service update. Please review the information and follow any instructions provided.\\n\\nMore information: {{website_url}}' },
+                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe are contacting you with an important update. Please read the message below carefully:\\n\\n[Write your notification here]\\n\\nVisit CareerPak: {{website_url}}' }
+              ].map((tpl) => (
+                <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
+                  <div className="text-[11px] font-bold text-white">{tpl.name}</div>
+                  <div className="text-[9px] text-slate-400">{tpl.category} · Starter</div>
+                  <button type="button" onClick={() => { setTemplateName(tpl.name); setTemplateCategory(tpl.category as any); setTemplateChannel('Multi-Channel'); setTemplateAudience('All Users'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setEditingTemplateId(null); setTemplateNotice('Starter loaded. Review and save it as your reusable template.'); }} className="w-full rounded bg-indigo-500/15 border border-indigo-400/30 px-2 py-1.5 text-[10px] font-bold text-indigo-200">Load & Customize</button>
+                </div>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {savedTemplates.map(tpl => (
               <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.channel}</span></div>
+                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.category || 'General'} · {tpl.channel}</span></div>
                 <div className="text-[10px] text-slate-400">{tpl.subject}</div>
                 <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
-                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
+                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateCategory(tpl.category || 'General'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
                   <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
                 </div>
               </div>

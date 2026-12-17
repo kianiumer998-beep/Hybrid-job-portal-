@@ -1,5 +1,5 @@
 import express from 'express';
-import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { BroadcastRepository, FeatureFlagsRepository, UserRepository, AuditRepository } from '../db/repositories';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
@@ -174,6 +174,18 @@ broadcastRouter.get('/transactional/settings', requireAdminPermission('settings.
 broadcastRouter.put('/transactional/settings', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const config = await saveTransactionalMessageConfig(req.body?.config);
+    try {
+      await AuditRepository.addAfterPrimaryOperation({
+        user: (req as any).user?.name || (req as any).user?.email || 'Administrator',
+        role: (req as any).user?.role || 'Administrator',
+        action: 'Transactional Message Center Settings Updated',
+        target: 'Transactional Message Center',
+        status: 'Success',
+        metadata: { masterEnabled: config.masterEnabled, enabledEvents: Object.keys(config.events || {}).filter(key => config.events[key]?.enabled === true) }
+      }, 'PUT /api/broadcasts/transactional/settings');
+    } catch (auditError: any) {
+      console.warn('[Transactional Message Center] Settings audit failed:', auditError?.message || auditError);
+    }
     return res.json({ success: true, config, message: 'Transactional Message Center settings saved.' });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not save transactional settings.' });
@@ -195,6 +207,18 @@ broadcastRouter.post('/transactional/test', requireAdminPermission('settings.man
 broadcastRouter.post('/transactional/messages', requireAdminPermission('settings.manage'), async (req: any, res) => {
   try {
     const result = await createTransactionalMessage(req.body || {}, req.user || {});
+    try {
+      await AuditRepository.addAfterPrimaryOperation({
+        user: (req as any).user?.name || (req as any).user?.email || 'Administrator',
+        role: (req as any).user?.role || 'Administrator',
+        action: 'Transactional Message Created',
+        target: result.job.title,
+        status: 'Success',
+        metadata: { messageId: result.job.id, purpose: result.job.purpose, channels: result.job.channels, recipientCount: result.job.selectedUserIds.length, status: result.job.status, scheduledAt: result.job.scheduledAt }
+      }, 'POST /api/broadcasts/transactional/messages');
+    } catch (auditError: any) {
+      console.warn('[Transactional Message Center] Message audit failed:', auditError?.message || auditError);
+    }
     return res.status(201).json({
       success: true,
       job: {

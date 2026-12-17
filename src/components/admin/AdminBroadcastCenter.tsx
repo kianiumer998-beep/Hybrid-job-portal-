@@ -279,6 +279,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
   const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
   const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
+  const [smsRecipientPolicy, setSmsRecipientPolicy] = useState<'consented_only' | 'all_selected'>('consented_only');
   const [featureStatus, setFeatureStatus] = useState<'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
@@ -293,7 +294,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
     ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
     ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
-    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {})
+    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {}),
+    ...(channel === 'SMS' || channel === 'Multi-Channel' ? { smsRecipientPolicy } : {})
   });
   const handleLoadAudienceGroups = async () => {
     try {
@@ -785,6 +787,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       ? new Set(savedAudienceFilters.selectedSubscriberIds.map((id: unknown) => String(id)))
       : null;
     const hasExplicitSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
+    const includeSelectedWithoutMarketingConsent = savedAudienceFilters.smsRecipientPolicy === 'all_selected';
     const selectedUsers = safeUsers.filter(u => {
       if (hasExplicitSelection && (!selectedUserIds || !selectedUserIds.has(String(u?.id || '')))) return false;
       switch (camp.targetAudience) {
@@ -822,7 +825,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
+        if (ch === 'SMS' && !includeSelectedWithoutMarketingConsent && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -1750,6 +1753,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                     {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
                   </div>
+                  {(channel === 'SMS' || channel === 'Multi-Channel') && (
+                    <div className="rounded-lg border border-indigo-400/30 bg-indigo-500/5 p-3 space-y-2">
+                      <div className="text-[10px] font-bold text-slate-200">SMS Recipient Permission</div>
+                      <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                        <input type="radio" name="smsRecipientPolicy" checked={smsRecipientPolicy === 'consented_only'} onChange={() => setSmsRecipientPolicy('consented_only')} className="mt-0.5" />
+                        <span><strong>Only Recipients with SMS Permission</strong><br />Only explicitly opted-in recipients are prepared.</span>
+                      </label>
+                      <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                        <input type="radio" name="smsRecipientPolicy" checked={smsRecipientPolicy === 'all_selected'} onChange={() => setSmsRecipientPolicy('all_selected')} className="mt-0.5" />
+                        <span><strong>All Selected Recipients</strong><br />All manually selected contacts appear in the ledger, but promotional SMS still cannot be sent to users without permission or who replied STOP.</span>
+                      </label>
+                    </div>
+                  )}
                   <div className="border-t border-slate-800 pt-2 space-y-2">
                     <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
                     <div className="flex flex-col sm:flex-row gap-2">

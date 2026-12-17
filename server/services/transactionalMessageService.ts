@@ -155,10 +155,15 @@ async function dispatchJob(job: any): Promise<any> {
         await writeDeliveryLog({ ...logBase, status: 'Skipped', provider: 'readiness', error: !globalEnabled ? channel + ' global switch is OFF.' : !ready ? 'Selected gateway is not ready.' : 'Recipient contact is missing.' });
         continue;
       }
-      const result = await sendOne(user, channel, renderTemplate(job.subject, user, job.description), renderTemplate(job.messageBody, user, job.description), 'transactional:' + job.id + ':' + userId + ':' + channel, job.providers?.[channel] || 'system');
-      const status = result.queued ? 'Pending' : result.ok ? 'Sent' : 'Failed';
-      if (status === 'Sent') sent++; else if (status === 'Pending') pending++; else failed++;
-      await writeDeliveryLog({ ...logBase, status, provider: result.provider, providerMessageId: result.messageId, error: result.error || null, updatedAt: new Date().toISOString() });
+      try {
+        const result = await sendOne(user, channel, renderTemplate(job.subject, user, job.description), renderTemplate(job.messageBody, user, job.description), 'transactional:' + job.id + ':' + userId + ':' + channel, job.providers?.[channel] || 'system');
+        const status = result.queued ? 'Pending' : result.ok ? 'Sent' : 'Failed';
+        if (status === 'Sent') sent++; else if (status === 'Pending') pending++; else failed++;
+        await writeDeliveryLog({ ...logBase, status, provider: result.provider, providerMessageId: result.provider === 'android-assisted' ? null : result.messageId, error: result.error || null, updatedAt: new Date().toISOString() });
+      } catch (deliveryError: any) {
+        failed++;
+        await writeDeliveryLog({ ...logBase, status: 'Failed', provider: 'delivery', error: String(deliveryError?.message || 'Transactional delivery failed.').slice(0, 300), updatedAt: new Date().toISOString() });
+      }
     }
   }
   const db = await getMongoDb();
@@ -202,7 +207,14 @@ export async function createTransactionalMessage(input: any, actor: any): Promis
   const db = await getMongoDb();
   await ensureTransactionalIndexes();
   await db.collection('transactional_message_jobs').insertOne(job);
-  if (job.status === 'Processing') return { job, result: await dispatchJob(job) };
+  if (job.status === 'Processing') {
+    try {
+      return { job, result: await dispatchJob(job) };
+    } catch (error: any) {
+      await db.collection('transactional_message_jobs').updateOne({ id: job.id }, { $set: { status: 'Failed', error: String(error?.message || 'Transactional dispatch failed.').slice(0, 400), completedAt: new Date().toISOString() } });
+      throw error;
+    }
+  }
   return { job, result: null };
 }
 
@@ -287,19 +299,25 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
       }
       throw error;
     }
-    const delivery = await sendOne(
-      user, channel,
-      renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
-      renderTemplate(event.body, user, vars.message),
-      'transactional-event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120) + ':' + userId + ':' + channel,
-      event.providers[channel] || 'system'
-    );
-    const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';
-    await logs.updateOne({ messageId, userId, channel }, { $set: {
-      status, provider: delivery.provider, providerMessageId: delivery.messageId,
-      error: delivery.error || null, updatedAt: new Date().toISOString()
-    } });
-    results.push(delivery);
+    try {
+      const delivery = await sendOne(
+        user, channel,
+        renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
+        renderTemplate(event.body, user, vars.message),
+        'transactional-event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120) + ':' + userId + ':' + channel,
+        event.providers[channel] || 'system'
+      );
+      const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';
+      await logs.updateOne({ messageId, userId, channel }, { $set: {
+        status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId,
+        error: delivery.error || null, updatedAt: new Date().toISOString()
+      } });
+      results.push(delivery);
+    } catch (deliveryError: any) {
+      const error = String(deliveryError?.message || 'Transactional event delivery failed.').slice(0, 300);
+      await logs.updateOne({ messageId, userId, channel }, { $set: { status: 'Failed', provider: 'delivery', error, updatedAt: new Date().toISOString() } });
+      results.push({ ok: false, error });
+    }
   }
   return { ok: results.some(item => item.ok), results };
 }

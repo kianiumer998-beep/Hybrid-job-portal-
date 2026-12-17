@@ -16,6 +16,7 @@ export const ALLOWED_CHANNELS = [
 ] as const;
 
 export const ALLOWED_AUDIENCES = [
+  'No Audience',
   'All Users',
   'Job Seekers Only',
   'Employers / Posters',

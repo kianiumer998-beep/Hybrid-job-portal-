@@ -228,7 +228,10 @@ broadcastRouter.post('/transactional/messages', requireAdminPermission('settings
         pendingCount: result.job.pendingCount, skippedCount: result.job.skippedCount
       },
       result: result.result,
-      message: result.result ? 'Transactional message processed.' : 'Transactional message scheduled.'
+      immediate: result.immediate === true,
+      message: result.immediate === true
+        ? 'Queued for immediate dispatch. Background worker will start shortly.'
+        : 'Transactional message scheduled.'
     });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not create transactional message.' });

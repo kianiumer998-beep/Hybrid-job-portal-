@@ -130,6 +130,7 @@ async function writeDeliveryLog(row: any) {
 }
 
 async function dispatchJob(job: any): Promise<any> {
+  await ensureTransactionalIndexes();
   const [flags, readiness] = await Promise.all([FeatureFlagsRepository.getFlags(), getCommunicationChannelReadiness()]);
   const users = await UserRepository.getAllAsync();
   const userMap = new Map(users.map((user: any) => [String(user.id), user]));

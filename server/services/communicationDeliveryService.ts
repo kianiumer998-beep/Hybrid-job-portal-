@@ -144,7 +144,7 @@ export async function deliverChannelMessageWithDetails(
   subject: string,
   message: string,
   idempotencyKey?: string,
-  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean; emailHtml?: string }
+  deliveryContext?: { broadcastCampaignId?: string; broadcastSubscriberId?: string; broadcastChannel?: 'SMS'; premiumDelivery?: { eventId: string; userId: string; featureId: string }; sensitiveMessage?: boolean; emailHtml?: string; providerOverride?: string }
 ): Promise<DirectDeliveryResult> {
   let smsRateReservation: SmsRateReservation | null = null;
   const releaseSmsReservation = async () => {
@@ -155,6 +155,11 @@ export async function deliverChannelMessageWithDetails(
   };
   try {
     const config = await CommunicationProviderRepository.getConfig();
+    if (deliveryContext?.providerOverride) {
+      if (channel === 'email') config.emailProvider = deliveryContext.providerOverride;
+      else if (channel === 'whatsapp') config.whatsappProvider = deliveryContext.providerOverride;
+      else if (channel === 'sms') config.smsProvider = deliveryContext.providerOverride;
+    }
     if (channel === 'email') {
       const provider = config.emailProvider || 'smtp';
       const recipient = String(user?.email || '').trim();

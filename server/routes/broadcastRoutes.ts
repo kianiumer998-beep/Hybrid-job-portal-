@@ -10,6 +10,7 @@ import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
+import { renderBroadcastMessage } from '../services/broadcastMessageFormatter';
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
@@ -32,10 +33,14 @@ function maskPhone(phone: string): string {
 }
 
 function matchesAudienceUser(user: any, targetAudience: string): boolean {
+  // Manual-only campaigns must never fall through to the portal audience.
+  if (String(targetAudience || '').trim().toLowerCase() === 'no audience') return false;
   return matchesBroadcastTargetAudience(user, targetAudience, 'user');
 }
 
 function matchesAudienceSubscriber(sub: any, targetAudience: string): boolean {
+  // Manual-only campaigns must never fall through to the portal audience.
+  if (String(targetAudience || '').trim().toLowerCase() === 'no audience') return false;
   return matchesBroadcastTargetAudience(sub, targetAudience, 'subscriber');
 }
 
@@ -458,6 +463,12 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const personalizedBody = String(campaign.messageBody || '')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
         .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
+      const renderedMessage = renderBroadcastMessage(
+        row.channel.toLowerCase() as 'sms' | 'whatsapp' | 'email',
+        personalizedBody,
+        displayName,
+        websiteUrl
+      );
 
       let result;
       if (!person) {
@@ -476,11 +487,14 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           person,
           chLower,
           personalizedSubject,
-          personalizedBody,
+          renderedMessage.text,
           `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}`,
-          row.channel === 'SMS'
-            ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' }
-            : undefined
+          {
+            ...(row.channel === 'SMS'
+              ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const }
+              : {}),
+            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {})
+          }
         );
       }
 

@@ -248,8 +248,39 @@ export async function getTransactionalDeliveryReport(messageId: string): Promise
   if (!isMongoConfigured()) throw new Error('Database unavailable.');
   const db = await getMongoDb();
   const items = await db.collection('transactional_message_logs').find({ messageId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray();
+  const smsQueue = db.collection('android_sms_queue');
+  for (const item of items) {
+    if (item.channel !== 'SMS' || item.messageId !== messageId || item.status === 'Skipped') continue;
+    const queueKey = 'premium:transactional:' + messageId + ':' + String(item.userId) + ':SMS';
+    const queued = await smsQueue.findOne({ idempotencyKey: queueKey });
+    if (!queued) continue;
+    const deliveryStatus = String(queued.deliveryStatus || '').toLowerCase();
+    const queueStatus = String(queued.status || '').toLowerCase();
+    const reconciledStatus = deliveryStatus === 'delivered'
+      ? 'Delivered'
+      : deliveryStatus === 'delivery_failed' || deliveryStatus === 'submission_failed' || queueStatus === 'failed'
+        ? 'Failed'
+        : queueStatus === 'queued' || queueStatus === 'sending'
+          ? 'Pending'
+          : queueStatus === 'sent' ? 'Sent' : item.status;
+    if (reconciledStatus !== item.status) {
+      item.status = reconciledStatus;
+      item.provider = 'android-sim';
+      item.providerMessageId = queued.idempotencyKey;
+      item.deliveryStatus = deliveryStatus || 'pending';
+      item.error = queued.deliveryError || queued.error || null;
+      await db.collection('transactional_message_logs').updateOne(
+        { messageId: item.messageId, userId: item.userId, channel: item.channel },
+        { $set: { status: reconciledStatus, deliveryStatus: item.deliveryStatus, error: item.error, updatedAt: new Date().toISOString() } }
+      );
+    }
+  }
   const summary = { Sent: 0, Failed: 0, Pending: 0, Delivered: 0, Skipped: 0 };
   for (const item of items) { const status = item.status === 'Processing' ? 'Pending' : item.status; if (status in summary) (summary as any)[status]++; }
+  await db.collection('transactional_message_jobs').updateOne(
+    { id: messageId },
+    { $set: { deliveredCount: summary.Delivered, sentCount: summary.Sent, failedCount: summary.Failed, pendingCount: summary.Pending } }
+  );
   return { summary, items };
 }
 

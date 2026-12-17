@@ -788,6 +788,8 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
     const autoRenewed = await processConsentedAutoRenewals(users || [], now);
     const jobDigests = await dispatchPremiumJobAlertDigests(now);
     const settings = pricing?.subscriptionReminderSettings || {};
+    const transactionalConfig = await getTransactionalMessageConfig();
+    const transactionalExpiryEnabled = transactionalConfig.masterEnabled === true && transactionalConfig.events?.subscription_expiry?.enabled === true;
     const targetScopes = settings.targetScopes || {};
     const selectedFeatureIds: string[] | null = Array.isArray(settings.targetFeatureIds) ? settings.targetFeatureIds : null;
     const featureIsSelected = (id: string) => selectedFeatureIds === null || selectedFeatureIds.includes(id);
@@ -851,7 +853,11 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${emailDays}`;
             if (existingTokens.email !== token) {
               if (user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
-                await sendConfiguredPremiumAlert(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
+                if (transactionalExpiryEnabled) {
+                  await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${emailDays}:Email`, allowedChannels: ['Email'] });
+                } else {
+                  await sendConfiguredPremiumAlert(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
+                }
                 notified += 1;
               }
               existingTokens.email = token;
@@ -863,7 +869,11 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${whatsappDays}`;
             if (existingTokens.whatsapp !== token) {
               if (user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts')) {
-                await sendConfiguredPremiumAlert(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
+                if (transactionalExpiryEnabled) {
+                  await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${whatsappDays}:WhatsApp`, allowedChannels: ['WhatsApp'] });
+                } else {
+                  await sendConfiguredPremiumAlert(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
+                }
                 notified += 1;
               }
               existingTokens.whatsapp = token;
@@ -875,7 +885,11 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
             const token = `${expiryKey}:${smsDays}`;
             if (existingTokens.sms !== token) {
               if (user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-                await sendConfiguredPremiumAlert(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
+                if (transactionalExpiryEnabled) {
+                  await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${smsDays}:SMS`, allowedChannels: ['SMS'] });
+                } else {
+                  await sendConfiguredPremiumAlert(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
+                }
                 notified += 1;
               }
               existingTokens.sms = token;

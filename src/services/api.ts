@@ -150,7 +150,7 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
 export const api = {
   // --- AUTH ---
   auth: {
-    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string; smsAlertsEnabled?: boolean }) {
+    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string; smsAlertsEnabled?: boolean; emailAlertsEnabled?: boolean; whatsappAlertsEnabled?: boolean }) {
       const res = await safeFetchJson(`${getResolvedApiBase()}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,6 +163,14 @@ export const api = {
         } catch {}
       }
       return res;
+    },
+    async getCommunicationConsentPolicy() {
+      return safeFetchJson<any>(`${getResolvedApiBase()}/auth/communication-consent-policy`, { cache: 'no-store' });
+    },
+    async updateCommunicationConsentPolicy(policy: any) {
+      return safeFetchJson<any>(`${getResolvedApiBase()}/auth/communication-consent-policy`, {
+        method: 'PUT', headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ policy })
+      });
     },
     async getSmsConsentPolicy() {
       return safeFetchJson<{ success: boolean; policy?: { registrationEnabled: boolean; requireChoice: boolean; consentText: string; version: string } }>(`${getResolvedApiBase()}/auth/sms-consent-policy`, { cache: 'no-store' });

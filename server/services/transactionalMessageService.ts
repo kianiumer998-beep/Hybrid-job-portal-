@@ -114,7 +114,7 @@ function providerOverride(channel: TransactionalChannel, selected: string): stri
 async function sendOne(user: any, channel: TransactionalChannel, subject: string, body: string, key: string, provider: string) {
   const lower = channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
   return deliverChannelMessageWithDetails(user, lower, subject, body, key, {
-    sensitiveMessage: channel === 'SMS',
+    sensitiveMessage: false, // Generic transactional messages must not bypass STOP or SMS opt-out; OTP has its own protected path.
     providerOverride: providerOverride(channel, provider)
   });
 }
@@ -254,7 +254,7 @@ export async function sendTransactionalTest(user: any, channel: TransactionalCha
   return sendOne(user, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
 }
 
-export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string }): Promise<any> {
+export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string }): Promise<any> {
   const config = await getTransactionalMessageConfig();
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
@@ -267,7 +267,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
     const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
     const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
     if (!enabled || !ready) continue;
-    const messageId = 'event:' + eventId;
+    const messageId = 'event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120);
     const userId = String(user?.id || '').trim();
     if (!userId) continue;
     const db = await getMongoDb();
@@ -293,7 +293,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
       user, channel,
       renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
       renderTemplate(event.body, user, vars.message),
-      'transactional-event:' + eventId + ':' + userId + ':' + channel,
+      'transactional-event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120) + ':' + userId + ':' + channel,
       event.providers[channel] || 'system'
     );
     const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';

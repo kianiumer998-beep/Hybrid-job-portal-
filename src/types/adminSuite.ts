@@ -58,11 +58,23 @@ export interface CurrencyExchangeConfig {
   };
 }
 
+export interface BroadcastMessageTemplate {
+  id: string;
+  name: string;
+  channel: 'Email' | 'WhatsApp' | 'SMS' | 'Multi-Channel';
+  audience: string;
+  category?: 'Jobs' | 'Ads' | 'Subscription' | 'Service' | 'General';
+  subject: string;
+  body: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   title: string;
   channel: 'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel';
-  targetAudience: 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates';
+  targetAudience: 'No Audience' | 'All Users' | 'Job Seekers Only' | 'Employers / Posters' | 'Subscribed Members' | 'Unpaid / Expired Users' | 'Government Job Seekers' | 'Overseas / Gulf Candidates';
   categoryFilter?: string;
   linkedAdId?: string;
   subject: string;

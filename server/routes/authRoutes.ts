@@ -562,7 +562,8 @@ authRouter.post('/register', async (req, res) => {
           if (transactionalConfig.masterEnabled === true) {
             if (transactionalConfig.events?.welcome?.enabled === true) {
               await sendConfiguredTransactionalEvent(newUser, 'welcome', {
-                message: 'Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.'
+                message: 'Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.',
+                eventKey: welcomeEventId
               });
             }
             return;

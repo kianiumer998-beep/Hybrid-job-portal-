@@ -11,11 +11,9 @@ export const TRANSACTIONAL_EVENT_DEFINITIONS = [
   { id: 'welcome', label: 'Welcome / Account Created', purpose: 'account' },
   { id: 'job_application_update', label: 'Job Application Update', purpose: 'service' },
   { id: 'job_status_update', label: 'Job Status Update', purpose: 'service' },
-  { id: 'subscription_expiry', label: 'Subscription Expiry / Reminder', purpose: 'subscription' },
   { id: 'subscription_renewal', label: 'Subscription Renewal Receipt', purpose: 'subscription' },
   { id: 'payment_status', label: 'Payment / Transaction Status', purpose: 'payment' },
-  { id: 'security_alert', label: 'Security / Account Alert', purpose: 'security' },
-  { id: 'account_verification', label: 'Account Verification', purpose: 'security' }
+  { id: 'security_alert', label: 'Security / Account Alert', purpose: 'security' }
 ] as const;
 
 const SETTINGS_KEY = 'transactional_message_center_v1';

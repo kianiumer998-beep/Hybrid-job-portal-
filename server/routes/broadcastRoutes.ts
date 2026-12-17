@@ -12,6 +12,15 @@ import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/re
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { renderBroadcastMessage } from '../services/broadcastMessageFormatter';
 import {
+  createTransactionalMessage,
+  getTransactionalDeliveryReport,
+  getTransactionalMessageConfig,
+  getTransactionalMessageHistory,
+  saveTransactionalMessageConfig,
+  sendTransactionalTest,
+  TRANSACTIONAL_EVENT_DEFINITIONS
+} from '../services/transactionalMessageService';
+import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
 } from '../services/communicationDeliveryService';
@@ -149,6 +158,69 @@ broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.mana
     return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Audience group not found.' });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' });
+  }
+});
+
+// Transactional Message Center: account/service/security messages only; promotional campaigns stay in Broadcast Campaigns.
+broadcastRouter.get('/transactional/settings', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    const [config, readiness] = await Promise.all([getTransactionalMessageConfig(), getCommunicationChannelReadiness()]);
+    return res.json({ success: true, config, events: TRANSACTIONAL_EVENT_DEFINITIONS, readiness });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional settings.' });
+  }
+});
+
+broadcastRouter.put('/transactional/settings', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const config = await saveTransactionalMessageConfig(req.body?.config);
+    return res.json({ success: true, config, message: 'Transactional Message Center settings saved.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not save transactional settings.' });
+  }
+});
+
+broadcastRouter.post('/transactional/test', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const userId = String(req.user?.userId || req.user?.id || '').trim();
+    const user = (await UserRepository.getAllAsync()).find((item: any) => String(item.id) === userId);
+    if (!user) return res.status(404).json({ success: false, message: 'Signed-in administrator account was not found for the safe test send.' });
+    const result = await sendTransactionalTest(user, req.body?.channel, String(req.body?.provider || 'system'), String(req.body?.message || ''));
+    return res.json({ success: result.ok || result.queued, result, message: result.ok ? 'Test message accepted by the selected gateway.' : result.error || 'Test message could not be sent.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Transactional test failed.' });
+  }
+});
+
+broadcastRouter.post('/transactional/messages', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const result = await createTransactionalMessage(req.body || {}, req.user || {});
+    return res.status(201).json({
+      success: true,
+      job: result.job,
+      result: result.result,
+      message: result.result ? 'Transactional message processed.' : 'Transactional message scheduled.'
+    });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not create transactional message.' });
+  }
+});
+
+broadcastRouter.get('/transactional/messages', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const messages = await getTransactionalMessageHistory(Number(req.query.limit) || 100);
+    return res.json({ success: true, messages });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional message history.' });
+  }
+});
+
+broadcastRouter.get('/transactional/messages/:messageId/report', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const report = await getTransactionalDeliveryReport(String(req.params.messageId || ''));
+    return res.json({ success: true, ...report });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional delivery report.' });
   }
 });
 

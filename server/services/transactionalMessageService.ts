@@ -29,6 +29,15 @@ const DEFAULT_CONFIG: any = {
   }]))
 };
 
+async function ensureTransactionalIndexes() {
+  const db = await getMongoDb();
+  await Promise.all([
+    db.collection('transactional_message_jobs').createIndex({ id: 1 }, { unique: true, name: 'transactional_message_job_id_unique' }),
+    db.collection('transactional_message_jobs').createIndex({ status: 1, scheduledAt: 1 }, { name: 'transactional_message_due_schedule' }),
+    db.collection('transactional_message_logs').createIndex({ messageId: 1, userId: 1, channel: 1 }, { unique: true, name: 'transactional_message_recipient_unique' })
+  ]);
+}
+
 function cleanProvider(channel: TransactionalChannel, value: any): string {
   const allowed: Record<TransactionalChannel, string[]> = {
     Email: ['system', 'resend', 'sendgrid'],
@@ -187,6 +196,7 @@ export async function createTransactionalMessage(input: any, actor: any): Promis
     sentCount: 0, failedCount: 0, pendingCount: 0, deliveredCount: 0, skippedCount: 0
   };
   const db = await getMongoDb();
+  await ensureTransactionalIndexes();
   await db.collection('transactional_message_jobs').insertOne(job);
   if (job.status === 'Processing') return { job, result: await dispatchJob(job) };
   return { job, result: null };

@@ -266,7 +266,41 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
     const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
     const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
     if (!enabled || !ready) continue;
-    results.push(await sendOne(user, channel, vars.subject || renderTemplate(event.subject, user, vars.message), renderTemplate(event.body, user, vars.message), 'transactional-event:' + eventId + ':' + String(user?.id || '') + ':' + channel, event.providers[channel] || 'system'));
+    const messageId = 'event:' + eventId;
+    const userId = String(user?.id || '').trim();
+    if (!userId) continue;
+    const db = await getMongoDb();
+    const logs = db.collection('transactional_message_logs');
+    const logRow = {
+      messageId, userId, channel, purpose: definition.purpose,
+      title: vars.subject || event.subject,
+      recipientMasked: channel === 'Email'
+        ? (String(user.email || '').includes('@') ? String(user.email).slice(0, 2) + '***@' + String(user.email).split('@')[1] : 'email')
+        : (String(user.phone || user.phoneNumber || '').length > 4 ? '***' + String(user.phone || user.phoneNumber).slice(-4) : 'phone'),
+      status: 'Processing', provider: 'pending', createdAt: new Date().toISOString()
+    };
+    try {
+      await logs.insertOne(logRow);
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        results.push({ ok: true, skipped: true, reason: 'This transactional event was already processed for this recipient and channel.' });
+        continue;
+      }
+      throw error;
+    }
+    const delivery = await sendOne(
+      user, channel,
+      vars.subject || renderTemplate(event.subject, user, vars.message),
+      renderTemplate(event.body, user, vars.message),
+      'transactional-event:' + eventId + ':' + userId + ':' + channel,
+      event.providers[channel] || 'system'
+    );
+    const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';
+    await logs.updateOne({ messageId, userId, channel }, { $set: {
+      status, provider: delivery.provider, providerMessageId: delivery.messageId,
+      error: delivery.error || null, updatedAt: new Date().toISOString()
+    } });
+    results.push(delivery);
   }
   return { ok: results.some(item => item.ok), results };
 }

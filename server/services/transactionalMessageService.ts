@@ -1,0 +1,252 @@
+import { randomUUID } from 'crypto';
+import { getMongoDb, isMongoConfigured } from '../db/mongodb';
+import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { SystemSettingsRepository } from '../db/repositories/SystemSettingsRepository';
+import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
+
+export type TransactionalChannel = 'Email' | 'WhatsApp' | 'SMS';
+export type TransactionalPurpose = 'account' | 'security' | 'service' | 'subscription' | 'payment';
+
+export const TRANSACTIONAL_EVENT_DEFINITIONS = [
+  { id: 'welcome', label: 'Welcome / Account Created', purpose: 'account' },
+  { id: 'job_application_update', label: 'Job Application Update', purpose: 'service' },
+  { id: 'job_status_update', label: 'Job Status Update', purpose: 'service' },
+  { id: 'subscription_expiry', label: 'Subscription Expiry / Reminder', purpose: 'subscription' },
+  { id: 'payment_status', label: 'Payment / Transaction Status', purpose: 'payment' },
+  { id: 'security_alert', label: 'Security / Account Alert', purpose: 'security' },
+  { id: 'account_verification', label: 'Account Verification', purpose: 'security' }
+] as const;
+
+const SETTINGS_KEY = 'transactional_message_center_v1';
+const DEFAULT_CONFIG: any = {
+  masterEnabled: false,
+  events: Object.fromEntries(TRANSACTIONAL_EVENT_DEFINITIONS.map(event => [event.id, {
+    enabled: false,
+    subject: event.label,
+    body: 'Hello {{candidate_name}},\\n\\n{{message}}',
+    channels: ['Email', 'WhatsApp', 'SMS'],
+    providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' }
+  }]))
+};
+
+function cleanProvider(channel: TransactionalChannel, value: any): string {
+  const allowed: Record<TransactionalChannel, string[]> = {
+    Email: ['system', 'resend', 'sendgrid'],
+    WhatsApp: ['system', 'meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
+    SMS: ['system', 'twilio', 'android-sim']
+  };
+  const provider = String(value || 'system').trim();
+  if (!allowed[channel].includes(provider)) throw new Error('Invalid ' + channel + ' provider selection.');
+  return provider;
+}
+
+export async function getTransactionalMessageConfig(): Promise<any> {
+  const saved = await SystemSettingsRepository.getSetting<any>(SETTINGS_KEY, DEFAULT_CONFIG);
+  const events: any = {};
+  for (const definition of TRANSACTIONAL_EVENT_DEFINITIONS) {
+    const raw = saved?.events?.[definition.id] || DEFAULT_CONFIG.events[definition.id];
+    events[definition.id] = {
+      enabled: raw.enabled === true,
+      subject: String(raw.subject || definition.label).slice(0, 160),
+      body: String(raw.body || '').slice(0, 4000),
+      channels: Array.isArray(raw.channels) ? raw.channels.filter((c: any) => ['Email', 'WhatsApp', 'SMS'].includes(c)) : ['Email'],
+      providers: {
+        Email: cleanProvider('Email', raw.providers?.Email),
+        WhatsApp: cleanProvider('WhatsApp', raw.providers?.WhatsApp),
+        SMS: cleanProvider('SMS', raw.providers?.SMS)
+      }
+    };
+  }
+  return { masterEnabled: saved?.masterEnabled === true, events };
+}
+
+export async function saveTransactionalMessageConfig(input: any): Promise<any> {
+  if (!input || typeof input.masterEnabled !== 'boolean' || !input.events || typeof input.events !== 'object') {
+    throw new Error('Invalid Transactional Message Center settings.');
+  }
+  const current = await getTransactionalMessageConfig();
+  const next: any = { masterEnabled: input.masterEnabled, events: {} };
+  for (const definition of TRANSACTIONAL_EVENT_DEFINITIONS) {
+    const raw = input.events[definition.id];
+    if (!raw || typeof raw.enabled !== 'boolean' || typeof raw.subject !== 'string' || typeof raw.body !== 'string' ||
+        raw.subject.length > 160 || !raw.subject.trim() || raw.body.length > 4000 ||
+        !Array.isArray(raw.channels) || raw.channels.some((c: any) => !['Email', 'WhatsApp', 'SMS'].includes(c))) {
+      throw new Error('Invalid template settings for ' + definition.label + '.');
+    }
+    next.events[definition.id] = {
+      enabled: raw.enabled,
+      subject: raw.subject.trim(),
+      body: raw.body,
+      channels: [...new Set(raw.channels)] as TransactionalChannel[],
+      providers: {
+        Email: cleanProvider('Email', raw.providers?.Email),
+        WhatsApp: cleanProvider('WhatsApp', raw.providers?.WhatsApp),
+        SMS: cleanProvider('SMS', raw.providers?.SMS)
+      }
+    };
+  }
+  await SystemSettingsRepository.saveSetting(SETTINGS_KEY, next);
+  return next;
+}
+
+function renderTemplate(template: string, user: any, message: string): string {
+  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '');
+  return String(template || '')
+    .replace(/\\{\\{\\s*candidate_name\\s*\\}\\}/gi, String(user?.name || 'there'))
+    .replace(/\\{\\{\\s*website_url\\s*\\}\\}/gi, websiteUrl)
+    .replace(/\\{\\{\\s*message\\s*\\}\\}/gi, message);
+}
+
+function providerOverride(channel: TransactionalChannel, selected: string): string | undefined {
+  if (!selected || selected === 'system') return undefined;
+  return channel === 'SMS' && selected === 'android-sim' ? 'disabled' : selected;
+}
+
+async function sendOne(user: any, channel: TransactionalChannel, subject: string, body: string, key: string, provider: string) {
+  const lower = channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
+  return deliverChannelMessageWithDetails(user, lower, subject, body, key, {
+    sensitiveMessage: channel === 'SMS',
+    providerOverride: providerOverride(channel, provider)
+  });
+}
+
+async function writeDeliveryLog(row: any) {
+  const db = await getMongoDb();
+  const collection = db.collection('transactional_message_logs');
+  await collection.updateOne(
+    { messageId: row.messageId, userId: row.userId, channel: row.channel },
+    { $setOnInsert: row },
+    { upsert: true }
+  );
+}
+
+async function dispatchJob(job: any): Promise<any> {
+  const [flags, readiness] = await Promise.all([FeatureFlagsRepository.getFlags(), getCommunicationChannelReadiness()]);
+  const users = await UserRepository.getAllAsync();
+  const userMap = new Map(users.map((user: any) => [String(user.id), user]));
+  let sent = 0, failed = 0, pending = 0, skipped = 0;
+  for (const userId of job.selectedUserIds as string[]) {
+    const user: any = userMap.get(userId);
+    if (!user) {
+      failed++;
+      await writeDeliveryLog({ messageId: job.id, userId, channel: 'N/A', status: 'Failed', provider: 'directory', error: 'Selected account no longer exists.', createdAt: new Date().toISOString(), purpose: job.purpose });
+      continue;
+    }
+    for (const channel of job.channels as TransactionalChannel[]) {
+      const globalEnabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
+      const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
+      const contact = channel === 'Email' ? String(user.email || '').trim() : String(user.phone || user.phoneNumber || '').trim();
+      const logBase = { messageId: job.id, userId, recipientMasked: channel === 'Email' ? (contact.includes('@') ? contact.slice(0, 2) + '***@' + contact.split('@')[1] : 'email') : (contact.length > 4 ? '***' + contact.slice(-4) : 'phone'), channel, purpose: job.purpose, title: job.title, createdAt: new Date().toISOString() };
+      if (!globalEnabled || !ready || !contact) {
+        skipped++;
+        await writeDeliveryLog({ ...logBase, status: 'Skipped', provider: 'readiness', error: !globalEnabled ? channel + ' global switch is OFF.' : !ready ? 'Selected gateway is not ready.' : 'Recipient contact is missing.' });
+        continue;
+      }
+      const result = await sendOne(user, channel, renderTemplate(job.subject, user, job.description), renderTemplate(job.messageBody, user, job.description), 'transactional:' + job.id + ':' + userId + ':' + channel, job.providers?.[channel] || 'system');
+      const status = result.queued ? 'Pending' : result.ok ? 'Sent' : 'Failed';
+      if (status === 'Sent') sent++; else if (status === 'Pending') pending++; else failed++;
+      await writeDeliveryLog({ ...logBase, status, provider: result.provider, providerMessageId: result.messageId, error: result.error || null, updatedAt: new Date().toISOString() });
+    }
+  }
+  const db = await getMongoDb();
+  const status = failed > 0 ? (sent + pending > 0 ? 'Partially Sent' : 'Failed') : pending > 0 ? 'Pending' : 'Sent';
+  await db.collection('transactional_message_jobs').updateOne({ id: job.id }, { $set: { status, sentCount: sent, failedCount: failed, pendingCount: pending, skippedCount: skipped, completedAt: new Date().toISOString() } });
+  return { sent, failed, pending, skipped, status };
+}
+
+export async function createTransactionalMessage(input: any, actor: any): Promise<any> {
+  if (!isMongoConfigured()) throw new Error('Database unavailable.');
+  const title = String(input?.title || '').trim().slice(0, 120);
+  const description = String(input?.description || '').trim().slice(0, 1000);
+  const purpose = String(input?.purpose || '');
+  const allowedPurposes: TransactionalPurpose[] = ['account', 'security', 'service', 'subscription', 'payment'];
+  if (!title || !description || !allowedPurposes.includes(purpose as TransactionalPurpose)) throw new Error('Title, description and a valid transactional purpose are required. Promotional content must use Broadcast Campaigns.');
+  if (!Array.isArray(input?.selectedUserIds) || input.selectedUserIds.length < 1 || input.selectedUserIds.length > 200) throw new Error('Select between 1 and 200 specific portal accounts. Transactional messages do not support broad audiences.');
+  const selectedUserIds = [...new Set(input.selectedUserIds.map((id: any) => String(id || '').trim()).filter(Boolean))];
+  if (!selectedUserIds.length) throw new Error('No valid selected account IDs were supplied.');
+  const channels = [...new Set((Array.isArray(input.channels) ? input.channels : []).filter((c: any) => ['Email', 'WhatsApp', 'SMS'].includes(c)))] as TransactionalChannel[];
+  if (!channels.length) throw new Error('Select at least one communication channel.');
+  const messageBody = String(input.messageBody || '').trim();
+  const subject = String(input.subject || title).trim().slice(0, 160);
+  if (!messageBody || messageBody.length > 4000) throw new Error('Message body is required and must be no longer than 4,000 characters.');
+  const providers: any = {};
+  for (const channel of channels) providers[channel] = cleanProvider(channel, input.providers?.[channel]);
+  const now = new Date();
+  const scheduledAt = input.sendAt ? new Date(input.sendAt) : now;
+  if (!Number.isFinite(scheduledAt.getTime())) throw new Error('Invalid scheduled date/time.');
+  if (scheduledAt.getTime() < now.getTime() - 60_000) throw new Error('Scheduled time cannot be in the past.');
+  const job = {
+    id: 'txn-' + randomUUID(),
+    title, description, purpose, subject, messageBody, channels, providers, selectedUserIds,
+    status: scheduledAt.getTime() > now.getTime() + 30_000 ? 'Scheduled' : 'Processing',
+    scheduledAt: scheduledAt.toISOString(),
+    createdAt: now.toISOString(),
+    createdBy: String(actor?.email || actor?.name || 'Administrator').slice(0, 160),
+    sentCount: 0, failedCount: 0, pendingCount: 0, skippedCount: 0
+  };
+  const db = await getMongoDb();
+  await db.collection('transactional_message_jobs').insertOne(job);
+  if (job.status === 'Processing') return { job, result: await dispatchJob(job) };
+  return { job, result: null };
+}
+
+export async function processDueTransactionalMessages(now = new Date()): Promise<number> {
+  if (!isMongoConfigured()) return 0;
+  const db = await getMongoDb();
+  const collection = db.collection('transactional_message_jobs');
+  const due = await collection.find({ status: 'Scheduled', scheduledAt: { $lte: now.toISOString() } }).sort({ scheduledAt: 1 }).limit(5).toArray();
+  let processed = 0;
+  for (const job of due) {
+    const claim = await collection.updateOne({ id: job.id, status: 'Scheduled' }, { $set: { status: 'Processing', startedAt: new Date().toISOString() } });
+    if (!claim.modifiedCount) continue;
+    try { await dispatchJob(job); }
+    catch (error: any) {
+      await collection.updateOne({ id: job.id }, { $set: { status: 'Failed', error: String(error?.message || 'Scheduled delivery failed.').slice(0, 400), completedAt: new Date().toISOString() } });
+    }
+    processed++;
+  }
+  return processed;
+}
+
+export async function getTransactionalMessageHistory(limit = 100): Promise<any[]> {
+  if (!isMongoConfigured()) throw new Error('Database unavailable.');
+  const db = await getMongoDb();
+  return db.collection('transactional_message_jobs').find({}, { projection: { _id: 0, selectedUserIds: 0, messageBody: 0 } }).sort({ createdAt: -1 }).limit(Math.min(200, Math.max(1, limit))).toArray();
+}
+
+export async function getTransactionalDeliveryReport(messageId: string): Promise<any> {
+  if (!isMongoConfigured()) throw new Error('Database unavailable.');
+  const db = await getMongoDb();
+  const items = await db.collection('transactional_message_logs').find({ messageId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray();
+  const summary = { Sent: 0, Failed: 0, Pending: 0, Skipped: 0 };
+  for (const item of items) if (item.status in summary) (summary as any)[item.status]++;
+  return { summary, items };
+}
+
+export async function sendTransactionalTest(user: any, channel: TransactionalChannel, provider: string, message: string): Promise<any> {
+  if (!['Email', 'WhatsApp', 'SMS'].includes(channel)) throw new Error('Invalid test channel.');
+  const cleanMessage = String(message || '').trim().slice(0, 1000);
+  if (!cleanMessage) throw new Error('Test message is required.');
+  const flags = await FeatureFlagsRepository.getFlags();
+  const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
+  if (!enabled) throw new Error(channel + ' global communication switch is OFF.');
+  cleanProvider(channel, provider);
+  return sendOne(user, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
+}
+
+export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string }): Promise<any> {
+  const config = await getTransactionalMessageConfig();
+  const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
+  const event = config.events[eventId];
+  if (!definition || !config.masterEnabled || !event?.enabled) return { ok: false, skipped: true, reason: 'Transactional event is disabled.' };
+  const flags = await FeatureFlagsRepository.getFlags();
+  const readiness = await getCommunicationChannelReadiness();
+  const results: any[] = [];
+  for (const channel of event.channels as TransactionalChannel[]) {
+    const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
+    const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
+    if (!enabled || !ready) continue;
+    results.push(await sendOne(user, channel, vars.subject || renderTemplate(event.subject, user, vars.message), renderTemplate(event.body, user, vars.message), 'transactional-event:' + eventId + ':' + String(user?.id || '') + ':' + randomUUID(), event.providers[channel] || 'system'));
+  }
+  return { ok: results.some(item => item.ok), results };
+}

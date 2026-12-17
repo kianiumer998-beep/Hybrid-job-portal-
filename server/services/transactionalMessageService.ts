@@ -165,7 +165,11 @@ async function dispatchJob(job: any): Promise<any> {
         messageId: job.id, userId, channel: 'N/A', status: 'Processing', provider: 'directory',
         error: null, purpose: job.purpose, title: job.title, createdAt: new Date().toISOString()
       });
-      if (!reserved) { skipped++; continue; }
+      if (!reserved) {
+        const existing = await db.collection('transactional_message_logs').findOne({ messageId: job.id, userId, channel: 'N/A' });
+        if (existing?.status === 'Failed') failed++; else if (existing?.status === 'Processing' || existing?.status === 'Pending') pending++; else skipped++;
+        continue;
+      }
       failed++;
       await updateDeliveryLog(job.id, userId, 'N/A', { status: 'Failed', error: 'Selected account no longer exists.' });
       continue;
@@ -184,7 +188,14 @@ async function dispatchJob(job: any): Promise<any> {
         channel, purpose: job.purpose, title: job.title, createdAt: new Date().toISOString()
       };
       const reserved = await reserveDeliveryLog({ ...logBase, status: 'Processing', provider: 'pending' });
-      if (!reserved) { skipped++; continue; }
+      if (!reserved) {
+        const existing = await db.collection('transactional_message_logs').findOne({ messageId: job.id, userId, channel });
+        if (existing?.status === 'Sent' || existing?.status === 'Delivered') sent++;
+        else if (existing?.status === 'Pending' || existing?.status === 'Processing') pending++;
+        else if (existing?.status === 'Failed') failed++;
+        else skipped++;
+        continue;
+      }
 
       if (!globalEnabled || !ready || !contact) {
         skipped++;
@@ -286,7 +297,12 @@ export async function processDueTransactionalMessages(now = new Date()): Promise
   if (config.masterEnabled !== true) return 0;
   const db = await getMongoDb();
   const collection = db.collection('transactional_message_jobs');
-  const due = await collection.find({ status: 'Scheduled', scheduledAt: { $lte: now.toISOString() } }).sort({ scheduledAt: 1 }).limit(5).toArray();
+  const staleBefore = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
+  await collection.updateMany(
+    { status: 'Processing', startedAt: { $lte: staleBefore } },
+    { $set: { status: 'Scheduled', scheduledAt: now.toISOString(), error: 'Recovered an interrupted dispatch; already reserved recipients will not be sent twice.' } }
+  );
+  const due = await collection.find({ status: 'Scheduled', scheduledAt: { $lte: now.toISOString() } }).sort({ scheduledAt: 1 }).limit(1).toArray();
   let processed = 0;
   for (const job of due) {
     const claim = await collection.updateOne({ id: job.id, status: 'Scheduled' }, { $set: { status: 'Processing', startedAt: new Date().toISOString() } });

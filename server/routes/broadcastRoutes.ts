@@ -5,7 +5,7 @@ import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplat
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
-import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
+import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from '../services/smsConsentPolicy';
 import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
@@ -481,6 +481,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         // Re-check consent at dispatch time; prepared recipient rows are not trusted
         // as proof of opt-in because they may be stale or client-submitted.
         result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
+      } else if (row.channel === 'Email' && !hasEmailBroadcastConsent(person)) {
+        result = { ok: false, provider: 'consent', error: 'Email skipped: recipient has not opted in to Email alerts.' };
+      } else if (row.channel === 'WhatsApp' && !hasWhatsAppBroadcastConsent(person)) {
+        result = { ok: false, provider: 'consent', error: 'WhatsApp skipped: recipient has not opted in to WhatsApp alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
         result = await deliverChannelMessageWithDetails(

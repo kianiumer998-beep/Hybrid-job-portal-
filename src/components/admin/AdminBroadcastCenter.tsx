@@ -742,7 +742,26 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const audienceCount = calculateAudienceCount();
 
   const buildCampaignRecipientRows = (camp: BroadcastCampaign) => {
+    // Keep the recipient ledger preview/preparation aligned with the exact audience
+    // saved on the campaign. Dispatch independently re-evaluates these filters server-side.
+    let savedAudienceFilters: any = {};
+    if (typeof camp.categoryFilter === 'string' && camp.categoryFilter.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(camp.categoryFilter);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) savedAudienceFilters = parsed;
+      } catch {
+        savedAudienceFilters = {};
+      }
+    }
+    const selectedUserIds = Array.isArray(savedAudienceFilters.selectedUserIds)
+      ? new Set(savedAudienceFilters.selectedUserIds.map((id: unknown) => String(id)))
+      : null;
+    const selectedSubscriberIds = Array.isArray(savedAudienceFilters.selectedSubscriberIds)
+      ? new Set(savedAudienceFilters.selectedSubscriberIds.map((id: unknown) => String(id)))
+      : null;
+    const hasExplicitSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
     const selectedUsers = safeUsers.filter(u => {
+      if (hasExplicitSelection && (!selectedUserIds || !selectedUserIds.has(String(u?.id || '')))) return false;
       switch (camp.targetAudience) {
         case 'No Audience': return false;
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
@@ -757,13 +776,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         default: return true;
       }
     });
-    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : camp.targetAudience === 'Subscribed Members'
+    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : (camp.targetAudience === 'Subscribed Members'
       ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
         : camp.targetAudience === 'Unpaid / Expired Users'
           ? safeSubscribers.filter(s => s.status === 'Expired' || s.status === 'Pending')
-          : [];
+          : []).filter(s => !hasExplicitSelection || Boolean(selectedSubscriberIds?.has(String(s?.id || ''))));
     const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = camp.channel === 'Multi-Channel'
       ? ['Email', 'WhatsApp', 'SMS']
       : camp.channel === 'Email' || camp.channel === 'WhatsApp' || camp.channel === 'SMS'

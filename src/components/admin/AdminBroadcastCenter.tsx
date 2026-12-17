@@ -580,6 +580,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smsRegistrationPolicy, setSmsRegistrationPolicy] = useState({ registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional promotional SMS updates about jobs, ads and offers. I can opt out anytime by replying STOP.' });
   const [smsRegistrationPolicySaving, setSmsRegistrationPolicySaving] = useState(false);
   const [smsRegistrationPolicyNotice, setSmsRegistrationPolicyNotice] = useState('');
+  const [communicationRegistrationPolicy, setCommunicationRegistrationPolicy] = useState<any>({
+    email: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional email updates about jobs, account activity and offers.' },
+    whatsapp: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional WhatsApp updates about jobs, account activity and offers.' }
+  });
+  const [communicationRegistrationPolicySaving, setCommunicationRegistrationPolicySaving] = useState(false);
+  const [communicationRegistrationPolicyNotice, setCommunicationRegistrationPolicyNotice] = useState('');
+
   const [androidSmsHistory, setAndroidSmsHistory] = useState<any[]>([]);
   const [androidSmsHistoryLoading, setAndroidSmsHistoryLoading] = useState(false);
   const [androidSmsHistoryError, setAndroidSmsHistoryError] = useState('');
@@ -617,6 +624,22 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     } catch (error: any) {
       setSmsRegistrationPolicyNotice(error?.message || 'Could not save SMS permission settings.');
     } finally { setSmsRegistrationPolicySaving(false); }
+  };
+
+  const handleSaveCommunicationRegistrationPolicy = async () => {
+    setCommunicationRegistrationPolicySaving(true);
+    setCommunicationRegistrationPolicyNotice('');
+    try {
+      const result = await api.auth.updateCommunicationConsentPolicy(communicationRegistrationPolicy);
+      if (!result?.success) throw new Error(result?.message || 'Email and WhatsApp registration permissions could not be saved.');
+      if (result.policy) setCommunicationRegistrationPolicy({
+        email: result.policy.email || communicationRegistrationPolicy.email,
+        whatsapp: result.policy.whatsapp || communicationRegistrationPolicy.whatsapp
+      });
+      setCommunicationRegistrationPolicyNotice('Email and WhatsApp registration permissions saved.');
+    } catch (error: any) {
+      setCommunicationRegistrationPolicyNotice(error?.message || 'Could not save Email and WhatsApp permissions.');
+    } finally { setCommunicationRegistrationPolicySaving(false); }
   };
 
   const handleSavePhoneOtpPolicy = async () => {
@@ -689,6 +712,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   useEffect(() => {
     loadProviderConfig();
   }, []);
+  useEffect(() => {
+    api.auth.getCommunicationConsentPolicy().then((result: any) => {
+      if (result?.success && result.policy) setCommunicationRegistrationPolicy({
+        email: result.policy.email || communicationRegistrationPolicy.email,
+        whatsapp: result.policy.whatsapp || communicationRegistrationPolicy.whatsapp
+      });
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     api.auth.getSmsConsentPolicy().then((result: any) => {
       if (result?.success && result.policy) setSmsRegistrationPolicy({
@@ -2609,6 +2641,34 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           </div>
                     <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
           <p className="text-[11px] text-amber-200">Safe default: Optional. Set Required only after verifying that SMS delivery is reliable for users.</p>
+        </section>
+      )}
+
+      {activeTab === 'phone-otp' && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+          <div>
+            <h3 className="text-base font-black text-white">Email &amp; WhatsApp Registration Consent</h3>
+            <p className="mt-1 text-xs text-slate-400">Optional marketing permissions are separate from account-critical and security messages. New accounts are not silently opted in.</p>
+          </div>
+          {(['email', 'whatsapp'] as const).map(channelKey => {
+            const label = channelKey === 'email' ? 'Email' : 'WhatsApp';
+            const policy = communicationRegistrationPolicy[channelKey];
+            return (
+              <div key={channelKey} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-bold text-white">{label} permission on registration</span>
+                  <input type="checkbox" checked={policy.registrationEnabled} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], registrationEnabled: e.target.checked } }))} aria-label={label + ' registration permission enabled'} />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input type="checkbox" checked={policy.requireChoice} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], requireChoice: e.target.checked } }))} />
+                  Require explicit Yes / No choice (Yes is never preselected)
+                </label>
+                <textarea rows={2} maxLength={500} value={policy.consentText} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], consentText: e.target.value } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white" aria-label={label + ' consent wording'} />
+              </div>
+            );
+          })}
+          <button type="button" onClick={handleSaveCommunicationRegistrationPolicy} disabled={communicationRegistrationPolicySaving || !communicationRegistrationPolicy.email.consentText.trim() || !communicationRegistrationPolicy.whatsapp.consentText.trim()} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{communicationRegistrationPolicySaving ? 'Saving…' : 'Save Email & WhatsApp Permission Settings'}</button>
+          {communicationRegistrationPolicyNotice && <p role="status" className="text-xs text-emerald-200">{communicationRegistrationPolicyNotice}</p>}
         </section>
       )}
 

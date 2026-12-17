@@ -164,7 +164,7 @@ async function dispatchJob(job: any): Promise<any> {
     }
   }
   const db = await getMongoDb();
-  const status = failed > 0 ? (sent + pending > 0 ? 'Partially Sent' : 'Failed') : pending > 0 ? 'Pending' : 'Sent';
+  const status = failed > 0 ? (sent + pending > 0 ? 'Partially Sent' : 'Failed') : pending > 0 ? (sent > 0 ? 'Partially Sent' : 'Pending') : skipped > 0 ? (sent > 0 ? 'Partially Sent' : 'Skipped') : 'Sent';
   await db.collection('transactional_message_jobs').updateOne({ id: job.id }, { $set: { status, sentCount: sent, failedCount: failed, pendingCount: pending, skippedCount: skipped, completedAt: new Date().toISOString() } });
   return { sent, failed, pending, skipped, status };
 }
@@ -239,7 +239,7 @@ export async function getTransactionalDeliveryReport(messageId: string): Promise
   const db = await getMongoDb();
   const items = await db.collection('transactional_message_logs').find({ messageId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray();
   const summary = { Sent: 0, Failed: 0, Pending: 0, Delivered: 0, Skipped: 0 };
-  for (const item of items) if (item.status in summary) (summary as any)[item.status]++;
+  for (const item of items) { const status = item.status === 'Processing' ? 'Pending' : item.status; if (status in summary) (summary as any)[status]++; }
   return { summary, items };
 }
 

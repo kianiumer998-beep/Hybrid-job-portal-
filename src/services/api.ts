@@ -150,7 +150,7 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
 export const api = {
   // --- AUTH ---
   auth: {
-    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string }) {
+    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string; smsAlertsEnabled?: boolean }) {
       const res = await safeFetchJson(`${getResolvedApiBase()}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,6 +163,14 @@ export const api = {
         } catch {}
       }
       return res;
+    },
+    async getSmsConsentPolicy() {
+      return safeFetchJson<{ success: boolean; policy?: { registrationEnabled: boolean; requireChoice: boolean; consentText: string; version: string } }>(`${getResolvedApiBase()}/auth/sms-consent-policy`, { cache: 'no-store' });
+    },
+    async updateSmsConsentPolicy(policy: { registrationEnabled: boolean; requireChoice: boolean; consentText: string }) {
+      return safeFetchJson<{ success: boolean; policy?: any; message?: string }>(`${getResolvedApiBase()}/auth/sms-consent-policy`, {
+        method: 'PUT', headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ policy })
+      });
     },
     async getPhoneOtpMode() {
       return safeFetchJson<{ success: boolean; mode?: 'required' | 'optional' | 'disabled' }>(`${getResolvedApiBase()}/auth/phone-otp/mode`, { cache: 'no-store' });

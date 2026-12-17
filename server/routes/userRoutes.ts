@@ -993,6 +993,8 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
 
     const isAdmin = isUserAdmin(req.user);
     const currentUserId = String(req.user?.userId || req.user?.id || '').trim();
+    const smsPreferenceRequested = Object.prototype.hasOwnProperty.call(updates, 'smsAlertsEnabled');
+    const previousUserForConsent = smsPreferenceRequested ? await UserRepository.getByIdAsync(id) : null;
 
     let finalUpdates: Record<string, any>;
 
@@ -1011,6 +1013,20 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
         }
       }
 
+      if (smsPreferenceRequested) {
+        if (typeof updates.smsAlertsEnabled !== 'boolean') {
+          return res.status(400).json({ success: false, message: 'SMS permission must be an explicit ON or OFF choice.' });
+        }
+        finalUpdates.smsAlertsEnabled = updates.smsAlertsEnabled;
+        finalUpdates.updatedAt = new Date().toISOString();
+        if (updates.smsAlertsEnabled) {
+          finalUpdates.smsAlertsConsentAt = new Date().toISOString();
+          finalUpdates.smsAlertsConsentSource = 'account_settings';
+        } else {
+          finalUpdates.smsAlertsRevokedAt = new Date().toISOString();
+        }
+      }
+
       // Validate the owner's CV draft in the self-service branch as well as the admin branch.
       if (Object.prototype.hasOwnProperty.call(finalUpdates, 'cvData')) {
         const cvDataError = validateCvDataPayload(finalUpdates.cvData);
@@ -1019,6 +1035,9 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
         }
       }
     } else {
+      if (smsPreferenceRequested && id !== currentUserId) {
+        return res.status(403).json({ success: false, message: 'Only the account owner can change promotional SMS permission.' });
+      }
       const updateEntries = Object.entries(updates);
       if (updateEntries.length === 0) {
         return res.status(400).json({ success: false, message: 'No valid update fields provided.' });
@@ -1336,6 +1355,20 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
     if (!updated) updated = await UserRepository.updateAsync(id, finalUpdates);
     if (!updated) {
       return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+    if (smsPreferenceRequested && previousUserForConsent?.smsAlertsEnabled !== updated.smsAlertsEnabled) {
+      try {
+        const db = await (await import('../db/mongodb')).getMongoDb();
+        await db.collection('sms_consent_audit').insertOne({
+          userId: String(updated.id),
+          phone: String(updated.phone || updated.phoneNumber || ''),
+          enabled: updated.smsAlertsEnabled === true,
+          source: 'account_settings',
+          changedAt: new Date().toISOString()
+        });
+      } catch (consentAuditError: any) {
+        console.warn('[SMS Consent Audit] Preference change audit failed:', consentAuditError?.message || consentAuditError);
+      }
     }
 
     let auditOutcome: { persisted: boolean; auditWarning?: string } | null = null;

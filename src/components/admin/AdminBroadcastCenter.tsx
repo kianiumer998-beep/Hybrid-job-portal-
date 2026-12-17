@@ -567,6 +567,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [phoneOtpPolicy, setPhoneOtpPolicy] = useState<'required' | 'optional' | 'disabled'>('optional');
   const [phoneOtpPolicySaving, setPhoneOtpPolicySaving] = useState(false);
   const [phoneOtpPolicyNotice, setPhoneOtpPolicyNotice] = useState('');
+  const [smsRegistrationPolicy, setSmsRegistrationPolicy] = useState({ registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional promotional SMS updates about jobs, ads and offers. I can opt out anytime by replying STOP.' });
+  const [smsRegistrationPolicySaving, setSmsRegistrationPolicySaving] = useState(false);
+  const [smsRegistrationPolicyNotice, setSmsRegistrationPolicyNotice] = useState('');
   const [androidSmsHistory, setAndroidSmsHistory] = useState<any[]>([]);
   const [androidSmsHistoryLoading, setAndroidSmsHistoryLoading] = useState(false);
   const [androidSmsHistoryError, setAndroidSmsHistoryError] = useState('');
@@ -591,6 +594,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     } finally {
       setSmsPolicySaving(false);
     }
+  };
+
+  const handleSaveSmsRegistrationPolicy = async () => {
+    setSmsRegistrationPolicySaving(true);
+    setSmsRegistrationPolicyNotice('');
+    try {
+      const result = await api.auth.updateSmsConsentPolicy(smsRegistrationPolicy);
+      if (!result?.success) throw new Error(result?.message || 'SMS registration permission settings could not be saved.');
+      setSmsRegistrationPolicy(result.policy || smsRegistrationPolicy);
+      setSmsRegistrationPolicyNotice('Registration SMS permission settings saved.');
+    } catch (error: any) {
+      setSmsRegistrationPolicyNotice(error?.message || 'Could not save SMS permission settings.');
+    } finally { setSmsRegistrationPolicySaving(false); }
   };
 
   const handleSavePhoneOtpPolicy = async () => {
@@ -662,6 +678,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   useEffect(() => {
     loadProviderConfig();
+  }, []);
+  useEffect(() => {
+    api.auth.getSmsConsentPolicy().then((result: any) => {
+      if (result?.success && result.policy) setSmsRegistrationPolicy({
+        registrationEnabled: result.policy.registrationEnabled === true,
+        requireChoice: result.policy.requireChoice === true,
+        consentText: String(result.policy.consentText || '')
+      });
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -2522,7 +2547,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={handleSavePhoneOtpPolicy} disabled={phoneOtpPolicySaving} className="rounded-lg bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 disabled:opacity-50">{phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}</button>
           </div>
           {phoneOtpPolicyNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{phoneOtpPolicyNotice}</p>}
-          <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
+
+          <div className="border-t border-slate-700 pt-4 space-y-3">
+            <div>
+              <h4 className="text-sm font-black text-white">Registration SMS Marketing Permission</h4>
+              <p className="mt-1 text-[11px] text-slate-400">Controls the optional promotional SMS consent shown during new account registration. Existing users' preferences are not changed.</p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-200">
+              <input type="checkbox" checked={smsRegistrationPolicy.registrationEnabled} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, registrationEnabled: e.target.checked }))} />
+              Show SMS permission option during registration
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-200">
+              <input type="checkbox" checked={smsRegistrationPolicy.requireChoice} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, requireChoice: e.target.checked }))} />
+              Require an explicit Yes / No choice (Yes is never preselected)
+            </label>
+            <textarea rows={3} maxLength={500} value={smsRegistrationPolicy.consentText} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, consentText: e.target.value }))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white" aria-label="SMS consent wording" />
+            <button type="button" onClick={handleSaveSmsRegistrationPolicy} disabled={smsRegistrationPolicySaving || !smsRegistrationPolicy.consentText.trim()} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{smsRegistrationPolicySaving ? 'Saving…' : 'Save SMS Permission Settings'}</button>
+            {smsRegistrationPolicyNotice && <p role="status" className="text-xs text-emerald-200">{smsRegistrationPolicyNotice}</p>}
+          </div>
+                    <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
           <p className="text-[11px] text-amber-200">Safe default: Optional. Set Required only after verifying that SMS delivery is reliable for users.</p>
         </section>
       )}

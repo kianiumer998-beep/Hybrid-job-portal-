@@ -151,6 +151,65 @@ const otpPhoneWindows = new Map<string, { count: number; resetAt: number }>();
 function otpSecret(): string {
   return String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '').trim();
 }
+const SMS_CONSENT_POLICY_KEY = 'sms_consent_registration_policy';
+const DEFAULT_SMS_CONSENT_POLICY = {
+  registrationEnabled: true,
+  requireChoice: false,
+  consentText: 'I agree to receive optional promotional SMS updates about jobs, ads and offers. I can opt out anytime by replying STOP.',
+  version: '1'
+};
+async function getSmsConsentRegistrationPolicy() {
+  const saved = await SystemSettingsRepository.getSetting<any>(SMS_CONSENT_POLICY_KEY, DEFAULT_SMS_CONSENT_POLICY);
+  return {
+    registrationEnabled: saved?.registrationEnabled === true,
+    requireChoice: saved?.requireChoice === true,
+    consentText: typeof saved?.consentText === 'string' && saved.consentText.trim()
+      ? saved.consentText.trim().slice(0, 500) : DEFAULT_SMS_CONSENT_POLICY.consentText,
+    version: typeof saved?.version === 'string' && saved.version.trim()
+      ? saved.version.trim().slice(0, 40) : DEFAULT_SMS_CONSENT_POLICY.version
+  };
+}
+
+authRouter.get('/sms-consent-policy', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, policy: await getSmsConsentRegistrationPolicy() });
+  } catch {
+    return res.status(503).json({ success: false, message: 'SMS permission settings are temporarily unavailable.' });
+  }
+});
+
+authRouter.put('/sms-consent-policy', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const input = req.body?.policy || {};
+    if (typeof input.registrationEnabled !== 'boolean' || typeof input.requireChoice !== 'boolean' ||
+        typeof input.consentText !== 'string' || !input.consentText.trim() || input.consentText.length > 500) {
+      return res.status(400).json({ success: false, message: 'Provide valid registration visibility, choice requirement and consent text.' });
+    }
+    const current = await getSmsConsentRegistrationPolicy();
+    const policy = {
+      registrationEnabled: input.registrationEnabled,
+      requireChoice: input.requireChoice,
+      consentText: input.consentText.trim(),
+      version: String(Number(current.version) + 1 || Date.now()).slice(0, 40),
+      updatedAt: new Date().toISOString(),
+      updatedBy: String(req.user?.email || req.user?.name || 'Administrator').slice(0, 160)
+    };
+    await SystemSettingsRepository.saveSetting(SMS_CONSENT_POLICY_KEY, policy);
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: 'SMS Registration Consent Policy Updated',
+      target: 'SMS Consent Settings',
+      status: 'Success',
+      metadata: { registrationEnabled: policy.registrationEnabled, requireChoice: policy.requireChoice, version: policy.version }
+    }, 'PUT /api/auth/sms-consent-policy');
+    return res.json({ success: true, policy });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save SMS permission settings.' });
+  }
+});
+
 async function getPhoneOtpMode(): Promise<'required' | 'optional' | 'disabled'> {
   const saved = await SystemSettingsRepository.getSetting<any>(OTP_POLICY_KEY, DEFAULT_PHONE_OTP_POLICY);
   return ['required', 'optional', 'disabled'].includes(saved?.mode) ? saved.mode : 'optional';
@@ -275,6 +334,12 @@ authRouter.post('/register', async (req, res) => {
     }
 
     const { name, email, password, role, phone, companyName } = req.body || {};
+    const smsConsentPolicy = await getSmsConsentRegistrationPolicy();
+    const smsConsentChoiceProvided = typeof req.body?.smsAlertsEnabled === 'boolean';
+    if (smsConsentPolicy.registrationEnabled && smsConsentPolicy.requireChoice && !smsConsentChoiceProvided) {
+      return res.status(400).json({ success: false, message: 'Please choose whether you want to receive optional SMS updates.' });
+    }
+    const smsMarketingConsent = smsConsentPolicy.registrationEnabled && req.body?.smsAlertsEnabled === true;
     const otpMode = await getPhoneOtpMode();
     const normalizedPhone = normalizeSmsE164(phone);
     if (otpMode === 'required' && !normalizedPhone) {
@@ -327,14 +392,36 @@ authRouter.post('/register', async (req, res) => {
       phone: (phone || '').toString().trim(),
       phoneVerified: otpMode !== 'disabled' && Boolean(req.body?.verificationToken),
       ...(otpMode !== 'disabled' && req.body?.verificationToken ? { phoneVerifiedAt: new Date().toISOString() } : {}),
-      smsAlertsEnabled: req.body?.smsAlertsEnabled === true,
-      ...(req.body?.smsAlertsEnabled === true ? { smsAlertsConsentAt: new Date().toISOString(), smsAlertsConsentSource: 'registration' } : {}),
+      smsAlertsEnabled: smsMarketingConsent,
+      ...(smsMarketingConsent ? {
+        smsAlertsConsentAt: new Date().toISOString(),
+        smsAlertsConsentSource: 'registration',
+        smsAlertsConsentVersion: smsConsentPolicy.version,
+        smsAlertsConsentText: smsConsentPolicy.consentText
+      } : {}),
       companyName: (companyName || '').toString().trim(),
       plan: 'Free',
       walletBalance: 0,
       membershipStatus: 'Active',
       autoRenew: false
     });
+
+    if (smsConsentPolicy.registrationEnabled && smsConsentChoiceProvided) {
+      try {
+        const db = await getMongoDb();
+        await db.collection('sms_consent_audit').insertOne({
+          userId: String(newUser.id),
+          phone: normalizeSmsE164(newUser.phone) || '',
+          enabled: smsMarketingConsent,
+          source: 'registration',
+          wording: smsConsentPolicy.consentText,
+          policyVersion: smsConsentPolicy.version,
+          changedAt: new Date().toISOString()
+        });
+      } catch (consentAuditError: any) {
+        console.warn('[SMS Consent Audit] Registration audit write failed:', consentAuditError?.message || consentAuditError);
+      }
+    }
 
     // Welcome notification and optional channel messages use a stable event ID to prevent duplicates.
     try {

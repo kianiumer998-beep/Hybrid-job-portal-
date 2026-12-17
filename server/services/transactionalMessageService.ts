@@ -184,7 +184,7 @@ export async function createTransactionalMessage(input: any, actor: any): Promis
     scheduledAt: scheduledAt.toISOString(),
     createdAt: now.toISOString(),
     createdBy: String(actor?.email || actor?.name || 'Administrator').slice(0, 160),
-    sentCount: 0, failedCount: 0, pendingCount: 0, skippedCount: 0
+    sentCount: 0, failedCount: 0, pendingCount: 0, deliveredCount: 0, skippedCount: 0
   };
   const db = await getMongoDb();
   await db.collection('transactional_message_jobs').insertOne(job);
@@ -222,7 +222,7 @@ export async function getTransactionalDeliveryReport(messageId: string): Promise
   if (!isMongoConfigured()) throw new Error('Database unavailable.');
   const db = await getMongoDb();
   const items = await db.collection('transactional_message_logs').find({ messageId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray();
-  const summary = { Sent: 0, Failed: 0, Pending: 0, Skipped: 0 };
+  const summary = { Sent: 0, Failed: 0, Pending: 0, Delivered: 0, Skipped: 0 };
   for (const item of items) if (item.status in summary) (summary as any)[item.status]++;
   return { summary, items };
 }

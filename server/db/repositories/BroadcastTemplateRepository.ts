@@ -6,6 +6,7 @@ export interface BroadcastTemplateRecord {
   name: string;
   channel: 'Email' | 'WhatsApp' | 'SMS' | 'Multi-Channel';
   audience: string;
+  category?: 'Jobs' | 'Ads' | 'Subscription' | 'Service' | 'General';
   subject: string;
   body: string;
   createdAt: string;
@@ -38,6 +39,8 @@ export const BroadcastTemplateRepository = {
     const body = String(input?.body || '').trim().slice(0, 4000);
     const channel = String(input?.channel || 'SMS');
     const audience = String(input?.audience || 'All Users');
+    const category = String(input?.category || 'General');
+    if (!['Jobs','Ads','Subscription','Service','General'].includes(category)) throw new Error('Invalid template category.');
     if (name.length < 2 || !subject || !body) throw new Error('Template name, subject and message body are required.');
     if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel)) throw new Error('Invalid template channel.');
     const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
@@ -46,7 +49,7 @@ export const BroadcastTemplateRepository = {
     const now = new Date().toISOString();
     const record: BroadcastTemplateRecord = {
       id: 'bmt-' + crypto.randomUUID(), name, channel: channel as any, audience,
-      subject, body, createdAt: now, updatedAt: now
+      category: category as any, subject, body, createdAt: now, updatedAt: now
     };
     await collection.insertOne(record as any);
     return record;
@@ -58,13 +61,14 @@ export const BroadcastTemplateRepository = {
     const body = String(input?.body || '').trim().slice(0, 4000);
     const channel = String(input?.channel || 'SMS');
     const audience = String(input?.audience || 'All Users');
+    const category = String(input?.category || 'General');
     const allowedAudiences = ['All Users','Job Seekers Only','Employers / Posters','Subscribed Members','Unpaid / Expired Users','Government Job Seekers','Overseas / Gulf Candidates'];
     if (!cleanId || name.length < 2 || !subject || !body) throw new Error('Template ID, name, subject and body are required.');
-    if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel) || !allowedAudiences.includes(audience)) throw new Error('Invalid template channel or audience.');
+    if (!['Email','WhatsApp','SMS','Multi-Channel'].includes(channel) || !allowedAudiences.includes(audience) || !['Jobs','Ads','Subscription','Service','General'].includes(category)) throw new Error('Invalid template channel or audience.');
     const collection = await this.collection();
     const result = await collection.updateOne(
       { id: cleanId },
-      { $set: { name, subject, body, channel, audience, updatedAt: new Date().toISOString() } }
+      { $set: { name, subject, body, channel, audience, category, updatedAt: new Date().toISOString() } }
     );
     if (!result.matchedCount) return null;
     const updated = await collection.findOne({ id: cleanId });

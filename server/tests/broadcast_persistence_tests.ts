@@ -72,6 +72,11 @@ async function simulateMigrationCheck(
   importApi: (nonSyntheticItems: any[]) => Promise<any>
 ): Promise<{ keyRemoved: boolean; error: string | null }> {
   let error: string | null = null;
+  const manualOnlyValidation = validateBroadcastPayload({ ...validPayload, targetAudience: 'No Audience' });
+  if (!manualOnlyValidation.valid || manualOnlyValidation.clean?.targetAudience !== 'No Audience') {
+    throw new Error('Manual-only broadcast audience must pass campaign validation and remain No Audience.');
+  }
+
   const STORAGE_KEY = 'career_pak_broadcast_campaigns';
 
   try {

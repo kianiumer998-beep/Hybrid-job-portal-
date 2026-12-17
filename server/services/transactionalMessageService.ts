@@ -74,7 +74,6 @@ export async function saveTransactionalMessageConfig(input: any): Promise<any> {
   if (!input || typeof input.masterEnabled !== 'boolean' || !input.events || typeof input.events !== 'object') {
     throw new Error('Invalid Transactional Message Center settings.');
   }
-  const current = await getTransactionalMessageConfig();
   const next: any = { masterEnabled: input.masterEnabled, events: {} };
   for (const definition of TRANSACTIONAL_EVENT_DEFINITIONS) {
     const raw = input.events[definition.id];

@@ -1488,7 +1488,32 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
                   <textarea rows={3} maxLength={4000} value={item.body || ''} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, body: e.target.value } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
                   <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-[11px] text-slate-300"><input type="checkbox" checked={(item.channels || []).includes(ch)} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, channels: e.target.checked ? [...(item.channels || []), ch] : (item.channels || []).filter((x: string) => x !== ch) } } }))} />{ch}</label>)}</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={item.providers?.[ch] || 'system'} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, providers: { ...(item.providers || {}), [ch]: e.target.value } } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                      <label key={ch} className="text-[10px] text-slate-400">
+                        {ch} Gateway
+                        <select
+                          value={item.providers?.[ch] || 'system'}
+                          onChange={e => setTransactionalConfig((p: any) => ({
+                            ...p,
+                            events: {
+                              ...p.events,
+                              [event.id]: {
+                                ...item,
+                                providers: { ...(item.providers || {}), [ch]: e.target.value }
+                              }
+                            }
+                          }))}
+                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"
+                        >
+                          <option value="system">Use configured gateway</option>
+                          {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
                 </div>;
               })}
             </div>

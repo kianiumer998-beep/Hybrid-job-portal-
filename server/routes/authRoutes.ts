@@ -870,6 +870,17 @@ authRouter.post('/change-password', requireAuth, async (req: any, res) => {
       permissions: resolvedPermissions
     }, ADMIN_ROLES.includes(updatedUser.role) ? 168 : 72);
 
+    try {
+      const transactionalConfig = await getTransactionalMessageConfig();
+      if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.security_alert?.enabled === true) {
+        await sendConfiguredTransactionalEvent(updatedUser, 'security_alert', {
+          message: 'Your account password was changed successfully. If you did not make this change, contact portal support immediately.'
+        });
+      }
+    } catch (securityNoticeError: any) {
+      console.warn('[Security Transactional Notice] Could not send password-change alert:', securityNoticeError?.message || securityNoticeError);
+    }
+
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: updatedUser.name,
       role: updatedUser.role,

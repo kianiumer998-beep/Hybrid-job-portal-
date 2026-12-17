@@ -982,6 +982,24 @@ export const api = {
         body: JSON.stringify({})
       });
     },
+    async getTransactionalSettings() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/settings`, { headers: getAuthHeader() });
+    },
+    async updateTransactionalSettings(config: any) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/settings`, { method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ config }) });
+    },
+    async sendTransactionalTest(data: { channel: 'Email' | 'WhatsApp' | 'SMS'; provider: string; message: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/test`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
+    },
+    async createTransactionalMessage(data: any) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
+    },
+    async getTransactionalMessages(limit = 100) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages?limit=${limit}`, { headers: getAuthHeader() });
+    },
+    async getTransactionalMessageReport(messageId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages/${encodeURIComponent(messageId)}/report`, { headers: getAuthHeader() });
+    },
     async importLegacy(campaigns: any[]) {
       return safeFetchJson<{
         success: boolean;

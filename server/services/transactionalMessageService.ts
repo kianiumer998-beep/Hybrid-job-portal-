@@ -12,6 +12,7 @@ export const TRANSACTIONAL_EVENT_DEFINITIONS = [
   { id: 'job_application_update', label: 'Job Application Update', purpose: 'service' },
   { id: 'job_status_update', label: 'Job Status Update', purpose: 'service' },
   { id: 'subscription_renewal', label: 'Subscription Renewal Receipt', purpose: 'subscription' },
+  { id: 'subscription_expiry', label: 'Subscription Expiry Reminder', purpose: 'subscription' },
   { id: 'payment_status', label: 'Payment / Transaction Status', purpose: 'payment' },
   { id: 'security_alert', label: 'Security / Account Alert', purpose: 'security' }
 ] as const;
@@ -387,11 +388,16 @@ export async function sendTransactionalTest(user: any, channel: TransactionalCha
   return sendOne(user, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
 }
 
-export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string }): Promise<any> {
+export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string; allowedChannels?: TransactionalChannel[] }): Promise<any> {
   const config = await getTransactionalMessageConfig();
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
   if (!definition || !config.masterEnabled || !event?.enabled) return { ok: false, skipped: true, reason: 'Transactional event is disabled.' };
+  const configuredChannels = (event.channels || []) as TransactionalChannel[];
+  const eventChannels = vars.allowedChannels
+    ? configuredChannels.filter((channel: TransactionalChannel) => vars.allowedChannels!.includes(channel))
+    : configuredChannels;
+  if (!eventChannels.length) return { ok: false, skipped: true, reason: 'No allowed channels are enabled for this transactional event.' };
   const userId = String(user?.id || '').trim();
   if (!userId) return { ok: false, skipped: true, reason: 'Transactional recipient account ID is missing.' };
   await ensureTransactionalIndexes();
@@ -403,7 +409,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
   try {
     await jobs.insertOne({
       id: messageId, title: String(vars.subject || event.subject || definition.label).slice(0, 160),
-      purpose: definition.purpose, channels: event.channels, providers: event.providers,
+      purpose: definition.purpose, channels: eventChannels, providers: event.providers,
       selectedUserIds: [userId], status: 'Processing', scheduledAt: createdAt,
       createdAt, createdBy: 'System Event: ' + eventId,
       sentCount: 0, failedCount: 0, pendingCount: 0, deliveredCount: 0, skippedCount: 0,
@@ -418,7 +424,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
   const readiness = await getCommunicationChannelReadiness();
   const results: any[] = [];
   let sent = 0, failed = 0, pending = 0, skipped = 0;
-  for (const channel of event.channels as TransactionalChannel[]) {
+  for (const channel of eventChannels) {
     const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
     const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
     const contact = channel === 'Email' ? String(user.email || '').trim() : String(user.phone || user.phoneNumber || '').trim();

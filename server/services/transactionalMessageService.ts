@@ -300,55 +300,97 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
   if (!definition || !config.masterEnabled || !event?.enabled) return { ok: false, skipped: true, reason: 'Transactional event is disabled.' };
+  const userId = String(user?.id || '').trim();
+  if (!userId) return { ok: false, skipped: true, reason: 'Transactional recipient account ID is missing.' };
   await ensureTransactionalIndexes();
+  const eventKey = String(vars.eventKey || 'default').trim().slice(0, 120);
+  const messageId = 'event:' + eventId + ':' + eventKey + ':' + userId;
+  const db = await getMongoDb();
+  const jobs = db.collection('transactional_message_jobs');
+  const createdAt = new Date().toISOString();
+  try {
+    await jobs.insertOne({
+      id: messageId, title: String(vars.subject || event.subject || definition.label).slice(0, 160),
+      purpose: definition.purpose, channels: event.channels, providers: event.providers,
+      selectedUserIds: [userId], status: 'Processing', scheduledAt: createdAt,
+      createdAt, createdBy: 'System Event: ' + eventId,
+      sentCount: 0, failedCount: 0, pendingCount: 0, deliveredCount: 0, skippedCount: 0,
+      eventId, eventKey
+    });
+  } catch (error: any) {
+    if (error?.code === 11000) return { ok: true, skipped: true, reason: 'This transactional event was already processed for this recipient.' };
+    throw error;
+  }
+
   const flags = await FeatureFlagsRepository.getFlags();
   const readiness = await getCommunicationChannelReadiness();
   const results: any[] = [];
+  let sent = 0, failed = 0, pending = 0, skipped = 0;
   for (const channel of event.channels as TransactionalChannel[]) {
     const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
     const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
-    if (!enabled || !ready) continue;
-    const messageId = 'event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120);
-    const userId = String(user?.id || '').trim();
-    if (!userId) continue;
-    const db = await getMongoDb();
-    const logs = db.collection('transactional_message_logs');
+    const contact = channel === 'Email' ? String(user.email || '').trim() : String(user.phone || user.phoneNumber || '').trim();
+    const idempotencyKey = 'transactional-event:' + eventId + ':' + eventKey + ':' + userId + ':' + channel;
     const logRow = {
       messageId, userId, channel, purpose: definition.purpose,
       title: vars.subject || event.subject,
+      idempotencyKey,
       recipientMasked: channel === 'Email'
-        ? (String(user.email || '').includes('@') ? String(user.email).slice(0, 2) + '***@' + String(user.email).split('@')[1] : 'email')
-        : (String(user.phone || user.phoneNumber || '').length > 4 ? '***' + String(user.phone || user.phoneNumber).slice(-4) : 'phone'),
-      status: 'Processing', provider: 'pending', createdAt: new Date().toISOString()
+        ? (contact.includes('@') ? contact.slice(0, 2) + '***@' + contact.split('@')[1] : 'email')
+        : (contact.length > 4 ? '***' + contact.slice(-4) : 'phone'),
+      status: 'Processing', provider: 'pending', createdAt
     };
     try {
-      await logs.insertOne(logRow);
+      await db.collection('transactional_message_logs').insertOne(logRow);
     } catch (error: any) {
       if (error?.code === 11000) {
-        results.push({ ok: true, skipped: true, reason: 'This transactional event was already processed for this recipient and channel.' });
+        skipped++;
+        results.push({ ok: true, skipped: true, reason: 'This transactional channel event was already processed.' });
         continue;
       }
       throw error;
     }
+
+    if (!enabled || !ready || !contact) {
+      skipped++;
+      const reason = !enabled ? channel + ' global switch is OFF.' : !ready ? 'Selected gateway is not ready.' : 'Recipient contact is missing.';
+      await db.collection('transactional_message_logs').updateOne(
+        { messageId, userId, channel },
+        { $set: { status: 'Skipped', provider: 'readiness', error: reason, updatedAt: new Date().toISOString() } }
+      );
+      results.push({ ok: false, skipped: true, reason });
+      continue;
+    }
+
     try {
       const delivery = await sendOne(
         user, channel,
         renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
         renderTemplate(event.body, user, vars.message),
-        'transactional-event:' + eventId + ':' + String(vars.eventKey || 'default').slice(0, 120) + ':' + userId + ':' + channel,
+        idempotencyKey,
         event.providers[channel] || 'system'
       );
       const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';
-      await logs.updateOne({ messageId, userId, channel }, { $set: {
-        status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId,
-        error: delivery.error || null, updatedAt: new Date().toISOString()
-      } });
+      if (status === 'Sent') sent++; else if (status === 'Pending') pending++; else failed++;
+      await db.collection('transactional_message_logs').updateOne(
+        { messageId, userId, channel },
+        { $set: { status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId, error: delivery.error || null, updatedAt: new Date().toISOString() } }
+      );
       results.push(delivery);
     } catch (deliveryError: any) {
+      failed++;
       const error = String(deliveryError?.message || 'Transactional event delivery failed.').slice(0, 300);
-      await logs.updateOne({ messageId, userId, channel }, { $set: { status: 'Failed', provider: 'delivery', error, updatedAt: new Date().toISOString() } });
+      await db.collection('transactional_message_logs').updateOne(
+        { messageId, userId, channel },
+        { $set: { status: 'Failed', provider: 'delivery', error, updatedAt: new Date().toISOString() } }
+      );
       results.push({ ok: false, error });
     }
   }
-  return { ok: results.some(item => item.ok), results };
+  const status = failed > 0 ? (sent + pending > 0 ? 'Partially Sent' : 'Failed') : pending > 0 ? (sent > 0 ? 'Partially Sent' : 'Pending') : skipped > 0 ? (sent > 0 ? 'Partially Sent' : 'Skipped') : 'Sent';
+  await jobs.updateOne({ id: messageId }, { $set: {
+    status, sentCount: sent, failedCount: failed, pendingCount: pending,
+    skippedCount: skipped, completedAt: new Date().toISOString()
+  } });
+  return { ok: sent + pending > 0, status, results, messageId };
 }

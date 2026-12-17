@@ -14,6 +14,7 @@ import {
   getPermissionsForRole
 } from '../auth/authManager';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 import { createRegistrationFingerprint, generatePhoneOtp, hashPhoneOtp, hashPhoneVerificationToken, safeEqualHex } from '../services/phoneOtpSecurity';
 
 export const authRouter = Router();
@@ -557,6 +558,16 @@ authRouter.post('/register', async (req, res) => {
       }, 'System - User Registration');
       void (async () => {
         try {
+          const transactionalConfig = await getTransactionalMessageConfig();
+          if (transactionalConfig.masterEnabled === true) {
+            if (transactionalConfig.events?.welcome?.enabled === true) {
+              await sendConfiguredTransactionalEvent(newUser, 'welcome', {
+                message: 'Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.'
+              });
+            }
+            return;
+          }
+          // Backward-compatible legacy welcome delivery remains active while the new transactional master is OFF.
           const flags = await FeatureFlagsRepository.getFlags();
           if (flags.enableEmailAlerts === true && String(newUser.email || '').trim()) {
             await deliverChannelMessageWithDetails(

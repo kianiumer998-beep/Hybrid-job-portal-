@@ -774,6 +774,7 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
               userId: String(applicantId),
               title: 'Application Status Updated',
               message: `Your application for "${jobTitle}" has been updated to ${status}.`,
+                    eventKey: stableEventId,
               type: notifType,
               channel: 'in-app',
               eventId: stableEventId,

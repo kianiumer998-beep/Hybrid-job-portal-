@@ -149,7 +149,7 @@ async function dispatchJob(job: any): Promise<any> {
       const globalEnabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
       const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
       const contact = channel === 'Email' ? String(user.email || '').trim() : String(user.phone || user.phoneNumber || '').trim();
-      const logBase = { messageId: job.id, userId, recipientMasked: channel === 'Email' ? (contact.includes('@') ? contact.slice(0, 2) + '***@' + contact.split('@')[1] : 'email') : (contact.length > 4 ? '***' + contact.slice(-4) : 'phone'), channel, purpose: job.purpose, title: job.title, createdAt: new Date().toISOString() };
+      const logBase = { messageId: job.id, userId, idempotencyKey: 'transactional:' + job.id + ':' + userId + ':' + channel, recipientMasked: channel === 'Email' ? (contact.includes('@') ? contact.slice(0, 2) + '***@' + contact.split('@')[1] : 'email') : (contact.length > 4 ? '***' + contact.slice(-4) : 'phone'), channel, purpose: job.purpose, title: job.title, createdAt: new Date().toISOString() };
       if (!globalEnabled || !ready || !contact) {
         skipped++;
         await writeDeliveryLog({ ...logBase, status: 'Skipped', provider: 'readiness', error: !globalEnabled ? channel + ' global switch is OFF.' : !ready ? 'Selected gateway is not ready.' : 'Recipient contact is missing.' });
@@ -251,7 +251,7 @@ export async function getTransactionalDeliveryReport(messageId: string): Promise
   const smsQueue = db.collection('android_sms_queue');
   for (const item of items) {
     if (item.channel !== 'SMS' || item.messageId !== messageId || item.status === 'Skipped') continue;
-    const queueKey = 'premium:transactional:' + messageId + ':' + String(item.userId) + ':SMS';
+    const queueKey = 'premium:' + String(item.idempotencyKey || ('transactional:' + messageId + ':' + String(item.userId) + ':SMS'));
     const queued = await smsQueue.findOne({ idempotencyKey: queueKey });
     if (!queued) continue;
     const deliveryStatus = String(queued.deliveryStatus || '').toLowerCase();

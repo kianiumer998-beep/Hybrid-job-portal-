@@ -10,6 +10,7 @@ import {
 } from '../db/repositories';
 import { hasActiveSubscriptionFeature, resolveSubscriptionPackage } from './subscriptionEntitlements';
 import { sendConfiguredPremiumAlert, deliverChannelMessageWithDetails } from './communicationDeliveryService';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from './transactionalMessageService';
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
@@ -229,12 +230,23 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
       metadata: { transactionId: tx.id, packageId: pkg.id, balanceAfter: updatedUser.walletBalance, subscriptionExpiresAt: renewedExpiry }
     });
     try {
-      const flags = await FeatureFlagsRepository.getFlags();
-      if (user.emailAlertsEnabled === true && flags.enableEmailAlerts === true && String(user.email || '').trim()) {
-        await deliverChannelMessageWithDetails(user, 'email', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':email');
-      }
-      if (user.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(user.phone || '').trim()) {
-        await deliverChannelMessageWithDetails(user, 'sms', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':sms');
+      const transactionalConfig = await getTransactionalMessageConfig();
+      if (transactionalConfig.masterEnabled === true) {
+        if (transactionalConfig.events?.subscription_renewal?.enabled === true) {
+          await sendConfiguredTransactionalEvent(user, 'subscription_renewal', {
+            subject: 'Subscription Automatically Renewed',
+            message: renewalMessage
+          });
+        }
+      } else {
+        // Preserve the existing paid-alert path until the admin enables the transactional center.
+        const flags = await FeatureFlagsRepository.getFlags();
+        if (user.emailAlertsEnabled === true && flags.enableEmailAlerts === true && String(user.email || '').trim()) {
+          await deliverChannelMessageWithDetails(user, 'email', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':email');
+        }
+        if (user.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(user.phone || '').trim()) {
+          await deliverChannelMessageWithDetails(user, 'sms', 'Subscription Automatically Renewed', renewalMessage, renewalEventId + ':sms');
+        }
       }
     } catch (deliveryError: any) {
       console.warn('[Subscription Lifecycle] Renewal message delivery failed:', deliveryError?.message || deliveryError);

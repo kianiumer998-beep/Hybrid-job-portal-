@@ -875,7 +875,8 @@ authRouter.post('/change-password', requireAuth, async (req: any, res) => {
       const transactionalConfig = await getTransactionalMessageConfig();
       if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.security_alert?.enabled === true) {
         await sendConfiguredTransactionalEvent(updatedUser, 'security_alert', {
-          message: 'Your account password was changed successfully. If you did not make this change, contact portal support immediately.'
+          message: 'Your account password was changed successfully. If you did not make this change, contact portal support immediately.',
+          eventKey: `password-changed:${String(updatedUser.id)}:${String(updatedUser.updatedAt || Date.now())}`
         });
       }
     } catch (securityNoticeError: any) {

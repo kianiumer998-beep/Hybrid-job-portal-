@@ -158,7 +158,17 @@ async function dispatchJob(job: any): Promise<any> {
   const batchUserIds = allUserIds.slice(cursor, cursor + 25);
   let sent = 0, failed = 0, pending = 0, skipped = 0;
 
+  let processedUsers = 0;
+  let pausedByMasterSwitch = false;
   for (const userId of batchUserIds) {
+    // Re-check the master switch between recipients. If an administrator turns it
+    // OFF during a batch, stop before starting another recipient and resume safely
+    // from that recipient on the next scheduler tick.
+    const latestConfig = await getTransactionalMessageConfig();
+    if (latestConfig.masterEnabled !== true) {
+      pausedByMasterSwitch = true;
+      break;
+    }
     const user: any = userMap.get(userId);
     if (!user) {
       const reserved = await reserveDeliveryLog({
@@ -227,10 +237,11 @@ async function dispatchJob(job: any): Promise<any> {
         });
       }
     }
+    processedUsers++;
   }
 
-  const nextCursor = cursor + batchUserIds.length;
-  const complete = nextCursor >= allUserIds.length;
+  const nextCursor = cursor + processedUsers;
+  const complete = !pausedByMasterSwitch && nextCursor >= allUserIds.length;
   const totalSent = Number(job.sentCount || 0) + sent;
   const totalFailed = Number(job.failedCount || 0) + failed;
   const totalPending = Number(job.pendingCount || 0) + pending;
@@ -244,6 +255,7 @@ async function dispatchJob(job: any): Promise<any> {
     status: complete ? finalStatus : 'Scheduled',
     cursor: nextCursor,
     scheduledAt: complete ? job.scheduledAt : new Date(Date.now() + 60_000).toISOString(),
+    ...(pausedByMasterSwitch ? { error: 'Paused: Transactional master switch was turned OFF during dispatch. Remaining selected recipients will resume only if re-enabled.' } : {}),
     sentCount: totalSent, failedCount: totalFailed, pendingCount: totalPending,
     skippedCount: totalSkipped,
     ...(complete ? { completedAt: new Date().toISOString() } : {})

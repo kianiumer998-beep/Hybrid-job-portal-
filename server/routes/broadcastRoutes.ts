@@ -197,7 +197,12 @@ broadcastRouter.post('/transactional/messages', requireAdminPermission('settings
     const result = await createTransactionalMessage(req.body || {}, req.user || {});
     return res.status(201).json({
       success: true,
-      job: result.job,
+      job: {
+        id: result.job.id, title: result.job.title, purpose: result.job.purpose,
+        channels: result.job.channels, status: result.job.status, scheduledAt: result.job.scheduledAt,
+        createdAt: result.job.createdAt, sentCount: result.job.sentCount, failedCount: result.job.failedCount,
+        pendingCount: result.job.pendingCount, skippedCount: result.job.skippedCount
+      },
       result: result.result,
       message: result.result ? 'Transactional message processed.' : 'Transactional message scheduled.'
     });

@@ -291,7 +291,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
     }
     const delivery = await sendOne(
       user, channel,
-      vars.subject || renderTemplate(event.subject, user, vars.message),
+      renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
       renderTemplate(event.body, user, vars.message),
       'transactional-event:' + eventId + ':' + userId + ':' + channel,
       event.providers[channel] || 'system'

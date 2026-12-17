@@ -185,6 +185,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       const result = await api.broadcasts.getTransactionalMessageReport(messageId);
       if (!result?.success) throw new Error(result?.message || 'Report could not be loaded.');
       setTransactionalReport({ messageId, summary: result.summary, items: result.items || [] });
+      const refreshedHistory = await api.broadcasts.getTransactionalMessages(100);
+      if (refreshedHistory?.success) setTransactionalHistory(Array.isArray(refreshedHistory.messages) ? refreshedHistory.messages : []);
     } catch (error: any) { setTransactionalError(error?.message || 'Report could not be loaded.'); }
     finally { setTransactionalBusy(false); }
   };

@@ -991,7 +991,7 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
           const owner = await UserRepository.getByIdAsync(transactionalRecipientUserId);
           if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
             message: `Your job submission "${target?.title || 'Job listing'}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`,
-            eventKey: `job-rejected:${String(id)}:${String(rejected.updatedAt || rejected.rejectedAt || 'rejected')}`
+            eventKey: `job-rejected:${String(id)}:${String(target?.updatedAt || target?.postedAt || 'rejected')}`
           });
         }
       } catch (transactionalError: any) {

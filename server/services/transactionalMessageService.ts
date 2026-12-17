@@ -77,7 +77,8 @@ export async function saveTransactionalMessageConfig(input: any): Promise<any> {
     const raw = input.events[definition.id];
     if (!raw || typeof raw.enabled !== 'boolean' || typeof raw.subject !== 'string' || typeof raw.body !== 'string' ||
         raw.subject.length > 160 || !raw.subject.trim() || raw.body.length > 4000 ||
-        !Array.isArray(raw.channels) || raw.channels.some((c: any) => !['Email', 'WhatsApp', 'SMS'].includes(c))) {
+        !Array.isArray(raw.channels) || raw.channels.some((c: any) => !['Email', 'WhatsApp', 'SMS'].includes(c)) ||
+        (raw.enabled === true && raw.channels.length === 0)) {
       throw new Error('Invalid template settings for ' + definition.label + '.');
     }
     next.events[definition.id] = {
@@ -241,7 +242,7 @@ export async function processDueTransactionalMessages(now = new Date()): Promise
 export async function getTransactionalMessageHistory(limit = 100): Promise<any[]> {
   if (!isMongoConfigured()) throw new Error('Database unavailable.');
   const db = await getMongoDb();
-  return db.collection('transactional_message_jobs').find({}, { projection: { _id: 0, selectedUserIds: 0, messageBody: 0 } }).sort({ createdAt: -1 }).limit(Math.min(200, Math.max(1, limit))).toArray();
+  return db.collection('transactional_message_jobs').find({}, { projection: { _id: 0, selectedUserIds: 0, messageBody: 0, description: 0, eventKey: 0, providers: 0 } }).sort({ createdAt: -1 }).limit(Math.min(200, Math.max(1, limit))).toArray();
 }
 
 export async function getTransactionalDeliveryReport(messageId: string): Promise<any> {

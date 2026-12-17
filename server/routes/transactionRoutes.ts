@@ -2375,7 +2375,8 @@ transactionRouter.patch('/:id/verify', requireAdminPermission('payments.manage')
               if (transactionalConfig.events?.payment_status?.enabled === true) {
                 await sendConfiguredTransactionalEvent(recipient, 'payment_status', {
                   subject: notifTitle,
-                  message: notifMessage
+                  message: notifMessage,
+                  eventKey: verifyEventId
                 });
               }
             } else if (recipient) {

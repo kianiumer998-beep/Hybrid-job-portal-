@@ -50,7 +50,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
@@ -84,7 +84,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const [campaignList, setCampaignList] = useState<BroadcastCampaign[]>(safeCampaigns);
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
-  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
@@ -1345,7 +1345,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             { id: 'subscribers', label: `Plans (${safeSubscribers.length})`, icon: Users },
             { id: 'templates', label: 'Templates', icon: FileText },
             { id: 'bulk', label: 'Bulk Notify', icon: Bell },
-            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }, { id: 'phone-otp', label: 'Phone OTP', icon: ShieldCheck }, { id: 'sms-history', label: 'SMS History', icon: Clock }] : [])
+            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }, { id: 'phone-otp', label: 'Phone OTP', icon: ShieldCheck }, { id: 'communication-consent', label: 'Registration Consent', icon: ShieldCheck }, { id: 'sms-history', label: 'SMS History', icon: Clock }] : [])
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -2644,7 +2644,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </section>
       )}
 
-      {activeTab === 'phone-otp' && (
+      {activeTab === 'communication-consent' && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
           <div>
             <h3 className="text-base font-black text-white">Email &amp; WhatsApp Registration Consent</h3>

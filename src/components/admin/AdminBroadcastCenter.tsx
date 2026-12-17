@@ -50,7 +50,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
@@ -84,7 +84,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const [campaignList, setCampaignList] = useState<BroadcastCampaign[]>(safeCampaigns);
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
-  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
@@ -109,6 +109,85 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState('');
+  const [transactionalConfig, setTransactionalConfig] = useState<any>({ masterEnabled: false, events: {} });
+  const [transactionalEventDefinitions, setTransactionalEventDefinitions] = useState<any[]>([]);
+  const [transactionalHistory, setTransactionalHistory] = useState<any[]>([]);
+  const [transactionalSelectedUsers, setTransactionalSelectedUsers] = useState<string[]>([]);
+  const [transactionalTitle, setTransactionalTitle] = useState('');
+  const [transactionalDescription, setTransactionalDescription] = useState('');
+  const [transactionalPurpose, setTransactionalPurpose] = useState('service');
+  const [transactionalSubject, setTransactionalSubject] = useState('');
+  const [transactionalBody, setTransactionalBody] = useState('');
+  const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
+  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [transactionalSendAt, setTransactionalSendAt] = useState('');
+  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
+  const [transactionalTestChannel, setTransactionalTestChannel] = useState<'Email' | 'WhatsApp' | 'SMS'>('Email');
+  const [transactionalTestProvider, setTransactionalTestProvider] = useState('system');
+  const [transactionalBusy, setTransactionalBusy] = useState(false);
+  const [transactionalNotice, setTransactionalNotice] = useState('');
+  const [transactionalError, setTransactionalError] = useState('');
+  const [transactionalReport, setTransactionalReport] = useState<any>(null);
+  const [transactionalUserSearch, setTransactionalUserSearch] = useState('');
+
+
+  const loadTransactionalCenter = async () => {
+    setTransactionalBusy(true); setTransactionalError('');
+    try {
+      const [settings, history] = await Promise.all([api.broadcasts.getTransactionalSettings(), api.broadcasts.getTransactionalMessages(100)]);
+      if (!settings?.success) throw new Error(settings?.message || 'Transactional settings could not be loaded.');
+      setTransactionalConfig(settings.config || { masterEnabled: false, events: {} });
+      setTransactionalEventDefinitions(Array.isArray(settings.events) ? settings.events : []);
+      if (history?.success) setTransactionalHistory(Array.isArray(history.messages) ? history.messages : []);
+    } catch (error: any) { setTransactionalError(error?.message || 'Transactional Message Center could not be loaded.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const saveTransactionalSettings = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
+    try {
+      const result = await api.broadcasts.updateTransactionalSettings(transactionalConfig);
+      if (!result?.success) throw new Error(result?.message || 'Settings could not be saved.');
+      setTransactionalConfig(result.config || transactionalConfig);
+      setTransactionalNotice('Transactional event templates and master switch saved.');
+    } catch (error: any) { setTransactionalError(error?.message || 'Settings save failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const submitTransactionalMessage = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice(''); setTransactionalReport(null);
+    try {
+      const result = await api.broadcasts.createTransactionalMessage({
+        title: transactionalTitle, description: transactionalDescription, purpose: transactionalPurpose,
+        subject: transactionalSubject || transactionalTitle, messageBody: transactionalBody,
+        channels: transactionalChannels, providers: transactionalProviders, selectedUserIds: transactionalSelectedUsers,
+        ...(transactionalSendAt ? { sendAt: new Date(transactionalSendAt).toISOString() } : {})
+      });
+      if (!result?.success) throw new Error(result?.message || 'Message could not be processed.');
+      setTransactionalNotice(result.message || 'Transactional message request accepted.');
+      setTransactionalTitle(''); setTransactionalDescription(''); setTransactionalSubject(''); setTransactionalBody('');
+      setTransactionalSendAt(''); setTransactionalSelectedUsers([]);
+      const history = await api.broadcasts.getTransactionalMessages(100);
+      if (history?.success) setTransactionalHistory(Array.isArray(history.messages) ? history.messages : []);
+    } catch (error: any) { setTransactionalError(error?.message || 'Transactional message failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const sendTransactionalTest = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
+    try {
+      const result = await api.broadcasts.sendTransactionalTest({ channel: transactionalTestChannel, provider: transactionalTestProvider, message: transactionalTestMessage });
+      if (!result?.success) throw new Error(result?.message || result?.result?.error || 'Test message failed.');
+      setTransactionalNotice(result.message || 'Test message accepted by gateway.');
+    } catch (error: any) { setTransactionalError(error?.message || 'Test message failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const loadTransactionalReport = async (messageId: string) => {
+    setTransactionalBusy(true); setTransactionalError('');
+    try {
+      const result = await api.broadcasts.getTransactionalMessageReport(messageId);
+      if (!result?.success) throw new Error(result?.message || 'Report could not be loaded.');
+      setTransactionalReport({ messageId, summary: result.summary, items: result.items || [] });
+    } catch (error: any) { setTransactionalError(error?.message || 'Report could not be loaded.'); }
+    finally { setTransactionalBusy(false); }
+  };
 
   useEffect(() => {
     if (initialTab) {
@@ -143,6 +222,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   useEffect(() => {
     if (activeTab === 'templates') void loadSavedTemplates();
   }, [activeTab]);
+  useEffect(() => { if (activeTab === 'transactional') void loadTransactionalCenter(); }, [activeTab]);
+
 
   useEffect(() => {
     if (activeTab !== 'schedule') return;
@@ -1339,6 +1420,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <div className="bg-slate-950 border border-slate-800 rounded-lg p-1 flex items-center gap-1 overflow-x-auto scrollbar-none text-[11px]">
           {[
             { id: 'compose', label: 'Compose', icon: Send },
+            { id: 'transactional', label: 'Transactional', icon: ShieldCheck },
             { id: 'history', label: `History (${visibleCampaigns.length})`, icon: Clock },
             { id: 'recipients', label: 'Sent / Failed', icon: Users },
             { id: 'schedule', label: 'Schedule', icon: Clock },
@@ -1388,6 +1470,65 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <span className="truncate font-bold">SMS: {smsEnabled ? 'ON' : 'OFF'}</span>
             <Smartphone className="w-3.5 h-3.5 shrink-0" />
           </div>
+        </div>
+      )}
+
+      {activeTab === 'transactional' && (
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div><h3 className="text-base font-black text-white">Transactional Message Center</h3><p className="mt-1 text-xs text-slate-400">Account, security, service, subscription and payment messages only. Promotional campaigns must use Broadcast Campaigns and respect channel permissions.</p></div>
+              <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white"><input type="checkbox" checked={transactionalConfig.masterEnabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, masterEnabled: e.target.checked }))} />Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}</label>
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {transactionalEventDefinitions.map((event: any) => {
+                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\\n\\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } };
+                return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
+                  <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
+                  <textarea rows={3} maxLength={4000} value={item.body || ''} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, body: e.target.value } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
+                  <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-[11px] text-slate-300"><input type="checkbox" checked={(item.channels || []).includes(ch)} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, channels: e.target.checked ? [...(item.channels || []), ch] : (item.channels || []).filter((x: string) => x !== ch) } } }))} />{ch}</label>)}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={item.providers?.[ch] || 'system'} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, providers: { ...(item.providers || {}), [ch]: e.target.value } } }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+                </div>;
+              })}
+            </div>
+            <button type="button" onClick={saveTransactionalSettings} disabled={transactionalBusy} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Saving…' : 'Save Transactional Settings'}</button>
+          </section>
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">Manual Transactional Message</h3><p className="text-[11px] text-amber-200">Only specifically selected accounts are accepted (maximum 200). Broad audiences and promotional content are blocked. SMS STOP and rate-limit rules remain active.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-[11px] text-slate-400">Title<input value={transactionalTitle} onChange={e => setTransactionalTitle(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+              <label className="text-[11px] text-slate-400">Purpose / Category<select value={transactionalPurpose} onChange={e => setTransactionalPurpose(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white"><option value="account">Account</option><option value="security">Security</option><option value="service">Service / Job</option><option value="subscription">Subscription</option><option value="payment">Payment</option></select></label>
+            </div>
+            <label className="block text-[11px] text-slate-400">Description<input value={transactionalDescription} onChange={e => setTransactionalDescription(e.target.value)} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <label className="block text-[11px] text-slate-400">Subject / Heading<input value={transactionalSubject} onChange={e => setTransactionalSubject(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <label className="block text-[11px] text-slate-400">Editable Message<textarea value={transactionalBody} onChange={e => setTransactionalBody(e.target.value)} maxLength={4000} rows={4} placeholder="Use {{candidate_name}} and {{website_url}} placeholders." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label><input value={transactionalUserSearch} onChange={e => setTransactionalUserSearch(e.target.value)} placeholder="Search name / email" className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-[11px] text-white" /></div>
+              <div className="max-h-48 overflow-y-auto space-y-1">{safeUsers.filter((u: any) => (String(u.name || '') + ' ' + String(u.email || '')).toLowerCase().includes(transactionalUserSearch.toLowerCase())).slice(0,300).map((u: any) => <label key={u.id} className="flex items-center gap-2 rounded p-1.5 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={transactionalSelectedUsers.includes(String(u.id))} onChange={e => setTransactionalSelectedUsers(prev => e.target.checked ? (prev.length < 200 ? [...prev, String(u.id)] : prev) : prev.filter(id => id !== String(u.id)))} /><span className="min-w-0 truncate">{u.name || 'Account'} · {u.email || 'No email'} · {u.role || 'User'}</span></label>)}</div>
+            </div>
+            <label className="block text-[11px] text-slate-400">Send Now or Schedule (Pakistan time)<input type="datetime-local" value={transactionalSendAt} onChange={e => setTransactionalSendAt(e.target.value)} className="mt-1 rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <button type="button" onClick={submitTransactionalMessage} disabled={transactionalBusy || !transactionalTitle.trim() || !transactionalDescription.trim() || !transactionalBody.trim() || !transactionalSelectedUsers.length || !transactionalChannels.length} className="rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Processing…' : transactionalSendAt ? 'Schedule Transactional Message' : 'Send Transactional Message'}</button>
+          </section>
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">Test Gateway Message</h3><p className="text-[11px] text-slate-400">Test is sent only to the signed-in administrator's own registered contact.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+              <button type="button" onClick={sendTransactionalTest} disabled={transactionalBusy || !transactionalTestMessage.trim()} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">Send Test</button>
+            </div>
+            <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
+          </section>
+          {transactionalError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{transactionalError}</p>}
+          {transactionalNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{transactionalNotice}</p>}
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white">Transactional Message History</h3><button type="button" onClick={loadTransactionalCenter} disabled={transactionalBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white">Refresh</button></div>
+            {transactionalBusy && <p className="text-xs text-slate-400">Loading / processing…</p>}
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-[11px]"><thead className="text-slate-500"><tr><th className="p-2">Title</th><th className="p-2">Purpose</th><th className="p-2">Status</th><th className="p-2">Sent</th><th className="p-2">Failed</th><th className="p-2">Pending</th><th className="p-2">Created</th><th className="p-2">Report</th></tr></thead><tbody>{transactionalHistory.map((item: any) => <tr key={item.id} className="border-t border-slate-800 text-slate-300"><td className="p-2">{item.title}</td><td className="p-2">{item.purpose}</td><td className="p-2">{item.status}</td><td className="p-2">{item.sentCount || 0}</td><td className="p-2">{item.failedCount || 0}</td><td className="p-2">{item.pendingCount || 0}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2"><button type="button" onClick={() => loadTransactionalReport(item.id)} className="rounded bg-indigo-500/15 px-2 py-1 text-indigo-200">View</button></td></tr>)}</tbody></table></div>
+            {transactionalReport && <div className="rounded-xl border border-slate-700 bg-slate-950 p-3"><div className="flex justify-between"><b className="text-xs text-white">Delivery Report</b><button type="button" onClick={() => setTransactionalReport(null)} className="text-xs text-slate-400">Close</button></div><div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-300">{Object.entries(transactionalReport.summary || {}).map(([key,value]) => <span key={key}>{key}: {String(value)}</span>)}</div><div className="mt-2 max-h-56 overflow-y-auto space-y-1">{(transactionalReport.items || []).map((row: any, idx: number) => <div key={idx} className="flex flex-wrap justify-between gap-2 border-t border-slate-800 py-1.5 text-[10px] text-slate-400"><span>{row.recipientMasked} · {row.channel} · {row.provider}</span><span>{row.status}{row.error ? ' · ' + row.error : ''}</span></div>)}</div></div>}
+          </section>
         </div>
       )}
 

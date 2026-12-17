@@ -156,6 +156,8 @@ async function dispatchJob(job: any): Promise<any> {
 
 export async function createTransactionalMessage(input: any, actor: any): Promise<any> {
   if (!isMongoConfigured()) throw new Error('Database unavailable.');
+  const operationalConfig = await getTransactionalMessageConfig();
+  if (operationalConfig.masterEnabled !== true) throw new Error('Transactional Message Center master switch is OFF. Enable it before sending or scheduling messages.');
   const title = String(input?.title || '').trim().slice(0, 120);
   const description = String(input?.description || '').trim().slice(0, 1000);
   const purpose = String(input?.purpose || '');
@@ -192,6 +194,8 @@ export async function createTransactionalMessage(input: any, actor: any): Promis
 
 export async function processDueTransactionalMessages(now = new Date()): Promise<number> {
   if (!isMongoConfigured()) return 0;
+  const config = await getTransactionalMessageConfig();
+  if (config.masterEnabled !== true) return 0;
   const db = await getMongoDb();
   const collection = db.collection('transactional_message_jobs');
   const due = await collection.find({ status: 'Scheduled', scheduledAt: { $lte: now.toISOString() } }).sort({ scheduledAt: 1 }).limit(5).toArray();

@@ -166,5 +166,5 @@ export function initBroadcastScheduleWorker(): void {
   if (task) return;
   task = cron.schedule('* * * * *', () => { void processDueBroadcastSchedules(); });
   void processDueBroadcastSchedules();
-  console.log('[Broadcast Scheduler] Automatic campaign dispatcher initialized (every minute).');
+  console.log('[Broadcast Scheduler] Broadcast and transactional message dispatcher initialized (every minute).');
 }

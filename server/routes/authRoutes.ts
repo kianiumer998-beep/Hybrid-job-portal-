@@ -522,6 +522,27 @@ authRouter.post('/register', async (req, res) => {
       }
     }
 
+    if ((communicationConsentPolicy.email.registrationEnabled && emailConsentChoiceProvided) ||
+        (communicationConsentPolicy.whatsapp.registrationEnabled && whatsappConsentChoiceProvided)) {
+      try {
+        const db = await getMongoDb();
+        await db.collection('communication_consent_audit').insertMany([
+          ...(communicationConsentPolicy.email.registrationEnabled && emailConsentChoiceProvided ? [{
+            userId: String(newUser.id), channel: 'email', enabled: emailMarketingConsent, source: 'registration',
+            wording: communicationConsentPolicy.email.consentText, policyVersion: communicationConsentPolicy.email.version,
+            changedAt: new Date().toISOString()
+          }] : []),
+          ...(communicationConsentPolicy.whatsapp.registrationEnabled && whatsappConsentChoiceProvided ? [{
+            userId: String(newUser.id), channel: 'whatsapp', enabled: whatsappMarketingConsent, source: 'registration',
+            wording: communicationConsentPolicy.whatsapp.consentText, policyVersion: communicationConsentPolicy.whatsapp.version,
+            changedAt: new Date().toISOString()
+          }] : [])
+        ]);
+      } catch (consentAuditError: any) {
+        console.warn('[Communication Consent Audit] Registration audit write failed:', consentAuditError?.message || consentAuditError);
+      }
+    }
+
     // Welcome notification and optional channel messages use a stable event ID to prevent duplicates.
     try {
       const welcomeEventId = `welcome-registration:${String(newUser.id)}`;

@@ -797,6 +797,7 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
               if (transactionalConfig.masterEnabled === true) {
                 if (transactionalConfig.events?.job_application_update?.enabled === true) {
                   await sendConfiguredTransactionalEvent(applicant, 'job_application_update', {
+                    eventKey: stableEventId,
                     subject: 'Application Status Updated',
                     message: `Your application for "${jobTitle}" has been updated to ${status}.`
                   });

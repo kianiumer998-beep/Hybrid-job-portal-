@@ -11,6 +11,7 @@ import { PricingRepository } from '../db/repositories/PricingRepository';
 import { isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
 import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlements';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 
 export const applicationRouter = Router();
 
@@ -789,20 +790,29 @@ applicationRouter.patch('/:id/status', requireAuth, async (req, res) => {
                 targetId: req.params.id
               }
             }, 'System - Job Applications');
-            // Optional SMS status alert: requires the applicant's explicit SMS opt-in and the global SMS switch.
+            // Transactional application status messages use event templates when the new center is enabled.
             try {
-              const flags = await FeatureFlagsRepository.getFlags();
-              if (applicant.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(applicant.phone || '').trim()) {
-                await deliverChannelMessageWithDetails(
-                  applicant,
-                  'sms',
-                  'Application Status Updated',
-                  `Your application for "${jobTitle}" has been updated to ${status}.`,
-                  stableEventId + ':sms'
-                );
+              const transactionalConfig = await getTransactionalMessageConfig();
+              if (transactionalConfig.masterEnabled === true) {
+                if (transactionalConfig.events?.job_application_update?.enabled === true) {
+                  await sendConfiguredTransactionalEvent(applicant, 'job_application_update', {
+                    subject: 'Application Status Updated',
+                    message: `Your application for "${jobTitle}" has been updated to ${status}.`
+                  });
+                }
+              } else {
+                // Preserve legacy opt-in SMS delivery until the transactional center is enabled.
+                const flags = await FeatureFlagsRepository.getFlags();
+                if (applicant.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(applicant.phone || '').trim()) {
+                  await deliverChannelMessageWithDetails(
+                    applicant, 'sms', 'Application Status Updated',
+                    `Your application for "${jobTitle}" has been updated to ${status}.`,
+                    stableEventId + ':sms'
+                  );
+                }
               }
             } catch (smsErr: any) {
-              console.warn('[Application Status SMS] Could not queue status alert:', smsErr?.message || smsErr);
+              console.warn('[Application Status Message] Could not queue status alert:', smsErr?.message || smsErr);
             }
           }
         }

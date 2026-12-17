@@ -266,7 +266,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
     const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
     const ready = channel === 'Email' ? readiness.email.ready : channel === 'WhatsApp' ? readiness.whatsapp.ready : readiness.sms.ready;
     if (!enabled || !ready) continue;
-    results.push(await sendOne(user, channel, vars.subject || renderTemplate(event.subject, user, vars.message), renderTemplate(event.body, user, vars.message), 'transactional-event:' + eventId + ':' + String(user?.id || '') + ':' + randomUUID(), event.providers[channel] || 'system'));
+    results.push(await sendOne(user, channel, vars.subject || renderTemplate(event.subject, user, vars.message), renderTemplate(event.body, user, vars.message), 'transactional-event:' + eventId + ':' + String(user?.id || '') + ':' + channel, event.providers[channel] || 'system'));
   }
   return { ok: results.some(item => item.ok), results };
 }

@@ -846,7 +846,8 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
         if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.job_status_update?.enabled === true) {
           const owner = await UserRepository.getByIdAsync(String(approved.submittedByUserId));
           if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
-            message: `Your job listing "${approved.title}" has been approved and is now live on the portal.`
+            message: `Your job listing "${approved.title}" has been approved and is now live on the portal.`,
+            eventKey: `job-approved:${String(approved.id)}:${String(approved.updatedAt || approved.postedAt || 'approved')}`
           });
         }
       } catch (transactionalError: any) {
@@ -989,7 +990,8 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.job_status_update?.enabled === true) {
           const owner = await UserRepository.getByIdAsync(transactionalRecipientUserId);
           if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
-            message: `Your job submission "${target?.title || 'Job listing'}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`
+            message: `Your job submission "${target?.title || 'Job listing'}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`,
+            eventKey: `job-rejected:${String(id)}:${String(rejected.updatedAt || rejected.rejectedAt || 'rejected')}`
           });
         }
       } catch (transactionalError: any) {

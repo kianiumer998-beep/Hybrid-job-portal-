@@ -155,6 +155,10 @@ export const BroadcastRecipientRepository = {
         email: String(decoded.email || ''),
         smsAlertsEnabled: true,
         smsEnabled: true,
+        emailAlertsEnabled: true,
+        emailEnabled: true,
+        whatsappAlertsEnabled: true,
+        whatsappEnabled: true,
         broadcastConsentConfirmed: true,
         customContact: true
       };

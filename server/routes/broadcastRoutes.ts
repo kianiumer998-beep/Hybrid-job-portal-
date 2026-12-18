@@ -277,7 +277,7 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
   }
 
   try {
-    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId } = req.body;
+    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId, providers } = req.body;
 
     // Check authoritative backend feature flags
     const flags = await FeatureFlagsRepository.getFlags();
@@ -326,7 +326,8 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
       messageBody,
       categoryFilter,
       recipientsCount,
-      linkedAdId
+      linkedAdId,
+      providers
     });
 
     res.status(201).json({ success: true, campaign: created });
@@ -604,7 +605,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             ...(row.channel === 'SMS'
               ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const }
               : {}),
-            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {})
+            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {}),
+            ...(campaign.providers?.[row.channel] && campaign.providers[row.channel] !== 'system'
+              ? { providerOverride: row.channel === 'SMS' && campaign.providers[row.channel] === 'android-sim' ? 'disabled' : campaign.providers[row.channel] }
+              : {})
           }
         );
       }

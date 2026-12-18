@@ -95,8 +95,8 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
     whatsappReason = 'Manual mode: dispatch creates WhatsApp links; an admin must open each link on an Android phone and tap Send.';
   } else if (whatsappProvider === 'meta-cloud') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
-    if (!token) whatsappReason = 'Meta Cloud API token missing';
-    else if (!config.whatsappPhoneNumberId) whatsappReason = 'WhatsApp Phone Number ID missing';
+    if (!token) whatsappReason = 'Meta WhatsApp Cloud API access token is missing';
+    else if (!String(config.whatsappPhoneNumberId || '').trim()) whatsappReason = 'Meta WhatsApp Phone Number ID is missing';
     else whatsappReady = true;
   } else if (whatsappProvider === 'twilio') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
@@ -256,7 +256,13 @@ export async function deliverChannelMessageWithDetails(
       // Never send from the server in assisted mode. Return a WhatsApp deep link for a human to review and tap Send on the Android device.
       const digits = rawPhone.replace(/[^0-9]/g, '');
       if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
-      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message).slice(0, 4000));
+      const manualMessage = String(message || '');
+      // WhatsApp text messages support up to 4,096 characters. Never silently
+      // truncate a campaign: a partial prefilled message can be mistaken for the full ad/job.
+      if (manualMessage.length > 4096) {
+        return { ok: false, provider: 'android-assisted', error: 'Manual WhatsApp message exceeds the 4,096-character limit. Shorten the campaign text; no partial message was queued.' };
+      }
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(manualMessage);
       return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
     }
 
@@ -434,7 +440,7 @@ export async function sendProviderTestMessage(channel: DeliveryChannel, recipien
 
 /** Applies the paid subscription quota around a real provider delivery. Failed provider
  * attempts release their reservation; repeated event IDs cannot send twice. */
-export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string): Promise<boolean> {
+export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string, providerOverride?: string): Promise<boolean> {
   const cleanEventId = String(eventId || '').trim();
   if (!user?.id || !cleanEventId) return false;
   const featureId = channel === 'email' ? 'email_alerts' : channel === 'whatsapp' ? 'whatsapp_alerts' : 'sms_alerts';
@@ -453,7 +459,10 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     subject,
     message,
     cleanEventId,
-    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : undefined
+    {
+      ...(channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : {}),
+      ...(providerOverride ? { providerOverride } : {})
+    }
   );
   const delivered = delivery.ok;
   try {

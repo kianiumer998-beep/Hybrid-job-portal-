@@ -89,6 +89,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
+  const [manualWhatsAppSessionRows, setManualWhatsAppSessionRows] = useState<any[]>([]);
+  const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
+  const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
+  const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
+  const [manualWhatsAppAutoNext, setManualWhatsAppAutoNext] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
   const [recipientSummary, setRecipientSummary] = useState<any>(null);
@@ -120,7 +125,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalSubject, setTransactionalSubject] = useState('');
   const [transactionalBody, setTransactionalBody] = useState('');
   const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
-  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' });
   const [transactionalSendAt, setTransactionalSendAt] = useState('');
   const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
   const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
@@ -301,6 +306,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [channel, setChannel] = useState<'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel'>(
     lockedChannel || (multiChannelEnabled ? 'Multi-Channel' : 'SMS')
   );
+  const [campaignProviders, setCampaignProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'android-assisted', SMS: 'system' });
+
   const [selectedMultiChannels, setSelectedMultiChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(() => {
     const defaults: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
     if (featureFlags?.enableEmailAlerts) defaults.push('Email');
@@ -486,14 +493,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
   const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
+  const [autoJobChannels, setAutoJobChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['SMS']);
+  const [autoJobProviders, setAutoJobProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' });
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
+  const [expiryProviders, setExpiryProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' });
+  const [expiryProvidersSaving, setExpiryProvidersSaving] = useState(false);
+  const [expiryProvidersNotice, setExpiryProvidersNotice] = useState('');
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
       setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      const jobSettings = result?.pricing?.smsJobBroadcastSettings || {};
+      setAutoJobChannels(Array.isArray(jobSettings.channels) && jobSettings.channels.length ? jobSettings.channels.filter((item: string) => ['Email', 'WhatsApp', 'SMS'].includes(item)) : ['SMS']);
+      setAutoJobProviders({ Email: jobSettings.providers?.Email || 'system', WhatsApp: jobSettings.providers?.WhatsApp || 'system', SMS: jobSettings.providers?.SMS || 'system' });
       const rules = result?.pricing?.subscriptionReminderSettings || {};
+      setExpiryProviders({ Email: rules.providers?.Email || 'system', WhatsApp: rules.providers?.WhatsApp || 'system', SMS: rules.providers?.SMS || 'system' });
       setExpiryRulesSummary({
         enabled: rules.enabled === true,
         percentTriggers: Array.isArray(rules.percentTriggers) ? rules.percentTriggers : [],
@@ -503,10 +519,22 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       });
     } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
   };
+  const saveExpiryProviders = async () => {
+    setExpiryProvidersSaving(true);
+    setExpiryProvidersNotice('');
+    try {
+      const result = await api.pricing.updateSubscriptionReminderProviders(expiryProviders);
+      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder providers.');
+      setExpiryProviders(result.providers || expiryProviders);
+      setExpiryProvidersNotice('Subscription reminder providers saved.');
+    } catch (error: any) {
+      setExpiryProvidersNotice(error?.message || 'Could not save expiry reminder providers.');
+    } finally { setExpiryProvidersSaving(false); }
+  };
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
     try {
-      const result = await api.pricing.updateSmsJobBroadcastSettings(autoSmsJobBroadcast);
+      const result = await api.pricing.updateSmsJobBroadcastSettings({ autoSendOnNewLiveJob: autoSmsJobBroadcast, channels: autoJobChannels, providers: autoJobProviders });
       if (!result?.success) throw new Error(result?.message || 'Could not save automatic job SMS setting.');
       setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic SMS for new live jobs is ON.' : 'Automatic SMS for new live jobs is OFF.');
     } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
@@ -598,7 +626,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     smtpPort: 587,
     smtpUser: '',
     smtpSenderEmail: '',
-    whatsappProvider: 'meta-cloud',
+    whatsappProvider: 'qr-gateway',
     smsProvider: 'disabled',
     smsFromNumber: '',
     whatsappPhoneNumberId: '',
@@ -618,7 +646,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smtpPort, setSmtpPort] = useState<number>(587);
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
-  const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('qr-gateway');
   const [qrGatewayStatus, setQrGatewayStatus] = useState<any>({ status: 'disconnected' });
   const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
   const [qrGatewayNotice, setQrGatewayNotice] = useState('');
@@ -808,7 +836,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setSmtpPort(res.config.smtpPort || 587);
         setSmtpUser(res.config.smtpUser || '');
         setSmtpSenderEmail(res.config.smtpSenderEmail || '');
-        setWhatsappProvider(res.config.whatsappProvider || 'meta-cloud');
+        setWhatsappProvider(res.config.whatsappProvider || 'qr-gateway');
         setSmsProvider(res.config.smsProvider || 'disabled');
         setSmsFromNumber(res.config.smsFromNumber || '');
         setWhatsappPhoneNumberId(res.config.whatsappPhoneNumberId || '');
@@ -1001,6 +1029,75 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return Array.from(records.values());
   };
 
+  const manualWhatsAppQueuedRows = recipientHistory.filter((item: any) =>
+    item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/')
+  );
+  const currentManualWhatsAppRow = manualWhatsAppSessionRows[manualWhatsAppSessionIndex] || null;
+  const startManualWhatsAppSession = async () => {
+    if (!recipientCampaignId || manualWhatsAppSessionLoading) return;
+    setManualWhatsAppSessionLoading(true);
+    setRecipientHistoryError('');
+    try {
+      const firstPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, 1, 100, 'Queued');
+      if (!firstPage?.success) throw new Error(firstPage?.message || 'Could not load the manual WhatsApp queue.');
+      const allRows = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+      const totalPages = Math.ceil((Number(firstPage.total) || allRows.length) / 100);
+      for (let page = 2; page <= totalPages; page++) {
+        const nextPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, page, 100, 'Queued');
+        if (!nextPage?.success) throw new Error(nextPage?.message || 'Could not load queue page ' + page + '.');
+        allRows.push(...(Array.isArray(nextPage.items) ? nextPage.items : []));
+      }
+      const rows = allRows.filter((item: any) => item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/'));
+      setManualWhatsAppSessionRows(rows);
+      setManualWhatsAppSessionIndex(0);
+      setManualWhatsAppSessionPaused(false);
+      setRecipientHistoryNotice(rows.length
+        ? 'Manual WhatsApp session ready: ' + rows.length + ' recipients loaded across all queue pages. Open each chat, tap Send yourself, then confirm before moving on.'
+        : 'No queued manual WhatsApp recipients are available for this campaign.');
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not prepare the manual WhatsApp session.');
+    } finally {
+      setManualWhatsAppSessionLoading(false);
+    }
+  };
+  const confirmManualWhatsAppSend = async (item: any) => {
+    if (!item || item.status !== 'Queued' || !String(item.providerMessageId || '').startsWith('https://wa.me/')) return;
+    if (!window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    // Reserve the next browser window inside the user gesture so Android/browser popup
+    // protection does not block Auto Next after the confirmation API request completes.
+    const nextChatWindow = manualWhatsAppAutoNext ? window.open('about:blank', '_blank') : null;
+    try {
+      const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
+      if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
+      setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
+        ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      const nextIndex = manualWhatsAppSessionIndex + 1;
+      const nextRow = manualWhatsAppSessionRows[nextIndex] || null;
+      if (nextRow) setManualWhatsAppSessionIndex(nextIndex);
+      if (manualWhatsAppAutoNext && nextRow && nextRow.status === 'Queued' && nextChatWindow) {
+        nextChatWindow.location.href = String(nextRow.providerMessageId || 'about:blank');
+      } else if (nextChatWindow) {
+        nextChatWindow.close();
+      }
+      setRecipientHistoryNotice(manualWhatsAppAutoNext && nextRow && nextChatWindow
+        ? 'Manual Send confirmed. Next WhatsApp chat opened; review it and tap Send yourself.'
+        : (manualWhatsAppAutoNext && nextRow
+          ? 'Manual Send confirmed. Browser blocked the next chat; tap Open Current Chat to continue.'
+          : (data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.')));
+      api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
+        if (summary?.success) setRecipientSummary(summary.summary || null);
+      }).catch(() => {});
+    } catch (error: any) {
+      if (nextChatWindow) nextChatWindow.close();
+      setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+    }
+  };
+  const openCurrentManualWhatsApp = () => {
+    if (!currentManualWhatsAppRow?.providerMessageId || manualWhatsAppSessionPaused) return;
+    window.open(currentManualWhatsAppRow.providerMessageId, '_blank', 'noopener,noreferrer');
+  };
+
   const handlePrepareRecipients = async () => {
     const camp = campaignList.find(c => c.id === recipientCampaignId);
     if (!camp) return;
@@ -1063,7 +1160,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
         ...fields,
         `View job details: ${getPublicJobUrl(job)}`
-      ].join('\\n');
+      ].join('\n');
     });
     const adContent = pickedAds.map((ad: any, index: number) => {
       const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
@@ -1071,11 +1168,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
         ad.bodyText || '',
         `${ad.ctaText || 'View Details'}: ${destination}`
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     });
     const sections = [
-      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
-      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+      pickedJobs.length ? `JOB OPPORTUNITIES\n\n${jobContent.join('\n\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\n\n${adContent.join('\n\n')}` : ''
     ].filter(Boolean);
     const selectionLabel = [
       pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',
@@ -1089,7 +1186,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
         : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
+      `Hello {{candidate_name}},\n\nHere are the latest updates selected for you:\n\n${sections.join('\n\n')}\n\nExplore more on our website: ${getPublicWebsiteUrl()}\nThank you for being part of our community.`
     );
     setFormError(null);
   };
@@ -1105,7 +1202,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
     setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
+      `Hello {{candidate_name}},\n\n${ad.headline || ad.title || 'Featured Announcement'}\n${ad.bodyText || ''}\n\n${ad.ctaText || 'View Details'}: ${destination}\n\nWelcome to our website: ${getPublicWebsiteUrl()}\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -1227,6 +1324,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
 
     setIsSending(true);
+    const manualWhatsAppSelected = campaignProviders.WhatsApp === 'android-assisted' &&
+      (channel === 'WhatsApp' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('WhatsApp')));
+    // Open a blank tab synchronously from the Dispatch button click. It can be
+    // redirected to the first wa.me URL after the server has prepared the queue.
+    let manualWhatsAppPopup: Window | null = dispatchImmediately && manualWhatsAppSelected
+      ? window.open('about:blank', '_blank')
+      : null;
 
     const payload: Partial<BroadcastCampaign> = {
       title: title.trim(),
@@ -1248,7 +1352,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
         ? JSON.stringify(buildStructuredAudienceFilters())
         : 'All Categories',
-      linkedAdId: linkedAdId.trim() || undefined
+      linkedAdId: linkedAdId.trim() || undefined,
+      providers: { ...campaignProviders }
     };
 
     try {
@@ -1284,6 +1389,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
             selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined
           });
+          if (manualWhatsAppSelected) {
+            const firstQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, 1, 100, 'Queued');
+            if (!firstQueuePage?.success) throw new Error(firstQueuePage?.message || 'Manual WhatsApp queue could not be loaded after dispatch.');
+            const allQueuedRows = Array.isArray(firstQueuePage.items) ? [...firstQueuePage.items] : [];
+            const queuePages = Math.ceil((Number(firstQueuePage.total) || allQueuedRows.length) / 100);
+            for (let page = 2; page <= queuePages; page++) {
+              const nextQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, page, 100, 'Queued');
+              if (!nextQueuePage?.success) throw new Error(nextQueuePage?.message || 'Manual WhatsApp queue page ' + page + ' could not be loaded.');
+              allQueuedRows.push(...(Array.isArray(nextQueuePage.items) ? nextQueuePage.items : []));
+            }
+            const queued = allQueuedRows.filter((row: any) =>
+              row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
+            );
+            const firstManualRow = queued[0];
+            setManualWhatsAppSessionRows(queued);
+            setManualWhatsAppSessionIndex(0);
+            setManualWhatsAppSessionPaused(false);
+            if (firstManualRow && manualWhatsAppPopup) {
+              manualWhatsAppPopup.location.href = String(firstManualRow.providerMessageId);
+              manualWhatsAppPopup = null;
+            } else if (firstManualRow) {
+              setRecipientHistoryNotice('Manual WhatsApp queue is ready. Browser blocked automatic opening; tap Open Current Chat to continue.');
+            } else if (manualWhatsAppPopup) {
+              manualWhatsAppPopup.close();
+              manualWhatsAppPopup = null;
+            }
+          }
           setFormSuccess(
             dispatchRes?.message ||
               `Broadcast "${createdCampaign.title}" processed: ${dispatchRes?.sentCount || 0} sent, ${dispatchRes?.failedCount || 0} failed.`
@@ -1304,6 +1436,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setActiveTab('history');
       }
     } catch (err: any) {
+      if (manualWhatsAppPopup) manualWhatsAppPopup.close();
       setFormError(err?.message || 'Unexpected error while saving or dispatching broadcast.');
     } finally {
       setIsSending(false);
@@ -1528,7 +1661,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {transactionalEventDefinitions.map((event: any) => {
-                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\\n\\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } };
+                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\n\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } };
                 return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
                   <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
@@ -1553,8 +1686,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"
                         >
                           <option value="system">Use configured gateway</option>
-                          {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1580,7 +1713,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
             </div>
             <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
@@ -1597,7 +1730,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
-              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
             </div>
             <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
             <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
@@ -1767,14 +1900,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-[11px] font-black text-white">Automatic SMS for Every New Live Job</div>
-                  <p className="text-[10px] text-slate-400">Send every newly approved job to active SMS Alert package holders, without applying saved job preferences.</p>
+                  <div className="text-[11px] font-black text-white">Automatic New Live Job Notifications</div>
+                  <p className="text-[10px] text-slate-400">Choose channels and gateways for newly approved jobs. Only users with the matching active alert entitlement and channel permission are eligible.</p>
                 </div>
-                <input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+                <label className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-200"><input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400" /> ON</label>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-amber-300">Only opted-in, active SMS Alert subscribers are eligible. This does not send to dummy accounts.</span>
-                <button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                  <div key={ch} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1.5">
+                    <label className="flex items-center gap-2 text-[10px] font-bold text-slate-200"><input type="checkbox" checked={autoJobChannels.includes(ch)} onChange={e => setAutoJobChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(item => item !== ch))} /> {ch}</label>
+                    <select value={autoJobProviders[ch]} onChange={e => setAutoJobProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
+                      <option value="system">Use configured gateway</option>
+                      {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud">Official Meta Cloud API</option></>}
+                      {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                    </select>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-amber-300">Manual WhatsApp is not used by automatic schedulers. STOP / unsubscribe and provider safety checks remain active.</span>
+                <button type="button" disabled={autoSmsJobBroadcastSaving || (autoSmsJobBroadcast && autoJobChannels.length === 0)} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
               </div>
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
@@ -1785,8 +1931,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
               </div>
               <p className="text-[10px] leading-relaxed text-slate-300">
-                These settings are read-only here. Change reminder percentages and channel timing in Master Expiry &amp; Usage Rules to avoid duplicate settings.
+                Timing and thresholds stay controlled by Master Expiry &amp; Usage Rules. These provider choices route direct expiry, percentage and quota reminders. If the Transactional Subscription Expiry / Renewal event is enabled, its event-level provider selection takes priority for those event messages.
               </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                  <label key={ch} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-[10px] font-bold text-slate-300">{ch} provider
+                    <select value={expiryProviders[ch]} onChange={e => setExpiryProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
+                      <option value="system">Use configured gateway</option>
+                      {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud">Official Meta Cloud API</option></>}
+                      {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-slate-400">Automatic reminders do not use Manual WhatsApp mode.</span>
+                <button type="button" disabled={expiryProvidersSaving} onClick={saveExpiryProviders} className="rounded-lg bg-amber-400 px-3 py-1.5 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryProvidersSaving ? 'Saving…' : 'Save Reminder Providers'}</button>
+              </div>
+              {expiryProvidersNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryProvidersNotice}</p>}
               <div className="flex flex-wrap gap-1.5">
                 {(['sms', 'whatsapp', 'email'] as const).map((key) => {
                   const item = expiryRulesSummary?.[key];
@@ -1798,8 +1961,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 })}
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nRenew here: {{website_url}}/subscription\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
               </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
@@ -1921,6 +2084,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Government Job Seekers">Govt &amp; BPS Seekers</option>
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
+                <div className="text-[11px] font-black text-cyan-100">Sending Method · Provider</div>
+                <p className="text-[10px] text-slate-400">Choose the gateway for each selected channel. “Use configured gateway” follows Gateway Settings. Official Cloud API remains disabled until separately activated.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(['Email', 'WhatsApp', 'SMS'] as const).filter(ch => channel === 'Multi-Channel' ? selectedMultiChannels.includes(ch) : channel === ch).map(ch => (
+                    <label key={ch} className="text-[10px] font-bold text-slate-300">{ch} method
+                      <select value={campaignProviders[ch]} onChange={e => setCampaignProviders(p => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
+                        <option value="system">Use configured gateway</option>
+                        {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                        {ch === 'WhatsApp' && <><option value="android-assisted">Manual WhatsApp</option><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud">Official Meta Cloud API</option></>}
+                        {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                      </select>
+                    </label>
+                  ))}
                 </div>
               </div>
 
@@ -2312,7 +2492,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={() => setSubscriberSegmentTab('subscription')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'subscription' ? 'bg-indigo-500 text-white' : 'text-slate-400'}`}>Subscription</button>
             <button type="button" onClick={() => setSubscriberSegmentTab('renewal')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'renewal' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'}`}>Expiry &amp; Renewal</button>
           </div>
-          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
+          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(['Active', 'Expiring Soon', 'Pending', 'Expired'] as const).map(status => (
               <div key={status} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
@@ -2352,6 +2532,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 onChange={e => {
                   setRecipientCampaignId(e.target.value);
                   setRecipientPage(1);
+                  setManualWhatsAppSessionRows([]);
+                  setManualWhatsAppSessionIndex(0);
+                  setManualWhatsAppSessionPaused(false);
                 }}
                 className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[220px]"
               >
@@ -2391,6 +2574,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </button>
             </div>
           </div>
+
+          {(manualWhatsAppQueuedRows.length > 0 || manualWhatsAppSessionRows.length > 0 || Number(recipientSummary?.counts?.Queued || 0) > 0) && (
+            <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
+                  <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={manualWhatsAppAutoNext} onChange={(event) => setManualWhatsAppAutoNext(event.target.checked)} />
+                    Auto-open next chat after I confirm Send
+                  </label>
+                  <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                </div>
+              </div>
+              {manualWhatsAppSessionRows.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionRows.length)} of {manualWhatsAppSessionRows.length}</span>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-200 disabled:opacity-40">Open Current Chat</button>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
+                  <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
+                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionRows.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionRows.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
+                </div>
+              )}
+            </section>
+          )}
 
           {recipientHistoryError && <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">{recipientHistoryError}</div>}
           {recipientHistoryNotice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-2.5">{recipientHistoryNotice}</div>}
@@ -2675,11 +2885,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="text-xs font-black text-white">Professional Starter Templates</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\\n\\nHello {{candidate_name}},\\n\\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\\n\\nExplore more opportunities: {{website_url}}' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\\n\\nHello {{candidate_name}},\\n\\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\\n\\nVisit: {{website_url}}' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\\n\\nHello {{candidate_name}},\\n\\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\\n\\nManage your account: {{website_url}}' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe would like to share an important service update. Please review the information and follow any instructions provided.\\n\\nMore information: {{website_url}}' },
-                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe are contacting you with an important update. Please read the message below carefully:\\n\\n[Write your notification here]\\n\\nVisit CareerPak: {{website_url}}' }
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
+                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' }
               ].map((tpl) => (
                 <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
                   <div className="text-[11px] font-bold text-white">{tpl.name}</div>
@@ -2952,8 +3162,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span>MongoDB Encrypted Provider Configuration (AES-256-GCM)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Manage authoritative Email, WhatsApp and independent SMS gateways. All API keys and secrets are encrypted server-side with AES-256-GCM.
+                Configure credentials for multiple providers at the same time. The provider dropdowns in Broadcast Compose, Auto Job Alerts, Subscription Reminders and Transactional Events independently choose the route for each workflow/channel. Global adapters are fallback defaults only. All API keys and secrets are encrypted server-side with AES-256-GCM.
               </p>
+              <p className="text-[10px] text-amber-200">Availability: Manual WhatsApp is for Broadcast Compose only; QR Gateway and Twilio WhatsApp can be selected for automated workflows. Official Meta Cloud API is available after valid Meta credentials are saved and verified. SMTP transport is not implemented yet; use Resend or SendGrid for live Email API delivery.</p>
             </div>
             <button
               type="submit"
@@ -3070,7 +3281,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setEmailProvider(e.target.value as EmailProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="smtp">Custom SMTP Server</option>
+                      <option value="smtp" disabled>Custom SMTP Server · Transport not implemented</option>
                       <option value="sendgrid">SendGrid Web API</option>
                       <option value="resend">Resend API</option>
                     </select>
@@ -3232,13 +3443,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
+                      <option value="meta-cloud">Official Meta Cloud API</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
-                      <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
+                      <option value="android-assisted" disabled>Manual WhatsApp · Use Compose</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'meta-cloud' && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                      Official Meta WhatsApp Cloud API sends through Meta Graph API. Add a permanent access token and Phone Number ID, select this provider, then send a test message. Your Meta WhatsApp Business setup and approved templates may be required for business-initiated messages.
+                    </div>
+                  )}
                   {whatsappProvider === 'android-assisted' && (
                     <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
                       <div className="font-bold text-sky-200">Android Assisted Mode</div>
@@ -3380,7 +3596,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <label className="block font-bold text-slate-300">SMS Provider Adapter<select value={smsProvider} onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')} className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"><option value="disabled">Disabled</option><option value="twilio">Twilio SMS</option></select></label>
               <label className="block font-bold text-slate-300">SMS Sender Number<input type="text" value={smsFromNumber} onChange={(e) => setSmsFromNumber(e.target.value)} placeholder="+92... (Twilio verified sender)" className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono" /></label>
             </div>
-            <p className="text-[10px] text-slate-500">SMS uses the securely stored Twilio Account SID and Auth Token above, but has its own provider switch and sender number. It does not depend on WhatsApp provider selection.</p>
+            <p className="text-[10px] text-slate-500">Android SIM Gateway aur Twilio SMS API dono configure kiye ja sakte hain. Yeh dropdown sirf global default route select karta hai; Broadcast, Auto Job Alerts aur Transactional settings mein har workflow ke liye alag provider choose kiya ja sakta hai. SMS pause, consent, STOP aur rate-limit controls barqarar hain.</p>
           </div>
           <div className="flex justify-end pt-2">
             <button

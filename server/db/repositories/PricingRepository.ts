@@ -207,7 +207,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
-    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false },
+    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false, channels: ['SMS'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -221,7 +221,8 @@ function buildAuthoritativeDefaults(): any {
       smsDaysBefore: 3,
       emailPercentRemaining: [],
       whatsappPercentRemaining: [],
-      smsPercentRemaining: []
+      smsPercentRemaining: [],
+      providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' }
     },
     earlyAccess: {
       enabled: false,
@@ -622,7 +623,15 @@ function deepMergePricing(base: any, incoming: any): any {
     smsJobBroadcastSettings: {
       ...(base.smsJobBroadcastSettings || {}),
       ...(src.smsJobBroadcastSettings || {}),
-      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true
+      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true,
+      channels: Array.isArray(src.smsJobBroadcastSettings?.channels)
+        ? src.smsJobBroadcastSettings.channels.filter((item: unknown) => ['Email', 'WhatsApp', 'SMS'].includes(String(item))).filter((item: string, index: number, list: string[]) => list.indexOf(item) === index)
+        : (Array.isArray(base.smsJobBroadcastSettings?.channels) ? base.smsJobBroadcastSettings.channels : ['SMS']),
+      providers: {
+        Email: ['system', 'resend', 'sendgrid'].includes(String(src.smsJobBroadcastSettings?.providers?.Email)) ? String(src.smsJobBroadcastSettings.providers.Email) : (base.smsJobBroadcastSettings?.providers?.Email || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.smsJobBroadcastSettings?.providers?.WhatsApp)) ? String(src.smsJobBroadcastSettings.providers.WhatsApp) : (base.smsJobBroadcastSettings?.providers?.WhatsApp || 'qr-gateway'),
+        SMS: ['system', 'android-sim', 'twilio'].includes(String(src.smsJobBroadcastSettings?.providers?.SMS)) ? String(src.smsJobBroadcastSettings.providers.SMS) : (base.smsJobBroadcastSettings?.providers?.SMS || 'system')
+      }
     },
     subscriptionReminderSettings: {
       ...(base.subscriptionReminderSettings || {}),
@@ -669,7 +678,12 @@ function deepMergePricing(base: any, incoming: any): any {
           : Number(src.subscriptionReminderSettings?.daysBefore ?? base.subscriptionReminderSettings?.daysBefore ?? 3)),
       emailPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.emailPercentRemaining ?? base.subscriptionReminderSettings?.emailPercentRemaining),
       whatsappPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.whatsappPercentRemaining ?? base.subscriptionReminderSettings?.whatsappPercentRemaining),
-      smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining)
+      smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining),
+      providers: {
+        Email: ['system', 'resend', 'sendgrid'].includes(String(src.subscriptionReminderSettings?.providers?.Email)) ? String(src.subscriptionReminderSettings.providers.Email) : (base.subscriptionReminderSettings?.providers?.Email || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.subscriptionReminderSettings?.providers?.WhatsApp)) ? String(src.subscriptionReminderSettings.providers.WhatsApp) : (base.subscriptionReminderSettings?.providers?.WhatsApp || 'qr-gateway'),
+        SMS: ['system', 'android-sim', 'twilio'].includes(String(src.subscriptionReminderSettings?.providers?.SMS)) ? String(src.subscriptionReminderSettings.providers.SMS) : (base.subscriptionReminderSettings?.providers?.SMS || 'system')
+      }
     },
     adPricingConfig: {
       ...(base.adPricingConfig || {}),
@@ -1551,6 +1565,19 @@ export class PricingRepository {
       for (const daysField of ['inAppDaysBefore', 'emailDaysBefore', 'whatsappDaysBefore', 'smsDaysBefore'] as const) {
         if (reminder[daysField] !== undefined && (!Number.isInteger(Number(reminder[daysField])) || Number(reminder[daysField]) < 1 || Number(reminder[daysField]) > 30)) {
           throw new Error(`subscriptionReminderSettings.${daysField} must be a whole number between 1 and 30.`);
+        }
+      }
+      if (reminder.providers !== undefined) {
+        if (!reminder.providers || typeof reminder.providers !== 'object' || Array.isArray(reminder.providers)) throw new Error('subscriptionReminderSettings.providers must be an object.');
+        const allowed: Record<string, string[]> = {
+          Email: ['system', 'resend', 'sendgrid'],
+          WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'],
+          SMS: ['system', 'android-sim', 'twilio']
+        };
+        for (const channel of ['Email', 'WhatsApp', 'SMS']) {
+          if (reminder.providers[channel] !== undefined && !allowed[channel].includes(String(reminder.providers[channel]))) {
+            throw new Error(`subscriptionReminderSettings.providers.${channel} is not supported.`);
+          }
         }
       }
     }

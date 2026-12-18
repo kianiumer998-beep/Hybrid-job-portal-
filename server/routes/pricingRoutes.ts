@@ -227,6 +227,33 @@ pricingRouter.put('/expiry-percent-reminders', requireAdminPermission('settings.
   }
 });
 
+pricingRouter.put('/subscription-reminder-providers', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const current = await PricingRepository.get();
+    const rawProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : {};
+    const providerOptions: Record<string, string[]> = {
+      Email: ['system', 'resend', 'sendgrid'],
+      WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'],
+      SMS: ['system', 'android-sim', 'twilio']
+    };
+    const providers: Record<string, string> = {};
+    for (const channel of ['Email', 'WhatsApp', 'SMS']) {
+      const selected = String(rawProviders[channel] ?? current.subscriptionReminderSettings?.providers?.[channel] ?? 'system');
+      if (!providerOptions[channel].includes(selected)) return res.status(400).json({ success: false, message: `Unsupported ${channel} provider for subscription reminders.` });
+      providers[channel] = selected;
+    }
+    const updated = await PricingRepository.update({
+      subscriptionReminderSettings: {
+        ...(current.subscriptionReminderSettings || {}),
+        providers
+      }
+    });
+    return res.json({ success: true, providers: updated.subscriptionReminderSettings?.providers });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not update subscription reminder providers.' });
+  }
+});
+
 pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const current = await PricingRepository.get();

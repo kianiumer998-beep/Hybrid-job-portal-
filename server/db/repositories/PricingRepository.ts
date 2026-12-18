@@ -207,7 +207,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
-    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false, channels: ['SMS'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } },
+    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false, channels: ['SMS'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -222,7 +222,7 @@ function buildAuthoritativeDefaults(): any {
       emailPercentRemaining: [],
       whatsappPercentRemaining: [],
       smsPercentRemaining: [],
-      providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' }
+      providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' }
     },
     earlyAccess: {
       enabled: false,
@@ -629,7 +629,7 @@ function deepMergePricing(base: any, incoming: any): any {
         : (Array.isArray(base.smsJobBroadcastSettings?.channels) ? base.smsJobBroadcastSettings.channels : ['SMS']),
       providers: {
         Email: ['system', 'resend', 'sendgrid'].includes(String(src.smsJobBroadcastSettings?.providers?.Email)) ? String(src.smsJobBroadcastSettings.providers.Email) : (base.smsJobBroadcastSettings?.providers?.Email || 'system'),
-        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.smsJobBroadcastSettings?.providers?.WhatsApp)) ? String(src.smsJobBroadcastSettings.providers.WhatsApp) : (base.smsJobBroadcastSettings?.providers?.WhatsApp || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.smsJobBroadcastSettings?.providers?.WhatsApp)) ? String(src.smsJobBroadcastSettings.providers.WhatsApp) : (base.smsJobBroadcastSettings?.providers?.WhatsApp || 'qr-gateway'),
         SMS: ['system', 'android-sim', 'twilio'].includes(String(src.smsJobBroadcastSettings?.providers?.SMS)) ? String(src.smsJobBroadcastSettings.providers.SMS) : (base.smsJobBroadcastSettings?.providers?.SMS || 'system')
       }
     },
@@ -681,7 +681,7 @@ function deepMergePricing(base: any, incoming: any): any {
       smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining),
       providers: {
         Email: ['system', 'resend', 'sendgrid'].includes(String(src.subscriptionReminderSettings?.providers?.Email)) ? String(src.subscriptionReminderSettings.providers.Email) : (base.subscriptionReminderSettings?.providers?.Email || 'system'),
-        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.subscriptionReminderSettings?.providers?.WhatsApp)) ? String(src.subscriptionReminderSettings.providers.WhatsApp) : (base.subscriptionReminderSettings?.providers?.WhatsApp || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.subscriptionReminderSettings?.providers?.WhatsApp)) ? String(src.subscriptionReminderSettings.providers.WhatsApp) : (base.subscriptionReminderSettings?.providers?.WhatsApp || 'qr-gateway'),
         SMS: ['system', 'android-sim', 'twilio'].includes(String(src.subscriptionReminderSettings?.providers?.SMS)) ? String(src.subscriptionReminderSettings.providers.SMS) : (base.subscriptionReminderSettings?.providers?.SMS || 'system')
       }
     },

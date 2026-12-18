@@ -124,7 +124,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalSubject, setTransactionalSubject] = useState('');
   const [transactionalBody, setTransactionalBody] = useState('');
   const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
-  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'android-assisted', SMS: 'system' });
   const [transactionalSendAt, setTransactionalSendAt] = useState('');
   const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
   const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
@@ -305,7 +305,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [channel, setChannel] = useState<'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel'>(
     lockedChannel || (multiChannelEnabled ? 'Multi-Channel' : 'SMS')
   );
-  const [campaignProviders, setCampaignProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [campaignProviders, setCampaignProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' });
 
   const [selectedMultiChannels, setSelectedMultiChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(() => {
     const defaults: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
@@ -493,7 +493,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoJobChannels, setAutoJobChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['SMS']);
-  const [autoJobProviders, setAutoJobProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [autoJobProviders, setAutoJobProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' });
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
@@ -625,7 +625,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     smtpPort: 587,
     smtpUser: '',
     smtpSenderEmail: '',
-    whatsappProvider: 'meta-cloud',
+    whatsappProvider: 'qr-gateway',
     smsProvider: 'disabled',
     smsFromNumber: '',
     whatsappPhoneNumberId: '',
@@ -645,7 +645,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smtpPort, setSmtpPort] = useState<number>(587);
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
-  const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('qr-gateway');
   const [qrGatewayStatus, setQrGatewayStatus] = useState<any>({ status: 'disconnected' });
   const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
   const [qrGatewayNotice, setQrGatewayNotice] = useState('');
@@ -835,7 +835,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setSmtpPort(res.config.smtpPort || 587);
         setSmtpUser(res.config.smtpUser || '');
         setSmtpSenderEmail(res.config.smtpSenderEmail || '');
-        setWhatsappProvider(res.config.whatsappProvider || 'meta-cloud');
+        setWhatsappProvider(res.config.whatsappProvider || 'qr-gateway');
         setSmsProvider(res.config.smsProvider || 'disabled');
         setSmsFromNumber(res.config.smsFromNumber || '');
         setWhatsappPhoneNumberId(res.config.whatsappPhoneNumberId || '');
@@ -1636,7 +1636,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         >
                           <option value="system">Use configured gateway</option>
                           {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1662,7 +1662,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
             </div>
             <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>

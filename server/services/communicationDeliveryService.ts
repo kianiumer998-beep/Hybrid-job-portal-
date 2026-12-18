@@ -94,10 +94,9 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
     whatsappReady = true;
     whatsappReason = 'Manual mode: dispatch creates WhatsApp links; an admin must open each link on an Android phone and tap Send.';
   } else if (whatsappProvider === 'meta-cloud') {
-    const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
-    if (!token) whatsappReason = 'Meta Cloud API token missing';
-    else if (!config.whatsappPhoneNumberId) whatsappReason = 'WhatsApp Phone Number ID missing';
-    else whatsappReady = true;
+    // Deliberately kept future-ready but disabled until the owner completes the official Meta onboarding/configuration.
+    whatsappReady = false;
+    whatsappReason = 'Official Meta Cloud API activation is deferred. Complete Meta onboarding and explicitly enable this provider in a later release.';
   } else if (whatsappProvider === 'twilio') {
     const token = await CommunicationProviderRepository.getDecryptedSecret('twilioAuthToken');
     if (!config.twilioAccountSid) whatsappReason = 'Twilio Account SID missing';
@@ -261,6 +260,12 @@ export async function deliverChannelMessageWithDetails(
     }
 
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
+      // Never send through the official API until the separately approved Meta onboarding/activation work is completed.
+      return {
+        ok: false,
+        provider: 'meta-cloud',
+        error: 'Official WhatsApp Cloud API is reserved for future activation and is currently disabled. Use Manual WhatsApp or the connected QR Gateway.'
+      };
       const token = await CommunicationProviderRepository.getDecryptedSecret('whatsappCloudApiToken');
       if (!token || !config.whatsappPhoneNumberId) {
         return {

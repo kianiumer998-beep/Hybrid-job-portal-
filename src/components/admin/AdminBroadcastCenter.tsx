@@ -1687,7 +1687,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         >
                           <option value="system">Use configured gateway</option>
                           {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Use Compose</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1912,7 +1912,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <select value={autoJobProviders[ch]} onChange={e => setAutoJobProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
                       <option value="system">Use configured gateway</option>
                       {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option></>}
                       {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
                     </select>
                   </div>
@@ -1939,7 +1939,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <select value={expiryProviders[ch]} onChange={e => setExpiryProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
                       <option value="system">Use configured gateway</option>
                       {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option></>}
                       {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
                     </select>
                   </label>
@@ -3162,8 +3162,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span>MongoDB Encrypted Provider Configuration (AES-256-GCM)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Manage authoritative Email, WhatsApp and independent SMS gateways. All API keys and secrets are encrypted server-side with AES-256-GCM.
+                Configure credentials for multiple providers at the same time. The provider dropdowns in Broadcast Compose, Auto Job Alerts, Subscription Reminders and Transactional Events independently choose the route for each workflow/channel. Global adapters are fallback defaults only. All API keys and secrets are encrypted server-side with AES-256-GCM.
               </p>
+              <p className="text-[10px] text-amber-200">Availability: Manual WhatsApp is for Broadcast Compose only; QR Gateway and Twilio WhatsApp can be selected for automated workflows. Official Meta Cloud API remains disabled in this release. SMTP transport is not implemented yet; use Resend or SendGrid for live Email API delivery.</p>
             </div>
             <button
               type="submit"

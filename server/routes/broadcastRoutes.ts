@@ -6,7 +6,7 @@ import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from '../services/smsConsentPolicy';
-import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
+import { allowsBroadcastRecipientConsentOverride, matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
@@ -577,9 +577,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       );
 
       let result;
-      const explicitlySelectedIds = [...(audienceFilters.selectedUserIds || []), ...(audienceFilters.selectedSubscriberIds || [])];
-      const rowIsExplicitlySelected = hasExplicitSelection && explicitlySelectedIds.includes(String(row.subscriberId || '').toLowerCase());
-      const consentOverrideAllowed = rowIsExplicitlySelected && audienceFilters.recipientPolicies?.[row.channel] === 'all_selected';
+      const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, row.channel, row.subscriberId);
       if (!person) {
         result = {
           ok: false,

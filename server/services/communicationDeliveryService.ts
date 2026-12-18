@@ -260,8 +260,9 @@ export async function deliverChannelMessageWithDetails(
     }
 
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
-      // Never send through the official API until the separately approved Meta onboarding/activation work is completed.
-      return {
+      // Enable only in a future release after explicit Meta onboarding and owner approval.
+      const officialCloudApiEnabled = process.env.WHATSAPP_META_CLOUD_ENABLED === 'true';
+      if (!officialCloudApiEnabled) return {
         ok: false,
         provider: 'meta-cloud',
         error: 'Official WhatsApp Cloud API is reserved for future activation and is currently disabled. Use Manual WhatsApp or the connected QR Gateway.'

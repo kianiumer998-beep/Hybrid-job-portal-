@@ -1074,8 +1074,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       ].filter(Boolean).join('\n');
     });
     const sections = [
-      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
-      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+      pickedJobs.length ? `JOB OPPORTUNITIES\n\n${jobContent.join('\n\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\n\n${adContent.join('\n\n')}` : ''
     ].filter(Boolean);
     const selectionLabel = [
       pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',

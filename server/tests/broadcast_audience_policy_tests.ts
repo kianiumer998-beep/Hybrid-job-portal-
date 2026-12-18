@@ -14,3 +14,15 @@ assert.equal(matchesBroadcastAudienceFilters({
 assert.equal(matchesBroadcastAudienceFilters({ city: 'Karachi', province: 'Sindh', country: 'Pakistan' }, filters), false);
 assert.deepEqual(parseBroadcastAudienceFilters('legacy free text'), {});
 console.log('Broadcast audience policy tests passed (3 assertions).');
+const selectedOverride = parseBroadcastAudienceFilters(JSON.stringify({
+  selectedUserIds: ['user-123'],
+  recipientPolicies: { SMS: 'all_selected', Email: 'consented_only', WhatsApp: 'all_selected' }
+}));
+assert.deepEqual(selectedOverride.recipientPolicies, {
+  SMS: 'all_selected', Email: 'consented_only', WhatsApp: 'all_selected'
+});
+assert.deepEqual(selectedOverride.selectedUserIds, ['user-123']);
+const legacySmsOverride = parseBroadcastAudienceFilters(JSON.stringify({ smsRecipientPolicy: 'all_selected' }));
+assert.equal(legacySmsOverride.recipientPolicies?.SMS, 'all_selected');
+console.log('All Selected recipient policy parsing tests passed (3 additional assertions).');
+

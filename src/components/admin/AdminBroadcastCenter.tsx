@@ -89,6 +89,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
+  const [manualWhatsAppSessionRows, setManualWhatsAppSessionRows] = useState<any[]>([]);
+  const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
+  const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
+  const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
   const [recipientSummary, setRecipientSummary] = useState<any>(null);
@@ -1001,6 +1005,60 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return Array.from(records.values());
   };
 
+  const manualWhatsAppQueuedRows = recipientHistory.filter((item: any) =>
+    item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/')
+  );
+  const currentManualWhatsAppRow = manualWhatsAppSessionRows[manualWhatsAppSessionIndex] || null;
+  const startManualWhatsAppSession = async () => {
+    if (!recipientCampaignId || manualWhatsAppSessionLoading) return;
+    setManualWhatsAppSessionLoading(true);
+    setRecipientHistoryError('');
+    try {
+      const firstPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, 1, 100, 'Queued');
+      if (!firstPage?.success) throw new Error(firstPage?.message || 'Could not load the manual WhatsApp queue.');
+      const allRows = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+      const totalPages = Math.ceil((Number(firstPage.total) || allRows.length) / 100);
+      for (let page = 2; page <= totalPages; page++) {
+        const nextPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, page, 100, 'Queued');
+        if (!nextPage?.success) throw new Error(nextPage?.message || 'Could not load queue page ' + page + '.');
+        allRows.push(...(Array.isArray(nextPage.items) ? nextPage.items : []));
+      }
+      const rows = allRows.filter((item: any) => item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/'));
+      setManualWhatsAppSessionRows(rows);
+      setManualWhatsAppSessionIndex(0);
+      setManualWhatsAppSessionPaused(false);
+      setRecipientHistoryNotice(rows.length
+        ? 'Manual WhatsApp session ready: ' + rows.length + ' recipients loaded across all queue pages. Open each chat, tap Send yourself, then confirm before moving on.'
+        : 'No queued manual WhatsApp recipients are available for this campaign.');
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not prepare the manual WhatsApp session.');
+    } finally {
+      setManualWhatsAppSessionLoading(false);
+    }
+  };
+  const confirmManualWhatsAppSend = async (item: any) => {
+    if (!item || item.status !== 'Queued' || !String(item.providerMessageId || '').startsWith('https://wa.me/')) return;
+    if (!window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    try {
+      const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
+      if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
+      setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
+        ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionRows.length - 1)));
+      setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
+      api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
+        if (summary?.success) setRecipientSummary(summary.summary || null);
+      }).catch(() => {});
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+    }
+  };
+  const openCurrentManualWhatsApp = () => {
+    if (!currentManualWhatsAppRow?.providerMessageId || manualWhatsAppSessionPaused) return;
+    window.open(currentManualWhatsAppRow.providerMessageId, '_blank', 'noopener,noreferrer');
+  };
+
   const handlePrepareRecipients = async () => {
     const camp = campaignList.find(c => c.id === recipientCampaignId);
     if (!camp) return;
@@ -1554,7 +1612,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         >
                           <option value="system">Use configured gateway</option>
                           {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1580,7 +1638,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
             </div>
             <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
@@ -1597,7 +1655,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
-              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
             </div>
             <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
             <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
@@ -2352,6 +2410,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 onChange={e => {
                   setRecipientCampaignId(e.target.value);
                   setRecipientPage(1);
+                  setManualWhatsAppSessionRows([]);
+                  setManualWhatsAppSessionIndex(0);
+                  setManualWhatsAppSessionPaused(false);
                 }}
                 className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[220px]"
               >
@@ -2391,6 +2452,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </button>
             </div>
           </div>
+
+          {(manualWhatsAppQueuedRows.length > 0 || manualWhatsAppSessionRows.length > 0 || Number(recipientSummary?.counts?.Queued || 0) > 0) && (
+            <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
+                  <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
+                </div>
+                <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+              </div>
+              {manualWhatsAppSessionRows.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionRows.length)} of {manualWhatsAppSessionRows.length}</span>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-200 disabled:opacity-40">Open Current Chat</button>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
+                  <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
+                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionRows.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionRows.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
+                </div>
+              )}
+            </section>
+          )}
 
           {recipientHistoryError && <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">{recipientHistoryError}</div>}
           {recipientHistoryNotice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-2.5">{recipientHistoryNotice}</div>}
@@ -3232,13 +3314,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
+                      <option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'meta-cloud' && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                      Official Meta Cloud API is reserved for a later onboarding phase. It is intentionally disabled in this release; no Meta credentials or activation are required now. Use Manual WhatsApp or the QR Gateway for current delivery.
+                    </div>
+                  )}
                   {whatsappProvider === 'android-assisted' && (
                     <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
                       <div className="font-bold text-sky-200">Android Assisted Mode</div>

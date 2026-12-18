@@ -377,18 +377,23 @@ export async function getTransactionalDeliveryReport(messageId: string): Promise
   return { summary, items };
 }
 
-export async function sendTransactionalTest(user: any, channel: TransactionalChannel, provider: string, message: string): Promise<any> {
+export async function sendTransactionalTest(channel: TransactionalChannel, provider: string, recipient: string, message: string): Promise<any> {
   if (!['Email', 'WhatsApp', 'SMS'].includes(channel)) throw new Error('Invalid test channel.');
   const cleanMessage = String(message || '').trim().slice(0, 1000);
+  const cleanRecipient = String(recipient || '').trim();
   if (!cleanMessage) throw new Error('Test message is required.');
+  if (!cleanRecipient) throw new Error(channel === 'Email' ? 'Enter a test email address.' : 'Enter a test phone number.');
+  if (channel === 'Email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanRecipient)) throw new Error('Enter a valid test email address.');
+  if (channel !== 'Email' && cleanRecipient.replace(/[^0-9]/g, '').length < 7) throw new Error('Enter a valid test phone number with country code.');
   const flags = await FeatureFlagsRepository.getFlags();
   const enabled = channel === 'Email' ? flags.enableEmailAlerts === true : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true;
   if (!enabled) throw new Error(channel + ' global communication switch is OFF.');
   cleanProvider(channel, provider);
-  return sendOne(user, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
+  const testUser = channel === 'Email' ? { email: cleanRecipient } : { phone: cleanRecipient };
+  return sendOne(testUser, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
 }
 
-export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string; allowedChannels?: TransactionalChannel[] }): Promise<any> {
+export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string; allowedChannels?: TransactionalChannel[]; quotaFeatureId?: 'email_alerts' | 'whatsapp_alerts' | 'sms_alerts' }): Promise<any> {
   const config = await getTransactionalMessageConfig();
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
@@ -460,7 +465,29 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
       continue;
     }
 
+    let quotaReservation: { ok: boolean; reason: string; month: string } | null = null;
+    let quotaRepository: any = null;
+    const quotaEventId = vars.quotaFeatureId ? 'transactional-expiry:' + userId + ':' + eventKey + ':' + channel : '';
     try {
+      if (vars.quotaFeatureId) {
+        const module = await import('../db/repositories/SubscriptionUsageRepository');
+        quotaRepository = module.SubscriptionUsageRepository;
+        quotaReservation = await quotaRepository.reserveMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
+        if (!quotaReservation.ok) {
+          const reason = quotaReservation.reason === 'quota_exhausted'
+            ? 'Subscription message quota is exhausted.'
+            : quotaReservation.reason === 'already_processed'
+              ? 'This subscription reminder was already counted or processed.'
+              : 'Subscription message entitlement is unavailable.';
+          skipped++;
+          await db.collection('transactional_message_logs').updateOne(
+            { messageId, userId, channel },
+            { $set: { status: 'Skipped', provider: 'subscription-quota', error: reason, updatedAt: new Date().toISOString() } }
+          );
+          results.push({ ok: false, skipped: true, reason });
+          continue;
+        }
+      }
       const delivery = await sendOne(
         user, channel,
         renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
@@ -468,14 +495,29 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
         idempotencyKey,
         event.providers[channel] || 'system'
       );
-      const status = delivery.queued ? 'Pending' : delivery.ok ? 'Sent' : 'Failed';
+      const accepted = delivery.ok === true;
+      const status = delivery.queued ? 'Pending' : accepted ? 'Sent' : 'Failed';
       if (status === 'Sent') sent++; else if (status === 'Pending') pending++; else failed++;
       await db.collection('transactional_message_logs').updateOne(
         { messageId, userId, channel },
         { $set: { status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId, error: delivery.error || null, updatedAt: new Date().toISOString() } }
       );
+      if (quotaRepository && quotaReservation?.ok) {
+        await quotaRepository.logMessageDelivery({
+          eventId: quotaEventId, userId, featureId: vars.quotaFeatureId,
+          channel: channel.toLowerCase(), provider: String(delivery.provider || 'disabled'),
+          status: delivery.queued ? 'QUEUED' : accepted ? 'SENT' : 'FAILED'
+        });
+        if (accepted) await quotaRepository.completeMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
+        else await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId, quotaEventId, quotaReservation.month);
+      }
       results.push(delivery);
     } catch (deliveryError: any) {
+      if (quotaRepository && quotaReservation?.ok) {
+        await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId!, quotaEventId, quotaReservation.month).catch((quotaError: any) => {
+          console.error('[Transactional Message Center] Could not release expiry quota reservation:', quotaError?.message || quotaError);
+        });
+      }
       failed++;
       const error = String(deliveryError?.message || 'Transactional event delivery failed.').slice(0, 300);
       await db.collection('transactional_message_logs').updateOne(

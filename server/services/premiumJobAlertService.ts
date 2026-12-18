@@ -141,7 +141,9 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
     UserRepository.getAllAsync().catch((error: any) => { console.error('[All Job Alerts] Could not load portal accounts:', error?.message || error); return []; }),
     channels.sms && channelFlags.enableSmsAlerts === true ? SubscriberRepository.getAllSubscribers().catch((error: any) => { console.error('[All Job Alerts] Could not load SMS package subscribers:', error?.message || error); return []; }) : Promise.resolve([])
   ]);
-  const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
+  while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
+  const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = ['New job is now live on Hybrid Job Portal.', 'Job: ' + String(job.title || 'New Job'), 'Company: ' + String(job.company || 'Not specified'), 'Location: ' + String(job.city || job.location || 'Pakistan'), 'Apply / details: ' + jobUrl].join('\\n');
   let eligible = 0, queuedOrSent = 0, failed = 0;
   const processedPhoneKeys = new Set<string>();

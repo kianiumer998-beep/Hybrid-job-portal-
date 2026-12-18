@@ -89,6 +89,19 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
 
   const cleanLinkedAdId = typeof payload.linkedAdId === 'string' ? payload.linkedAdId.trim().slice(0, 160) : '';
 
+  const rawProviders = payload.providers && typeof payload.providers === 'object' && !Array.isArray(payload.providers) ? payload.providers : {};
+  const providerOptions: Record<string, string[]> = {
+    Email: ['system', 'resend', 'sendgrid'],
+    WhatsApp: ['system', 'qr-gateway', 'twilio', 'android-assisted', 'meta-cloud'],
+    SMS: ['system', 'android-sim', 'twilio']
+  };
+  const cleanProviders: Record<string, string> = {};
+  for (const channel of ['Email', 'WhatsApp', 'SMS']) {
+    const selected = String(rawProviders[channel] || 'system');
+    if (!providerOptions[channel].includes(selected)) return { valid: false, error: `Unsupported ${channel} provider selection.` };
+    cleanProviders[channel] = selected;
+  }
+
   // 7. Recipients Count
   let cleanRecipientsCount = 0;
   if (typeof payload.recipientsCount === 'number' && Number.isFinite(payload.recipientsCount) && payload.recipientsCount >= 0) {
@@ -103,6 +116,7 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
       targetAudience: payload.targetAudience as BroadcastAudience,
       subject: rawSubject,
       messageBody: cleanMessageBody,
+      providers: cleanProviders,
       categoryFilter: cleanCategoryFilter,
       linkedAdId: cleanLinkedAdId || undefined,
       recipientsCount: cleanRecipientsCount

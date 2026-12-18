@@ -2135,15 +2135,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                             <div className="text-[10px] font-semibold text-slate-200">{item}</div>
                             <label className="flex items-start gap-2 text-[10px] text-slate-300">
                               <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'consented_only'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'consented_only' }))} className="mt-0.5" />
-                              <span><strong>Only Recipients with {item} Permission</strong><br />Only contacts with an explicit channel opt-in are prepared.</span>
+                              <span><strong>Only Selected Recipients with {item} Permission</strong><br />Only explicitly selected contacts whose {item} permission is ON are prepared.</span>
                             </label>
                             <label className="flex items-start gap-2 text-[10px] text-slate-300">
                               <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'all_selected'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'all_selected' }))} className="mt-0.5" />
-                              <span><strong>All Selected Recipients</strong><br />Sends to explicitly selected accounts even when this channel preference is OFF. STOP / unsubscribe suppressions and gateway safety checks remain active.</span>
+                              <span><strong>All Selected Recipients — Admin Override</strong><br />Sends to every explicitly selected account even when this channel permission is OFF. STOP / unsubscribe suppressions and gateway safety checks remain active.</span>
                             </label>
                           </div>
                         ))}
-                      <p className="text-[9px] text-amber-300">All Selected overrides only the account's Email / WhatsApp / SMS preference for explicitly selected accounts. STOP / unsubscribe suppressions and provider safety controls are never bypassed.</p>
+                      <p className="text-[9px] text-amber-300">These two choices apply separately to each selected channel. All Selected includes every account you explicitly selected; it does not add unselected users. STOP / unsubscribe suppressions and provider safety controls are never bypassed.</p>
                     </div>
                   )}
                   <div className="border-t border-slate-800 pt-2 space-y-2">

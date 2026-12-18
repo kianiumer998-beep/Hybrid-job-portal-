@@ -93,6 +93,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
   const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
   const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
+  const [manualWhatsAppAutoNext, setManualWhatsAppAutoNext] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
   const [recipientSummary, setRecipientSummary] = useState<any>(null);
@@ -1062,18 +1063,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const confirmManualWhatsAppSend = async (item: any) => {
     if (!item || item.status !== 'Queued' || !String(item.providerMessageId || '').startsWith('https://wa.me/')) return;
     if (!window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    // Reserve the next browser window inside the user gesture so Android/browser popup
+    // protection does not block Auto Next after the confirmation API request completes.
+    const nextChatWindow = manualWhatsAppAutoNext ? window.open('about:blank', '_blank') : null;
     try {
       const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
       if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
       setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
-      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionRows.length - 1)));
-      setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
+      const nextIndex = manualWhatsAppSessionIndex + 1;
+      const nextRow = manualWhatsAppSessionRows[nextIndex] || null;
+      if (nextRow) setManualWhatsAppSessionIndex(nextIndex);
+      if (manualWhatsAppAutoNext && nextRow && nextRow.status === 'Queued' && nextChatWindow) {
+        nextChatWindow.location.href = String(nextRow.providerMessageId || 'about:blank');
+      } else if (nextChatWindow) {
+        nextChatWindow.close();
+      }
+      setRecipientHistoryNotice(manualWhatsAppAutoNext && nextRow && nextChatWindow
+        ? 'Manual Send confirmed. Next WhatsApp chat opened; review it and tap Send yourself.'
+        : (manualWhatsAppAutoNext && nextRow
+          ? 'Manual Send confirmed. Browser blocked the next chat; tap Open Current Chat to continue.'
+          : (data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.')));
       api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
         if (summary?.success) setRecipientSummary(summary.summary || null);
       }).catch(() => {});
     } catch (error: any) {
+      if (nextChatWindow) nextChatWindow.close();
       setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
     }
   };
@@ -1144,7 +1160,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
         ...fields,
         `View job details: ${getPublicJobUrl(job)}`
-      ].join('\\n');
+      ].join('\n');
     });
     const adContent = pickedAds.map((ad: any, index: number) => {
       const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
@@ -1152,11 +1168,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
         ad.bodyText || '',
         `${ad.ctaText || 'View Details'}: ${destination}`
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     });
     const sections = [
-      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
-      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+      pickedJobs.length ? `JOB OPPORTUNITIES\n\n${jobContent.join('\n\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\n\n${adContent.join('\n\n')}` : ''
     ].filter(Boolean);
     const selectionLabel = [
       pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',
@@ -1170,7 +1186,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
         : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
+      `Hello {{candidate_name}},\n\nHere are the latest updates selected for you:\n\n${sections.join('\n\n')}\n\nExplore more on our website: ${getPublicWebsiteUrl()}\nThank you for being part of our community.`
     );
     setFormError(null);
   };
@@ -1186,7 +1202,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
     setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
+      `Hello {{candidate_name}},\n\n${ad.headline || ad.title || 'Featured Announcement'}\n${ad.bodyText || ''}\n\n${ad.ctaText || 'View Details'}: ${destination}\n\nWelcome to our website: ${getPublicWebsiteUrl()}\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -1308,6 +1324,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
 
     setIsSending(true);
+    const manualWhatsAppSelected = campaignProviders.WhatsApp === 'android-assisted' &&
+      (channel === 'WhatsApp' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('WhatsApp')));
+    // Open a blank tab synchronously from the Dispatch button click. It can be
+    // redirected to the first wa.me URL after the server has prepared the queue.
+    let manualWhatsAppPopup: Window | null = dispatchImmediately && manualWhatsAppSelected
+      ? window.open('about:blank', '_blank')
+      : null;
 
     const payload: Partial<BroadcastCampaign> = {
       title: title.trim(),
@@ -1366,6 +1389,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
             selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined
           });
+          if (manualWhatsAppSelected) {
+            const firstQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, 1, 100, 'Queued');
+            if (!firstQueuePage?.success) throw new Error(firstQueuePage?.message || 'Manual WhatsApp queue could not be loaded after dispatch.');
+            const allQueuedRows = Array.isArray(firstQueuePage.items) ? [...firstQueuePage.items] : [];
+            const queuePages = Math.ceil((Number(firstQueuePage.total) || allQueuedRows.length) / 100);
+            for (let page = 2; page <= queuePages; page++) {
+              const nextQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, page, 100, 'Queued');
+              if (!nextQueuePage?.success) throw new Error(nextQueuePage?.message || 'Manual WhatsApp queue page ' + page + ' could not be loaded.');
+              allQueuedRows.push(...(Array.isArray(nextQueuePage.items) ? nextQueuePage.items : []));
+            }
+            const queued = allQueuedRows.filter((row: any) =>
+              row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
+            );
+            const firstManualRow = queued[0];
+            setManualWhatsAppSessionRows(queued);
+            setManualWhatsAppSessionIndex(0);
+            setManualWhatsAppSessionPaused(false);
+            if (firstManualRow && manualWhatsAppPopup) {
+              manualWhatsAppPopup.location.href = String(firstManualRow.providerMessageId);
+              manualWhatsAppPopup = null;
+            } else if (firstManualRow) {
+              setRecipientHistoryNotice('Manual WhatsApp queue is ready. Browser blocked automatic opening; tap Open Current Chat to continue.');
+            } else if (manualWhatsAppPopup) {
+              manualWhatsAppPopup.close();
+              manualWhatsAppPopup = null;
+            }
+          }
           setFormSuccess(
             dispatchRes?.message ||
               `Broadcast "${createdCampaign.title}" processed: ${dispatchRes?.sentCount || 0} sent, ${dispatchRes?.failedCount || 0} failed.`
@@ -1386,6 +1436,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setActiveTab('history');
       }
     } catch (err: any) {
+      if (manualWhatsAppPopup) manualWhatsAppPopup.close();
       setFormError(err?.message || 'Unexpected error while saving or dispatching broadcast.');
     } finally {
       setIsSending(false);
@@ -1610,7 +1661,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {transactionalEventDefinitions.map((event: any) => {
-                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\\n\\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } };
+                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\n\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } };
                 return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
                   <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
@@ -1910,8 +1961,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 })}
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nRenew here: {{website_url}}/subscription\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
               </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
@@ -2441,7 +2492,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={() => setSubscriberSegmentTab('subscription')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'subscription' ? 'bg-indigo-500 text-white' : 'text-slate-400'}`}>Subscription</button>
             <button type="button" onClick={() => setSubscriberSegmentTab('renewal')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'renewal' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'}`}>Expiry &amp; Renewal</button>
           </div>
-          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
+          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(['Active', 'Expiring Soon', 'Pending', 'Expired'] as const).map(status => (
               <div key={status} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
@@ -2531,7 +2582,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
                   <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
                 </div>
-                <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={manualWhatsAppAutoNext} onChange={(event) => setManualWhatsAppAutoNext(event.target.checked)} />
+                    Auto-open next chat after I confirm Send
+                  </label>
+                  <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                </div>
               </div>
               {manualWhatsAppSessionRows.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -2828,11 +2885,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="text-xs font-black text-white">Professional Starter Templates</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\\n\\nHello {{candidate_name}},\\n\\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\\n\\nExplore more opportunities: {{website_url}}' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\\n\\nHello {{candidate_name}},\\n\\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\\n\\nVisit: {{website_url}}' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\\n\\nHello {{candidate_name}},\\n\\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\\n\\nManage your account: {{website_url}}' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe would like to share an important service update. Please review the information and follow any instructions provided.\\n\\nMore information: {{website_url}}' },
-                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe are contacting you with an important update. Please read the message below carefully:\\n\\n[Write your notification here]\\n\\nVisit CareerPak: {{website_url}}' }
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
+                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' }
               ].map((tpl) => (
                 <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
                   <div className="text-[11px] font-bold text-white">{tpl.name}</div>

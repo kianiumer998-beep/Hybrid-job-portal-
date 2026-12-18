@@ -258,7 +258,7 @@ export async function deliverChannelMessageWithDetails(
       if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
       // Use the Android WhatsApp app scheme so the queued action opens the installed app directly.
       // Do not truncate the manually reviewed message: all selected jobs/details must be preserved.
-      const composeUrl = 'whatsapp://send?phone=' + digits + '&text=' + encodeURIComponent(String(message));
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message));
       return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
     }
 

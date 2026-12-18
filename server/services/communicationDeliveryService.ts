@@ -440,7 +440,7 @@ export async function sendProviderTestMessage(channel: DeliveryChannel, recipien
 
 /** Applies the paid subscription quota around a real provider delivery. Failed provider
  * attempts release their reservation; repeated event IDs cannot send twice. */
-export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string): Promise<boolean> {
+export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string, providerOverride?: string): Promise<boolean> {
   const cleanEventId = String(eventId || '').trim();
   if (!user?.id || !cleanEventId) return false;
   const featureId = channel === 'email' ? 'email_alerts' : channel === 'whatsapp' ? 'whatsapp_alerts' : 'sms_alerts';
@@ -459,7 +459,10 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     subject,
     message,
     cleanEventId,
-    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : undefined
+    {
+      ...(channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : {}),
+      ...(providerOverride ? { providerOverride } : {})
+    }
   );
   const delivered = delivery.ok;
   try {

@@ -503,13 +503,21 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
         { $set: { status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId, error: delivery.error || null, updatedAt: new Date().toISOString() } }
       );
       if (quotaRepository && quotaReservation?.ok) {
-        await quotaRepository.logMessageDelivery({
-          eventId: quotaEventId, userId, featureId: vars.quotaFeatureId,
-          channel: channel.toLowerCase(), provider: String(delivery.provider || 'disabled'),
-          status: delivery.queued ? 'QUEUED' : accepted ? 'SENT' : 'FAILED'
-        });
-        if (accepted) await quotaRepository.completeMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
-        else await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId, quotaEventId, quotaReservation.month);
+        try {
+          await quotaRepository.logMessageDelivery({
+            eventId: quotaEventId, userId, featureId: vars.quotaFeatureId,
+            channel: channel.toLowerCase(), provider: String(delivery.provider || 'disabled'),
+            status: delivery.queued ? 'QUEUED' : accepted ? 'SENT' : 'FAILED'
+          });
+        } catch (logError: any) {
+          console.error('[Transactional Message Center] Could not persist expiry quota delivery log:', logError?.message || logError);
+        }
+        if (accepted) {
+          const completed = await quotaRepository.completeMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
+          if (!completed) console.error('[Transactional Message Center] Accepted expiry reminder needs quota reconciliation:', quotaEventId);
+        } else {
+          await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId, quotaEventId, quotaReservation.month);
+        }
       }
       results.push(delivery);
     } catch (deliveryError: any) {

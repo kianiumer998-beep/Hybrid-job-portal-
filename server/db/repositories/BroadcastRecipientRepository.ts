@@ -153,8 +153,14 @@ export const BroadcastRecipientRepository = {
         name: String(row.recipientName || 'Manual recipient'),
         phone: String(decoded.phone || ''),
         email: String(decoded.email || ''),
+        // Manual-contact confirmation explicitly covers the channels selected for this campaign.
+        // Keep the resolved contact consistent with each channel's dispatch-time consent gate.
         smsAlertsEnabled: true,
         smsEnabled: true,
+        emailAlertsEnabled: true,
+        emailEnabled: true,
+        whatsappAlertsEnabled: true,
+        whatsappEnabled: true,
         broadcastConsentConfirmed: true,
         customContact: true
       };

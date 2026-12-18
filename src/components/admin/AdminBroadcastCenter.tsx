@@ -2563,7 +2563,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           {item.status}
                         </span>
                       </td>
-                      <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
+                      <td className="py-1.5 pr-2 max-w-[280px] whitespace-normal break-words align-top text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
                         {(item.status === 'Queued' || item.status === 'Sent') && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
                           <div className="flex flex-col items-start gap-1">
                             <a href={item.providerMessageId} target="_self" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>

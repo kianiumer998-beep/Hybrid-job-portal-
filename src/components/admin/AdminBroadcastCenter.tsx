@@ -1208,6 +1208,39 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
   };
 
+  const findNextQueuedWhatsApp = async (excludeSubscriberId?: string) => {
+    const isNext = (row: any) =>
+      row?.subscriberId !== excludeSubscriberId &&
+      row?.channel === 'WhatsApp' && row?.status === 'Queued' &&
+      (row?.providerMessageId?.startsWith('https://wa.me/') || row?.providerMessageId?.startsWith('whatsapp://send?'));
+
+    const visibleNext = recipientHistory.find(isNext);
+    if (visibleNext) return visibleNext;
+
+    // Search every recipient page so Auto/Next does not stop at the first 100 rows.
+    const pageCount = Math.ceil(Math.max(recipientTotal, 0) / 100);
+    for (let page = 1; page <= pageCount; page++) {
+      const result: any = await api.broadcasts.getRecipientHistory(recipientCampaignId, page, 100, 'ALL');
+      if (!result?.success || !Array.isArray(result.items)) continue;
+      const next = result.items.find(isNext);
+      if (next) return next;
+    }
+    return null;
+  };
+
+  const openNextQueuedWhatsApp = async (excludeSubscriberId?: string) => {
+    try {
+      const next = await findNextQueuedWhatsApp(excludeSubscriberId);
+      if (next?.providerMessageId) {
+        window.location.assign(next.providerMessageId);
+      } else {
+        setRecipientHistoryNotice('No more queued WhatsApp contacts are available for this campaign.');
+      }
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not find the next WhatsApp contact.');
+    }
+  };
+
   const submitCampaign = async (dispatchImmediately: boolean) => {
     setFormError(null);
     setFormSuccess(null);
@@ -2460,19 +2493,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <button type="button" aria-pressed={whatsappOpenMode === 'auto'} onClick={() => setWhatsappOpenMode('auto')}
                   className={`px-2 py-1 rounded text-[10px] font-bold ${whatsappOpenMode === 'auto' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>Auto</button>
               </div>
-              {(() => {
-                const nextWhatsApp = recipientHistory.find((item: any) =>
-                  item.channel === 'WhatsApp' && item.status === 'Queued' &&
-                  (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?'))
-                );
-                return <button
-                  type="button"
-                  disabled={!nextWhatsApp}
-                  onClick={() => { if (nextWhatsApp?.providerMessageId) window.location.assign(nextWhatsApp.providerMessageId); }}
-                  className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                  title={whatsappOpenMode === 'auto' ? 'Auto mode opens the next queued chat after confirmation. You can also open it now.' : 'Manual mode: open the next queued chat when you are ready.'}
-                >{whatsappOpenMode === 'auto' ? 'Open Next (Auto Ready)' : 'Next WhatsApp'}</button>;
-              })()}
+              <button
+                type="button"
+                disabled={!recipientCampaignId || recipientTotal === 0}
+                onClick={() => { void openNextQueuedWhatsApp(); }}
+                className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                title={whatsappOpenMode === 'auto' ? 'Auto mode opens the next queued chat after confirmation. You can also open it now.' : 'Manual mode: open the next queued chat when you are ready.'}
+              >{whatsappOpenMode === 'auto' ? 'Open Next (Auto Ready)' : 'Next WhatsApp'}</button>
               <button
                 type="button"
                 disabled={!recipientCampaignId || dispatchBusyId === recipientCampaignId}
@@ -2591,16 +2618,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                   setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
                                   api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
                                   if (whatsappOpenMode === 'auto') {
-                                    const nextWhatsApp = recipientHistory.find((row: any) =>
-                                      row.subscriberId !== item.subscriberId &&
-                                      row.channel === 'WhatsApp' && row.status === 'Queued' &&
-                                      (row.providerMessageId?.startsWith('https://wa.me/') || row.providerMessageId?.startsWith('whatsapp://send?'))
-                                    );
-                                    if (nextWhatsApp?.providerMessageId) {
-                                      window.setTimeout(() => window.location.assign(nextWhatsApp.providerMessageId), 250);
-                                    } else {
-                                      setRecipientHistoryNotice('Manual Send confirmed. No more queued WhatsApp contacts are available on this report page.');
-                                    }
+                                    window.setTimeout(() => { void openNextQueuedWhatsApp(item.subscriberId); }, 250);
                                   }
                                 } catch (error: any) {
                                   setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');

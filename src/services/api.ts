@@ -580,6 +580,11 @@ export const api = {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
+    async updateSubscriptionReminderProviders(providers: Record<string, string>) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/subscription-reminder-providers`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ providers })
+      });
+    },
     async updateSmsJobBroadcastSettings(settings: boolean | { autoSendOnNewLiveJob: boolean; channels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: Record<string, string> }) {
       const payload = typeof settings === 'boolean' ? { autoSendOnNewLiveJob: settings } : settings;
       return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {

@@ -486,13 +486,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
   const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
+  const [autoJobChannels, setAutoJobChannels] = useState({ sms: true, email: false, whatsapp: false });
+  const [autoJobProviders, setAutoJobProviders] = useState({ sms: 'disabled', email: 'smtp', whatsapp: 'meta-cloud' });
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
-      setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      const broadcastSettings = result?.pricing?.smsJobBroadcastSettings || {};
+      setAutoSmsJobBroadcast(broadcastSettings.autoSendOnNewLiveJob === true);
+      setAutoJobChannels(broadcastSettings.channels && typeof broadcastSettings.channels === 'object'
+        ? { sms: broadcastSettings.channels.sms === true, email: broadcastSettings.channels.email === true, whatsapp: broadcastSettings.channels.whatsapp === true }
+        : { sms: broadcastSettings.autoSendOnNewLiveJob === true, email: false, whatsapp: false });
+      setAutoJobProviders({ sms: broadcastSettings.providers?.sms || 'disabled', email: broadcastSettings.providers?.email || 'smtp', whatsapp: broadcastSettings.providers?.whatsapp || 'meta-cloud' });
       const rules = result?.pricing?.subscriptionReminderSettings || {};
       setExpiryRulesSummary({
         enabled: rules.enabled === true,
@@ -506,9 +513,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
     try {
-      const result = await api.pricing.updateSmsJobBroadcastSettings(autoSmsJobBroadcast);
-      if (!result?.success) throw new Error(result?.message || 'Could not save automatic job SMS setting.');
-      setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic SMS for new live jobs is ON.' : 'Automatic SMS for new live jobs is OFF.');
+      const channels = autoSmsJobBroadcast ? autoJobChannels : { sms: false, email: false, whatsapp: false };
+      const result = await api.pricing.updateSmsJobBroadcastSettings({ autoSendOnNewLiveJob: autoSmsJobBroadcast, channels, providers: autoJobProviders });
+      if (!result?.success) throw new Error(result?.message || 'Could not save automatic job broadcast settings.');
+      setAutoJobChannels(result.smsJobBroadcastSettings?.channels || channels);
+      setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic new-live-job broadcast settings saved.' : 'Automatic new-live-job broadcast is OFF.');
     } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
     finally { setAutoSmsJobBroadcastSaving(false); }
   };
@@ -1764,18 +1773,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             )}
 
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-black text-white">Automatic SMS for Every New Live Job</div>
-                  <p className="text-[10px] text-slate-400">Send every newly approved job to active SMS Alert package holders, without applying saved job preferences.</p>
-                </div>
-                <input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+                <div><div className="text-[11px] font-black text-white">Automatic Broadcast for New Live Jobs</div><p className="text-[10px] text-slate-400">Send newly approved jobs through selected channels to eligible, opted-in active package holders.</p></div>
+                <input aria-label="Enable automatic new job broadcast" type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-amber-300">Only opted-in, active SMS Alert subscribers are eligible. This does not send to dummy accounts.</span>
-                <button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['sms', 'email', 'whatsapp'] as const).map(key => <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 p-2 text-[10px] text-slate-200"><input type="checkbox" disabled={!autoSmsJobBroadcast} checked={autoJobChannels[key]} onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-emerald-400" />{key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp'}</label>)}
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="text-[9px] text-slate-400">SMS Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.sms} value={autoJobProviders.sms} onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="disabled">Android SIM Gateway (default)</option><option value="twilio">Twilio</option></select></label>
+                <label className="text-[9px] text-slate-400">Email Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.email} value={autoJobProviders.email} onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="smtp">SMTP</option><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></select></label>
+                <label className="text-[9px] text-slate-400">WhatsApp Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.whatsapp} value={autoJobProviders.whatsapp} onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">QR Gateway</option><option value="android-assisted">Android Assisted (manual handoff)</option></select></label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-amber-300">Consent, active package entitlement, gateway readiness and duplicate protection remain enforced. Android Assisted requires user action.</span><button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button></div>
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
 

@@ -9,8 +9,21 @@ import {
   UserRepository
 } from '../db/repositories';
 import { hasActiveSubscriptionFeature, resolveSubscriptionPackage } from './subscriptionEntitlements';
-import { sendConfiguredPremiumAlert, deliverChannelMessageWithDetails } from './communicationDeliveryService';
+import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from './transactionalMessageService';
+
+// Admin-operated reminders are informational system messages, not customer package usage.
+// Deliver directly through the configured gateway without reserving or consuming user quota.
+async function sendAdminReminder(user: any, channel: 'email' | 'whatsapp' | 'sms', subject: string, message: string, eventId: string): Promise<boolean> {
+  try {
+    const delivery = await deliverChannelMessageWithDetails(user, channel, subject, message, eventId, { sensitiveMessage: false });
+    return delivery.ok === true;
+  } catch (error: any) {
+    console.error('[Subscription Reminder] Admin reminder delivery failed:', error?.message || error);
+    return false;
+  }
+}
+
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
@@ -336,21 +349,21 @@ async function deliverToUserChannels(params: {
 
   if (channels.email && channelFlags?.enableEmailAlerts === true && String(user.email || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts'));
-    if (allowed && await sendConfiguredPremiumAlert(user, 'email', title, message, `${eventId}:email`)) {
+    if (allowed && await sendAdminReminder(user, 'email', title, message, `${eventId}:email`)) {
       result.email += 1;
     }
   }
 
   if (channels.whatsapp && channelFlags?.enableWhatsAppAlerts === true && String(user.whatsappNumber || user.phone || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts'));
-    if (allowed && await sendConfiguredPremiumAlert(user, 'whatsapp', title, message, `${eventId}:whatsapp`)) {
+    if (allowed && await sendAdminReminder(user, 'whatsapp', title, message, `${eventId}:whatsapp`)) {
       result.whatsapp += 1;
     }
   }
 
   if (channels.sms && channelFlags?.enableSmsAlerts === true && String(user.phone || user.whatsappNumber || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts'));
-    if (allowed && await sendConfiguredPremiumAlert(user, 'sms', title, message, `${eventId}:sms`)) {
+    if (allowed && await sendAdminReminder(user, 'sms', title, message, `${eventId}:sms`)) {
       result.sms += 1;
     }
   }
@@ -856,7 +869,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${emailDays}:Email`, allowedChannels: ['Email'] });
                 } else {
-                  await sendConfiguredPremiumAlert(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
+                  await sendAdminReminder(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
                 }
                 notified += 1;
               }
@@ -872,7 +885,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${whatsappDays}:WhatsApp`, allowedChannels: ['WhatsApp'] });
                 } else {
-                  await sendConfiguredPremiumAlert(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
+                  await sendAdminReminder(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
                 }
                 notified += 1;
               }
@@ -888,7 +901,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${smsDays}:SMS`, allowedChannels: ['SMS'] });
                 } else {
-                  await sendConfiguredPremiumAlert(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
+                  await sendAdminReminder(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
                 }
                 notified += 1;
               }
@@ -921,7 +934,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                     expiry_date: expiryKey.slice(0, 10),
                     remaining_quota: 'N/A'
                   });
-                  const sent = await sendConfiguredPremiumAlert(
+                  const sent = await sendAdminReminder(
                     user,
                     item.channel,
                     percentageCopy.subject,
@@ -969,7 +982,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 expiry_date: String(user.subscriptionExpiresAt || '').slice(0, 10)
               });
               const eventId = `quota-usage-reminder:${String(user.id)}:${tokenKey}`;
-              const sent = await sendConfiguredPremiumAlert(user, channel.channel, quotaCopy.subject, quotaCopy.message, eventId);
+              const sent = await sendAdminReminder(user, channel.channel, quotaCopy.subject, quotaCopy.message, eventId);
               if (sent) {
                 quotaTokens[tokenKey] = new Date().toISOString();
                 quotaTokensChanged = true;
@@ -1011,7 +1024,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                     package_name: `Ad campaign credits (${credit.placement}, ${credit.durationHours}h)`, usage_percent: credit.consumedPercent,
                     remaining_quota: credit.remaining, days_remaining: '', expiry_date: String(user.subscriptionEntitlements?.campaign_credits?.expiresAt || '').slice(0, 10)
                   });
-                  const sent = await sendConfiguredPremiumAlert(user, item.channel, creditCopy.subject, creditCopy.message, `campaign-credit-reminder:${String(user.id)}:${tokenKey}`);
+                  const sent = await sendAdminReminder(user, item.channel, creditCopy.subject, creditCopy.message, `campaign-credit-reminder:${String(user.id)}:${tokenKey}`);
                   if (sent) {
                     quotaTokens[tokenKey] = new Date().toISOString();
                     quotaTokensChanged = true;

@@ -301,6 +301,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [channel, setChannel] = useState<'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel'>(
     lockedChannel || (multiChannelEnabled ? 'Multi-Channel' : 'SMS')
   );
+  const [composeProviders, setComposeProviders] = useState<{ email: string; whatsapp: string; sms: string }>({ email: 'configured', whatsapp: 'configured', sms: 'configured' });
   const [selectedMultiChannels, setSelectedMultiChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(() => {
     const defaults: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
     if (featureFlags?.enableEmailAlerts) defaults.push('Email');
@@ -1291,7 +1292,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setCampaignList((prev) => [createdCampaign!, ...prev.filter((c) => c.id !== createdCampaign!.id)]);
         if (dispatchImmediately) {
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
-            selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined
+            selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined,
+            providers: {
+              ...(channel === 'Email' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('Email')) ? { email: composeProviders.email } : {}),
+              ...(channel === 'WhatsApp' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('WhatsApp')) ? { whatsapp: composeProviders.whatsapp } : {}),
+              ...(channel === 'SMS' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('SMS')) ? { sms: composeProviders.sms } : {})
+            }
           });
           setFormSuccess(
             dispatchRes?.message ||
@@ -1462,7 +1468,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <div className="bg-slate-950 border border-slate-800 rounded-lg p-1 flex items-center gap-1 overflow-x-auto scrollbar-none text-[11px]">
           {[
             { id: 'compose', label: 'Compose', icon: Send },
-            { id: 'transactional', label: 'Transactional', icon: ShieldCheck },
+            { id: 'transactional', label: 'Transactional Messages', icon: ShieldCheck },
             { id: 'history', label: `History (${visibleCampaigns.length})`, icon: Clock },
             { id: 'recipients', label: 'Sent / Failed', icon: Users },
             { id: 'schedule', label: 'Schedule', icon: Clock },
@@ -2136,6 +2142,26 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                     <div className="flex gap-1"><button type="button" onClick={() => setSelectedMultiChannels([...(emailEnabled ? ['Email' as const] : []), ...(whatsappEnabled ? ['WhatsApp' as const] : []), ...(smsEnabled ? ['SMS' as const] : [])])} disabled={!multiChannelEnabled} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-indigo-200 disabled:opacity-30">Select all active</button><button type="button" onClick={() => setSelectedMultiChannels([])} className="rounded bg-slate-800 px-2 py-1 text-[9px] font-bold text-slate-300">Clear</button></div>
                   </div>
+                </div>
+              )}
+
+              {(channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' || (channel === 'Multi-Channel' && selectedMultiChannels.length > 0)) && (
+                <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-sky-200">Manual Dispatch Gateway Selection</div>
+                  <p className="text-[9px] text-slate-400">Choose the provider for each selected channel. “Use configured gateway” keeps the saved global provider.</p>
+                  {(channel === 'Multi-Channel' ? selectedMultiChannels : [channel]).filter((item): item is 'Email' | 'WhatsApp' | 'SMS' => ['Email','WhatsApp','SMS'].includes(item)).map((item) => {
+                    const key = item.toLowerCase() as 'email' | 'whatsapp' | 'sms';
+                    const options = key === 'email'
+                      ? [['configured','Use configured gateway'],['smtp','SMTP'],['resend','Resend'],['sendgrid','SendGrid']]
+                      : key === 'whatsapp'
+                        ? [['configured','Use configured gateway'],['meta-cloud','Meta Cloud'],['twilio','Twilio'],['qr-gateway','QR Gateway'],['android-assisted','Android Assisted']]
+                        : [['configured','Use configured gateway'],['disabled','Android SIM Gateway'],['twilio','Twilio SMS']];
+                    return <label key={item} className="block text-[10px] text-slate-300">{item} Provider
+                      <select value={composeProviders[key]} onChange={e => setComposeProviders(prev => ({ ...prev, [key]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[11px] text-white">
+                        {options.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>;
+                  })}
                 </div>
               )}
 

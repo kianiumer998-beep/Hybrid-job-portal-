@@ -110,6 +110,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState('');
   const [transactionalConfig, setTransactionalConfig] = useState<any>({ masterEnabled: false, events: {} });
+  const [transactionalMasterSaving, setTransactionalMasterSaving] = useState(false);
   const [transactionalEventDefinitions, setTransactionalEventDefinitions] = useState<any[]>([]);
   const [transactionalHistory, setTransactionalHistory] = useState<any[]>([]);
   const [transactionalSelectedUsers, setTransactionalSelectedUsers] = useState<string[]>([]);
@@ -142,6 +143,35 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (history?.success) setTransactionalHistory(Array.isArray(history.messages) ? history.messages : []);
     } catch (error: any) { setTransactionalError(error?.message || 'Transactional Message Center could not be loaded.'); }
     finally { setTransactionalBusy(false); }
+  };
+  const saveTransactionalMaster = async (enabled: boolean) => {
+    if (transactionalMasterSaving || transactionalBusy) return;
+    const previousEnabled = transactionalConfig.masterEnabled === true;
+    setTransactionalMasterSaving(true);
+    setTransactionalError('');
+    setTransactionalNotice('');
+    setTransactionalConfig((p: any) => ({ ...p, masterEnabled: enabled }));
+    try {
+      // Fetch the latest saved config first so unsaved event-template edits are not
+      // accidentally included when only the master switch is changed.
+      const latest = await api.broadcasts.getTransactionalSettings();
+      if (!latest?.success) throw new Error(latest?.message || 'Current settings could not be loaded.');
+      const result = await api.broadcasts.updateTransactionalSettings({
+        ...(latest.config || { events: {} }),
+        masterEnabled: enabled
+      });
+      if (!result?.success) throw new Error(result?.message || 'Master switch could not be saved.');
+      setTransactionalConfig((p: any) => ({
+        ...p,
+        masterEnabled: result.config?.masterEnabled === true
+      }));
+      setTransactionalNotice(`Transactional Master ${enabled ? 'ON' : 'OFF'} saved successfully.`);
+    } catch (error: any) {
+      setTransactionalConfig((p: any) => ({ ...p, masterEnabled: previousEnabled }));
+      setTransactionalError(error?.message || 'Master switch save failed. Previous saved setting has been restored.');
+    } finally {
+      setTransactionalMasterSaving(false);
+    }
   };
   const saveTransactionalSettings = async () => {
     setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
@@ -1481,7 +1511,20 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="text-base font-black text-white">Transactional Message Center</h3><p className="mt-1 text-xs text-slate-400">Account, security, service, subscription and payment messages only. Promotional campaigns must use Broadcast Campaigns and respect channel permissions.</p></div>
-              <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white"><input type="checkbox" checked={transactionalConfig.masterEnabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, masterEnabled: e.target.checked }))} />Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}</label>
+              <div className="flex flex-col items-end gap-1">
+                <label className={`flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white ${transactionalMasterSaving || transactionalBusy ? 'opacity-60' : 'cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    checked={transactionalConfig.masterEnabled === true}
+                    disabled={transactionalMasterSaving || transactionalBusy}
+                    onChange={e => void saveTransactionalMaster(e.target.checked)}
+                  />
+                  Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}
+                </label>
+                <span className="text-[10px] text-slate-400" role="status" aria-live="polite">
+                  {transactionalMasterSaving ? 'Saving master switch…' : 'Auto-saves immediately'}
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {transactionalEventDefinitions.map((event: any) => {

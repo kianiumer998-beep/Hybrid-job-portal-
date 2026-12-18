@@ -975,6 +975,16 @@ export const api = {
         headers: getAuthHeader()
       });
     },
+    async confirmAndroidAssistedWhatsAppSend(campaignId: string, subscriberId: string) {
+      return safeFetchJson<any>(
+        `${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/recipients/${encodeURIComponent(subscriberId)}/whatsapp-assisted-confirm`,
+        {
+          method: 'POST',
+          headers: getAuthHeader(),
+          body: JSON.stringify({})
+        }
+      );
+    },
     async retryFailedRecipients(campaignId: string) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/retry-failed`, {
         method: 'POST',

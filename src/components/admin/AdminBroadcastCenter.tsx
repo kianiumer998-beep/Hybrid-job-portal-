@@ -814,11 +814,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
-        setCampaignProviders((current) => ({
-          Email: current.Email === 'system' ? (res.config.emailProvider || 'smtp') : current.Email,
-          WhatsApp: current.WhatsApp === 'system' ? (res.config.whatsappProvider || 'meta-cloud') : current.WhatsApp,
-          SMS: current.SMS === 'system' ? (res.config.smsProvider === 'twilio' ? 'twilio' : 'android-sim') : current.SMS
-        }));
         setEmailProvider(res.config.emailProvider || 'smtp');
         setSmtpHost(res.config.smtpHost || '');
         setSmtpPort(res.config.smtpPort || 587);
@@ -1869,7 +1864,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
               </div>
               <p className="text-[10px] leading-relaxed text-slate-300">
-                These settings are read-only here. Change reminder percentages and channel timing in Master Expiry &amp; Usage Rules to avoid duplicate settings.
+                Timing and reminder thresholds stay controlled by Master Expiry &amp; Usage Rules. For day-based expiry and renewal messages, choose each channel gateway in Transactional → Subscription Expiry / Renewal event settings; if that event is disabled, the global channel gateway is used.
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {(['sms', 'whatsapp', 'email'] as const).map((key) => {

@@ -393,7 +393,7 @@ export async function sendTransactionalTest(channel: TransactionalChannel, provi
   return sendOne(testUser, channel, 'Transactional Message Center Test', cleanMessage, 'transactional-test:' + randomUUID(), provider);
 }
 
-export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string; allowedChannels?: TransactionalChannel[]; quotaFeatureId?: 'email_alerts' | 'whatsapp_alerts' | 'sms_alerts' }): Promise<any> {
+export async function sendConfiguredTransactionalEvent(user: any, eventId: string, vars: { message: string; subject?: string; eventKey?: string; allowedChannels?: TransactionalChannel[] }): Promise<any> {
   const config = await getTransactionalMessageConfig();
   const definition = TRANSACTIONAL_EVENT_DEFINITIONS.find(event => event.id === eventId);
   const event = config.events[eventId];
@@ -465,30 +465,7 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
       continue;
     }
 
-    let quotaReservation: { ok: boolean; reason: string; month: string } | null = null;
-    let quotaRepository: any = null;
-    const quotaFeatureId = vars.quotaFeatureId;
-    const quotaEventId = quotaFeatureId ? 'transactional-expiry:' + userId + ':' + eventKey + ':' + channel : '';
     try {
-      if (quotaFeatureId) {
-        const module = await import('../db/repositories/SubscriptionUsageRepository');
-        quotaRepository = module.SubscriptionUsageRepository;
-        quotaReservation = await quotaRepository.reserveMessageQuota(userId, quotaFeatureId, quotaEventId);
-        if (!quotaReservation.ok) {
-          const reason = quotaReservation.reason === 'quota_exhausted'
-            ? 'Subscription message quota is exhausted.'
-            : quotaReservation.reason === 'already_processed'
-              ? 'This subscription reminder was already counted or processed.'
-              : 'Subscription message entitlement is unavailable.';
-          skipped++;
-          await db.collection('transactional_message_logs').updateOne(
-            { messageId, userId, channel },
-            { $set: { status: 'Skipped', provider: 'subscription-quota', error: reason, updatedAt: new Date().toISOString() } }
-          );
-          results.push({ ok: false, skipped: true, reason });
-          continue;
-        }
-      }
       const delivery = await sendOne(
         user, channel,
         renderTemplate(event.subject || vars.subject || definition.label, user, vars.message),
@@ -522,11 +499,6 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
       }
       results.push(delivery);
     } catch (deliveryError: any) {
-      if (quotaRepository && quotaReservation?.ok) {
-        await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId!, quotaEventId, quotaReservation.month).catch((quotaError: any) => {
-          console.error('[Transactional Message Center] Could not release expiry quota reservation:', quotaError?.message || quotaError);
-        });
-      }
       failed++;
       const error = String(deliveryError?.message || 'Transactional event delivery failed.').slice(0, 300);
       await db.collection('transactional_message_logs').updateOne(

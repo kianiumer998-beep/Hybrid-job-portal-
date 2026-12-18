@@ -1039,11 +1039,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const confirmManualWhatsAppSend = async (item: any) => {
     if (!item || !window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
     try {
-      const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
-      });
-      const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+      const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
+      if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
       setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));

@@ -89,7 +89,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
-  const [manualWhatsAppSessionIds, setManualWhatsAppSessionIds] = useState<string[]>([]);
+  const [manualWhatsAppSessionRows, setManualWhatsAppSessionRows] = useState<any[]>([]);
+  const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
   const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
   const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
@@ -1007,12 +1008,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const manualWhatsAppQueuedRows = recipientHistory.filter((item: any) =>
     item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/')
   );
-  const currentManualWhatsAppRow = manualWhatsAppSessionIds.length
-    ? recipientHistory.find((item: any) => item.subscriberId === manualWhatsAppSessionIds[manualWhatsAppSessionIndex] && item.channel === 'WhatsApp' && item.status === 'Queued')
+  const currentManualWhatsAppRow = manualWhatsAppSessionRows.length
+    ? recipientHistory.find((item: any) => item.subscriberId === manualWhatsAppSessionRows[manualWhatsAppSessionIndex] && item.channel === 'WhatsApp' && item.status === 'Queued')
     : null;
   const startManualWhatsAppSession = () => {
     const ids = manualWhatsAppQueuedRows.map((item: any) => String(item.subscriberId));
-    setManualWhatsAppSessionIds(ids);
+    setManualWhatsAppSessionRows(ids);
     setManualWhatsAppSessionIndex(0);
     setManualWhatsAppSessionPaused(false);
     setRecipientHistoryNotice(ids.length
@@ -1029,7 +1030,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
-      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionIds.length - 1)));
+      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionRows.length - 1)));
       setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
       api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
         if (summary?.success) setRecipientSummary(summary.summary || null);
@@ -2441,15 +2442,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
                   <p className="text-[11px] text-slate-300">One recipient at a time. The browser only opens the chat; you must review and tap Send in WhatsApp. Delivery is not verified by manual confirmation.</p>
                 </div>
-                <button type="button" onClick={startManualWhatsAppSession} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
               </div>
-              {manualWhatsAppSessionIds.length > 0 && (
+              {manualWhatsAppSessionRows.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionIds.length)} of {manualWhatsAppSessionIds.length}</span>
+                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionRows.length)} of {manualWhatsAppSessionRows.length}</span>
                   <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-200 disabled:opacity-40">Open Current Chat</button>
                   <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
                   <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
-                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionIds.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionIds.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
+                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionRows.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionRows.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
                 </div>
               )}
             </section>

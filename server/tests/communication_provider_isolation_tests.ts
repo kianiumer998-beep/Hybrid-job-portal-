@@ -30,7 +30,7 @@ async function run() {
     })
   } as any);
   assert.equal(legacyWhatsAppOnly.whatsappProvider, 'twilio');
-  assert.equal(legacyWhatsAppOnly.smsProvider, 'disabled', 'WhatsApp Twilio must never activate SMS implicitly');
+  assert.equal(legacyWhatsAppOnly.smsProvider, 'android-sim', 'WhatsApp Twilio must never activate SMS Twilio; Android SIM remains the independent SMS default');
   assert.equal(legacyWhatsAppOnly.smsFromNumber, '', 'WhatsApp sender must never become the SMS sender');
 
   const explicitSms = await CommunicationProviderRepository.getConfig({

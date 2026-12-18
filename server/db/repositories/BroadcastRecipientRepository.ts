@@ -209,7 +209,7 @@ export const BroadcastRecipientRepository = {
     const updateOp: Record<string, any> = {
       $set: {
         status: input.outcome,
-        providerMessageId: safeText(input.providerMessageId, 250) || undefined,
+        providerMessageId: safeText(input.providerMessageId, 50000) || undefined,
         updatedAt: now,
         lastAttemptAt: now
       },

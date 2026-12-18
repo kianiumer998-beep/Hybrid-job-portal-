@@ -21,7 +21,14 @@ export function renderBroadcastMessage(
   recipientName: string,
   websiteUrl: string
 ): { text: string; html?: string } {
-  const personalizedBody = personalize(rawBody, recipientName, websiteUrl).replace(/\r\n/g, '\n').trim();
+  const personalizedBody = personalize(rawBody, recipientName, websiteUrl)
+    // Starter templates and older saved records may contain escaped newline text (\\n)
+    // instead of real line breaks. Normalize both forms before channel formatting.
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
+    .replace(/\r\n?/g, '\n')
+    .trim();
   const body = channel === 'email' || /^CAREERPAK\b/i.test(personalizedBody)
     ? personalizedBody
     : 'CAREERPAK\n\n' + personalizedBody;

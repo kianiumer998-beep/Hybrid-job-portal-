@@ -1824,6 +1824,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   const item = expiryRulesSummary?.[key];
                   const active = expiryRulesSummary?.enabled === true && item?.enabled === true;
                   const label = key === 'sms' ? 'SMS' : key === 'whatsapp' ? 'WhatsApp' : 'Email';
+                  const expiryProviderAvailable = (provider: string) => {
+                    if (provider === 'configured') return Boolean(channelReadiness?.[key]?.ready);
+                    if (key === 'email') return provider === 'resend' ? safeProviderConfig.resendApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : provider === 'sendgrid' ? safeProviderConfig.sendgridApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : false;
+                    if (key === 'whatsapp') return provider === 'meta-cloud' ? safeProviderConfig.whatsappCloudApiTokenConfigured && Boolean(safeProviderConfig.whatsappPhoneNumberId) : provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.twilioPhoneNumber) : provider === 'qr-gateway' ? channelReadiness?.whatsapp?.provider === 'qr-gateway' && channelReadiness.whatsapp.ready : provider === 'android-assisted';
+                    return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'disabled' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
+                  };
                   const options = key === 'sms'
                     ? [['configured','Use configured gateway'],['disabled','Android SIM Gateway'],['twilio','Twilio SMS']]
                     : key === 'email'
@@ -1831,7 +1837,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       : [['configured','Use configured gateway'],['meta-cloud','Meta Cloud'],['twilio','Twilio'],['qr-gateway','QR Gateway'],['android-assisted','Android Assisted']];
                   return <label key={key} className="block text-[10px] text-slate-300">{label} · {active ? `ON · ${item.daysBefore} day(s) before` : 'OFF'}
                     <select disabled={!active || expiryProvidersSaving} value={expiryProviders[key]} onChange={e => setExpiryProviders(prev => ({ ...prev, [key]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white disabled:opacity-40">
-                      {options.map(([value, labelText]) => <option key={value} value={value}>{labelText}</option>)}
+                      {options.map(([value, labelText]) => <option key={value} value={value} disabled={!expiryProviderAvailable(value)}>{labelText} · {expiryProviderAvailable(value) ? 'Available' : 'Unavailable'}</option>)}
                     </select>
                   </label>;
                 })}

@@ -122,6 +122,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
   const [transactionalSendAt, setTransactionalSendAt] = useState('');
   const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
+  const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
   const [transactionalTestChannel, setTransactionalTestChannel] = useState<'Email' | 'WhatsApp' | 'SMS'>('Email');
   const [transactionalTestProvider, setTransactionalTestProvider] = useState('system');
   const [transactionalBusy, setTransactionalBusy] = useState(false);
@@ -173,7 +174,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const sendTransactionalTest = async () => {
     setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
     try {
-      const result = await api.broadcasts.sendTransactionalTest({ channel: transactionalTestChannel, provider: transactionalTestProvider, message: transactionalTestMessage });
+      const result = await api.broadcasts.sendTransactionalTest({ channel: transactionalTestChannel, provider: transactionalTestProvider, recipient: transactionalTestRecipient.trim(), message: transactionalTestMessage });
       if (!result?.success) throw new Error(result?.message || result?.result?.error || 'Test message failed.');
       setTransactionalNotice(result.message || 'Test message accepted by gateway.');
     } catch (error: any) { setTransactionalError(error?.message || 'Test message failed.'); }
@@ -1549,13 +1550,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={submitTransactionalMessage} disabled={transactionalBusy || !transactionalTitle.trim() || !transactionalDescription.trim() || !transactionalBody.trim() || !transactionalSelectedUsers.length || !transactionalChannels.length} className="rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Processing…' : transactionalSendAt ? 'Schedule Transactional Message' : 'Send Transactional Message'}</button>
           </section>
           <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-black text-white">Test Gateway Message</h3><p className="text-[11px] text-slate-400">Test is sent only to the signed-in administrator's own registered contact.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
+            <h3 className="text-sm font-black text-white">Test Gateway Message</h3>
+            <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
               <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
-              <button type="button" onClick={sendTransactionalTest} disabled={transactionalBusy || !transactionalTestMessage.trim()} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">Send Test</button>
             </div>
+            <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
             <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
+            <button type="button" onClick={sendTransactionalTest} disabled={transactionalBusy || !transactionalTestMessage.trim() || !transactionalTestRecipient.trim()} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">Send Test</button>
           </section>
           {transactionalError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{transactionalError}</p>}
           {transactionalNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{transactionalNotice}</p>}

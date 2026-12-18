@@ -208,6 +208,37 @@ pricingRouter.post('/cv-ai/generate', requireAuth, async (req: any, res) => {
 });
 
 // 4. Update Dynamic Pricing Configuration (Admin Only)
+pricingRouter.put('/expiry-reminder-providers', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const requested = req.body?.providers || {};
+    const allowed = {
+      sms: ['configured', 'disabled', 'twilio'],
+      email: ['configured', 'resend', 'sendgrid'],
+      whatsapp: ['configured', 'meta-cloud', 'twilio', 'qr-gateway', 'android-assisted']
+    };
+    const providers = {
+      sms: String(requested.sms || 'configured'),
+      email: String(requested.email || 'configured'),
+      whatsapp: String(requested.whatsapp || 'configured')
+    };
+    for (const channel of ['sms', 'email', 'whatsapp'] as const) {
+      if (!allowed[channel].includes(providers[channel])) {
+        return res.status(400).json({ success: false, message: 'Unsupported ' + channel.toUpperCase() + ' expiry reminder provider.' });
+      }
+    }
+    const current = await PricingRepository.get();
+    const updated = await PricingRepository.update({
+      subscriptionReminderSettings: {
+        ...(current.subscriptionReminderSettings || {}),
+        providers
+      }
+    });
+    return res.json({ success: true, providers: updated.subscriptionReminderSettings?.providers || providers });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save expiry reminder gateways.' });
+  }
+});
+
 pricingRouter.put('/expiry-percent-reminders', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const current = await PricingRepository.get();

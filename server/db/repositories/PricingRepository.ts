@@ -221,7 +221,8 @@ function buildAuthoritativeDefaults(): any {
       smsDaysBefore: 3,
       emailPercentRemaining: [],
       whatsappPercentRemaining: [],
-      smsPercentRemaining: []
+      smsPercentRemaining: [],
+      providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' }
     },
     earlyAccess: {
       enabled: false,
@@ -677,7 +678,12 @@ function deepMergePricing(base: any, incoming: any): any {
           : Number(src.subscriptionReminderSettings?.daysBefore ?? base.subscriptionReminderSettings?.daysBefore ?? 3)),
       emailPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.emailPercentRemaining ?? base.subscriptionReminderSettings?.emailPercentRemaining),
       whatsappPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.whatsappPercentRemaining ?? base.subscriptionReminderSettings?.whatsappPercentRemaining),
-      smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining)
+      smsPercentRemaining: normalizeReminderPercentages(src.subscriptionReminderSettings?.smsPercentRemaining ?? base.subscriptionReminderSettings?.smsPercentRemaining),
+      providers: {
+        Email: ['system', 'resend', 'sendgrid'].includes(String(src.subscriptionReminderSettings?.providers?.Email)) ? String(src.subscriptionReminderSettings.providers.Email) : (base.subscriptionReminderSettings?.providers?.Email || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.subscriptionReminderSettings?.providers?.WhatsApp)) ? String(src.subscriptionReminderSettings.providers.WhatsApp) : (base.subscriptionReminderSettings?.providers?.WhatsApp || 'system'),
+        SMS: ['system', 'android-sim', 'twilio'].includes(String(src.subscriptionReminderSettings?.providers?.SMS)) ? String(src.subscriptionReminderSettings.providers.SMS) : (base.subscriptionReminderSettings?.providers?.SMS || 'system')
+      }
     },
     adPricingConfig: {
       ...(base.adPricingConfig || {}),

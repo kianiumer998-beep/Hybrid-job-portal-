@@ -194,10 +194,9 @@ broadcastRouter.put('/transactional/settings', requireAdminPermission('settings.
 
 broadcastRouter.post('/transactional/test', requireAdminPermission('settings.manage'), async (req: any, res) => {
   try {
-    const userId = String(req.user?.userId || req.user?.id || '').trim();
-    const user = (await UserRepository.getAllAsync()).find((item: any) => String(item.id) === userId);
-    if (!user) return res.status(404).json({ success: false, message: 'Signed-in administrator account was not found for the safe test send.' });
-    const result = await sendTransactionalTest(user, req.body?.channel, String(req.body?.provider || 'system'), String(req.body?.message || ''));
+    const channel = req.body?.channel as ChannelName;
+    const recipient = String(req.body?.recipient || '').trim();
+    const result = await sendTransactionalTest(channel, String(req.body?.provider || 'system'), recipient, String(req.body?.message || ''));
     return res.json({ success: result.ok || result.queued, result, message: result.ok ? 'Test message accepted by the selected gateway.' : result.error || 'Test message could not be sent.' });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Transactional test failed.' });

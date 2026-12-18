@@ -580,9 +580,10 @@ export const api = {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
-    async updateSmsJobBroadcastSettings(autoSendOnNewLiveJob: boolean) {
+    async updateSmsJobBroadcastSettings(settings: boolean | { autoSendOnNewLiveJob: boolean; channels?: { sms: boolean; email: boolean; whatsapp: boolean }; providers?: { sms: string; email: string; whatsapp: string } }) {
+      const payload = typeof settings === 'boolean' ? { autoSendOnNewLiveJob: settings } : settings;
       return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
-        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ autoSendOnNewLiveJob })
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(payload)
       });
     },
     async update(pricingData: any) {

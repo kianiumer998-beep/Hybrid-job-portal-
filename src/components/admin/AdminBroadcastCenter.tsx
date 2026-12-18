@@ -50,7 +50,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
@@ -84,7 +84,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const [campaignList, setCampaignList] = useState<BroadcastCampaign[]>(safeCampaigns);
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
-  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
@@ -109,6 +109,118 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState('');
+  const [transactionalConfig, setTransactionalConfig] = useState<any>({ masterEnabled: false, events: {} });
+  const [transactionalMasterSaving, setTransactionalMasterSaving] = useState(false);
+  const [transactionalEventDefinitions, setTransactionalEventDefinitions] = useState<any[]>([]);
+  const [transactionalHistory, setTransactionalHistory] = useState<any[]>([]);
+  const [transactionalSelectedUsers, setTransactionalSelectedUsers] = useState<string[]>([]);
+  const [transactionalTitle, setTransactionalTitle] = useState('');
+  const [transactionalDescription, setTransactionalDescription] = useState('');
+  const [transactionalPurpose, setTransactionalPurpose] = useState('service');
+  const [transactionalSubject, setTransactionalSubject] = useState('');
+  const [transactionalBody, setTransactionalBody] = useState('');
+  const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
+  const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [transactionalSendAt, setTransactionalSendAt] = useState('');
+  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
+  const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
+  const [transactionalTestChannel, setTransactionalTestChannel] = useState<'Email' | 'WhatsApp' | 'SMS'>('Email');
+  const [transactionalTestProvider, setTransactionalTestProvider] = useState('system');
+  const [transactionalBusy, setTransactionalBusy] = useState(false);
+  const [transactionalNotice, setTransactionalNotice] = useState('');
+  const [transactionalError, setTransactionalError] = useState('');
+  const [transactionalReport, setTransactionalReport] = useState<any>(null);
+  const [transactionalUserSearch, setTransactionalUserSearch] = useState('');
+
+
+  const loadTransactionalCenter = async () => {
+    setTransactionalBusy(true); setTransactionalError('');
+    try {
+      const [settings, history] = await Promise.all([api.broadcasts.getTransactionalSettings(), api.broadcasts.getTransactionalMessages(100)]);
+      if (!settings?.success) throw new Error(settings?.message || 'Transactional settings could not be loaded.');
+      setTransactionalConfig(settings.config || { masterEnabled: false, events: {} });
+      setTransactionalEventDefinitions(Array.isArray(settings.events) ? settings.events : []);
+      if (history?.success) setTransactionalHistory(Array.isArray(history.messages) ? history.messages : []);
+    } catch (error: any) { setTransactionalError(error?.message || 'Transactional Message Center could not be loaded.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const saveTransactionalMaster = async (enabled: boolean) => {
+    if (transactionalMasterSaving || transactionalBusy) return;
+    const previousEnabled = transactionalConfig.masterEnabled === true;
+    setTransactionalMasterSaving(true);
+    setTransactionalError('');
+    setTransactionalNotice('');
+    setTransactionalConfig((p: any) => ({ ...p, masterEnabled: enabled }));
+    try {
+      // Fetch the latest saved config first so unsaved event-template edits are not
+      // accidentally included when only the master switch is changed.
+      const latest = await api.broadcasts.getTransactionalSettings();
+      if (!latest?.success) throw new Error(latest?.message || 'Current settings could not be loaded.');
+      const result = await api.broadcasts.updateTransactionalSettings({
+        ...(latest.config || { events: {} }),
+        masterEnabled: enabled
+      });
+      if (!result?.success) throw new Error(result?.message || 'Master switch could not be saved.');
+      setTransactionalConfig((p: any) => ({
+        ...p,
+        masterEnabled: result.config?.masterEnabled === true
+      }));
+      setTransactionalNotice(`Transactional Master ${enabled ? 'ON' : 'OFF'} saved successfully.`);
+    } catch (error: any) {
+      setTransactionalConfig((p: any) => ({ ...p, masterEnabled: previousEnabled }));
+      setTransactionalError(error?.message || 'Master switch save failed. Previous saved setting has been restored.');
+    } finally {
+      setTransactionalMasterSaving(false);
+    }
+  };
+  const saveTransactionalSettings = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
+    try {
+      const result = await api.broadcasts.updateTransactionalSettings(transactionalConfig);
+      if (!result?.success) throw new Error(result?.message || 'Settings could not be saved.');
+      setTransactionalConfig(result.config || transactionalConfig);
+      setTransactionalNotice('Transactional event templates and master switch saved.');
+    } catch (error: any) { setTransactionalError(error?.message || 'Settings save failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const submitTransactionalMessage = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice(''); setTransactionalReport(null);
+    try {
+      const result = await api.broadcasts.createTransactionalMessage({
+        title: transactionalTitle, description: transactionalDescription, purpose: transactionalPurpose,
+        subject: transactionalSubject || transactionalTitle, messageBody: transactionalBody,
+        channels: transactionalChannels, providers: transactionalProviders, selectedUserIds: transactionalSelectedUsers,
+        ...(transactionalSendAt ? { sendAt: new Date(transactionalSendAt).toISOString() } : {})
+      });
+      if (!result?.success) throw new Error(result?.message || 'Message could not be processed.');
+      setTransactionalNotice(result.message || 'Transactional message request accepted.');
+      setTransactionalTitle(''); setTransactionalDescription(''); setTransactionalSubject(''); setTransactionalBody('');
+      setTransactionalSendAt(''); setTransactionalSelectedUsers([]);
+      const history = await api.broadcasts.getTransactionalMessages(100);
+      if (history?.success) setTransactionalHistory(Array.isArray(history.messages) ? history.messages : []);
+    } catch (error: any) { setTransactionalError(error?.message || 'Transactional message failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const sendTransactionalTest = async () => {
+    setTransactionalBusy(true); setTransactionalError(''); setTransactionalNotice('');
+    try {
+      const result = await api.broadcasts.sendTransactionalTest({ channel: transactionalTestChannel, provider: transactionalTestProvider, recipient: transactionalTestRecipient.trim(), message: transactionalTestMessage });
+      if (!result?.success) throw new Error(result?.message || result?.result?.error || 'Test message failed.');
+      setTransactionalNotice(result.message || 'Test message accepted by gateway.');
+    } catch (error: any) { setTransactionalError(error?.message || 'Test message failed.'); }
+    finally { setTransactionalBusy(false); }
+  };
+  const loadTransactionalReport = async (messageId: string) => {
+    setTransactionalBusy(true); setTransactionalError('');
+    try {
+      const result = await api.broadcasts.getTransactionalMessageReport(messageId);
+      if (!result?.success) throw new Error(result?.message || 'Report could not be loaded.');
+      setTransactionalReport({ messageId, summary: result.summary, items: result.items || [] });
+      const refreshedHistory = await api.broadcasts.getTransactionalMessages(100);
+      if (refreshedHistory?.success) setTransactionalHistory(Array.isArray(refreshedHistory.messages) ? refreshedHistory.messages : []);
+    } catch (error: any) { setTransactionalError(error?.message || 'Report could not be loaded.'); }
+    finally { setTransactionalBusy(false); }
+  };
 
   useEffect(() => {
     if (initialTab) {
@@ -143,6 +255,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   useEffect(() => {
     if (activeTab === 'templates') void loadSavedTemplates();
   }, [activeTab]);
+  useEffect(() => { if (activeTab === 'transactional') void loadTransactionalCenter(); }, [activeTab]);
+
 
   useEffect(() => {
     if (activeTab !== 'schedule') return;
@@ -279,6 +393,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [selectedAudienceUserIds, setSelectedAudienceUserIds] = useState<string[]>([]);
   const [selectedAudienceSubscriberIds, setSelectedAudienceSubscriberIds] = useState<string[]>([]);
   const [audienceSearchQuery, setAudienceSearchQuery] = useState('');
+  const [recipientPolicies, setRecipientPolicies] = useState<Record<'Email' | 'WhatsApp' | 'SMS', 'consented_only' | 'all_selected'>>({
+    Email: 'consented_only', WhatsApp: 'consented_only', SMS: 'consented_only'
+  });
   const [featureStatus, setFeatureStatus] = useState<'active' | 'expiring_soon' | 'expired' | 'never_purchased' | 'all'>('active');
   const [audienceGroups, setAudienceGroups] = useState<any[]>([]);
   const [newAudienceGroupName, setNewAudienceGroupName] = useState('');
@@ -293,7 +410,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     ...(paidFeatureIds.length ? { paidFeatureIds, featureStatus } : {}),
     ...(adPlacements.length ? { adPlacements, featureStatus } : {}),
     ...(selectedAudienceUserIds.length ? { selectedUserIds: selectedAudienceUserIds } : {}),
-    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {})
+    ...(selectedAudienceSubscriberIds.length ? { selectedSubscriberIds: selectedAudienceSubscriberIds } : {}),
+    ...(channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' || channel === 'Multi-Channel'
+      ? { recipientPolicies: { ...recipientPolicies } } : {})
   });
   const handleLoadAudienceGroups = async () => {
     try {
@@ -336,6 +455,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setAdPlacements(filters.adPlacements || []);
     setSelectedAudienceUserIds(filters.selectedUserIds || []);
     setSelectedAudienceSubscriberIds(filters.selectedSubscriberIds || []);
+    setRecipientPolicies({
+      Email: filters.recipientPolicies?.Email || 'consented_only',
+      WhatsApp: filters.recipientPolicies?.WhatsApp || 'consented_only',
+      SMS: filters.recipientPolicies?.SMS || filters.smsRecipientPolicy || 'consented_only'
+    });
     setFeatureStatus(filters.featureStatus || 'active');
     setAudienceGroupNotice(`Applied dynamic group: ${group.name}. Membership will be recalculated at dispatch time.`);
   };
@@ -567,6 +691,16 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [phoneOtpPolicy, setPhoneOtpPolicy] = useState<'required' | 'optional' | 'disabled'>('optional');
   const [phoneOtpPolicySaving, setPhoneOtpPolicySaving] = useState(false);
   const [phoneOtpPolicyNotice, setPhoneOtpPolicyNotice] = useState('');
+  const [smsRegistrationPolicy, setSmsRegistrationPolicy] = useState({ registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional promotional SMS updates about jobs, ads and offers. I can opt out anytime by replying STOP.' });
+  const [smsRegistrationPolicySaving, setSmsRegistrationPolicySaving] = useState(false);
+  const [smsRegistrationPolicyNotice, setSmsRegistrationPolicyNotice] = useState('');
+  const [communicationRegistrationPolicy, setCommunicationRegistrationPolicy] = useState<any>({
+    email: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional email updates about jobs, account activity and offers.' },
+    whatsapp: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional WhatsApp updates about jobs, account activity and offers.' }
+  });
+  const [communicationRegistrationPolicySaving, setCommunicationRegistrationPolicySaving] = useState(false);
+  const [communicationRegistrationPolicyNotice, setCommunicationRegistrationPolicyNotice] = useState('');
+
   const [androidSmsHistory, setAndroidSmsHistory] = useState<any[]>([]);
   const [androidSmsHistoryLoading, setAndroidSmsHistoryLoading] = useState(false);
   const [androidSmsHistoryError, setAndroidSmsHistoryError] = useState('');
@@ -591,6 +725,35 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     } finally {
       setSmsPolicySaving(false);
     }
+  };
+
+  const handleSaveSmsRegistrationPolicy = async () => {
+    setSmsRegistrationPolicySaving(true);
+    setSmsRegistrationPolicyNotice('');
+    try {
+      const result = await api.auth.updateSmsConsentPolicy(smsRegistrationPolicy);
+      if (!result?.success) throw new Error(result?.message || 'SMS registration permission settings could not be saved.');
+      setSmsRegistrationPolicy(result.policy || smsRegistrationPolicy);
+      setSmsRegistrationPolicyNotice('Registration SMS permission settings saved.');
+    } catch (error: any) {
+      setSmsRegistrationPolicyNotice(error?.message || 'Could not save SMS permission settings.');
+    } finally { setSmsRegistrationPolicySaving(false); }
+  };
+
+  const handleSaveCommunicationRegistrationPolicy = async () => {
+    setCommunicationRegistrationPolicySaving(true);
+    setCommunicationRegistrationPolicyNotice('');
+    try {
+      const result = await api.auth.updateCommunicationConsentPolicy(communicationRegistrationPolicy);
+      if (!result?.success) throw new Error(result?.message || 'Email and WhatsApp registration permissions could not be saved.');
+      if (result.policy) setCommunicationRegistrationPolicy({
+        email: result.policy.email || communicationRegistrationPolicy.email,
+        whatsapp: result.policy.whatsapp || communicationRegistrationPolicy.whatsapp
+      });
+      setCommunicationRegistrationPolicyNotice('Email and WhatsApp registration permissions saved.');
+    } catch (error: any) {
+      setCommunicationRegistrationPolicyNotice(error?.message || 'Could not save Email and WhatsApp permissions.');
+    } finally { setCommunicationRegistrationPolicySaving(false); }
   };
 
   const handleSavePhoneOtpPolicy = async () => {
@@ -662,6 +825,24 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   useEffect(() => {
     loadProviderConfig();
+  }, []);
+  useEffect(() => {
+    api.auth.getCommunicationConsentPolicy().then((result: any) => {
+      if (result?.success && result.policy) setCommunicationRegistrationPolicy({
+        email: result.policy.email || communicationRegistrationPolicy.email,
+        whatsapp: result.policy.whatsapp || communicationRegistrationPolicy.whatsapp
+      });
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api.auth.getSmsConsentPolicy().then((result: any) => {
+      if (result?.success && result.policy) setSmsRegistrationPolicy({
+        registrationEnabled: result.policy.registrationEnabled === true,
+        requireChoice: result.policy.requireChoice === true,
+        consentText: String(result.policy.consentText || '')
+      });
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -742,7 +923,30 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const audienceCount = calculateAudienceCount();
 
   const buildCampaignRecipientRows = (camp: BroadcastCampaign) => {
+    // Keep the recipient ledger preview/preparation aligned with the exact audience
+    // saved on the campaign. Dispatch independently re-evaluates these filters server-side.
+    let savedAudienceFilters: any = {};
+    if (typeof camp.categoryFilter === 'string' && camp.categoryFilter.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(camp.categoryFilter);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) savedAudienceFilters = parsed;
+      } catch {
+        savedAudienceFilters = {};
+      }
+    }
+    const selectedUserIds = Array.isArray(savedAudienceFilters.selectedUserIds)
+      ? new Set(savedAudienceFilters.selectedUserIds.map((id: unknown) => String(id)))
+      : null;
+    const selectedSubscriberIds = Array.isArray(savedAudienceFilters.selectedSubscriberIds)
+      ? new Set(savedAudienceFilters.selectedSubscriberIds.map((id: unknown) => String(id)))
+      : null;
+    const hasExplicitSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
+    const savedPolicies = savedAudienceFilters.recipientPolicies || {};
+    const hasExplicitManualSelection = Boolean(selectedUserIds?.size || selectedSubscriberIds?.size);
+    const policyFor = (channelName: 'Email' | 'WhatsApp' | 'SMS') =>
+      savedPolicies[channelName] || (channelName === 'SMS' ? savedAudienceFilters.smsRecipientPolicy : undefined) || 'consented_only';
     const selectedUsers = safeUsers.filter(u => {
+      if (hasExplicitSelection && (!selectedUserIds || !selectedUserIds.has(String(u?.id || '')))) return false;
       switch (camp.targetAudience) {
         case 'No Audience': return false;
         case 'Job Seekers Only': return !u?.role?.toLowerCase()?.includes('employer') && !u?.companyName;
@@ -757,13 +961,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         default: return true;
       }
     });
-    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : camp.targetAudience === 'Subscribed Members'
+    const selectedSubscribers = camp.targetAudience === 'No Audience' ? [] : (camp.targetAudience === 'Subscribed Members'
       ? safeSubscribers.filter(s => s.status === 'Active' || s.status === 'Expiring Soon')
       : camp.targetAudience === 'All Users'
         ? safeSubscribers
         : camp.targetAudience === 'Unpaid / Expired Users'
           ? safeSubscribers.filter(s => s.status === 'Expired' || s.status === 'Pending')
-          : [];
+          : []).filter(s => !hasExplicitSelection || Boolean(selectedSubscriberIds?.has(String(s?.id || ''))));
     const channels: Array<'Email' | 'WhatsApp' | 'SMS'> = camp.channel === 'Multi-Channel'
       ? ['Email', 'WhatsApp', 'SMS']
       : camp.channel === 'Email' || camp.channel === 'WhatsApp' || camp.channel === 'SMS'
@@ -778,7 +982,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       for (const ch of channels) {
         const contact = ch === 'Email' ? email : phone;
         if (!contact) continue;
-        if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
+        // "All Selected" expands the ledger only for explicitly selected IDs.
+        // Dispatch rechecks opt-in server-side for every promotional channel.
+        if (policyFor(ch) === 'all_selected' && !hasExplicitManualSelection) continue;
+        if (policyFor(ch) === 'consented_only') {
+          if (ch === 'Email' && person?.emailAlertsEnabled !== true && person?.emailEnabled !== true) continue;
+          if (ch === 'WhatsApp' && person?.whatsappAlertsEnabled !== true && person?.whatsappEnabled !== true) continue;
+          if (ch === 'SMS' && person?.smsAlertsEnabled !== true && person?.smsEnabled !== true) continue;
+        }
         const mask = ch === 'Email'
           ? (email.includes('@') ? email.slice(0, 2) + '***@' + email.split('@')[1] : 'email')
           : (phone.length > 4 ? '***' + phone.slice(-4) : 'phone');
@@ -1242,13 +1453,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         <div className="bg-slate-950 border border-slate-800 rounded-lg p-1 flex items-center gap-1 overflow-x-auto scrollbar-none text-[11px]">
           {[
             { id: 'compose', label: 'Compose', icon: Send },
+            { id: 'transactional', label: 'Transactional', icon: ShieldCheck },
             { id: 'history', label: `History (${visibleCampaigns.length})`, icon: Clock },
             { id: 'recipients', label: 'Sent / Failed', icon: Users },
             { id: 'schedule', label: 'Schedule', icon: Clock },
             { id: 'subscribers', label: `Plans (${safeSubscribers.length})`, icon: Users },
             { id: 'templates', label: 'Templates', icon: FileText },
             { id: 'bulk', label: 'Bulk Notify', icon: Bell },
-            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }, { id: 'phone-otp', label: 'Phone OTP', icon: ShieldCheck }, { id: 'sms-history', label: 'SMS History', icon: Clock }] : [])
+            ...(!hideProvidersTab ? [{ id: 'providers', label: 'Gateways', icon: Layers }, { id: 'phone-otp', label: 'Phone OTP', icon: ShieldCheck }, { id: 'communication-consent', label: 'Registration Consent', icon: ShieldCheck }, { id: 'sms-history', label: 'SMS History', icon: Clock }] : [])
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -1291,6 +1503,115 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <span className="truncate font-bold">SMS: {smsEnabled ? 'ON' : 'OFF'}</span>
             <Smartphone className="w-3.5 h-3.5 shrink-0" />
           </div>
+        </div>
+      )}
+
+      {activeTab === 'transactional' && (
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div><h3 className="text-base font-black text-white">Transactional Message Center</h3><p className="mt-1 text-xs text-slate-400">Account, security, service, subscription and payment messages only. Promotional campaigns must use Broadcast Campaigns and respect channel permissions.</p></div>
+              <div className="flex flex-col items-end gap-1">
+                <label className={`flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white ${transactionalMasterSaving || transactionalBusy ? 'opacity-60' : 'cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    checked={transactionalConfig.masterEnabled === true}
+                    disabled={transactionalMasterSaving || transactionalBusy}
+                    onChange={e => void saveTransactionalMaster(e.target.checked)}
+                  />
+                  Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}
+                </label>
+                <span className="text-[10px] text-slate-400" role="status" aria-live="polite">
+                  {transactionalMasterSaving ? 'Saving master switch…' : 'Auto-saves immediately'}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {transactionalEventDefinitions.map((event: any) => {
+                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\\n\\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } };
+                return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
+                  <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
+                  <textarea rows={3} maxLength={4000} value={item.body || ''} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, body: e.target.value } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
+                  <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-[11px] text-slate-300"><input type="checkbox" checked={(item.channels || []).includes(ch)} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, channels: e.target.checked ? [...(item.channels || []), ch] : (item.channels || []).filter((x: string) => x !== ch) } } }))} />{ch}</label>)}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                      <label key={ch} className="text-[10px] text-slate-400">
+                        {ch} Gateway
+                        <select
+                          value={item.providers?.[ch] || 'system'}
+                          onChange={e => setTransactionalConfig((p: any) => ({
+                            ...p,
+                            events: {
+                              ...p.events,
+                              [event.id]: {
+                                ...item,
+                                providers: { ...(item.providers || {}), [ch]: e.target.value }
+                              }
+                            }
+                          }))}
+                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"
+                        >
+                          <option value="system">Use configured gateway</option>
+                          {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                </div>;
+              })}
+            </div>
+            <button type="button" onClick={saveTransactionalSettings} disabled={transactionalBusy} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Saving…' : 'Save Transactional Settings'}</button>
+          </section>
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">Manual Transactional Message</h3><p className="text-[11px] text-amber-200">Only specifically selected accounts are accepted (maximum 200). You can import accounts selected in the existing Broadcast audience builder. Broad audiences and promotional content are blocked. Transactional notices are separate from marketing consent; SMS STOP and rate-limit rules remain active.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-[11px] text-slate-400">Title<input value={transactionalTitle} onChange={e => setTransactionalTitle(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+              <label className="text-[11px] text-slate-400">Purpose / Category<select value={transactionalPurpose} onChange={e => setTransactionalPurpose(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white"><option value="account">Account</option><option value="security">Security</option><option value="service">Service / Job</option><option value="subscription">Subscription</option><option value="payment">Payment</option></select></label>
+            </div>
+            <label className="block text-[11px] text-slate-400">Description<input value={transactionalDescription} onChange={e => setTransactionalDescription(e.target.value)} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <label className="block text-[11px] text-slate-400">Subject / Heading<input value={transactionalSubject} onChange={e => setTransactionalSubject(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <label className="block text-[11px] text-slate-400">Editable Message<textarea value={transactionalBody} onChange={e => setTransactionalBody(e.target.value)} maxLength={4000} rows={4} placeholder="Use {{candidate_name}} and {{website_url}} placeholders." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <div className="rounded-xl border border-cyan-500/20 bg-slate-950/70 p-3 space-y-1">
+              <p className="text-[10px] font-black uppercase tracking-wide text-cyan-300">Message Preview</p>
+              <p className="text-xs font-bold text-white">{transactionalSubject || transactionalTitle || 'Message subject preview'}</p>
+              <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
+            </div>
+            <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
+                <button type="button" disabled={!selectedAudienceUserIds.length} onClick={() => setTransactionalSelectedUsers([...new Set(selectedAudienceUserIds)].slice(0, 200))} className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-[10px] font-bold text-indigo-200 disabled:opacity-40">Import Existing Audience Selection ({selectedAudienceUserIds.length})</button>
+                <input value={transactionalUserSearch} onChange={e => setTransactionalUserSearch(e.target.value)} placeholder="Search name / email" className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-[11px] text-white" />
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1">{safeUsers.filter((u: any) => (String(u.name || '') + ' ' + String(u.email || '')).toLowerCase().includes(transactionalUserSearch.toLowerCase())).slice(0,300).map((u: any) => <label key={u.id} className="flex items-center gap-2 rounded p-1.5 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={transactionalSelectedUsers.includes(String(u.id))} onChange={e => setTransactionalSelectedUsers(prev => e.target.checked ? (prev.length < 200 ? [...prev, String(u.id)] : prev) : prev.filter(id => id !== String(u.id)))} /><span className="min-w-0 truncate">{u.name || 'Account'} · {u.email || 'No email'} · {u.role || 'User'}</span></label>)}</div>
+            </div>
+            <label className="block text-[11px] text-slate-400">Send Now or Schedule (Pakistan time)<input type="datetime-local" value={transactionalSendAt} onChange={e => setTransactionalSendAt(e.target.value)} className="mt-1 rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <button type="button" onClick={submitTransactionalMessage} disabled={transactionalBusy || !transactionalTitle.trim() || !transactionalDescription.trim() || !transactionalBody.trim() || !transactionalSelectedUsers.length || !transactionalChannels.length} className="rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Processing…' : transactionalSendAt ? 'Schedule Transactional Message' : 'Send Transactional Message'}</button>
+          </section>
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">Test Gateway Message</h3>
+            <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+            </div>
+            <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
+            <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
+            <button type="button" onClick={sendTransactionalTest} disabled={transactionalBusy || !transactionalTestMessage.trim() || !transactionalTestRecipient.trim()} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">Send Test</button>
+          </section>
+          {transactionalError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{transactionalError}</p>}
+          {transactionalNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{transactionalNotice}</p>}
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white">Transactional Message History</h3><button type="button" onClick={loadTransactionalCenter} disabled={transactionalBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white">Refresh</button></div>
+            {transactionalBusy && <p className="text-xs text-slate-400">Loading / processing…</p>}
+            <p className="text-[10px] text-slate-500">Provider acceptance is shown as Sent; Android SIM / assisted gateway items remain Pending until confirmed. Delivered is counted only when a delivery receipt is available from the gateway.</p>
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-[11px]"><thead className="text-slate-500"><tr><th className="p-2">Title</th><th className="p-2">Purpose</th><th className="p-2">Status</th><th className="p-2">Sent</th><th className="p-2">Delivered</th><th className="p-2">Failed</th><th className="p-2">Pending</th><th className="p-2">Created</th><th className="p-2">Report</th></tr></thead><tbody>{transactionalHistory.map((item: any) => <tr key={item.id} className="border-t border-slate-800 text-slate-300"><td className="p-2">{item.title}</td><td className="p-2">{item.purpose}</td><td className="p-2">{item.status}</td><td className="p-2">{item.sentCount || 0}</td><td className="p-2">{item.deliveredCount || 0}</td><td className="p-2">{item.failedCount || 0}</td><td className="p-2">{item.pendingCount || 0}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2"><button type="button" onClick={() => loadTransactionalReport(item.id)} className="rounded bg-indigo-500/15 px-2 py-1 text-indigo-200">View</button></td></tr>)}</tbody></table></div>
+            {transactionalReport && <div className="rounded-xl border border-slate-700 bg-slate-950 p-3"><div className="flex justify-between"><b className="text-xs text-white">Delivery Report</b><button type="button" onClick={() => setTransactionalReport(null)} className="text-xs text-slate-400">Close</button></div><div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-300">{Object.entries(transactionalReport.summary || {}).map(([key,value]) => <span key={key}>{key}: {String(value)}</span>)}</div><div className="mt-2 max-h-56 overflow-y-auto space-y-1">{(transactionalReport.items || []).map((row: any, idx: number) => <div key={idx} className="flex flex-wrap justify-between gap-2 border-t border-slate-800 py-1.5 text-[10px] text-slate-400"><span>{row.recipientMasked} · {row.channel} · {row.provider}</span><span>{row.status}{row.error ? ' · ' + row.error : ''}</span></div>)}</div></div>}
+          </section>
         </div>
       )}
 
@@ -1706,6 +2027,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
                     {(selectedAudienceUserIds.length + selectedAudienceSubscriberIds.length) > 0 && <button type="button" onClick={() => { setSelectedAudienceUserIds([]); setSelectedAudienceSubscriberIds([]); }} className="text-[9px] text-rose-300">Clear selected recipients</button>}
                   </div>
+                  {(channel === 'Email' || channel === 'WhatsApp' || channel === 'SMS' || channel === 'Multi-Channel') && (
+                    <div className="rounded-lg border border-indigo-400/30 bg-indigo-500/5 p-3 space-y-3">
+                      <div className="text-[10px] font-bold text-slate-200">Recipient Permission — per channel</div>
+                      {(['Email', 'WhatsApp', 'SMS'] as const)
+                        .filter((item) => channel === 'Multi-Channel' ? selectedMultiChannels.includes(item) : channel === item)
+                        .map((item) => (
+                          <div key={item} className="space-y-1.5 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                            <div className="text-[10px] font-semibold text-slate-200">{item}</div>
+                            <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                              <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'consented_only'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'consented_only' }))} className="mt-0.5" />
+                              <span><strong>Only Recipients with {item} Permission</strong><br />Only contacts with an explicit channel opt-in are prepared.</span>
+                            </label>
+                            <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                              <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'all_selected'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'all_selected' }))} className="mt-0.5" />
+                              <span><strong>All Selected Recipients</strong><br />Sends to explicitly selected accounts even when this channel preference is OFF. STOP / unsubscribe suppressions and gateway safety checks remain active.</span>
+                            </label>
+                          </div>
+                        ))}
+                      <p className="text-[9px] text-amber-300">All Selected overrides only the account's Email / WhatsApp / SMS preference for explicitly selected accounts. STOP / unsubscribe suppressions and provider safety controls are never bypassed.</p>
+                    </div>
+                  )}
                   <div className="border-t border-slate-800 pt-2 space-y-2">
                     <div className="text-[10px] font-bold text-slate-300">Automatic Dynamic Groups</div>
                     <div className="flex flex-col sm:flex-row gap-2">
@@ -2503,8 +2845,54 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={handleSavePhoneOtpPolicy} disabled={phoneOtpPolicySaving} className="rounded-lg bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 disabled:opacity-50">{phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}</button>
           </div>
           {phoneOtpPolicyNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{phoneOtpPolicyNotice}</p>}
-          <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
+
+          <div className="border-t border-slate-700 pt-4 space-y-3">
+            <div>
+              <h4 className="text-sm font-black text-white">Registration SMS Marketing Permission</h4>
+              <p className="mt-1 text-[11px] text-slate-400">Controls the optional promotional SMS consent shown during new account registration. Existing users' preferences are not changed.</p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-200">
+              <input type="checkbox" checked={smsRegistrationPolicy.registrationEnabled} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, registrationEnabled: e.target.checked }))} />
+              Show SMS permission option during registration
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-200">
+              <input type="checkbox" checked={smsRegistrationPolicy.requireChoice} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, requireChoice: e.target.checked }))} />
+              Require an explicit Yes / No choice (Yes is never preselected)
+            </label>
+            <textarea rows={3} maxLength={500} value={smsRegistrationPolicy.consentText} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, consentText: e.target.value }))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white" aria-label="SMS consent wording" />
+            <button type="button" onClick={handleSaveSmsRegistrationPolicy} disabled={smsRegistrationPolicySaving || !smsRegistrationPolicy.consentText.trim()} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{smsRegistrationPolicySaving ? 'Saving…' : 'Save SMS Permission Settings'}</button>
+            {smsRegistrationPolicyNotice && <p role="status" className="text-xs text-emerald-200">{smsRegistrationPolicyNotice}</p>}
+          </div>
+                    <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
           <p className="text-[11px] text-amber-200">Safe default: Optional. Set Required only after verifying that SMS delivery is reliable for users.</p>
+        </section>
+      )}
+
+      {activeTab === 'communication-consent' && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+          <div>
+            <h3 className="text-base font-black text-white">Email &amp; WhatsApp Registration Consent</h3>
+            <p className="mt-1 text-xs text-slate-400">Optional marketing permissions are separate from account-critical and security messages. New accounts are not silently opted in.</p>
+          </div>
+          {(['email', 'whatsapp'] as const).map(channelKey => {
+            const label = channelKey === 'email' ? 'Email' : 'WhatsApp';
+            const policy = communicationRegistrationPolicy[channelKey];
+            return (
+              <div key={channelKey} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-bold text-white">{label} permission on registration</span>
+                  <input type="checkbox" checked={policy.registrationEnabled} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], registrationEnabled: e.target.checked } }))} aria-label={label + ' registration permission enabled'} />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input type="checkbox" checked={policy.requireChoice} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], requireChoice: e.target.checked } }))} />
+                  Require explicit Yes / No choice (Yes is never preselected)
+                </label>
+                <textarea rows={2} maxLength={500} value={policy.consentText} onChange={e => setCommunicationRegistrationPolicy((p: any) => ({ ...p, [channelKey]: { ...p[channelKey], consentText: e.target.value } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white" aria-label={label + ' consent wording'} />
+              </div>
+            );
+          })}
+          <button type="button" onClick={handleSaveCommunicationRegistrationPolicy} disabled={communicationRegistrationPolicySaving || !communicationRegistrationPolicy.email.consentText.trim() || !communicationRegistrationPolicy.whatsapp.consentText.trim()} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{communicationRegistrationPolicySaving ? 'Saving…' : 'Save Email & WhatsApp Permission Settings'}</button>
+          {communicationRegistrationPolicyNotice && <p role="status" className="text-xs text-emerald-200">{communicationRegistrationPolicyNotice}</p>}
         </section>
       )}
 

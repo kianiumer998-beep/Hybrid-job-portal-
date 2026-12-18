@@ -993,6 +993,10 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
 
     const isAdmin = isUserAdmin(req.user);
     const currentUserId = String(req.user?.userId || req.user?.id || '').trim();
+    const communicationPreferenceKeys = ['emailAlertsEnabled', 'smsAlertsEnabled', 'whatsappAlertsEnabled'] as const;
+    const requestedCommunicationPreferences = communicationPreferenceKeys.filter((key) => Object.prototype.hasOwnProperty.call(updates, key));
+    const communicationPreferencesRequested = requestedCommunicationPreferences.length > 0;
+    const previousUserForConsent = communicationPreferencesRequested ? await UserRepository.getByIdAsync(id) : null;
 
     let finalUpdates: Record<string, any>;
 
@@ -1011,6 +1015,21 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
         }
       }
 
+      for (const key of requestedCommunicationPreferences) {
+        if (typeof updates[key] !== 'boolean') {
+          return res.status(400).json({ success: false, message: `${key} permission must be an explicit ON or OFF choice.` });
+        }
+        finalUpdates[key] = updates[key];
+        const channelPrefix = key.replace('AlertsEnabled', 'Alerts');
+        if (updates[key] === true) {
+          finalUpdates[`${channelPrefix}ConsentAt`] = new Date().toISOString();
+          finalUpdates[`${channelPrefix}ConsentSource`] = 'account_settings';
+        } else {
+          finalUpdates[`${channelPrefix}RevokedAt`] = new Date().toISOString();
+        }
+      }
+      if (communicationPreferencesRequested) finalUpdates.updatedAt = new Date().toISOString();
+
       // Validate the owner's CV draft in the self-service branch as well as the admin branch.
       if (Object.prototype.hasOwnProperty.call(finalUpdates, 'cvData')) {
         const cvDataError = validateCvDataPayload(finalUpdates.cvData);
@@ -1019,6 +1038,9 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
         }
       }
     } else {
+      if (communicationPreferencesRequested && id !== currentUserId) {
+        return res.status(403).json({ success: false, message: 'Only the account owner can change their Email, SMS, or WhatsApp marketing permissions.' });
+      }
       const updateEntries = Object.entries(updates);
       if (updateEntries.length === 0) {
         return res.status(400).json({ success: false, message: 'No valid update fields provided.' });
@@ -1336,6 +1358,36 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
     if (!updated) updated = await UserRepository.updateAsync(id, finalUpdates);
     if (!updated) {
       return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+    if (communicationPreferencesRequested && previousUserForConsent) {
+      const changedPreferences = requestedCommunicationPreferences.filter((key) =>
+        previousUserForConsent[key] !== updated[key]
+      );
+      if (changedPreferences.length > 0) {
+        try {
+          const db = await (await import('../db/mongodb')).getMongoDb();
+          const changedAt = new Date().toISOString();
+          await db.collection('communication_consent_audit').insertMany(changedPreferences.map((key) => ({
+            userId: String(updated.id),
+            channel: key === 'emailAlertsEnabled' ? 'Email' : key === 'smsAlertsEnabled' ? 'SMS' : 'WhatsApp',
+            enabled: updated[key] === true,
+            source: 'account_settings',
+            changedAt
+          })));
+          // Keep the existing SMS audit collection intact for backward compatibility.
+          if (changedPreferences.includes('smsAlertsEnabled')) {
+            await db.collection('sms_consent_audit').insertOne({
+              userId: String(updated.id),
+              phone: String(updated.phone || updated.phoneNumber || ''),
+              enabled: updated.smsAlertsEnabled === true,
+              source: 'account_settings',
+              changedAt
+            });
+          }
+        } catch (consentAuditError: any) {
+          console.warn('[Communication Consent Audit] Preference change audit failed:', consentAuditError?.message || consentAuditError);
+        }
+      }
     }
 
     let auditOutcome: { persisted: boolean; auditWarning?: string } | null = null;

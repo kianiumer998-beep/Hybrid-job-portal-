@@ -12,6 +12,7 @@ import { saveAttachment, getAttachmentStream, deleteAttachmentFile, validateAtta
 import { JobAttachment } from '../../src/types/job';
 import { getProvinceForCity } from '../../src/utils/locationCatalog';
 import { SystemSettingsRepository } from '../db/repositories/SystemSettingsRepository';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 
 export const jobRouter = Router();
 
@@ -839,6 +840,20 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
         await NotificationRepository.createAsync({ userId: String(approved.submittedByUserId), title: 'Job Listing Approved', message: `Your job listing \"${approved.title}\" has been approved and is now live on the portal.`, type: 'success', channel: 'in-app', eventId, idempotencyKey: eventId, metadata: { jobId: approved.id, jobTitle: approved.title, status: approved.status, actionType: 'view_my_jobs', actionLabel: 'View Live Job', actionTab: 'my-jobs', targetId: approved.id } }, 'System - Job Moderation');
       } catch (notificationError) { console.error(`[Job Approval Notification] Failed to notify submitter for ${approved.id}:`, notificationError); }
     }
+    if (approved.submittedByUserId && deriveJobSourceType(approved) === 'user_posted') {
+      try {
+        const transactionalConfig = await getTransactionalMessageConfig();
+        if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.job_status_update?.enabled === true) {
+          const owner = await UserRepository.getByIdAsync(String(approved.submittedByUserId));
+          if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
+            message: `Your job listing "${approved.title}" has been approved and is now live on the portal.`,
+            eventKey: `job-approved:${String(approved.id)}:${String(approved.updatedAt || approved.postedAt || 'approved')}`
+          });
+        }
+      } catch (transactionalError: any) {
+        console.warn('[Job Approval Transactional Notice] Could not send:', transactionalError?.message || transactionalError);
+      }
+    }
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     try { await dispatchAllSmsPackageJobAlert(approved); } catch (alertError: any) { console.error('[All SMS Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     try { await maybeNotifyEarlyAccessUnlock(approved); } catch (eaErr: any) { console.error('[Early Access Alert] Single approval dispatch failed:', eaErr?.message || eaErr); }
@@ -931,11 +946,13 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
     }
 
     let notificationSent = false;
+    let transactionalRecipientUserId = '';
     // Check source type and scraper flags authoritatively
     // Only notify genuine user-posted listings with a verified submittedByUserId
     if (target && sourceType === 'user_posted' && target.submittedByUserId) {
       try {
         const recipientUserId = String(target.submittedByUserId);
+        transactionalRecipientUserId = recipientUserId;
         const recipient = await UserRepository.getByIdAsync(recipientUserId);
         if (recipient) {
           const rejectionReason = reason || 'Details did not meet submission criteria.';
@@ -964,6 +981,21 @@ jobRouter.post('/queue/pending/:id/reject', requireAdminPermission('jobs.manage'
         }
       } catch (notifErr) {
         console.error(`Failed to dispatch rejection notification for job ${id}:`, notifErr);
+      }
+    }
+
+    if (transactionalRecipientUserId) {
+      try {
+        const transactionalConfig = await getTransactionalMessageConfig();
+        if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.job_status_update?.enabled === true) {
+          const owner = await UserRepository.getByIdAsync(transactionalRecipientUserId);
+          if (owner) await sendConfiguredTransactionalEvent(owner, 'job_status_update', {
+            message: `Your job submission "${target?.title || 'Job listing'}" was not approved. Reason: ${reason || 'Details did not meet submission criteria.'}`,
+            eventKey: `job-rejected:${String(id)}:${String(target?.updatedAt || target?.postedAt || 'rejected')}`
+          });
+        }
+      } catch (transactionalError: any) {
+        console.warn('[Job Rejection Transactional Notice] Could not send:', transactionalError?.message || transactionalError);
       }
     }
 

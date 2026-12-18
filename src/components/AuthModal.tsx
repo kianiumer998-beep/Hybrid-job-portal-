@@ -31,6 +31,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [modalSettings, setModalSettings] = useState<any>(null);
   const [phoneOtpMode, setPhoneOtpMode] = useState<'required' | 'optional' | 'disabled'>('optional');
+  const [smsConsentPolicy, setSmsConsentPolicy] = useState<{ registrationEnabled: boolean; requireChoice: boolean; consentText: string; version: string } | null>(null);
+  const [smsAlertsEnabled, setSmsAlertsEnabled] = useState(false);
+  const [communicationConsentPolicy, setCommunicationConsentPolicy] = useState<any>(null);
+  const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(false);
+  const [whatsappAlertsEnabled, setWhatsappAlertsEnabled] = useState(false);
+  const [emailConsentChoiceMade, setEmailConsentChoiceMade] = useState(false);
+  const [whatsappConsentChoiceMade, setWhatsappConsentChoiceMade] = useState(false);
+  const [smsConsentChoiceMade, setSmsConsentChoiceMade] = useState(false);
   const [otpChallengeId, setOtpChallengeId] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [phoneVerificationToken, setPhoneVerificationToken] = useState('');
@@ -44,6 +52,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       api.auth.getPhoneOtpMode().then((res) => { if (res?.success && res.mode) setPhoneOtpMode(res.mode); }).catch(() => {});
+      api.auth.getSmsConsentPolicy().then((res) => { if (res?.success && res.policy) setSmsConsentPolicy(res.policy); }).catch(() => {});
+      api.auth.getCommunicationConsentPolicy().then((res) => { if (res?.success && res.policy) setCommunicationConsentPolicy(res.policy); }).catch(() => {});
       api.applySettings.get().then((res) => {
         if (res && res.success && res.settings?.modalSettings) {
           setModalSettings(res.settings.modalSettings);
@@ -147,13 +157,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
+        if (smsConsentPolicy?.registrationEnabled && smsConsentPolicy.requireChoice && !smsConsentChoiceMade) {
+          setErrorMessage('Please choose Yes or No for optional SMS updates.');
+          setLoading(false);
+          return;
+        }
+
+        if (communicationConsentPolicy?.email?.registrationEnabled && communicationConsentPolicy.email.requireChoice && !emailConsentChoiceMade) {
+          setErrorMessage('Please choose Yes or No for optional Email updates.');
+          setLoading(false);
+          return;
+        }
+        if (communicationConsentPolicy?.whatsapp?.registrationEnabled && communicationConsentPolicy.whatsapp.requireChoice && !whatsappConsentChoiceMade) {
+          setErrorMessage('Please choose Yes or No for optional WhatsApp updates.');
+          setLoading(false);
+          return;
+        }
+
         const res = await api.auth.register({
           name: name.trim(),
           email: cleanEmail,
           password: cleanPassword,
           role,
           phone: phone.trim(),
-          companyName: companyName.trim()
+          companyName: companyName.trim(),
+          ...(smsConsentPolicy?.registrationEnabled ? { smsAlertsEnabled } : {}),
+          ...(communicationConsentPolicy?.email?.registrationEnabled ? { emailAlertsEnabled } : {}),
+          ...(communicationConsentPolicy?.whatsapp?.registrationEnabled ? { whatsappAlertsEnabled } : {})
         });
 
         if (res && res.success && res.user && res.token) {
@@ -322,6 +352,57 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </div>
 
+
+                {smsConsentPolicy?.registrationEnabled === true && (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-200">SMS Updates Permission</p>
+                    <p className="text-[10px] leading-relaxed text-slate-400">{smsConsentPolicy.consentText}</p>
+                    {smsConsentPolicy.requireChoice ? (
+                      <div className="flex gap-4 text-[11px] text-slate-200">
+                        <label className="flex items-center gap-2"><input type="radio" name="smsConsent" checked={smsConsentChoiceMade && smsAlertsEnabled} onChange={() => { setSmsAlertsEnabled(true); setSmsConsentChoiceMade(true); }} /> Yes, I agree</label>
+                        <label className="flex items-center gap-2"><input type="radio" name="smsConsent" checked={smsConsentChoiceMade && !smsAlertsEnabled} onChange={() => { setSmsAlertsEnabled(false); setSmsConsentChoiceMade(true); }} /> No, thanks</label>
+                      </div>
+                    ) : (
+                      <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                        <input type="checkbox" className="mt-0.5" checked={smsAlertsEnabled} onChange={(e) => setSmsAlertsEnabled(e.target.checked)} />
+                        <span>I agree to receive optional SMS updates.</span>
+                      </label>
+                    )}
+                    <p className="text-[9px] text-slate-500">This permission is optional and can be changed later in account settings. Reply STOP to opt out.</p>
+                  </div>
+                )}
+
+                {communicationConsentPolicy?.email?.registrationEnabled === true && (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-200">Email Updates Permission</p>
+                    <p className="text-[10px] leading-relaxed text-slate-400">{communicationConsentPolicy.email.consentText}</p>
+                    {communicationConsentPolicy.email.requireChoice ? (
+                      <div className="flex gap-4 text-[11px] text-slate-200">
+                        <label className="flex items-center gap-2"><input type="radio" name="emailConsent" checked={emailConsentChoiceMade && emailAlertsEnabled} onChange={() => { setEmailAlertsEnabled(true); setEmailConsentChoiceMade(true); }} /> Yes, I agree</label>
+                        <label className="flex items-center gap-2"><input type="radio" name="emailConsent" checked={emailConsentChoiceMade && !emailAlertsEnabled} onChange={() => { setEmailAlertsEnabled(false); setEmailConsentChoiceMade(true); }} /> No, thanks</label>
+                      </div>
+                    ) : (
+                      <label className="flex items-start gap-2 text-[10px] text-slate-300"><input type="checkbox" className="mt-0.5" checked={emailAlertsEnabled} onChange={(e) => setEmailAlertsEnabled(e.target.checked)} /><span>I agree to receive optional Email updates.</span></label>
+                    )}
+                    <p className="text-[9px] text-slate-500">Optional. You can change this permission later in account settings.</p>
+                  </div>
+                )}
+
+                {communicationConsentPolicy?.whatsapp?.registrationEnabled === true && (
+                  <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-200">WhatsApp Updates Permission</p>
+                    <p className="text-[10px] leading-relaxed text-slate-400">{communicationConsentPolicy.whatsapp.consentText}</p>
+                    {communicationConsentPolicy.whatsapp.requireChoice ? (
+                      <div className="flex gap-4 text-[11px] text-slate-200">
+                        <label className="flex items-center gap-2"><input type="radio" name="whatsappConsent" checked={whatsappConsentChoiceMade && whatsappAlertsEnabled} onChange={() => { setWhatsappAlertsEnabled(true); setWhatsappConsentChoiceMade(true); }} /> Yes, I agree</label>
+                        <label className="flex items-center gap-2"><input type="radio" name="whatsappConsent" checked={whatsappConsentChoiceMade && !whatsappAlertsEnabled} onChange={() => { setWhatsappAlertsEnabled(false); setWhatsappConsentChoiceMade(true); }} /> No, thanks</label>
+                      </div>
+                    ) : (
+                      <label className="flex items-start gap-2 text-[10px] text-slate-300"><input type="checkbox" className="mt-0.5" checked={whatsappAlertsEnabled} onChange={(e) => setWhatsappAlertsEnabled(e.target.checked)} /><span>I agree to receive optional WhatsApp updates.</span></label>
+                    )}
+                    <p className="text-[9px] text-slate-500">Optional. You can change this permission later in account settings.</p>
+                  </div>
+                )}
 
                 {role === 'Employer/Job Poster' && (
                   <div>

@@ -150,7 +150,7 @@ export async function safeFetchJson<T = any>(url: string, init?: RequestInit): P
 export const api = {
   // --- AUTH ---
   auth: {
-    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string }) {
+    async register(data: { name: string; email: string; password: string; role?: string; phone?: string; companyName?: string; verificationToken?: string; smsAlertsEnabled?: boolean; emailAlertsEnabled?: boolean; whatsappAlertsEnabled?: boolean }) {
       const res = await safeFetchJson(`${getResolvedApiBase()}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,6 +163,22 @@ export const api = {
         } catch {}
       }
       return res;
+    },
+    async getCommunicationConsentPolicy() {
+      return safeFetchJson<any>(`${getResolvedApiBase()}/auth/communication-consent-policy`, { cache: 'no-store' });
+    },
+    async updateCommunicationConsentPolicy(policy: any) {
+      return safeFetchJson<any>(`${getResolvedApiBase()}/auth/communication-consent-policy`, {
+        method: 'PUT', headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ policy })
+      });
+    },
+    async getSmsConsentPolicy() {
+      return safeFetchJson<{ success: boolean; policy?: { registrationEnabled: boolean; requireChoice: boolean; consentText: string; version: string } }>(`${getResolvedApiBase()}/auth/sms-consent-policy`, { cache: 'no-store' });
+    },
+    async updateSmsConsentPolicy(policy: { registrationEnabled: boolean; requireChoice: boolean; consentText: string }) {
+      return safeFetchJson<{ success: boolean; policy?: any; message?: string }>(`${getResolvedApiBase()}/auth/sms-consent-policy`, {
+        method: 'PUT', headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ policy })
+      });
     },
     async getPhoneOtpMode() {
       return safeFetchJson<{ success: boolean; mode?: 'required' | 'optional' | 'disabled' }>(`${getResolvedApiBase()}/auth/phone-otp/mode`, { cache: 'no-store' });
@@ -965,6 +981,24 @@ export const api = {
         headers: getAuthHeader(),
         body: JSON.stringify({})
       });
+    },
+    async getTransactionalSettings() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/settings`, { headers: getAuthHeader() });
+    },
+    async updateTransactionalSettings(config: any) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/settings`, { method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ config }) });
+    },
+    async sendTransactionalTest(data: { channel: 'Email' | 'WhatsApp' | 'SMS'; provider: string; recipient: string; message: string }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/test`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
+    },
+    async createTransactionalMessage(data: any) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
+    },
+    async getTransactionalMessages(limit = 100) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages?limit=${limit}`, { headers: getAuthHeader() });
+    },
+    async getTransactionalMessageReport(messageId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/messages/${encodeURIComponent(messageId)}/report`, { headers: getAuthHeader() });
     },
     async importLegacy(campaigns: any[]) {
       return safeFetchJson<{

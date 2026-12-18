@@ -1,16 +1,25 @@
 import express from 'express';
-import { BroadcastRepository, FeatureFlagsRepository, UserRepository } from '../db/repositories';
+import { BroadcastRepository, FeatureFlagsRepository, UserRepository, AuditRepository } from '../db/repositories';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { isMongoConfigured } from '../db/mongodb';
-import { hasSmsBroadcastConsent } from '../services/smsConsentPolicy';
-import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
+import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from '../services/smsConsentPolicy';
+import { allowsBroadcastRecipientConsentOverride, matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { renderBroadcastMessage } from '../services/broadcastMessageFormatter';
+import {
+  createTransactionalMessage,
+  getTransactionalDeliveryReport,
+  getTransactionalMessageConfig,
+  getTransactionalMessageHistory,
+  saveTransactionalMessageConfig,
+  sendTransactionalTest,
+  TRANSACTIONAL_EVENT_DEFINITIONS
+} from '../services/transactionalMessageService';
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
@@ -149,6 +158,100 @@ broadcastRouter.delete('/groups/:groupId', requireAdminPermission('settings.mana
     return deleted ? res.json({ success: true }) : res.status(404).json({ success: false, message: 'Audience group not found.' });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not delete audience group.' });
+  }
+});
+
+// Transactional Message Center: account/service/security messages only; promotional campaigns stay in Broadcast Campaigns.
+broadcastRouter.get('/transactional/settings', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    const [config, readiness] = await Promise.all([getTransactionalMessageConfig(), getCommunicationChannelReadiness()]);
+    return res.json({ success: true, config, events: TRANSACTIONAL_EVENT_DEFINITIONS, readiness });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional settings.' });
+  }
+});
+
+broadcastRouter.put('/transactional/settings', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const config = await saveTransactionalMessageConfig(req.body?.config);
+    try {
+      await AuditRepository.addAfterPrimaryOperation({
+        user: (req as any).user?.name || (req as any).user?.email || 'Administrator',
+        role: (req as any).user?.role || 'Administrator',
+        action: 'Transactional Message Center Settings Updated',
+        target: 'Transactional Message Center',
+        status: 'Success',
+        metadata: { masterEnabled: config.masterEnabled, enabledEvents: Object.keys(config.events || {}).filter(key => config.events[key]?.enabled === true) }
+      }, 'PUT /api/broadcasts/transactional/settings');
+    } catch (auditError: any) {
+      console.warn('[Transactional Message Center] Settings audit failed:', auditError?.message || auditError);
+    }
+    return res.json({ success: true, config, message: 'Transactional Message Center settings saved.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not save transactional settings.' });
+  }
+});
+
+broadcastRouter.post('/transactional/test', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const channel = req.body?.channel as ChannelName;
+    const recipient = String(req.body?.recipient || '').trim();
+    const result = await sendTransactionalTest(channel, String(req.body?.provider || 'system'), recipient, String(req.body?.message || ''));
+    return res.json({ success: result.ok || result.queued, result, message: result.ok ? 'Test message accepted by the selected gateway.' : result.error || 'Test message could not be sent.' });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Transactional test failed.' });
+  }
+});
+
+broadcastRouter.post('/transactional/messages', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const result = await createTransactionalMessage(req.body || {}, req.user || {});
+    try {
+      await AuditRepository.addAfterPrimaryOperation({
+        user: (req as any).user?.name || (req as any).user?.email || 'Administrator',
+        role: (req as any).user?.role || 'Administrator',
+        action: 'Transactional Message Created',
+        target: result.job.title,
+        status: 'Success',
+        metadata: { messageId: result.job.id, purpose: result.job.purpose, channels: result.job.channels, recipientCount: result.job.selectedUserIds.length, status: result.job.status, scheduledAt: result.job.scheduledAt }
+      }, 'POST /api/broadcasts/transactional/messages');
+    } catch (auditError: any) {
+      console.warn('[Transactional Message Center] Message audit failed:', auditError?.message || auditError);
+    }
+    return res.status(201).json({
+      success: true,
+      job: {
+        id: result.job.id, title: result.job.title, purpose: result.job.purpose,
+        channels: result.job.channels, status: result.job.status, scheduledAt: result.job.scheduledAt,
+        createdAt: result.job.createdAt, sentCount: result.job.sentCount, failedCount: result.job.failedCount,
+        pendingCount: result.job.pendingCount, skippedCount: result.job.skippedCount
+      },
+      result: result.result,
+      immediate: result.immediate === true,
+      message: result.immediate === true
+        ? 'Queued for immediate dispatch. Background worker will start shortly.'
+        : 'Transactional message scheduled.'
+    });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error?.message || 'Could not create transactional message.' });
+  }
+});
+
+broadcastRouter.get('/transactional/messages', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const messages = await getTransactionalMessageHistory(Number(req.query.limit) || 100);
+    return res.json({ success: true, messages });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional message history.' });
+  }
+});
+
+broadcastRouter.get('/transactional/messages/:messageId/report', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const report = await getTransactionalDeliveryReport(String(req.params.messageId || ''));
+    return res.json({ success: true, ...report });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load transactional delivery report.' });
   }
 });
 
@@ -382,6 +485,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
+    const hasExplicitSelection = Boolean(audienceFilters.selectedUserIds?.length || audienceFilters.selectedSubscriberIds?.length);
+    const policyFor = (channel: ChannelName) =>
+      hasExplicitSelection && audienceFilters.recipientPolicies?.[channel] === 'all_selected' ? 'all_selected' : 'consented_only';
 
     const addPerson = (person: any) => {
       const subscriberId = String(person?.id || '').trim();
@@ -394,7 +500,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const name = String(person?.name || '').trim();
       if (activeChannels.includes('SMS')) {
         if (!phone) audienceDiagnostics.missingPhone++;
-        else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
+        else if (policyFor('SMS') === 'consented_only' && !hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
       }
 
       for (const ch of activeChannels) {
@@ -415,8 +521,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             contactMask: maskPhone(phone)
           });
         } else if (ch === 'SMS') {
-          // Marketing/broadcast SMS must be explicitly opted in by the recipient.
-          if (!phone || !hasSmsBroadcastConsent(person)) continue;
+          // All Selected bypasses channel preference only for IDs explicitly saved on this campaign.
+          if (!phone || (policyFor('SMS') === 'consented_only' && !hasSmsBroadcastConsent(person))) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || maskPhone(phone),
@@ -471,16 +577,21 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       );
 
       let result;
+      const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, row.channel, row.subscriberId);
       if (!person) {
         result = {
           ok: false,
           provider: 'directory',
           error: 'Matching user/subscriber contact record no longer exists or lacks contact info.'
         };
-      } else if (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) {
+      } else if (row.channel === 'SMS' && !consentOverrideAllowed && !hasSmsBroadcastConsent(person)) {
         // Re-check consent at dispatch time; prepared recipient rows are not trusted
         // as proof of opt-in because they may be stale or client-submitted.
         result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
+      } else if (row.channel === 'Email' && !consentOverrideAllowed && !hasEmailBroadcastConsent(person)) {
+        result = { ok: false, provider: 'consent', error: 'Email skipped: recipient has not opted in to Email alerts.' };
+      } else if (row.channel === 'WhatsApp' && !consentOverrideAllowed && !hasWhatsAppBroadcastConsent(person)) {
+        result = { ok: false, provider: 'consent', error: 'WhatsApp skipped: recipient has not opted in to WhatsApp alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
         result = await deliverChannelMessageWithDetails(

@@ -14,6 +14,7 @@ import {
   getPermissionsForRole
 } from '../auth/authManager';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
+import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 import { createRegistrationFingerprint, generatePhoneOtp, hashPhoneOtp, hashPhoneVerificationToken, safeEqualHex } from '../services/phoneOtpSecurity';
 
 export const authRouter = Router();
@@ -151,6 +152,139 @@ const otpPhoneWindows = new Map<string, { count: number; resetAt: number }>();
 function otpSecret(): string {
   return String(process.env.JWT_SECRET || process.env.AUTH_SECRET || process.env.ENCRYPTION_KEY || '').trim();
 }
+const SMS_CONSENT_POLICY_KEY = 'sms_consent_registration_policy';
+const DEFAULT_SMS_CONSENT_POLICY = {
+  registrationEnabled: true,
+  requireChoice: false,
+  consentText: 'I agree to receive optional promotional SMS updates about jobs, ads and offers. I can opt out anytime by replying STOP.',
+  version: '1'
+};
+const COMMUNICATION_REGISTRATION_CONSENT_POLICY_KEY = 'communication_consent_registration_policy';
+const DEFAULT_COMMUNICATION_REGISTRATION_CONSENT_POLICY = {
+  email: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional email updates about jobs, account activity and offers.', version: '1' },
+  whatsapp: { registrationEnabled: true, requireChoice: false, consentText: 'I agree to receive optional WhatsApp updates about jobs, account activity and offers.', version: '1' }
+};
+async function getCommunicationRegistrationConsentPolicy() {
+  const saved = await SystemSettingsRepository.getSetting<any>(
+    COMMUNICATION_REGISTRATION_CONSENT_POLICY_KEY,
+    DEFAULT_COMMUNICATION_REGISTRATION_CONSENT_POLICY
+  );
+  const cleanChannel = (key: 'email' | 'whatsapp') => {
+    const raw = saved?.[key] || DEFAULT_COMMUNICATION_REGISTRATION_CONSENT_POLICY[key];
+    return {
+      registrationEnabled: raw?.registrationEnabled === true,
+      requireChoice: raw?.requireChoice === true,
+      consentText: typeof raw?.consentText === 'string' && raw.consentText.trim()
+        ? raw.consentText.trim().slice(0, 500)
+        : DEFAULT_COMMUNICATION_REGISTRATION_CONSENT_POLICY[key].consentText,
+      version: typeof raw?.version === 'string' && raw.version.trim() ? raw.version.trim().slice(0, 40) : '1'
+    };
+  };
+  return { email: cleanChannel('email'), whatsapp: cleanChannel('whatsapp') };
+}
+
+authRouter.get('/communication-consent-policy', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const [sms, otherChannels] = await Promise.all([
+      getSmsConsentRegistrationPolicy(),
+      getCommunicationRegistrationConsentPolicy()
+    ]);
+    return res.json({ success: true, policy: { sms, ...otherChannels } });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Communication permission settings are temporarily unavailable.' });
+  }
+});
+
+authRouter.put('/communication-consent-policy', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const input = req.body?.policy || {};
+    for (const channel of ['email', 'whatsapp'] as const) {
+      const value = input[channel];
+      if (!value || typeof value.registrationEnabled !== 'boolean' || typeof value.requireChoice !== 'boolean' ||
+          typeof value.consentText !== 'string' || !value.consentText.trim() || value.consentText.length > 500) {
+        return res.status(400).json({ success: false, message: 'Provide valid Email and WhatsApp registration consent settings.' });
+      }
+    }
+    const current = await getCommunicationRegistrationConsentPolicy();
+    const next: any = {};
+    for (const channel of ['email', 'whatsapp'] as const) {
+      next[channel] = {
+        registrationEnabled: input[channel].registrationEnabled,
+        requireChoice: input[channel].requireChoice,
+        consentText: input[channel].consentText.trim(),
+        version: String(Number(current[channel].version) + 1 || Date.now()).slice(0, 40),
+        updatedAt: new Date().toISOString(),
+        updatedBy: String(req.user?.email || req.user?.name || 'Administrator').slice(0, 160)
+      };
+    }
+    await SystemSettingsRepository.saveSetting(COMMUNICATION_REGISTRATION_CONSENT_POLICY_KEY, next);
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: 'Email and WhatsApp Registration Consent Policy Updated',
+      target: 'Communication Consent Settings',
+      status: 'Success',
+      metadata: { email: next.email, whatsapp: next.whatsapp }
+    }, 'PUT /api/auth/communication-consent-policy');
+    return res.json({ success: true, policy: next });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save communication consent settings.' });
+  }
+});
+
+async function getSmsConsentRegistrationPolicy() {
+  const saved = await SystemSettingsRepository.getSetting<any>(SMS_CONSENT_POLICY_KEY, DEFAULT_SMS_CONSENT_POLICY);
+  return {
+    registrationEnabled: saved?.registrationEnabled === true,
+    requireChoice: saved?.requireChoice === true,
+    consentText: typeof saved?.consentText === 'string' && saved.consentText.trim()
+      ? saved.consentText.trim().slice(0, 500) : DEFAULT_SMS_CONSENT_POLICY.consentText,
+    version: typeof saved?.version === 'string' && saved.version.trim()
+      ? saved.version.trim().slice(0, 40) : DEFAULT_SMS_CONSENT_POLICY.version
+  };
+}
+
+authRouter.get('/sms-consent-policy', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ success: true, policy: await getSmsConsentRegistrationPolicy() });
+  } catch {
+    return res.status(503).json({ success: false, message: 'SMS permission settings are temporarily unavailable.' });
+  }
+});
+
+authRouter.put('/sms-consent-policy', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  try {
+    const input = req.body?.policy || {};
+    if (typeof input.registrationEnabled !== 'boolean' || typeof input.requireChoice !== 'boolean' ||
+        typeof input.consentText !== 'string' || !input.consentText.trim() || input.consentText.length > 500) {
+      return res.status(400).json({ success: false, message: 'Provide valid registration visibility, choice requirement and consent text.' });
+    }
+    const current = await getSmsConsentRegistrationPolicy();
+    const policy = {
+      registrationEnabled: input.registrationEnabled,
+      requireChoice: input.requireChoice,
+      consentText: input.consentText.trim(),
+      version: String(Number(current.version) + 1 || Date.now()).slice(0, 40),
+      updatedAt: new Date().toISOString(),
+      updatedBy: String(req.user?.email || req.user?.name || 'Administrator').slice(0, 160)
+    };
+    await SystemSettingsRepository.saveSetting(SMS_CONSENT_POLICY_KEY, policy);
+    await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Administrator',
+      action: 'SMS Registration Consent Policy Updated',
+      target: 'SMS Consent Settings',
+      status: 'Success',
+      metadata: { registrationEnabled: policy.registrationEnabled, requireChoice: policy.requireChoice, version: policy.version }
+    }, 'PUT /api/auth/sms-consent-policy');
+    return res.json({ success: true, policy });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save SMS permission settings.' });
+  }
+});
+
 async function getPhoneOtpMode(): Promise<'required' | 'optional' | 'disabled'> {
   const saved = await SystemSettingsRepository.getSetting<any>(OTP_POLICY_KEY, DEFAULT_PHONE_OTP_POLICY);
   return ['required', 'optional', 'disabled'].includes(saved?.mode) ? saved.mode : 'optional';
@@ -275,6 +409,23 @@ authRouter.post('/register', async (req, res) => {
     }
 
     const { name, email, password, role, phone, companyName } = req.body || {};
+    const smsConsentPolicy = await getSmsConsentRegistrationPolicy();
+    const smsConsentChoiceProvided = typeof req.body?.smsAlertsEnabled === 'boolean';
+    if (smsConsentPolicy.registrationEnabled && smsConsentPolicy.requireChoice && !smsConsentChoiceProvided) {
+      return res.status(400).json({ success: false, message: 'Please choose whether you want to receive optional SMS updates.' });
+    }
+    const smsMarketingConsent = smsConsentPolicy.registrationEnabled && req.body?.smsAlertsEnabled === true;
+    const communicationConsentPolicy = await getCommunicationRegistrationConsentPolicy();
+    const emailConsentChoiceProvided = typeof req.body?.emailAlertsEnabled === 'boolean';
+    const whatsappConsentChoiceProvided = typeof req.body?.whatsappAlertsEnabled === 'boolean';
+    if (communicationConsentPolicy.email.registrationEnabled && communicationConsentPolicy.email.requireChoice && !emailConsentChoiceProvided) {
+      return res.status(400).json({ success: false, message: 'Please choose whether you want to receive optional Email updates.' });
+    }
+    if (communicationConsentPolicy.whatsapp.registrationEnabled && communicationConsentPolicy.whatsapp.requireChoice && !whatsappConsentChoiceProvided) {
+      return res.status(400).json({ success: false, message: 'Please choose whether you want to receive optional WhatsApp updates.' });
+    }
+    const emailMarketingConsent = communicationConsentPolicy.email.registrationEnabled && req.body?.emailAlertsEnabled === true;
+    const whatsappMarketingConsent = communicationConsentPolicy.whatsapp.registrationEnabled && req.body?.whatsappAlertsEnabled === true;
     const otpMode = await getPhoneOtpMode();
     const normalizedPhone = normalizeSmsE164(phone);
     if (otpMode === 'required' && !normalizedPhone) {
@@ -327,14 +478,71 @@ authRouter.post('/register', async (req, res) => {
       phone: (phone || '').toString().trim(),
       phoneVerified: otpMode !== 'disabled' && Boolean(req.body?.verificationToken),
       ...(otpMode !== 'disabled' && req.body?.verificationToken ? { phoneVerifiedAt: new Date().toISOString() } : {}),
-      smsAlertsEnabled: req.body?.smsAlertsEnabled === true,
-      ...(req.body?.smsAlertsEnabled === true ? { smsAlertsConsentAt: new Date().toISOString(), smsAlertsConsentSource: 'registration' } : {}),
+      emailAlertsEnabled: emailMarketingConsent,
+      whatsappAlertsEnabled: whatsappMarketingConsent,
+      smsAlertsEnabled: smsMarketingConsent,
+      ...(emailMarketingConsent ? {
+        emailAlertsConsentAt: new Date().toISOString(),
+        emailAlertsConsentSource: 'registration',
+        emailAlertsConsentVersion: communicationConsentPolicy.email.version,
+        emailAlertsConsentText: communicationConsentPolicy.email.consentText
+      } : {}),
+      ...(whatsappMarketingConsent ? {
+        whatsappAlertsConsentAt: new Date().toISOString(),
+        whatsappAlertsConsentSource: 'registration',
+        whatsappAlertsConsentVersion: communicationConsentPolicy.whatsapp.version,
+        whatsappAlertsConsentText: communicationConsentPolicy.whatsapp.consentText
+      } : {}),
+      ...(smsMarketingConsent ? {
+        smsAlertsConsentAt: new Date().toISOString(),
+        smsAlertsConsentSource: 'registration',
+        smsAlertsConsentVersion: smsConsentPolicy.version,
+        smsAlertsConsentText: smsConsentPolicy.consentText
+      } : {}),
       companyName: (companyName || '').toString().trim(),
       plan: 'Free',
       walletBalance: 0,
       membershipStatus: 'Active',
       autoRenew: false
     });
+
+    if (smsConsentPolicy.registrationEnabled && smsConsentChoiceProvided) {
+      try {
+        const db = await getMongoDb();
+        await db.collection('sms_consent_audit').insertOne({
+          userId: String(newUser.id),
+          phone: normalizeSmsE164(newUser.phone) || '',
+          enabled: smsMarketingConsent,
+          source: 'registration',
+          wording: smsConsentPolicy.consentText,
+          policyVersion: smsConsentPolicy.version,
+          changedAt: new Date().toISOString()
+        });
+      } catch (consentAuditError: any) {
+        console.warn('[SMS Consent Audit] Registration audit write failed:', consentAuditError?.message || consentAuditError);
+      }
+    }
+
+    if ((communicationConsentPolicy.email.registrationEnabled && emailConsentChoiceProvided) ||
+        (communicationConsentPolicy.whatsapp.registrationEnabled && whatsappConsentChoiceProvided)) {
+      try {
+        const db = await getMongoDb();
+        await db.collection('communication_consent_audit').insertMany([
+          ...(communicationConsentPolicy.email.registrationEnabled && emailConsentChoiceProvided ? [{
+            userId: String(newUser.id), channel: 'email', enabled: emailMarketingConsent, source: 'registration',
+            wording: communicationConsentPolicy.email.consentText, policyVersion: communicationConsentPolicy.email.version,
+            changedAt: new Date().toISOString()
+          }] : []),
+          ...(communicationConsentPolicy.whatsapp.registrationEnabled && whatsappConsentChoiceProvided ? [{
+            userId: String(newUser.id), channel: 'whatsapp', enabled: whatsappMarketingConsent, source: 'registration',
+            wording: communicationConsentPolicy.whatsapp.consentText, policyVersion: communicationConsentPolicy.whatsapp.version,
+            changedAt: new Date().toISOString()
+          }] : [])
+        ]);
+      } catch (consentAuditError: any) {
+        console.warn('[Communication Consent Audit] Registration audit write failed:', consentAuditError?.message || consentAuditError);
+      }
+    }
 
     // Welcome notification and optional channel messages use a stable event ID to prevent duplicates.
     try {
@@ -350,6 +558,17 @@ authRouter.post('/register', async (req, res) => {
       }, 'System - User Registration');
       void (async () => {
         try {
+          const transactionalConfig = await getTransactionalMessageConfig();
+          if (transactionalConfig.masterEnabled === true) {
+            if (transactionalConfig.events?.welcome?.enabled === true) {
+              await sendConfiguredTransactionalEvent(newUser, 'welcome', {
+                message: 'Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.',
+                eventKey: welcomeEventId
+              });
+            }
+            return;
+          }
+          // Backward-compatible legacy welcome delivery remains active while the new transactional master is OFF.
           const flags = await FeatureFlagsRepository.getFlags();
           if (flags.enableEmailAlerts === true && String(newUser.email || '').trim()) {
             await deliverChannelMessageWithDetails(
@@ -651,6 +870,18 @@ authRouter.post('/change-password', requireAuth, async (req: any, res) => {
       role: updatedUser.role,
       permissions: resolvedPermissions
     }, ADMIN_ROLES.includes(updatedUser.role) ? 168 : 72);
+
+    try {
+      const transactionalConfig = await getTransactionalMessageConfig();
+      if (transactionalConfig.masterEnabled === true && transactionalConfig.events?.security_alert?.enabled === true) {
+        await sendConfiguredTransactionalEvent(updatedUser, 'security_alert', {
+          message: 'Your account password was changed successfully. If you did not make this change, contact portal support immediately.',
+          eventKey: `password-changed:${String(updatedUser.id)}:${String(updatedUser.updatedAt || Date.now())}`
+        });
+      }
+    } catch (securityNoticeError: any) {
+      console.warn('[Security Transactional Notice] Could not send password-change alert:', securityNoticeError?.message || securityNoticeError);
+    }
 
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: updatedUser.name,

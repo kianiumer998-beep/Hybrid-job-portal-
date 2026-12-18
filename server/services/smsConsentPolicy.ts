@@ -13,3 +13,14 @@ export function hasActiveSmsAlertPackageConsent(subscriber: any, now = Date.now(
   const expiry = Date.parse(String(subscriber?.expiryDate || ''));
   return !Number.isFinite(expiry) || expiry > now;
 }
+ 
+
+/** Promotional Email broadcasts require the recipient's explicit Email preference. */
+export function hasEmailBroadcastConsent(person: any): boolean {
+  return person?.emailAlertsEnabled === true || person?.emailEnabled === true;
+}
+
+/** Promotional WhatsApp broadcasts require the recipient's explicit WhatsApp preference. */
+export function hasWhatsAppBroadcastConsent(person: any): boolean {
+  return person?.whatsappAlertsEnabled === true || person?.whatsappEnabled === true;
+}

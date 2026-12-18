@@ -18,6 +18,7 @@ export interface BroadcastAudienceFilters {
   adPlacements?: string[];
   selectedUserIds?: string[];
   selectedSubscriberIds?: string[];
+  recipientPolicies?: Partial<Record<'Email' | 'WhatsApp' | 'SMS', 'consented_only' | 'all_selected'>>;
   membershipExpiryWithinDays?: number;
   membershipRemainingPercentStage?: 20 | 30;
 }
@@ -55,6 +56,14 @@ export function parseBroadcastAudienceFilters(value: unknown): BroadcastAudience
     const clean = values(parsed[field]);
     if (clean.length) (result as any)[field] = clean;
   }
+  const rawRecipientPolicies = parsed.recipientPolicies && typeof parsed.recipientPolicies === 'object' && !Array.isArray(parsed.recipientPolicies)
+    ? parsed.recipientPolicies : {};
+  const recipientPolicies: NonNullable<BroadcastAudienceFilters['recipientPolicies']> = {};
+  for (const channel of ['Email', 'WhatsApp', 'SMS'] as const) {
+    const value = rawRecipientPolicies[channel] || (channel === 'SMS' ? parsed.smsRecipientPolicy : undefined);
+    if (value === 'consented_only' || value === 'all_selected') recipientPolicies[channel] = value;
+  }
+  if (Object.keys(recipientPolicies).length) result.recipientPolicies = recipientPolicies;
   const smsStatus = parseStatus(parsed.smsAlertPackageStatus, ['active','expiring_soon','expired','never_purchased','all']);
   if (smsStatus) result.smsAlertPackageStatus = smsStatus as BroadcastSegmentStatus;
   const featureStatus = parseStatus(parsed.featureStatus, ['active','expiring_soon','expired','never_purchased','all']);
@@ -112,6 +121,16 @@ function matchesSmsPackageStatus(person: any, source: 'user' | 'subscriber', wan
   }
   if (wanted === 'expired') return status === 'expired';
   return status === 'never_purchased';
+}
+
+export function allowsBroadcastRecipientConsentOverride(
+  filters: BroadcastAudienceFilters,
+  channel: 'Email' | 'WhatsApp' | 'SMS',
+  recipientId: unknown
+): boolean {
+  const id = String(recipientId || '').trim().toLowerCase();
+  if (!id || filters.recipientPolicies?.[channel] !== 'all_selected') return false;
+  return [...(filters.selectedUserIds || []), ...(filters.selectedSubscriberIds || [])].some(selectedId => selectedId === id);
 }
 
 export function matchesBroadcastAudienceFilters(

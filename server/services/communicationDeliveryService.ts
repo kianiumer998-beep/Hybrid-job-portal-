@@ -261,7 +261,7 @@ export async function deliverChannelMessageWithDetails(
 
     if (channel === 'whatsapp' && config.whatsappProvider === 'meta-cloud') {
       // Enable only in a future release after explicit Meta onboarding and owner approval.
-      const officialCloudApiEnabled = process.env.WHATSAPP_META_CLOUD_ENABLED === 'true';
+      const officialCloudApiEnabled = false; // Intentionally hard-disabled until a separately reviewed Meta onboarding release.
       if (!officialCloudApiEnabled) return {
         ok: false,
         provider: 'meta-cloud',

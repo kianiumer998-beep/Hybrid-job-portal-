@@ -21,7 +21,14 @@ export function renderBroadcastMessage(
   recipientName: string,
   websiteUrl: string
 ): { text: string; html?: string } {
-  const personalizedBody = personalize(rawBody, recipientName, websiteUrl).replace(/\r\n/g, '\n').trim();
+  const personalizedBody = personalize(rawBody, recipientName, websiteUrl)
+    // Older composer drafts/templates may store escaped newline sequences instead of real line breaks.
+    // Normalize them before splitting so every selected job and field remains a separate readable line.
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
+    .replace(/\r\n?/g, '\n')
+    .trim();
   const body = channel === 'email' || /^CAREERPAK\b/i.test(personalizedBody)
     ? personalizedBody
     : 'CAREERPAK\n\n' + personalizedBody;
@@ -38,7 +45,7 @@ export function renderBroadcastMessage(
     const text = lines.map(line => {
       if (/^(JOB OPPORTUNITIES|ANNOUNCEMENTS & OFFERS|IMPORTANT UPDATE|JOB DETAILS|CAREERPAK(?:\s*\|[^]*)?|CAREER OPPORTUNITY)$/i.test(line)) return '*' + line + '*';
       if (/^\d+[.)]\s+/.test(line)) return '*' + line + '*';
-      if (/^(Job title|Position|Company|Organization|Location|Job Type|Category|Salary|Education|Experience|Apply before|Apply link|View job details):/i.test(line)) {
+      if (/^(Job title|Position|Company|Organization|Location|Job Type|Category|Salary|Education|Experience|Description|Apply before|Apply link|View job details):/i.test(line)) {
         const at = line.indexOf(':');
         return '*' + line.slice(0, at + 1) + '*' + line.slice(at + 1);
       }

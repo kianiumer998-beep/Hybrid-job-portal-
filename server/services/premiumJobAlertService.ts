@@ -104,7 +104,11 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
         // When general SMS Alert package broadcasting is ON, the all-live-jobs sender
         // handles this account too; avoid a second personalized SMS for the same job.
-        if (pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob !== true) {
+        const autoBroadcastSettings = pricing?.smsJobBroadcastSettings || {};
+        const autoSmsEnabled = autoBroadcastSettings.channels && typeof autoBroadcastSettings.channels === 'object'
+          ? autoBroadcastSettings.channels.sms === true
+          : autoBroadcastSettings.autoSendOnNewLiveJob === true;
+        if (!autoSmsEnabled) {
           if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
         }
       }

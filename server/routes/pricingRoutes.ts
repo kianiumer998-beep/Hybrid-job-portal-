@@ -231,10 +231,24 @@ pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('setting
   try {
     const current = await PricingRepository.get();
     const enabled = req.body?.autoSendOnNewLiveJob === true;
+    const allowedChannels = ['Email', 'WhatsApp', 'SMS'];
+    const requestedChannels = Array.isArray(req.body?.channels) ? req.body.channels.filter((item: unknown) => allowedChannels.includes(String(item))) : current.smsJobBroadcastSettings?.channels || ['SMS'];
+    const channels = Array.from(new Set(requestedChannels));
+    if (enabled && channels.length === 0) return res.status(400).json({ success: false, message: 'Select at least one notification channel before enabling automatic new-job alerts.' });
+    const rawProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : {};
+    const providerOptions: Record<string, string[]> = { Email: ['system', 'resend', 'sendgrid'], WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'], SMS: ['system', 'android-sim', 'twilio'] };
+    const providers: Record<string, string> = {};
+    for (const channel of allowedChannels) {
+      const selected = String(rawProviders[channel] ?? current.smsJobBroadcastSettings?.providers?.[channel] ?? 'system');
+      if (!providerOptions[channel].includes(selected)) return res.status(400).json({ success: false, message: `Unsupported ${channel} provider for automatic job alerts.` });
+      providers[channel] = selected;
+    }
     const updated = await PricingRepository.update({
       smsJobBroadcastSettings: {
         ...(current.smsJobBroadcastSettings || {}),
-        autoSendOnNewLiveJob: enabled
+        autoSendOnNewLiveJob: enabled,
+        channels,
+        providers
       }
     });
     return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings });

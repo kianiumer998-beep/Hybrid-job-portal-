@@ -356,8 +356,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [title, setTitle] = useState('');
   const [linkedAdId, setLinkedAdId] = useState('');
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
-  const [digestFields, setDigestFields] = useState<string[]>(['title', 'company', 'location', 'jobType', 'category', 'salary', 'deadline', 'applyLink']);
-  const digestFieldLabels: Record<string, string> = { title: 'Job title', company: 'Company', location: 'Location', jobType: 'Job type', category: 'Category', salary: 'Salary', education: 'Education', experience: 'Experience', deadline: 'Apply before', applyLink: 'Apply link' };
+  const [digestFields, setDigestFields] = useState<string[]>(['title', 'description', 'company', 'location', 'jobType', 'category', 'salary', 'deadline', 'applyLink']);
+  const digestFieldLabels: Record<string, string> = { title: 'Job title', description: 'Description', company: 'Company', location: 'Location', jobType: 'Job type', category: 'Category', salary: 'Salary', education: 'Education', experience: 'Experience', deadline: 'Apply before', applyLink: 'Apply link' };
   const toggleDigestField = (field: string) => setDigestFields(prev => prev.includes(field) ? prev.filter(item => item !== field) : [...prev, field]);
   const moveDigestField = (field: string, direction: -1 | 1) => setDigestFields(prev => { const index = prev.indexOf(field); const next = index + direction; if (index < 0 || next < 0 || next >= prev.length) return prev; const copy = [...prev]; [copy[index], copy[next]] = [copy[next], copy[index]]; return copy; });
   const [pickerTab, setPickerTab] = useState<'jobs' | 'ads'>('jobs');
@@ -1043,7 +1043,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
     const valueFor = (job: any, field: string): string => {
       const values: Record<string, unknown> = {
-        title: job.title, company: job.company || job.companyName,
+        title: job.title, description: job.description || job.jobDescription || job.summary || job.shortDescription, company: job.company || job.companyName,
         location: [job.city, job.region, job.country].filter(Boolean).join(', ') || 'Pakistan',
         jobType: job.jobType || job.employmentType, category: job.jobCategory || job.category,
         salary: job.salary || job.salaryRange, education: job.education || job.educationRequired,
@@ -1063,7 +1063,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
         ...fields,
         `View job details: ${getPublicJobUrl(job)}`
-      ].join('\\n');
+      ].join('\n');
     });
     const adContent = pickedAds.map((ad: any, index: number) => {
       const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
@@ -1071,7 +1071,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
         ad.bodyText || '',
         `${ad.ctaText || 'View Details'}: ${destination}`
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     });
     const sections = [
       pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
@@ -1089,7 +1089,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
         : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
+      `Hello {{candidate_name}},\n\nHere are the latest updates selected for you:\n\n${sections.join('\n\n')}\n\nExplore more on our website: ${getPublicWebsiteUrl()}\nThank you for being part of our community.`
     );
     setFormError(null);
   };
@@ -2467,9 +2467,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
                         {item.failureReason ? (
                           <span className="text-rose-300">{item.failureReason}</span>
-                        ) : item.status === 'Queued' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                        ) : item.status === 'Queued' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
                           <div className="flex flex-col items-start gap-1">
-                            <a href={item.providerMessageId} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                            <a href={item.providerMessageId} target="_self" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
                             <button
                               type="button"
                               className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
@@ -2490,7 +2490,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               }}
                             >I tapped Send · Confirm</button>
                           </div>
-                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && item.providerMessageId?.startsWith('https://wa.me/') ? (
+                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
                           <span className="text-amber-300">Manual Send confirmed; delivery not verified.</span>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>

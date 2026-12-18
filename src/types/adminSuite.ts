@@ -79,6 +79,8 @@ export interface BroadcastCampaign {
   linkedAdId?: string;
   subject: string;
   messageBody: string;
+  /** Optional per-campaign provider override; system uses the global channel gateway. */
+  providers?: { Email?: string; WhatsApp?: string; SMS?: string };
   sentAt?: string;
   scheduledAt?: string;
   status: 'Draft' | 'Scheduled' | 'Sent' | 'Failed';

@@ -69,7 +69,7 @@ export const DEFAULT_COMMUNICATION_PROVIDER_CONFIG: SafeCommunicationProviderCon
   smtpPort: 587,
   smtpUser: '',
   smtpSenderEmail: '',
-  whatsappProvider: 'meta-cloud',
+  whatsappProvider: 'qr-gateway',
   smsProvider: 'disabled',
   smsFromNumber: '',
   whatsappPhoneNumberId: '',
@@ -192,7 +192,7 @@ export class CommunicationProviderRepository {
       smtpPort: typeof raw.smtpPort === 'number' && Number.isInteger(raw.smtpPort) ? raw.smtpPort : 587,
       smtpUser: typeof raw.smtpUser === 'string' ? raw.smtpUser : '',
       smtpSenderEmail: typeof raw.smtpSenderEmail === 'string' ? raw.smtpSenderEmail : '',
-      whatsappProvider: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'].includes(raw.whatsappProvider) ? raw.whatsappProvider : 'meta-cloud',
+      whatsappProvider: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'].includes(raw.whatsappProvider) ? raw.whatsappProvider : 'qr-gateway',
       smsProvider: raw.smsProvider === 'twilio' || raw.smsProvider === 'disabled' ? raw.smsProvider : 'disabled',
       smsFromNumber: typeof raw.smsFromNumber === 'string' ? raw.smsFromNumber : '',
       whatsappPhoneNumberId: typeof raw.whatsappPhoneNumberId === 'string' ? raw.whatsappPhoneNumberId : '',
@@ -266,7 +266,7 @@ export class CommunicationProviderRepository {
         : (currentRaw?.smtpSenderEmail || ''),
       whatsappProvider: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'].includes(updates.whatsappProvider)
         ? updates.whatsappProvider
-        : (currentRaw?.whatsappProvider || 'meta-cloud'),
+        : (currentRaw?.whatsappProvider || 'qr-gateway'),
       smsProvider: updates.smsProvider === 'twilio' || updates.smsProvider === 'disabled' ? updates.smsProvider : (currentRaw?.smsProvider === 'twilio' ? 'twilio' : 'disabled'),
       smsFromNumber: typeof updates.smsFromNumber === 'string' ? updates.smsFromNumber.trim() : (currentRaw?.smsFromNumber || ''),
       whatsappPhoneNumberId: typeof updates.whatsappPhoneNumberId === 'string'

@@ -1567,6 +1567,19 @@ export class PricingRepository {
           throw new Error(`subscriptionReminderSettings.${daysField} must be a whole number between 1 and 30.`);
         }
       }
+      if (reminder.providers !== undefined) {
+        if (!reminder.providers || typeof reminder.providers !== 'object' || Array.isArray(reminder.providers)) throw new Error('subscriptionReminderSettings.providers must be an object.');
+        const allowed: Record<string, string[]> = {
+          Email: ['system', 'resend', 'sendgrid'],
+          WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'],
+          SMS: ['system', 'android-sim', 'twilio']
+        };
+        for (const channel of ['Email', 'WhatsApp', 'SMS']) {
+          if (reminder.providers[channel] !== undefined && !allowed[channel].includes(String(reminder.providers[channel]))) {
+            throw new Error(`subscriptionReminderSettings.providers.${channel} is not supported.`);
+          }
+        }
+      }
     }
     if (updates.subscriptionFeatureCatalog !== undefined) {
       if (!Array.isArray(updates.subscriptionFeatureCatalog) || updates.subscriptionFeatureCatalog.length > SUBSCRIPTION_FEATURES.length) throw new Error(`subscriptionFeatureCatalog must contain no more than ${SUBSCRIPTION_FEATURES.length} supported features.`);

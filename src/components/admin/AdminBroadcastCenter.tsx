@@ -1072,17 +1072,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
       setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
-      const nextIndex = Math.min(manualWhatsAppSessionIndex + 1, Math.max(0, manualWhatsAppSessionRows.length - 1));
-      setManualWhatsAppSessionIndex(nextIndex);
-      const nextRow = manualWhatsAppSessionRows[nextIndex];
+      const nextIndex = manualWhatsAppSessionIndex + 1;
+      const nextRow = manualWhatsAppSessionRows[nextIndex] || null;
+      if (nextRow) setManualWhatsAppSessionIndex(nextIndex);
       if (manualWhatsAppAutoNext && nextRow && nextRow.status === 'Queued' && nextChatWindow) {
         nextChatWindow.location.href = String(nextRow.providerMessageId || 'about:blank');
       } else if (nextChatWindow) {
         nextChatWindow.close();
       }
-      setRecipientHistoryNotice(manualWhatsAppAutoNext && nextRow
+      setRecipientHistoryNotice(manualWhatsAppAutoNext && nextRow && nextChatWindow
         ? 'Manual Send confirmed. Next WhatsApp chat opened; review it and tap Send yourself.'
-        : (data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.'));
+        : (manualWhatsAppAutoNext && nextRow
+          ? 'Manual Send confirmed. Browser blocked the next chat; tap Open Current Chat to continue.'
+          : (data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.')));
       api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
         if (summary?.success) setRecipientSummary(summary.summary || null);
       }).catch(() => {});
@@ -1388,26 +1390,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined
           });
           if (manualWhatsAppSelected) {
-            const queued = (Array.isArray(dispatchRes.items) ? dispatchRes.items : []).filter((row: any) =>
+            const firstQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, 1, 100, 'Queued');
+            if (!firstQueuePage?.success) throw new Error(firstQueuePage?.message || 'Manual WhatsApp queue could not be loaded after dispatch.');
+            const allQueuedRows = Array.isArray(firstQueuePage.items) ? [...firstQueuePage.items] : [];
+            const queuePages = Math.ceil((Number(firstQueuePage.total) || allQueuedRows.length) / 100);
+            for (let page = 2; page <= queuePages; page++) {
+              const nextQueuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, page, 100, 'Queued');
+              if (!nextQueuePage?.success) throw new Error(nextQueuePage?.message || 'Manual WhatsApp queue page ' + page + ' could not be loaded.');
+              allQueuedRows.push(...(Array.isArray(nextQueuePage.items) ? nextQueuePage.items : []));
+            }
+            const queued = allQueuedRows.filter((row: any) =>
               row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
             );
-            let firstManualRow = queued[0];
-            if (!firstManualRow) {
-              const queuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, 1, 100, 'Queued');
-              firstManualRow = (Array.isArray(queuePage?.items) ? queuePage.items : []).find((row: any) =>
-                row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
-              );
-            }
-            if (firstManualRow) {
-              setManualWhatsAppSessionRows(queued.length ? queued : [firstManualRow]);
-              setManualWhatsAppSessionIndex(0);
-              setManualWhatsAppSessionPaused(false);
-              if (manualWhatsAppPopup) {
-                manualWhatsAppPopup.location.href = String(firstManualRow.providerMessageId);
-                manualWhatsAppPopup = null;
-              } else {
-                setRecipientHistoryNotice('Manual WhatsApp queue is ready. Browser blocked automatic opening; tap Open Current Chat to continue.');
-              }
+            const firstManualRow = queued[0];
+            setManualWhatsAppSessionRows(queued);
+            setManualWhatsAppSessionIndex(0);
+            setManualWhatsAppSessionPaused(false);
+            if (firstManualRow && manualWhatsAppPopup) {
+              manualWhatsAppPopup.location.href = String(firstManualRow.providerMessageId);
+              manualWhatsAppPopup = null;
+            } else if (firstManualRow) {
+              setRecipientHistoryNotice('Manual WhatsApp queue is ready. Browser blocked automatic opening; tap Open Current Chat to continue.');
             } else if (manualWhatsAppPopup) {
               manualWhatsAppPopup.close();
               manualWhatsAppPopup = null;

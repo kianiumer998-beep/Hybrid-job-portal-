@@ -684,7 +684,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return () => window.clearInterval(timer);
   }, [whatsappProvider]);
 
-  const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
+  const [smsProvider, setSmsProvider] = useState<'android-sim' | 'disabled' | 'twilio'>('android-sim');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
   const [whatsappBusinessAccountId, setWhatsappBusinessAccountId] = useState('');
@@ -837,7 +837,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setSmtpUser(res.config.smtpUser || '');
         setSmtpSenderEmail(res.config.smtpSenderEmail || '');
         setWhatsappProvider(res.config.whatsappProvider || 'qr-gateway');
-        setSmsProvider(res.config.smsProvider || 'disabled');
+        setSmsProvider(res.config.smsProvider || 'android-sim');
         setSmsFromNumber(res.config.smsFromNumber || '');
         setWhatsappPhoneNumberId(res.config.whatsappPhoneNumberId || '');
         setWhatsappBusinessAccountId(res.config.whatsappBusinessAccountId || '');
@@ -3280,7 +3280,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setEmailProvider(e.target.value as EmailProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="smtp">Custom SMTP Server</option>
+                      <option value="smtp" disabled>Custom SMTP Server · Transport not implemented</option>
                       <option value="sendgrid">SendGrid Web API</option>
                       <option value="resend">Resend API</option>
                     </select>
@@ -3442,7 +3442,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option>
+                      <option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       <option value="android-assisted" disabled>Manual WhatsApp · Use Compose</option>
@@ -3592,10 +3592,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b border-slate-900 pb-2"><span className="font-bold text-slate-200 uppercase text-[11px] tracking-wider flex items-center space-x-1.5"><Smartphone className="w-4 h-4 text-indigo-400" /><span>SMS Gateway Configuration</span></span><span className="text-[10px] text-slate-500 font-mono">Provider: {smsProvider.toUpperCase()}</span></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block font-bold text-slate-300">SMS Provider Adapter<select value={smsProvider} onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')} className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"><option value="disabled">Disabled</option><option value="twilio">Twilio SMS</option></select></label>
+              <label className="block font-bold text-slate-300">SMS Provider Adapter<select value={smsProvider} onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')} className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS API</option></select></label>
               <label className="block font-bold text-slate-300">SMS Sender Number<input type="text" value={smsFromNumber} onChange={(e) => setSmsFromNumber(e.target.value)} placeholder="+92... (Twilio verified sender)" className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono" /></label>
             </div>
-            <p className="text-[10px] text-slate-500">SMS uses the securely stored Twilio Account SID and Auth Token above, but has its own provider switch and sender number. It does not depend on WhatsApp provider selection.</p>
+            <p className="text-[10px] text-slate-500">Android SIM Gateway aur Twilio SMS API dono configure kiye ja sakte hain. Yeh dropdown sirf global default route select karta hai; Broadcast, Auto Job Alerts aur Transactional settings mein har workflow ke liye alag provider choose kiya ja sakta hai. SMS pause, consent, STOP aur rate-limit controls barqarar hain.</p>
           </div>
           <div className="flex justify-end pt-2">
             <button

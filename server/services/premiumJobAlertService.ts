@@ -1,7 +1,7 @@
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
-import { hasActiveSmsAlertPackageConsent, hasSmsBroadcastConsent } from './smsConsentPolicy';
+import { hasActiveSmsAlertPackageConsent, hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
 import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './communicationDeliveryService';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
@@ -184,9 +184,9 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
         ? Boolean(String(user.email || '').trim())
         : Boolean(String(user.phone || user.phoneNumber || user.whatsappNumber || '').trim());
       const consented = channel === 'Email'
-        ? user.emailAlertsEnabled === true
+        ? hasEmailBroadcastConsent(user)
         : channel === 'WhatsApp'
-          ? user.whatsappAlertsEnabled === true
+          ? hasWhatsAppBroadcastConsent(user)
           : hasSmsBroadcastConsent(user);
       const featureId = channel === 'Email' ? 'email_alerts' : channel === 'WhatsApp' ? 'whatsapp_alerts' : 'sms_alerts';
       if (!hasContact || !consented || !await hasActiveSubscriptionFeature(String(user.id), featureId)) continue;

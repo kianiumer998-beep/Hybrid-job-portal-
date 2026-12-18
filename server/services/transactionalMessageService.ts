@@ -467,12 +467,13 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
 
     let quotaReservation: { ok: boolean; reason: string; month: string } | null = null;
     let quotaRepository: any = null;
-    const quotaEventId = vars.quotaFeatureId ? 'transactional-expiry:' + userId + ':' + eventKey + ':' + channel : '';
+    const quotaFeatureId = vars.quotaFeatureId;
+    const quotaEventId = quotaFeatureId ? 'transactional-expiry:' + userId + ':' + eventKey + ':' + channel : '';
     try {
-      if (vars.quotaFeatureId) {
+      if (quotaFeatureId) {
         const module = await import('../db/repositories/SubscriptionUsageRepository');
         quotaRepository = module.SubscriptionUsageRepository;
-        quotaReservation = await quotaRepository.reserveMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
+        quotaReservation = await quotaRepository.reserveMessageQuota(userId, quotaFeatureId, quotaEventId);
         if (!quotaReservation.ok) {
           const reason = quotaReservation.reason === 'quota_exhausted'
             ? 'Subscription message quota is exhausted.'
@@ -502,10 +503,10 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
         { messageId, userId, channel },
         { $set: { status, provider: delivery.provider, providerMessageId: delivery.provider === 'android-assisted' ? null : delivery.messageId, error: delivery.error || null, updatedAt: new Date().toISOString() } }
       );
-      if (quotaRepository && quotaReservation?.ok) {
+      if (quotaRepository && quotaReservation?.ok && quotaFeatureId) {
         try {
           await quotaRepository.logMessageDelivery({
-            eventId: quotaEventId, userId, featureId: vars.quotaFeatureId,
+            eventId: quotaEventId, userId, featureId: quotaFeatureId,
             channel: channel.toLowerCase(), provider: String(delivery.provider || 'disabled'),
             status: delivery.queued ? 'QUEUED' : accepted ? 'SENT' : 'FAILED'
           });
@@ -513,10 +514,10 @@ export async function sendConfiguredTransactionalEvent(user: any, eventId: strin
           console.error('[Transactional Message Center] Could not persist expiry quota delivery log:', logError?.message || logError);
         }
         if (accepted) {
-          const completed = await quotaRepository.completeMessageQuota(userId, vars.quotaFeatureId, quotaEventId);
+          const completed = await quotaRepository.completeMessageQuota(userId, quotaFeatureId, quotaEventId);
           if (!completed) console.error('[Transactional Message Center] Accepted expiry reminder needs quota reconciliation:', quotaEventId);
         } else {
-          await quotaRepository.releaseMessageQuota(userId, vars.quotaFeatureId, quotaEventId, quotaReservation.month);
+          await quotaRepository.releaseMessageQuota(userId, quotaFeatureId, quotaEventId, quotaReservation.month);
         }
       }
       results.push(delivery);

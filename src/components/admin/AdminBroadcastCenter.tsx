@@ -1158,7 +1158,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${valueFor(job, 'title') || 'Job Opportunity'}`,
         ...fields,
         `View job details: ${getPublicJobUrl(job)}`
-      ].join('\\n');
+      ].join('\n');
     });
     const adContent = pickedAds.map((ad: any, index: number) => {
       const destination = String(ad.ctaUrl || '').trim() || getPublicWebsiteUrl();
@@ -1166,11 +1166,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         `${index + 1}. ${ad.headline || ad.title || 'Announcement'}`,
         ad.bodyText || '',
         `${ad.ctaText || 'View Details'}: ${destination}`
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
     });
     const sections = [
-      pickedJobs.length ? `JOB OPPORTUNITIES\\n\\n${jobContent.join('\\n\\n')}` : '',
-      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\\n\\n${adContent.join('\\n\\n')}` : ''
+      pickedJobs.length ? `JOB OPPORTUNITIES\n\n${jobContent.join('\n\n')}` : '',
+      pickedAds.length ? `ANNOUNCEMENTS & OFFERS\n\n${adContent.join('\n\n')}` : ''
     ].filter(Boolean);
     const selectionLabel = [
       pickedJobs.length ? `${pickedJobs.length} Job${pickedJobs.length === 1 ? '' : 's'}` : '',
@@ -1184,7 +1184,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         ? (pickedJobs.length === 1 ? `New Job Opportunity: ${pickedJobs[0].title || 'Now Available'}` : `${pickedJobs.length} New Job Opportunities`)
         : (pickedAds.length === 1 ? (pickedAds[0].headline || pickedAds[0].title || 'Important Announcement') : `${pickedAds.length} Important Updates`));
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\nHere are the latest updates selected for you:\\n\\n${sections.join('\\n\\n')}\\n\\nExplore more on our website: ${getPublicWebsiteUrl()}\\nThank you for being part of our community.`
+      `Hello {{candidate_name}},\n\nHere are the latest updates selected for you:\n\n${sections.join('\n\n')}\n\nExplore more on our website: ${getPublicWebsiteUrl()}\nThank you for being part of our community.`
     );
     setFormError(null);
   };
@@ -1200,7 +1200,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
     setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
+      `Hello {{candidate_name}},\n\n${ad.headline || ad.title || 'Featured Announcement'}\n${ad.bodyText || ''}\n\n${ad.ctaText || 'View Details'}: ${destination}\n\nWelcome to our website: ${getPublicWebsiteUrl()}\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -1658,7 +1658,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {transactionalEventDefinitions.map((event: any) => {
-                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\\n\\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } };
+                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\n\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } };
                 return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
                   <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
@@ -1958,8 +1958,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 })}
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nRenew here: {{website_url}}/subscription\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nRenew here: {{website_url}}/subscription\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
               </div>
               <div className="text-[9px] text-slate-400">
                 Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
@@ -2489,7 +2489,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <button type="button" onClick={() => setSubscriberSegmentTab('subscription')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'subscription' ? 'bg-indigo-500 text-white' : 'text-slate-400'}`}>Subscription</button>
             <button type="button" onClick={() => setSubscriberSegmentTab('renewal')} className={`rounded-lg px-4 py-2 text-xs font-black ${subscriberSegmentTab === 'renewal' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'}`}>Expiry &amp; Renewal</button>
           </div>
-          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
+          {subscriberSegmentTab === 'renewal' && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"><p className="text-[11px] text-slate-300">Choose the existing Master Expiry &amp; Usage Rule Engine settings for expiry timing. These actions prepare a campaign draft; no message is sent until you review and dispatch it.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(Math.max(1, ...windows))); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button><button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button></div></div>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(['Active', 'Expiring Soon', 'Pending', 'Expired'] as const).map(status => (
               <div key={status} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
@@ -2882,11 +2882,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="text-xs font-black text-white">Professional Starter Templates</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
               {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\\n\\nHello {{candidate_name}},\\n\\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\\n\\nExplore more opportunities: {{website_url}}' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\\n\\nHello {{candidate_name}},\\n\\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\\n\\nVisit: {{website_url}}' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\\n\\nHello {{candidate_name}},\\n\\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\\n\\nManage your account: {{website_url}}' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe would like to share an important service update. Please review the information and follow any instructions provided.\\n\\nMore information: {{website_url}}' },
-                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\\n\\nHello {{candidate_name}},\\n\\nWe are contacting you with an important update. Please read the message below carefully:\\n\\n[Write your notification here]\\n\\nVisit CareerPak: {{website_url}}' }
+                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
+                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
+                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
+                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
+                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' }
               ].map((tpl) => (
                 <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
                   <div className="text-[11px] font-bold text-white">{tpl.name}</div>

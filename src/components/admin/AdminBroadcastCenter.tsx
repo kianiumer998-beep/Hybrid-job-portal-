@@ -2452,6 +2452,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               >
                 {recipientPrepareBusy ? 'Preparing…' : 'Prepare List'}
               </button>
+              {(() => {
+                const nextWhatsApp = recipientHistory.find((item: any) =>
+                  item.channel === 'WhatsApp' && item.status === 'Queued' &&
+                  (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?'))
+                );
+                return <button
+                  type="button"
+                  disabled={!nextWhatsApp}
+                  onClick={() => { if (nextWhatsApp?.providerMessageId) window.location.href = nextWhatsApp.providerMessageId; }}
+                  className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  title="Open the next queued WhatsApp chat; return here to confirm after tapping Send."
+                >Open Next WhatsApp</button>;
+              })()}
               <button
                 type="button"
                 disabled={!recipientCampaignId || dispatchBusyId === recipientCampaignId}

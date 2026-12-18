@@ -604,7 +604,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             ...(row.channel === 'SMS'
               ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const }
               : {}),
-            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {})
+            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {}),
+            ...(campaign.providers?.[row.channel] && campaign.providers[row.channel] !== 'system'
+              ? { providerOverride: row.channel === 'SMS' && campaign.providers[row.channel] === 'android-sim' ? 'disabled' : campaign.providers[row.channel] }
+              : {})
           }
         );
       }

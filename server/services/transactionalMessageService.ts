@@ -25,7 +25,7 @@ const DEFAULT_CONFIG: any = {
     subject: event.label,
     body: 'Hello {{candidate_name}},\\n\\n{{message}}',
     channels: ['Email', 'WhatsApp', 'SMS'],
-    providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' }
+    providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' }
   }]))
 };
 
@@ -211,23 +211,11 @@ async function dispatchJob(job: any): Promise<any> {
         continue;
       }
 
-      const selectedProvider = String(job.providers?.[channel] || 'system');
-      if (channel === 'WhatsApp' && selectedProvider === 'android-assisted') {
-        failed++;
-        await updateDeliveryLog(job.id, userId, channel, {
-          status: 'Failed', provider: 'android-assisted',
-          error: 'Manual WhatsApp is supported in Broadcast Compose only. Transactional and scheduled messages require QR Gateway or Twilio.'
-        });
-        continue;
-      }
-      // Global readiness describes only the configured default gateway. An explicit
-      // per-event provider override must be allowed to reach its own adapter, where
-      // provider-specific configuration/connection errors are reported accurately.
-      if (!globalEnabled || (selectedProvider === 'system' && !ready) || !contact) {
+      if (!globalEnabled || !ready || !contact) {
         skipped++;
         await updateDeliveryLog(job.id, userId, channel, {
           status: 'Skipped', provider: 'readiness',
-          error: !globalEnabled ? channel + ' global switch is OFF.' : (selectedProvider === 'system' && !ready) ? 'Configured gateway is not ready.' : 'Recipient contact is missing.'
+          error: !globalEnabled ? channel + ' global switch is OFF.' : !ready ? 'Selected gateway is not ready.' : 'Recipient contact is missing.'
         });
         continue;
       }
@@ -236,7 +224,7 @@ async function dispatchJob(job: any): Promise<any> {
         const result = await sendOne(
           user, channel, renderTemplate(job.subject, user, job.description),
           renderTemplate(job.messageBody, user, job.description),
-          idempotencyKey, selectedProvider
+          idempotencyKey, job.providers?.[channel] || 'system'
         );
         const deliveryStatus = result.queued ? 'Pending' : result.ok ? 'Sent' : 'Failed';
         if (deliveryStatus === 'Sent') sent++; else if (deliveryStatus === 'Pending') pending++; else failed++;

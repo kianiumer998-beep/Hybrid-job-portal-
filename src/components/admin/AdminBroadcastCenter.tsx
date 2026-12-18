@@ -1596,7 +1596,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         >
                           <option value="system">Use configured gateway</option>
                           {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1622,7 +1622,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
             </div>
             <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
@@ -1639,7 +1639,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
-              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
             </div>
             <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
             <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
@@ -3295,13 +3295,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="meta-cloud">Meta WhatsApp Cloud API (Graph API)</option>
+                      <option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
                     </select>
                   </div>
 
+                  {whatsappProvider === 'meta-cloud' && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                      Official Meta Cloud API is reserved for a later onboarding phase. It is intentionally disabled in this release; no Meta credentials or activation are required now. Use Manual WhatsApp or the QR Gateway for current delivery.
+                    </div>
+                  )}
                   {whatsappProvider === 'android-assisted' && (
                     <div className="sm:col-span-2 rounded-xl border border-sky-700/50 bg-sky-950/20 p-4 space-y-2">
                       <div className="font-bold text-sky-200">Android Assisted Mode</div>

@@ -955,7 +955,7 @@ export const api = {
     },
     async dispatchCampaign(
       campaignId: string,
-      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; limit?: number }
+      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: { email?: string; whatsapp?: string; sms?: string }; limit?: number }
     ) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/dispatch`, {
         method: 'POST',

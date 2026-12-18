@@ -61,8 +61,13 @@ async function readApiError(response: Response, fallback: string): Promise<strin
   }
 }
 
-export async function getCommunicationChannelReadiness(): Promise<CommunicationChannelReadiness> {
+export async function getCommunicationChannelReadiness(providerOverrides?: Partial<Record<DeliveryChannel, string>>): Promise<CommunicationChannelReadiness> {
   const config = await CommunicationProviderRepository.getConfig();
+  // Readiness must reflect the provider selected for this job, not only the global default.
+  // The system option intentionally keeps the configured global provider.
+  if (providerOverrides?.email && providerOverrides.email !== 'system') config.emailProvider = providerOverrides.email as any;
+  if (providerOverrides?.whatsapp && providerOverrides.whatsapp !== 'system') config.whatsappProvider = providerOverrides.whatsapp as any;
+  if (providerOverrides?.sms && providerOverrides.sms !== 'system') config.smsProvider = providerOverrides.sms as any;
 
   // Email readiness
   const emailProvider = config.emailProvider || 'smtp';

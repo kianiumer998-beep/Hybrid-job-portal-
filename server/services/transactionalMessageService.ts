@@ -151,7 +151,13 @@ async function dispatchJob(job: any): Promise<any> {
   }
 
   const [flags, readiness, users] = await Promise.all([
-    FeatureFlagsRepository.getFlags(), getCommunicationChannelReadiness(), UserRepository.getAllAsync()
+    FeatureFlagsRepository.getFlags(),
+    getCommunicationChannelReadiness({
+      email: job.providers?.Email || 'system',
+      whatsapp: job.providers?.WhatsApp || 'system',
+      sms: job.providers?.SMS || 'system'
+    }),
+    UserRepository.getAllAsync()
   ]);
   const userMap = new Map(users.map((user: any) => [String(user.id), user]));
   const allUserIds = Array.isArray(job.selectedUserIds) ? job.selectedUserIds as string[] : [];

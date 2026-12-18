@@ -14,9 +14,9 @@ import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from 
 
 // Admin-operated reminders are informational system messages, not customer package usage.
 // Deliver directly through the configured gateway without reserving or consuming user quota.
-async function sendAdminReminder(user: any, channel: 'email' | 'whatsapp' | 'sms', subject: string, message: string, eventId: string): Promise<boolean> {
+async function sendAdminReminder(user: any, channel: 'email' | 'whatsapp' | 'sms', subject: string, message: string, eventId: string, providerOverride?: string): Promise<boolean> {
   try {
-    const delivery = await deliverChannelMessageWithDetails(user, channel, subject, message, eventId, { sensitiveMessage: false });
+    const delivery = await deliverChannelMessageWithDetails(user, channel, subject, message, eventId, { sensitiveMessage: false, ...(providerOverride && providerOverride !== 'configured' ? { providerOverride } : {}) });
     return delivery.ok === true;
   } catch (error: any) {
     console.error('[Subscription Reminder] Admin reminder delivery failed:', error?.message || error);
@@ -869,7 +869,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${emailDays}:Email`, allowedChannels: ['Email'] });
                 } else {
-                  await sendAdminReminder(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`);
+                  await sendAdminReminder(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`, settings.providers?.email);
                 }
                 notified += 1;
               }
@@ -885,7 +885,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${whatsappDays}:WhatsApp`, allowedChannels: ['WhatsApp'] });
                 } else {
-                  await sendAdminReminder(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`);
+                  await sendAdminReminder(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`, settings.providers?.whatsapp);
                 }
                 notified += 1;
               }
@@ -901,7 +901,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${smsDays}:SMS`, allowedChannels: ['SMS'] });
                 } else {
-                  await sendAdminReminder(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`);
+                  await sendAdminReminder(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`, settings.providers?.sms);
                 }
                 notified += 1;
               }
@@ -939,7 +939,8 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                     item.channel,
                     percentageCopy.subject,
                     percentageCopy.message,
-                    `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`
+                    `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`,
+                    settings.providers?.[item.channel]
                   );
                   if (sent) {
                     notified += 1;

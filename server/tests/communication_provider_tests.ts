@@ -466,10 +466,10 @@ async function runTests() {
     const avail1 = { email: flags1.enableEmailAlerts === true, whatsapp: flags1.enableWhatsAppAlerts === true };
     const avail2 = { email: flags2.enableEmailAlerts === true, whatsapp: flags2.enableWhatsAppAlerts === true };
 
-    assert(avail1.email === true && avail1.whatsapp === false, 'Test 20a: Email enabled independently of WhatsApp');
-    assert(avail2.email === false && avail2.whatsapp === true, 'Test 20b: WhatsApp enabled independently of Email');
+    assert(avail1.email === true && avail1.whatsapp === false, 'Test 21a: Email enabled independently of WhatsApp');
+    assert(avail2.email === false && avail2.whatsapp === true, 'Test 21b: WhatsApp enabled independently of Email');
   } catch (err: any) {
-    assert(false, 'Test 20: Independent Email/WhatsApp availability logic', err.message);
+    assert(false, 'Test 21: Independent Email/WhatsApp availability logic', err.message);
   }
 
   // ----------------------------------------------------

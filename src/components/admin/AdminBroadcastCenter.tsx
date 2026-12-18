@@ -89,6 +89,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
+  const [manualWhatsAppSessionIds, setManualWhatsAppSessionIds] = useState<string[]>([]);
+  const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
+  const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
   const [recipientSummary, setRecipientSummary] = useState<any>(null);
@@ -999,6 +1002,45 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     selectedUsers.forEach(addPerson);
     selectedSubscribers.forEach(addPerson);
     return Array.from(records.values());
+  };
+
+  const manualWhatsAppQueuedRows = recipientHistory.filter((item: any) =>
+    item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/')
+  );
+  const currentManualWhatsAppRow = manualWhatsAppSessionIds.length
+    ? recipientHistory.find((item: any) => item.subscriberId === manualWhatsAppSessionIds[manualWhatsAppSessionIndex] && item.channel === 'WhatsApp' && item.status === 'Queued')
+    : null;
+  const startManualWhatsAppSession = () => {
+    const ids = manualWhatsAppQueuedRows.map((item: any) => String(item.subscriberId));
+    setManualWhatsAppSessionIds(ids);
+    setManualWhatsAppSessionIndex(0);
+    setManualWhatsAppSessionPaused(false);
+    setRecipientHistoryNotice(ids.length
+      ? `Manual WhatsApp session ready: ${ids.length} recipients. Open each chat, tap Send yourself, then confirm before moving on.`
+      : 'No queued manual WhatsApp recipients are available on this page.');
+  };
+  const confirmManualWhatsAppSend = async (item: any) => {
+    if (!item || !window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    try {
+      const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+      setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
+        ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionIds.length - 1)));
+      setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
+      api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
+        if (summary?.success) setRecipientSummary(summary.summary || null);
+      }).catch(() => {});
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+    }
+  };
+  const openCurrentManualWhatsApp = () => {
+    if (!currentManualWhatsAppRow?.providerMessageId || manualWhatsAppSessionPaused) return;
+    window.open(currentManualWhatsAppRow.providerMessageId, '_blank', 'noopener,noreferrer');
   };
 
   const handlePrepareRecipients = async () => {
@@ -2391,6 +2433,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </button>
             </div>
           </div>
+
+          {manualWhatsAppQueuedRows.length > 0 && (
+            <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
+                  <p className="text-[11px] text-slate-300">One recipient at a time. The browser only opens the chat; you must review and tap Send in WhatsApp. Delivery is not verified by manual confirmation.</p>
+                </div>
+                <button type="button" onClick={startManualWhatsAppSession} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+              </div>
+              {manualWhatsAppSessionIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionIds.length)} of {manualWhatsAppSessionIds.length}</span>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-200 disabled:opacity-40">Open Current Chat</button>
+                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
+                  <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
+                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionIds.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionIds.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
+                </div>
+              )}
+            </section>
+          )}
 
           {recipientHistoryError && <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">{recipientHistoryError}</div>}
           {recipientHistoryNotice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-2.5">{recipientHistoryNotice}</div>}

@@ -95,7 +95,7 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
     WhatsApp: ['system', 'qr-gateway', 'twilio', 'android-assisted', 'meta-cloud'],
     SMS: ['system', 'android-sim', 'twilio']
   };
-  const cleanProviders: Record<string, string> = {};
+  const cleanProviders: { Email?: string; WhatsApp?: string; SMS?: string } = {};
   for (const channel of ['Email', 'WhatsApp', 'SMS']) {
     const selected = String(rawProviders[channel] || 'system');
     if (!providerOptions[channel].includes(selected)) return { valid: false, error: `Unsupported ${channel} provider selection.` };

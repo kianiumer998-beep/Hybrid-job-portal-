@@ -277,7 +277,7 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
   }
 
   try {
-    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId } = req.body;
+    const { title, channel, targetAudience, subject, messageBody, categoryFilter, recipientsCount, linkedAdId, providers } = req.body;
 
     // Check authoritative backend feature flags
     const flags = await FeatureFlagsRepository.getFlags();
@@ -326,7 +326,8 @@ broadcastRouter.post('/', requireAdminPermission('settings.manage'), async (req,
       messageBody,
       categoryFilter,
       recipientsCount,
-      linkedAdId
+      linkedAdId,
+      providers
     });
 
     res.status(201).json({ success: true, campaign: created });

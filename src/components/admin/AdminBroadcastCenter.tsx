@@ -684,7 +684,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     return () => window.clearInterval(timer);
   }, [whatsappProvider]);
 
-  const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
+  const [smsProvider, setSmsProvider] = useState<'android-sim' | 'disabled' | 'twilio'>('android-sim');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
   const [whatsappBusinessAccountId, setWhatsappBusinessAccountId] = useState('');
@@ -837,7 +837,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setSmtpUser(res.config.smtpUser || '');
         setSmtpSenderEmail(res.config.smtpSenderEmail || '');
         setWhatsappProvider(res.config.whatsappProvider || 'qr-gateway');
-        setSmsProvider(res.config.smsProvider || 'disabled');
+        setSmsProvider(res.config.smsProvider || 'android-sim');
         setSmsFromNumber(res.config.smsFromNumber || '');
         setWhatsappPhoneNumberId(res.config.whatsappPhoneNumberId || '');
         setWhatsappBusinessAccountId(res.config.whatsappBusinessAccountId || '');
@@ -1686,8 +1686,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"
                         >
                           <option value="system">Use configured gateway</option>
-                          {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Use Compose</option></>}
+                          {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                          {ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}
                           {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
                         </select>
                       </label>
@@ -1713,7 +1713,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
             </div>
             <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
             <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
@@ -1730,7 +1730,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
-              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
+              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="system">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
             </div>
             <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
             <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
@@ -1911,8 +1911,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <label className="flex items-center gap-2 text-[10px] font-bold text-slate-200"><input type="checkbox" checked={autoJobChannels.includes(ch)} onChange={e => setAutoJobChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(item => item !== ch))} /> {ch}</label>
                     <select value={autoJobProviders[ch]} onChange={e => setAutoJobProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
                       <option value="system">Use configured gateway</option>
-                      {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option></>}
                       {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
                     </select>
                   </div>
@@ -1938,8 +1938,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <label key={ch} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-[10px] font-bold text-slate-300">{ch} provider
                     <select value={expiryProviders[ch]} onChange={e => setExpiryProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
                       <option value="system">Use configured gateway</option>
-                      {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp API</option><option value="android-assisted" disabled>Manual WhatsApp · Broadcast Compose only</option><option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option></>}
                       {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
                     </select>
                   </label>
@@ -2095,7 +2095,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <label key={ch} className="text-[10px] font-bold text-slate-300">{ch} method
                       <select value={campaignProviders[ch]} onChange={e => setCampaignProviders(p => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
                         <option value="system">Use configured gateway</option>
-                        {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                        {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
                         {ch === 'WhatsApp' && <><option value="android-assisted">Manual WhatsApp</option><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
                         {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
                       </select>
@@ -3162,8 +3162,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span>MongoDB Encrypted Provider Configuration (AES-256-GCM)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Manage authoritative Email, WhatsApp and independent SMS gateways. All API keys and secrets are encrypted server-side with AES-256-GCM.
+                Configure credentials for multiple providers at the same time. The provider dropdowns in Broadcast Compose, Auto Job Alerts, Subscription Reminders and Transactional Events independently choose the route for each workflow/channel. Global adapters are fallback defaults only. All API keys and secrets are encrypted server-side with AES-256-GCM.
               </p>
+              <p className="text-[10px] text-amber-200">Availability: Manual WhatsApp is for Broadcast Compose only; QR Gateway and Twilio WhatsApp can be selected for automated workflows. Official Meta Cloud API remains disabled in this release. SMTP transport is not implemented yet; use Resend or SendGrid for live Email API delivery.</p>
             </div>
             <button
               type="submit"
@@ -3280,7 +3281,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setEmailProvider(e.target.value as EmailProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="smtp">Custom SMTP Server</option>
+                      <option value="smtp" disabled>Custom SMTP Server · Transport not implemented</option>
                       <option value="sendgrid">SendGrid Web API</option>
                       <option value="resend">Resend API</option>
                     </select>
@@ -3442,7 +3443,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"
                     >
-                      <option value="meta-cloud">Official Meta Cloud API · Future / Disabled</option>
+                      <option value="meta-cloud" disabled>Official Meta Cloud API · Future / Disabled</option>
                       <option value="twilio">Twilio Programmable Messaging</option>
                       <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
                       <option value="android-assisted" disabled>Manual WhatsApp · Use Compose</option>
@@ -3592,10 +3593,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b border-slate-900 pb-2"><span className="font-bold text-slate-200 uppercase text-[11px] tracking-wider flex items-center space-x-1.5"><Smartphone className="w-4 h-4 text-indigo-400" /><span>SMS Gateway Configuration</span></span><span className="text-[10px] text-slate-500 font-mono">Provider: {smsProvider.toUpperCase()}</span></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block font-bold text-slate-300">SMS Provider Adapter<select value={smsProvider} onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')} className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"><option value="disabled">Disabled</option><option value="twilio">Twilio SMS</option></select></label>
+              <label className="block font-bold text-slate-300">SMS Provider Adapter<select value={smsProvider} onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')} className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-bold"><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS API</option></select></label>
               <label className="block font-bold text-slate-300">SMS Sender Number<input type="text" value={smsFromNumber} onChange={(e) => setSmsFromNumber(e.target.value)} placeholder="+92... (Twilio verified sender)" className="mt-1 w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono" /></label>
             </div>
-            <p className="text-[10px] text-slate-500">SMS uses the securely stored Twilio Account SID and Auth Token above, but has its own provider switch and sender number. It does not depend on WhatsApp provider selection.</p>
+            <p className="text-[10px] text-slate-500">Android SIM Gateway aur Twilio SMS API dono configure kiye ja sakte hain. Yeh dropdown sirf global default route select karta hai; Broadcast, Auto Job Alerts aur Transactional settings mein har workflow ke liye alag provider choose kiya ja sakta hai. SMS pause, consent, STOP aur rate-limit controls barqarar hain.</p>
           </div>
           <div className="flex justify-end pt-2">
             <button

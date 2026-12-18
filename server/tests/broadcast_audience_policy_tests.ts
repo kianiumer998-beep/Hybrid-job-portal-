@@ -24,5 +24,10 @@ assert.deepEqual(selectedOverride.recipientPolicies, {
 assert.deepEqual(selectedOverride.selectedUserIds, ['user-123']);
 const legacySmsOverride = parseBroadcastAudienceFilters(JSON.stringify({ smsRecipientPolicy: 'all_selected' }));
 assert.equal(legacySmsOverride.recipientPolicies?.SMS, 'all_selected');
-console.log('All Selected recipient policy parsing tests passed (3 additional assertions).');
+const { allowsBroadcastRecipientConsentOverride } = await import('../services/broadcastAudiencePolicy');
+assert.equal(allowsBroadcastRecipientConsentOverride(selectedOverride, 'SMS', 'user-123'), true);
+assert.equal(allowsBroadcastRecipientConsentOverride(selectedOverride, 'WhatsApp', 'user-123'), true);
+assert.equal(allowsBroadcastRecipientConsentOverride(selectedOverride, 'Email', 'user-123'), false);
+assert.equal(allowsBroadcastRecipientConsentOverride(selectedOverride, 'SMS', 'user-456'), false);
+console.log('All Selected recipient policy tests passed (7 additional assertions).');
 

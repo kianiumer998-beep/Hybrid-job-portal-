@@ -2452,12 +2452,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             </div>
           </div>
 
-          {manualWhatsAppQueuedRows.length > 0 && (
+          {(manualWhatsAppQueuedRows.length > 0 || manualWhatsAppSessionRows.length > 0 || Number(recipientSummary?.counts?.Queued || 0) > 0) && (
             <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
-                  <p className="text-[11px] text-slate-300">One recipient at a time. The browser only opens the chat; you must review and tap Send in WhatsApp. Delivery is not verified by manual confirmation.</p>
+                  <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
                 </div>
                 <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
               </div>

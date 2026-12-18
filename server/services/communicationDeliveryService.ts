@@ -106,7 +106,7 @@ export async function getCommunicationChannelReadiness(): Promise<CommunicationC
   }
 
   // SMS readiness
-  const smsProvider = config.smsProvider || 'disabled';
+  const smsProvider = config.smsProvider || 'android-sim';
   let smsReady = false;
   let smsReason: string | undefined;
   if (smsProvider === 'twilio') {
@@ -345,7 +345,7 @@ export async function deliverChannelMessageWithDetails(
       return { ok: true, provider: 'twilio', messageId: data?.sid ? String(data.sid) : undefined };
     }
 
-    if (channel === 'sms' && (config.smsProvider || 'disabled') === 'disabled') {
+    if (channel === 'sms' && (config.smsProvider || 'android-sim') === 'android-sim') {
       const db = await getMongoDb();
       const devices = db.collection('android_sms_devices');
       const ready = await devices.findOne({ active: true });
@@ -417,7 +417,7 @@ export async function deliverChannelMessageWithDetails(
     if (channel === 'sms') await releaseSmsReservation();
     return {
       ok: false,
-      provider: channel === 'sms' ? config.smsProvider || 'disabled' : 'disabled',
+      provider: channel === 'sms' ? config.smsProvider || 'android-sim' : 'disabled',
       error: `${channel.toUpperCase()} gateway provider is disabled or not configured.`
     };
   } catch (error: any) {

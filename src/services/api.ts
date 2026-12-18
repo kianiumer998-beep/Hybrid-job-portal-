@@ -988,7 +988,7 @@ export const api = {
     async updateTransactionalSettings(config: any) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/settings`, { method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ config }) });
     },
-    async sendTransactionalTest(data: { channel: 'Email' | 'WhatsApp' | 'SMS'; provider: string; message: string }) {
+    async sendTransactionalTest(data: { channel: 'Email' | 'WhatsApp' | 'SMS'; provider: string; recipient: string; message: string }) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/transactional/test`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(data) });
     },
     async createTransactionalMessage(data: any) {

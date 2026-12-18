@@ -7,7 +7,7 @@ const DOC_KEY = 'communication_provider_config';
 
 export type EmailProviderType = 'smtp' | 'sendgrid' | 'resend';
 export type WhatsAppProviderType = 'meta-cloud' | 'twilio' | 'qr-gateway' | 'android-assisted';
-export type SmsProviderType = 'android-sim' | 'disabled' | 'twilio';
+export type SmsProviderType = 'disabled' | 'twilio';
 
 export interface EncryptedSecretEnvelope {
   version: 1;
@@ -70,7 +70,7 @@ export const DEFAULT_COMMUNICATION_PROVIDER_CONFIG: SafeCommunicationProviderCon
   smtpUser: '',
   smtpSenderEmail: '',
   whatsappProvider: 'qr-gateway',
-  smsProvider: 'android-sim',
+  smsProvider: 'disabled',
   smsFromNumber: '',
   whatsappPhoneNumberId: '',
   whatsappBusinessAccountId: '',
@@ -193,7 +193,7 @@ export class CommunicationProviderRepository {
       smtpUser: typeof raw.smtpUser === 'string' ? raw.smtpUser : '',
       smtpSenderEmail: typeof raw.smtpSenderEmail === 'string' ? raw.smtpSenderEmail : '',
       whatsappProvider: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'].includes(raw.whatsappProvider) ? raw.whatsappProvider : 'qr-gateway',
-      smsProvider: raw.smsProvider === 'twilio' ? 'twilio' : 'android-sim',
+      smsProvider: raw.smsProvider === 'twilio' || raw.smsProvider === 'disabled' ? raw.smsProvider : 'disabled',
       smsFromNumber: typeof raw.smsFromNumber === 'string' ? raw.smsFromNumber : '',
       whatsappPhoneNumberId: typeof raw.whatsappPhoneNumberId === 'string' ? raw.whatsappPhoneNumberId : '',
       whatsappBusinessAccountId: typeof raw.whatsappBusinessAccountId === 'string' ? raw.whatsappBusinessAccountId : '',
@@ -267,7 +267,7 @@ export class CommunicationProviderRepository {
       whatsappProvider: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'].includes(updates.whatsappProvider)
         ? updates.whatsappProvider
         : (currentRaw?.whatsappProvider || 'qr-gateway'),
-      smsProvider: updates.smsProvider === 'twilio' ? 'twilio' : updates.smsProvider === 'android-sim' || updates.smsProvider === 'disabled' ? 'android-sim' : (currentRaw?.smsProvider === 'twilio' ? 'twilio' : 'android-sim'),
+      smsProvider: updates.smsProvider === 'twilio' || updates.smsProvider === 'disabled' ? updates.smsProvider : (currentRaw?.smsProvider === 'twilio' ? 'twilio' : 'disabled'),
       smsFromNumber: typeof updates.smsFromNumber === 'string' ? updates.smsFromNumber.trim() : (currentRaw?.smsFromNumber || ''),
       whatsappPhoneNumberId: typeof updates.whatsappPhoneNumberId === 'string'
         ? updates.whatsappPhoneNumberId.trim()

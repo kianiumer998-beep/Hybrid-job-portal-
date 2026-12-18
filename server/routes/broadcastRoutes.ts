@@ -485,6 +485,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const personById = new Map<string, any>();
     const preparedRows: Array<{ subscriberId: string; recipientName?: string; channel: ChannelName; contactMask?: string }> = [];
     const audienceDiagnostics = { usersScanned: allUsers.length, subscribersScanned: allSubscribers.length, audienceMatched: 0, missingPhone: 0, smsConsentExcluded: 0 };
+    const hasExplicitSelection = Boolean(audienceFilters.selectedUserIds?.length || audienceFilters.selectedSubscriberIds?.length);
+    const policyFor = (channel: ChannelName) =>
+      hasExplicitSelection && audienceFilters.recipientPolicies?.[channel] === 'all_selected' ? 'all_selected' : 'consented_only';
 
     const addPerson = (person: any) => {
       const subscriberId = String(person?.id || '').trim();
@@ -497,7 +500,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       const name = String(person?.name || '').trim();
       if (activeChannels.includes('SMS')) {
         if (!phone) audienceDiagnostics.missingPhone++;
-        else if (!hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
+        else if (policyFor('SMS') === 'consented_only' && !hasSmsBroadcastConsent(person)) audienceDiagnostics.smsConsentExcluded++;
       }
 
       for (const ch of activeChannels) {
@@ -518,8 +521,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             contactMask: maskPhone(phone)
           });
         } else if (ch === 'SMS') {
-          // Marketing/broadcast SMS must be explicitly opted in by the recipient.
-          if (!phone || !hasSmsBroadcastConsent(person)) continue;
+          // All Selected bypasses channel preference only for IDs explicitly saved on this campaign.
+          if (!phone || (policyFor('SMS') === 'consented_only' && !hasSmsBroadcastConsent(person))) continue;
           preparedRows.push({
             subscriberId,
             recipientName: name || maskPhone(phone),
@@ -574,19 +577,22 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       );
 
       let result;
+      const explicitlySelectedIds = [...(audienceFilters.selectedUserIds || []), ...(audienceFilters.selectedSubscriberIds || [])];
+      const rowIsExplicitlySelected = hasExplicitSelection && explicitlySelectedIds.includes(String(row.subscriberId || '').toLowerCase());
+      const consentOverrideAllowed = rowIsExplicitlySelected && audienceFilters.recipientPolicies?.[row.channel] === 'all_selected';
       if (!person) {
         result = {
           ok: false,
           provider: 'directory',
           error: 'Matching user/subscriber contact record no longer exists or lacks contact info.'
         };
-      } else if (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) {
+      } else if (row.channel === 'SMS' && !consentOverrideAllowed && !hasSmsBroadcastConsent(person)) {
         // Re-check consent at dispatch time; prepared recipient rows are not trusted
         // as proof of opt-in because they may be stale or client-submitted.
         result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
-      } else if (row.channel === 'Email' && !hasEmailBroadcastConsent(person)) {
+      } else if (row.channel === 'Email' && !consentOverrideAllowed && !hasEmailBroadcastConsent(person)) {
         result = { ok: false, provider: 'consent', error: 'Email skipped: recipient has not opted in to Email alerts.' };
-      } else if (row.channel === 'WhatsApp' && !hasWhatsAppBroadcastConsent(person)) {
+      } else if (row.channel === 'WhatsApp' && !consentOverrideAllowed && !hasWhatsAppBroadcastConsent(person)) {
         result = { ok: false, provider: 'consent', error: 'WhatsApp skipped: recipient has not opted in to WhatsApp alerts.' };
       } else {
         const chLower = row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';

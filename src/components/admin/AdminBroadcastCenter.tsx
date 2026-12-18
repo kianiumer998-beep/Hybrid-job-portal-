@@ -1037,7 +1037,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
   };
   const confirmManualWhatsAppSend = async (item: any) => {
-    if (!item || !window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    if (!item || item.status !== 'Queued' || !String(item.providerMessageId || '').startsWith('https://wa.me/')) return;
+    if (!window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
     try {
       const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
       if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
@@ -2409,6 +2410,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 onChange={e => {
                   setRecipientCampaignId(e.target.value);
                   setRecipientPage(1);
+                  setManualWhatsAppSessionRows([]);
+                  setManualWhatsAppSessionIndex(0);
+                  setManualWhatsAppSessionPaused(false);
                 }}
                 className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[220px]"
               >

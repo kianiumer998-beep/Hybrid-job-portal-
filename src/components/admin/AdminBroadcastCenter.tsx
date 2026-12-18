@@ -305,6 +305,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [channel, setChannel] = useState<'Email' | 'WhatsApp' | 'SMS' | 'Push Notification' | 'Multi-Channel'>(
     lockedChannel || (multiChannelEnabled ? 'Multi-Channel' : 'SMS')
   );
+  const [campaignProviders, setCampaignProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+
   const [selectedMultiChannels, setSelectedMultiChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(() => {
     const defaults: Array<'Email' | 'WhatsApp' | 'SMS'> = [];
     if (featureFlags?.enableEmailAlerts) defaults.push('Email');
@@ -807,6 +809,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (otpPolicyResult?.success && otpPolicyResult.policy?.mode) setPhoneOtpPolicy(otpPolicyResult.policy.mode);
       if (res && res.success && res.config) {
         setSafeProviderConfig(res.config);
+        setCampaignProviders((current) => ({
+          Email: current.Email === 'system' ? (res.config.emailProvider || 'smtp') : current.Email,
+          WhatsApp: current.WhatsApp === 'system' ? (res.config.whatsappProvider || 'meta-cloud') : current.WhatsApp,
+          SMS: current.SMS === 'system' ? (res.config.smsProvider === 'twilio' ? 'twilio' : 'android-sim') : current.SMS
+        }));
         setEmailProvider(res.config.emailProvider || 'smtp');
         setSmtpHost(res.config.smtpHost || '');
         setSmtpPort(res.config.smtpPort || 587);
@@ -1306,7 +1313,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       categoryFilter: Object.keys(buildStructuredAudienceFilters()).length
         ? JSON.stringify(buildStructuredAudienceFilters())
         : 'All Categories',
-      linkedAdId: linkedAdId.trim() || undefined
+      linkedAdId: linkedAdId.trim() || undefined,
+      providers: { ...campaignProviders }
     };
 
     try {
@@ -1979,6 +1987,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Government Job Seekers">Govt &amp; BPS Seekers</option>
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
+                <div className="text-[11px] font-black text-cyan-100">Sending Method · Provider</div>
+                <p className="text-[10px] text-slate-400">Choose the gateway for each selected channel. “Use configured gateway” follows Gateway Settings. Official Cloud API remains disabled until separately activated.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(['Email', 'WhatsApp', 'SMS'] as const).filter(ch => channel === 'Multi-Channel' ? selectedMultiChannels.includes(ch) : channel === ch).map(ch => (
+                    <label key={ch} className="text-[10px] font-bold text-slate-300">{ch} method
+                      <select value={campaignProviders[ch]} onChange={e => setCampaignProviders(p => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
+                        <option value="system">Use configured gateway</option>
+                        {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                        {ch === 'WhatsApp' && <><option value="android-assisted">Manual WhatsApp</option><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                        {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                      </select>
+                    </label>
+                  ))}
                 </div>
               </div>
 

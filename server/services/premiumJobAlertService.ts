@@ -137,7 +137,6 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
   const providerFor = (channel: 'Email' | 'WhatsApp' | 'SMS') => {
     const selected = String(settings.providers?.[channel] || 'system');
     if (selected === 'system') return undefined;
-    if (channel === 'SMS' && selected === 'android-sim') return 'disabled';
     return selected;
   };
   const activeChannels = channels.filter(channel =>

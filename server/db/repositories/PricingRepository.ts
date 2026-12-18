@@ -207,7 +207,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
-    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false },
+    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false, channels: ['SMS'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -622,7 +622,15 @@ function deepMergePricing(base: any, incoming: any): any {
     smsJobBroadcastSettings: {
       ...(base.smsJobBroadcastSettings || {}),
       ...(src.smsJobBroadcastSettings || {}),
-      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true
+      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true,
+      channels: Array.isArray(src.smsJobBroadcastSettings?.channels)
+        ? src.smsJobBroadcastSettings.channels.filter((item: unknown) => ['Email', 'WhatsApp', 'SMS'].includes(String(item))).filter((item: string, index: number, list: string[]) => list.indexOf(item) === index)
+        : (Array.isArray(base.smsJobBroadcastSettings?.channels) ? base.smsJobBroadcastSettings.channels : ['SMS']),
+      providers: {
+        Email: ['system', 'resend', 'sendgrid'].includes(String(src.smsJobBroadcastSettings?.providers?.Email)) ? String(src.smsJobBroadcastSettings.providers.Email) : (base.smsJobBroadcastSettings?.providers?.Email || 'system'),
+        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.smsJobBroadcastSettings?.providers?.WhatsApp)) ? String(src.smsJobBroadcastSettings.providers.WhatsApp) : (base.smsJobBroadcastSettings?.providers?.WhatsApp || 'system'),
+        SMS: ['system', 'android-sim', 'twilio'].includes(String(src.smsJobBroadcastSettings?.providers?.SMS)) ? String(src.smsJobBroadcastSettings.providers.SMS) : (base.smsJobBroadcastSettings?.providers?.SMS || 'system')
+      }
     },
     subscriptionReminderSettings: {
       ...(base.subscriptionReminderSettings || {}),

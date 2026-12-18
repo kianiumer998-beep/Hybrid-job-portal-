@@ -492,6 +492,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
   const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
+  const [autoJobChannels, setAutoJobChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['SMS']);
+  const [autoJobProviders, setAutoJobProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
@@ -499,6 +501,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     try {
       const result = await api.pricing.get();
       setAutoSmsJobBroadcast(result?.pricing?.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true);
+      const jobSettings = result?.pricing?.smsJobBroadcastSettings || {};
+      setAutoJobChannels(Array.isArray(jobSettings.channels) && jobSettings.channels.length ? jobSettings.channels.filter((item: string) => ['Email', 'WhatsApp', 'SMS'].includes(item)) : ['SMS']);
+      setAutoJobProviders({ Email: jobSettings.providers?.Email || 'system', WhatsApp: jobSettings.providers?.WhatsApp || 'system', SMS: jobSettings.providers?.SMS || 'system' });
       const rules = result?.pricing?.subscriptionReminderSettings || {};
       setExpiryRulesSummary({
         enabled: rules.enabled === true,
@@ -512,7 +517,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
     try {
-      const result = await api.pricing.updateSmsJobBroadcastSettings(autoSmsJobBroadcast);
+      const result = await api.pricing.updateSmsJobBroadcastSettings({ autoSendOnNewLiveJob: autoSmsJobBroadcast, channels: autoJobChannels, providers: autoJobProviders });
       if (!result?.success) throw new Error(result?.message || 'Could not save automatic job SMS setting.');
       setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic SMS for new live jobs is ON.' : 'Automatic SMS for new live jobs is OFF.');
     } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
@@ -1833,14 +1838,27 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-[11px] font-black text-white">Automatic SMS for Every New Live Job</div>
-                  <p className="text-[10px] text-slate-400">Send every newly approved job to active SMS Alert package holders, without applying saved job preferences.</p>
+                  <div className="text-[11px] font-black text-white">Automatic New Live Job Notifications</div>
+                  <p className="text-[10px] text-slate-400">Choose channels and gateways for newly approved jobs. Only users with the matching active alert entitlement and channel permission are eligible.</p>
                 </div>
-                <input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+                <label className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-200"><input type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400" /> ON</label>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-amber-300">Only opted-in, active SMS Alert subscribers are eligible. This does not send to dummy accounts.</span>
-                <button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                  <div key={ch} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1.5">
+                    <label className="flex items-center gap-2 text-[10px] font-bold text-slate-200"><input type="checkbox" checked={autoJobChannels.includes(ch)} onChange={e => setAutoJobChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(item => item !== ch))} /> {ch}</label>
+                    <select value={autoJobProviders[ch]} onChange={e => setAutoJobProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
+                      <option value="system">Use configured gateway</option>
+                      {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                    </select>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-amber-300">Manual WhatsApp is not used by automatic schedulers. STOP / unsubscribe and provider safety checks remain active.</span>
+                <button type="button" disabled={autoSmsJobBroadcastSaving || (autoSmsJobBroadcast && autoJobChannels.length === 0)} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button>
               </div>
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>

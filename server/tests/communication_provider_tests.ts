@@ -425,7 +425,38 @@ async function runTests() {
   }
 
   // ----------------------------------------------------
-  // TEST 20: Independent Email and WhatsApp availability logic (Correction C5 Unit Calculation)
+  // TEST 20: Explicit Android SIM provider and legacy setting migration
+  // ----------------------------------------------------
+  try {
+    const legacyColl = createMockSettingsCollection([{
+      key: 'communication_provider_config',
+      emailProvider: 'sendgrid',
+      smtpHost: '',
+      smtpPort: 587,
+      smtpUser: '',
+      smtpSenderEmail: 'alerts@example.com',
+      whatsappProvider: 'qr-gateway',
+      smsProvider: 'disabled',
+      smsFromNumber: '',
+      whatsappPhoneNumberId: '',
+      whatsappBusinessAccountId: '',
+      twilioAccountSid: '',
+      twilioPhoneNumber: '',
+      updatedAt: new Date().toISOString()
+    }]);
+    const legacyConfig = await CommunicationProviderRepository.getConfig(legacyColl);
+    assert(legacyConfig.smsProvider === 'android-sim', 'Test 20a: Legacy disabled SMS route is exposed as Android SIM Gateway');
+
+    await CommunicationProviderRepository.saveConfig({ smsProvider: 'android-sim' }, [], legacyColl);
+    const savedConfig = await CommunicationProviderRepository.getConfig(legacyColl);
+    assert(savedConfig.smsProvider === 'android-sim', 'Test 20b: Explicit Android SIM selection persists and reads back');
+    assert(legacyColl.docs[0].smsProvider === 'android-sim', 'Test 20c: New writes store the explicit android-sim provider key');
+  } catch (err: any) {
+    assert(false, 'Test 20: Explicit Android SIM provider and legacy migration', err.message);
+  }
+
+  // ----------------------------------------------------
+  // TEST 21: Independent Email and WhatsApp availability logic (Correction C5 Unit Calculation)
   // Note: Test environment executes pure JS logic; full React rendering tree not executed here.
   // ----------------------------------------------------
   try {
@@ -442,7 +473,7 @@ async function runTests() {
   }
 
   // ----------------------------------------------------
-  // TEST 21: App-level channel availability callback & failure rollback logic (Correction C5 Handler Logic)
+  // TEST 22: App-level channel availability callback & failure rollback logic (Correction C5 Handler Logic)
   // Note: Tests callback logic function; full AdminDashboard React component not mounted in Node test runner.
   // ----------------------------------------------------
   try {
@@ -486,7 +517,7 @@ async function runTests() {
   }
 
   // ----------------------------------------------------
-  // TEST 22: Footer WhatsApp visibility logic & fail-closed default (Correction A & C5 Footer Logic)
+  // TEST 23: Footer WhatsApp visibility logic & fail-closed default (Correction A & C5 Footer Logic)
   // Note: Tests string copy generator function; DOM / React DOM elements not rendered in Node test runner.
   // ----------------------------------------------------
   try {
@@ -508,7 +539,7 @@ async function runTests() {
   }
 
   // ----------------------------------------------------
-  // TEST 23: Fail-closed feature flag checking for missing/undefined flags (Correction C)
+  // TEST 24: Fail-closed feature flag checking for missing/undefined flags (Correction C)
   // ----------------------------------------------------
   try {
     const undefinedFlags: any = undefined;
@@ -529,7 +560,7 @@ async function runTests() {
   }
 
   console.log('\n====================================================');
-  console.log(`TEST SUMMARY: ${passedCount} PASSED, ${failedCount} FAILED out of 23 TESTS`);
+  console.log(`TEST SUMMARY: ${passedCount} PASSED, ${failedCount} FAILED out of 24 TESTS`);
   console.log('====================================================');
 
   if (failedCount > 0) {

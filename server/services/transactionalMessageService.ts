@@ -25,7 +25,7 @@ const DEFAULT_CONFIG: any = {
     subject: event.label,
     body: 'Hello {{candidate_name}},\\n\\n{{message}}',
     channels: ['Email', 'WhatsApp', 'SMS'],
-    providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' }
+    providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' }
   }]))
 };
 

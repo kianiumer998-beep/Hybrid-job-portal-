@@ -70,7 +70,9 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   let matchedUsers = 0;
   let deliveredChannels = 0;
   const [users, channelFlags, pricing] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags(), PricingRepository.get()]);
-  const jobUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
+  while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
+  const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const message = [
     'A new job matching your saved alert is now available.',
     'Job: ' + String(job.title || 'New Job'),

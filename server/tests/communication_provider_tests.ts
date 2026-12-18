@@ -420,6 +420,7 @@ async function runTests() {
     assert(config.emailProvider === 'smtp', 'Test 19a: Configured repository with mock coll and no doc returns default emailProvider smtp');
     assert(config.smtpPort === 587, 'Test 19b: Configured repository with mock coll and no doc returns default smtpPort 587');
     assert(config.smtpPasswordConfigured === false, 'Test 19c: Configured repository with mock coll and no doc returns false for secrets');
+    assert(config.smsProvider === 'android-sim', 'Test 19d: Configured repository defaults to the explicit Android SIM SMS gateway');
   } catch (err: any) {
     assert(false, 'Test 19: Configured MongoDB repository with mock coll returns safe defaults', err.message);
   }

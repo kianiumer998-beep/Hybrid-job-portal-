@@ -7,7 +7,7 @@ const DOC_KEY = 'communication_provider_config';
 
 export type EmailProviderType = 'smtp' | 'sendgrid' | 'resend';
 export type WhatsAppProviderType = 'meta-cloud' | 'twilio' | 'qr-gateway' | 'android-assisted';
-export type SmsProviderType = 'disabled' | 'twilio';
+export type SmsProviderType = 'android-sim' | 'disabled' | 'twilio';
 
 export interface EncryptedSecretEnvelope {
   version: 1;

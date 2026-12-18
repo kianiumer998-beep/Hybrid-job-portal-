@@ -805,7 +805,6 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       const label = channel === 'email' ? 'Email' : channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
       const selected = String(settings.providers?.[label] || 'system');
       if (selected === 'system') return undefined;
-      if (channel === 'sms' && selected === 'android-sim') return 'disabled';
       return selected;
     };
     const transactionalConfig = await getTransactionalMessageConfig();

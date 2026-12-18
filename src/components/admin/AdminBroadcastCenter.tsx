@@ -93,6 +93,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
   const [manualWhatsAppSessionIndex, setManualWhatsAppSessionIndex] = useState(0);
   const [manualWhatsAppSessionPaused, setManualWhatsAppSessionPaused] = useState(false);
+  const [manualWhatsAppAutoNext, setManualWhatsAppAutoNext] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const [recipientTotal, setRecipientTotal] = useState(0);
   const [recipientSummary, setRecipientSummary] = useState<any>(null);
@@ -1062,18 +1063,31 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const confirmManualWhatsAppSend = async (item: any) => {
     if (!item || item.status !== 'Queued' || !String(item.providerMessageId || '').startsWith('https://wa.me/')) return;
     if (!window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
+    // Reserve the next browser window inside the user gesture so Android/browser popup
+    // protection does not block Auto Next after the confirmation API request completes.
+    const nextChatWindow = manualWhatsAppAutoNext ? window.open('about:blank', '_blank') : null;
     try {
       const data = await api.broadcasts.confirmAndroidAssistedWhatsAppSend(recipientCampaignId, String(item.subscriberId));
       if (!data?.success) throw new Error(data?.message || 'Confirmation failed.');
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
       setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
-      setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionRows.length - 1)));
-      setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
+      const nextIndex = Math.min(manualWhatsAppSessionIndex + 1, Math.max(0, manualWhatsAppSessionRows.length - 1));
+      setManualWhatsAppSessionIndex(nextIndex);
+      const nextRow = manualWhatsAppSessionRows[nextIndex];
+      if (manualWhatsAppAutoNext && nextRow && nextRow.status === 'Queued' && nextChatWindow) {
+        nextChatWindow.location.href = String(nextRow.providerMessageId || 'about:blank');
+      } else if (nextChatWindow) {
+        nextChatWindow.close();
+      }
+      setRecipientHistoryNotice(manualWhatsAppAutoNext && nextRow
+        ? 'Manual Send confirmed. Next WhatsApp chat opened; review it and tap Send yourself.'
+        : (data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.'));
       api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {
         if (summary?.success) setRecipientSummary(summary.summary || null);
       }).catch(() => {});
     } catch (error: any) {
+      if (nextChatWindow) nextChatWindow.close();
       setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
     }
   };
@@ -1308,6 +1322,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }
 
     setIsSending(true);
+    const manualWhatsAppSelected = campaignProviders.WhatsApp === 'android-assisted' &&
+      (channel === 'WhatsApp' || (channel === 'Multi-Channel' && selectedMultiChannels.includes('WhatsApp')));
+    // Open a blank tab synchronously from the Dispatch button click. It can be
+    // redirected to the first wa.me URL after the server has prepared the queue.
+    let manualWhatsAppPopup: Window | null = dispatchImmediately && manualWhatsAppSelected
+      ? window.open('about:blank', '_blank')
+      : null;
 
     const payload: Partial<BroadcastCampaign> = {
       title: title.trim(),
@@ -1366,6 +1387,32 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           const dispatchRes = await runLiveDispatch(createdCampaign.id, {
             selectedChannels: channel === 'Multi-Channel' ? selectedMultiChannels : undefined
           });
+          if (manualWhatsAppSelected) {
+            const queued = (Array.isArray(dispatchRes.items) ? dispatchRes.items : []).filter((row: any) =>
+              row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
+            );
+            let firstManualRow = queued[0];
+            if (!firstManualRow) {
+              const queuePage = await api.broadcasts.getRecipientHistory(createdCampaign.id, 1, 100, 'Queued');
+              firstManualRow = (Array.isArray(queuePage?.items) ? queuePage.items : []).find((row: any) =>
+                row.channel === 'WhatsApp' && row.status === 'Queued' && String(row.providerMessageId || '').startsWith('https://wa.me/')
+              );
+            }
+            if (firstManualRow) {
+              setManualWhatsAppSessionRows(queued.length ? queued : [firstManualRow]);
+              setManualWhatsAppSessionIndex(0);
+              setManualWhatsAppSessionPaused(false);
+              if (manualWhatsAppPopup) {
+                manualWhatsAppPopup.location.href = String(firstManualRow.providerMessageId);
+                manualWhatsAppPopup = null;
+              } else {
+                setRecipientHistoryNotice('Manual WhatsApp queue is ready. Browser blocked automatic opening; tap Open Current Chat to continue.');
+              }
+            } else if (manualWhatsAppPopup) {
+              manualWhatsAppPopup.close();
+              manualWhatsAppPopup = null;
+            }
+          }
           setFormSuccess(
             dispatchRes?.message ||
               `Broadcast "${createdCampaign.title}" processed: ${dispatchRes?.sentCount || 0} sent, ${dispatchRes?.failedCount || 0} failed.`
@@ -1386,6 +1433,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setActiveTab('history');
       }
     } catch (err: any) {
+      if (manualWhatsAppPopup) manualWhatsAppPopup.close();
       setFormError(err?.message || 'Unexpected error while saving or dispatching broadcast.');
     } finally {
       setIsSending(false);
@@ -2531,7 +2579,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
                   <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
                 </div>
-                <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={manualWhatsAppAutoNext} onChange={(event) => setManualWhatsAppAutoNext(event.target.checked)} />
+                    Auto-open next chat after I confirm Send
+                  </label>
+                  <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
+                </div>
               </div>
               {manualWhatsAppSessionRows.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">

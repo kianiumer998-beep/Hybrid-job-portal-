@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
+import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
 import { encryptSensitiveSmsPayload } from '../services/phoneOtpSecurity';
 
 async function run() {
+  let insertedCampaign: any = null;
+  const fakeCampaignCollection: any = {
+    createIndex: async () => 'ok',
+    insertOne: async (document: any) => { insertedCampaign = document; return { acknowledged: true }; }
+  };
+  await BroadcastRepository.createCampaign({
+    title: 'Manual WhatsApp provider persistence test',
+    channel: 'WhatsApp',
+    targetAudience: 'All Users',
+    subject: 'Provider persistence test',
+    messageBody: 'Test only',
+    providers: { Email: 'system', WhatsApp: 'android-assisted', SMS: 'system' }
+  }, fakeCampaignCollection);
+  assert.equal(insertedCampaign?.providers?.WhatsApp, 'android-assisted', 'Manual WhatsApp selection must persist on the saved campaign');
+  assert.equal(insertedCampaign?.providers?.SMS, 'system', 'Other channel provider settings must remain independent');
+
   const legacyWhatsAppOnly = await CommunicationProviderRepository.getConfig({
     findOne: async () => ({
       key: 'communication_provider_config',

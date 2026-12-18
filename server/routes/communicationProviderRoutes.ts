@@ -204,10 +204,10 @@ communicationProviderRouter.put('/', requireAdminPermission('settings.manage'), 
         message: 'Validation Error: whatsappProvider must be one of "meta-cloud", "twilio", "qr-gateway", or "android-assisted".'
       });
     }
-    if (body.smsProvider && !['android-sim', 'disabled', 'twilio'].includes(body.smsProvider)) {
+    if (body.smsProvider && !['disabled', 'twilio'].includes(body.smsProvider)) {
       return res.status(400).json({
         success: false,
-        message: 'Validation Error: smsProvider must be one of "android-sim", "twilio", or legacy "disabled".'
+        message: 'Validation Error: smsProvider must be one of "disabled" or "twilio".'
       });
     }
     if (body.smsFromNumber && typeof body.smsFromNumber === 'string' &&

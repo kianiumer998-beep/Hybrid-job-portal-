@@ -198,8 +198,11 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
       eligible += 1;
       try {
         const lower = channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
+        const deliveryUser = channel === 'WhatsApp' && !user.phone && !user.phoneNumber
+          ? { ...user, phone: user.whatsappNumber }
+          : user;
         const result = await sendConfiguredPremiumAlert(
-          user, lower, 'New Job Alert', message,
+          deliveryUser, lower, 'New Job Alert', message,
           'all-live-job-alert:' + String(job.id) + ':' + String(user.id) + ':' + lower,
           providerFor(channel)
         );

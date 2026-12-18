@@ -1198,6 +1198,19 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         res.message || `Dispatched: ${res.sentCount} Sent, ${res.failedCount} Failed.`
       );
       setActiveTab('recipients');
+      if (whatsappOpenMode === 'auto') {
+        const firstQueuedWhatsApp = (Array.isArray(res.items) ? res.items : []).find((row: any) =>
+          row?.channel === 'WhatsApp' && row?.status === 'Queued' &&
+          (row?.providerMessageId?.startsWith('https://wa.me/') || row?.providerMessageId?.startsWith('whatsapp://send?'))
+        );
+        window.setTimeout(() => {
+          if (firstQueuedWhatsApp?.providerMessageId) {
+            window.location.assign(firstQueuedWhatsApp.providerMessageId);
+          } else {
+            void openNextQueuedWhatsApp();
+          }
+        }, 250);
+      }
       onRefreshCampaigns?.();
       return res;
     } catch (err: any) {

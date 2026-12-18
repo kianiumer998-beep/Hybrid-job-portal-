@@ -1803,8 +1803,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   const item = expiryRulesSummary?.[key];
                   const active = expiryRulesSummary?.enabled === true && item?.enabled === true;
                   const label = key === 'sms' ? 'SMS' : key === 'whatsapp' ? 'WhatsApp' : 'Email';
+                  const provider = key === 'sms'
+                    ? ((safeProviderConfig.smsProvider || 'disabled') === 'twilio' ? 'Twilio SMS' : 'Android SIM Gateway')
+                    : key === 'email'
+                      ? String(safeProviderConfig.emailProvider || 'smtp').toUpperCase()
+                      : (({ 'meta-cloud': 'Meta Cloud', 'twilio': 'Twilio', 'qr-gateway': 'QR Gateway', 'android-assisted': 'Android Assisted' } as Record<string, string>)[safeProviderConfig.whatsappProvider || 'meta-cloud'] || safeProviderConfig.whatsappProvider);
                   return <span key={key} className={`rounded-lg border px-2 py-1 text-[9px] font-bold ${active ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-500'}`}>
-                    {label}: {active ? `ON · ${item.daysBefore} day(s) before` : 'OFF'}
+                    {label}: {active ? `ON · ${item.daysBefore} day(s) before · Via ${provider}` : 'OFF'}
                   </span>;
                 })}
               </div>
@@ -2111,9 +2116,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           />
                           <span>{item.id}</span>
                           {item.enabled && (
-                            <span className={`text-[9px] px-1 rounded ${item.ready ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                              {item.ready ? 'Ready' : 'No Key'}
-                            </span>
+                            <>
+                              <span className="text-[9px] px-1 rounded bg-sky-500/15 text-sky-200">
+                                Via {item.id === 'Email'
+                                  ? (safeProviderConfig.emailProvider || 'smtp').toUpperCase()
+                                  : item.id === 'WhatsApp'
+                                    ? ({ 'meta-cloud': 'Meta Cloud', 'twilio': 'Twilio', 'qr-gateway': 'QR Gateway', 'android-assisted': 'Android Assisted' } as Record<string, string>)[safeProviderConfig.whatsappProvider || 'meta-cloud'] || safeProviderConfig.whatsappProvider
+                                    : (safeProviderConfig.smsProvider || 'disabled') === 'twilio' ? 'Twilio SMS' : 'Android SIM Gateway'}
+                              </span>
+                              <span className={`text-[9px] px-1 rounded ${item.ready ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                                {item.ready ? 'Ready' : 'No Key'}
+                              </span>
+                            </>
                           )}
                         </label>
                       );

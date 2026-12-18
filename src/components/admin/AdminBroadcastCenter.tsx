@@ -497,6 +497,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
+  const [expiryProviders, setExpiryProviders] = useState<{ Email: string; WhatsApp: string; SMS: string }>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
+  const [expiryProvidersSaving, setExpiryProvidersSaving] = useState(false);
+  const [expiryProvidersNotice, setExpiryProvidersNotice] = useState('');
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
@@ -505,6 +508,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       setAutoJobChannels(Array.isArray(jobSettings.channels) && jobSettings.channels.length ? jobSettings.channels.filter((item: string) => ['Email', 'WhatsApp', 'SMS'].includes(item)) : ['SMS']);
       setAutoJobProviders({ Email: jobSettings.providers?.Email || 'system', WhatsApp: jobSettings.providers?.WhatsApp || 'system', SMS: jobSettings.providers?.SMS || 'system' });
       const rules = result?.pricing?.subscriptionReminderSettings || {};
+      setExpiryProviders({ Email: rules.providers?.Email || 'system', WhatsApp: rules.providers?.WhatsApp || 'system', SMS: rules.providers?.SMS || 'system' });
       setExpiryRulesSummary({
         enabled: rules.enabled === true,
         percentTriggers: Array.isArray(rules.percentTriggers) ? rules.percentTriggers : [],
@@ -513,6 +517,18 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         whatsapp: { enabled: rules.whatsappEnabled === true, daysBefore: Number(rules.whatsappDaysBefore || rules.daysBefore || 3) }
       });
     } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
+  };
+  const saveExpiryProviders = async () => {
+    setExpiryProvidersSaving(true);
+    setExpiryProvidersNotice('');
+    try {
+      const result = await api.pricing.updateSubscriptionReminderProviders(expiryProviders);
+      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder providers.');
+      setExpiryProviders(result.providers || expiryProviders);
+      setExpiryProvidersNotice('Subscription reminder providers saved.');
+    } catch (error: any) {
+      setExpiryProvidersNotice(error?.message || 'Could not save expiry reminder providers.');
+    } finally { setExpiryProvidersSaving(false); }
   };
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
@@ -1864,8 +1880,25 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
               </div>
               <p className="text-[10px] leading-relaxed text-slate-300">
-                Timing and reminder thresholds stay controlled by Master Expiry &amp; Usage Rules. For day-based expiry and renewal messages, choose each channel gateway in Transactional → Subscription Expiry / Renewal event settings; if that event is disabled, the global channel gateway is used.
+                Timing and thresholds stay controlled by Master Expiry &amp; Usage Rules. These provider choices route direct expiry, percentage and quota reminders. If the Transactional Subscription Expiry / Renewal event is enabled, its event-level provider selection takes priority for those event messages.
               </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
+                  <label key={ch} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-[10px] font-bold text-slate-300">{ch} provider
+                    <select value={expiryProviders[ch]} onChange={e => setExpiryProviders(prev => ({ ...prev, [ch]: e.target.value }))} className="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-[10px] text-white">
+                      <option value="system">Use configured gateway</option>
+                      {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                      {ch === 'WhatsApp' && <><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud" disabled>Official Cloud API · Future / Disabled</option></>}
+                      {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-slate-400">Automatic reminders do not use Manual WhatsApp mode.</span>
+                <button type="button" disabled={expiryProvidersSaving} onClick={saveExpiryProviders} className="rounded-lg bg-amber-400 px-3 py-1.5 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryProvidersSaving ? 'Saving…' : 'Save Reminder Providers'}</button>
+              </div>
+              {expiryProvidersNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryProvidersNotice}</p>}
               <div className="flex flex-wrap gap-1.5">
                 {(['sms', 'whatsapp', 'email'] as const).map((key) => {
                   const item = expiryRulesSummary?.[key];

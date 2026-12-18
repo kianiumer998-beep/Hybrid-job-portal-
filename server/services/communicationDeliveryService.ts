@@ -256,13 +256,9 @@ export async function deliverChannelMessageWithDetails(
       // Never send from the server in assisted mode. Return a WhatsApp deep link for a human to review and tap Send on the Android device.
       const digits = rawPhone.replace(/[^0-9]/g, '');
       if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
-      const manualMessage = String(message || '');
-      // WhatsApp text messages support up to 4,096 characters. Never silently
-      // truncate a campaign: a partial prefilled message can be mistaken for the full ad/job.
-      if (manualMessage.length > 4096) {
-        return { ok: false, provider: 'android-assisted', error: 'Manual WhatsApp message exceeds the 4,096-character limit. Shorten the campaign text; no partial message was queued.' };
-      }
-      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(manualMessage);
+      // Use the Android WhatsApp app scheme so the queued action opens the installed app directly.
+      // Do not truncate the manually reviewed message: all selected jobs/details must be preserved.
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message));
       return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
     }
 
@@ -459,10 +455,7 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     subject,
     message,
     cleanEventId,
-    {
-      ...(channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : {}),
-      ...(providerOverride ? { providerOverride } : {})
-    }
+    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId }, ...(providerOverride ? { providerOverride } : {}) } : (providerOverride ? { providerOverride } : undefined)
   );
   const delivered = delivery.ok;
   try {

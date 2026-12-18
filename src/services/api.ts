@@ -580,7 +580,7 @@ export const api = {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
-    async updateSubscriptionReminderProviders(providers: Record<string, string>) {
+    async updateExpiryReminderProviders(providers: Record<string, string>) {
       return safeFetchJson<any>(`${API_BASE}/pricing/subscription-reminder-providers`, {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ providers })
       });
@@ -960,7 +960,7 @@ export const api = {
     },
     async dispatchCampaign(
       campaignId: string,
-      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; limit?: number }
+      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: { email?: string; whatsapp?: string; sms?: string }; limit?: number }
     ) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/dispatch`, {
         method: 'POST',

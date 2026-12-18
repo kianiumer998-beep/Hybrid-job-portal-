@@ -2041,11 +2041,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                             </label>
                             <label className="flex items-start gap-2 text-[10px] text-slate-300">
                               <input type="radio" name={`recipientPolicy-${item}`} checked={recipientPolicies[item] === 'all_selected'} onChange={() => setRecipientPolicies(prev => ({ ...prev, [item]: 'all_selected' }))} className="mt-0.5" />
-                              <span><strong>All Selected Recipients</strong><br />Only manually selected contacts appear in the ledger. Promotional delivery still requires permission and respects unsubscribe / STOP.</span>
+                              <span><strong>All Selected Recipients</strong><br />Sends to explicitly selected accounts even when this channel preference is OFF. STOP / unsubscribe suppressions and gateway safety checks remain active.</span>
                             </label>
                           </div>
                         ))}
-                      <p className="text-[9px] text-amber-300">All Selected never bypasses an opt-out. It only changes ledger visibility; the server rechecks consent before each promotional send.</p>
+                      <p className="text-[9px] text-amber-300">All Selected overrides only the account's Email / WhatsApp / SMS preference for explicitly selected accounts. STOP / unsubscribe suppressions and provider safety controls are never bypassed.</p>
                     </div>
                   )}
                   <div className="border-t border-slate-800 pt-2 space-y-2">

@@ -123,6 +123,16 @@ function matchesSmsPackageStatus(person: any, source: 'user' | 'subscriber', wan
   return status === 'never_purchased';
 }
 
+export function allowsBroadcastRecipientConsentOverride(
+  filters: BroadcastAudienceFilters,
+  channel: 'Email' | 'WhatsApp' | 'SMS',
+  recipientId: unknown
+): boolean {
+  const id = String(recipientId || '').trim().toLowerCase();
+  if (!id || filters.recipientPolicies?.[channel] !== 'all_selected') return false;
+  return [...(filters.selectedUserIds || []), ...(filters.selectedSubscriberIds || [])].some(selectedId => selectedId === id);
+}
+
 export function matchesBroadcastAudienceFilters(
   person: any,
   filters: BroadcastAudienceFilters,

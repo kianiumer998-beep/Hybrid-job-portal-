@@ -1008,17 +1008,33 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const manualWhatsAppQueuedRows = recipientHistory.filter((item: any) =>
     item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/')
   );
-  const currentManualWhatsAppRow = manualWhatsAppSessionRows.length
-    ? recipientHistory.find((item: any) => item.subscriberId === manualWhatsAppSessionRows[manualWhatsAppSessionIndex] && item.channel === 'WhatsApp' && item.status === 'Queued')
-    : null;
-  const startManualWhatsAppSession = () => {
-    const ids = manualWhatsAppQueuedRows.map((item: any) => String(item.subscriberId));
-    setManualWhatsAppSessionRows(ids);
-    setManualWhatsAppSessionIndex(0);
-    setManualWhatsAppSessionPaused(false);
-    setRecipientHistoryNotice(ids.length
-      ? `Manual WhatsApp session ready: ${ids.length} recipients. Open each chat, tap Send yourself, then confirm before moving on.`
-      : 'No queued manual WhatsApp recipients are available on this page.');
+  const currentManualWhatsAppRow = manualWhatsAppSessionRows[manualWhatsAppSessionIndex] || null;
+  const startManualWhatsAppSession = async () => {
+    if (!recipientCampaignId || manualWhatsAppSessionLoading) return;
+    setManualWhatsAppSessionLoading(true);
+    setRecipientHistoryError('');
+    try {
+      const firstPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, 1, 100, 'Queued');
+      if (!firstPage?.success) throw new Error(firstPage?.message || 'Could not load the manual WhatsApp queue.');
+      const allRows = Array.isArray(firstPage.items) ? [...firstPage.items] : [];
+      const totalPages = Math.ceil((Number(firstPage.total) || allRows.length) / 100);
+      for (let page = 2; page <= totalPages; page++) {
+        const nextPage = await api.broadcasts.getRecipientHistory(recipientCampaignId, page, 100, 'Queued');
+        if (!nextPage?.success) throw new Error(nextPage?.message || 'Could not load queue page ' + page + '.');
+        allRows.push(...(Array.isArray(nextPage.items) ? nextPage.items : []));
+      }
+      const rows = allRows.filter((item: any) => item.channel === 'WhatsApp' && item.status === 'Queued' && String(item.providerMessageId || '').startsWith('https://wa.me/'));
+      setManualWhatsAppSessionRows(rows);
+      setManualWhatsAppSessionIndex(0);
+      setManualWhatsAppSessionPaused(false);
+      setRecipientHistoryNotice(rows.length
+        ? 'Manual WhatsApp session ready: ' + rows.length + ' recipients loaded across all queue pages. Open each chat, tap Send yourself, then confirm before moving on.'
+        : 'No queued manual WhatsApp recipients are available for this campaign.');
+    } catch (error: any) {
+      setRecipientHistoryError(error?.message || 'Could not prepare the manual WhatsApp session.');
+    } finally {
+      setManualWhatsAppSessionLoading(false);
+    }
   };
   const confirmManualWhatsAppSend = async (item: any) => {
     if (!item || !window.confirm('Confirm only after you personally tapped Send in WhatsApp. This records manual confirmation, not delivery.')) return;
@@ -1030,6 +1046,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
       setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp'
         ? { ...row, status: 'Sent', failureReason: undefined } : row));
+      setManualWhatsAppSessionRows((rows) => rows.map((row, index) => index === manualWhatsAppSessionIndex ? { ...row, status: 'Sent', failureReason: undefined } : row));
       setManualWhatsAppSessionIndex((index) => Math.min(index + 1, Math.max(0, manualWhatsAppSessionRows.length - 1)));
       setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified. You can now open the next recipient.');
       api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => {

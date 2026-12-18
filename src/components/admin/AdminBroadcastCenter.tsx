@@ -1130,7 +1130,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setTitle(`Advertisement: ${ad.title || ad.headline || ad.id}`);
     setSubject(ad.headline || ad.title || 'Important Advertisement');
     setMessageBody(
-      `Hello {{candidate_name}},\\n\\n${ad.headline || ad.title || 'Featured Announcement'}\\n${ad.bodyText || ''}\\n\\n${ad.ctaText || 'View Details'}: ${destination}\\n\\nWelcome to our website: ${getPublicWebsiteUrl()}\\nThank you for being with us.`
+      `Hello {{candidate_name}},\n\n${ad.headline || ad.title || 'Featured Announcement'}\n${ad.bodyText || ''}\n\n${ad.ctaText || 'View Details'}: ${destination}\n\nWelcome to our website: ${getPublicWebsiteUrl()}\nThank you for being with us.`
     );
     setFormError(null);
   };
@@ -1172,13 +1172,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const runLiveDispatch = async (
     campId: string,
-    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean } = {}
+    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
   ) => {
     setDispatchBusyId(campId);
     setRecipientHistoryError('');
     setRecipientHistoryNotice('');
     try {
-      const res = await api.broadcasts.dispatchCampaign(campId, options);
+      const dispatchOptions = { ...options, providers: options.providers || composeProviders };
+      const res = await api.broadcasts.dispatchCampaign(campId, dispatchOptions);
       if (!res?.success) {
         throw new Error(res?.message || 'Broadcast dispatch failed.');
       }
@@ -2218,7 +2219,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   <span className="text-[10px] text-slate-500 font-mono">{'{{candidate_name}}'}</span>
                 </div>
                 <textarea
-                  rows={5}
+                  rows={12}
                   value={messageBody}
                   onChange={(e) => setMessageBody(e.target.value)}
                   placeholder="Type your broadcast message or select Job(s) above..."
@@ -2300,7 +2301,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 </div>
               )}
 
-              <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-52 overflow-y-auto">
+              <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-[32rem] overflow-y-auto">
                 {messageBody ? (() => {
                   let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, includeRecipientGreeting ? 'Ahmad Khan' : 'there').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
                   if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\n\n' + preview;
@@ -2454,7 +2455,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <button
                 type="button"
                 disabled={!recipientCampaignId || dispatchBusyId === recipientCampaignId}
-                onClick={() => runLiveDispatch(recipientCampaignId, { retryFailedOnly: false })}
+                onClick={() => runLiveDispatch(recipientCampaignId, { retryFailedOnly: false, providers: composeProviders })}
                 className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 {dispatchBusyId === recipientCampaignId ? 'Dispatching…' : 'Dispatch Pending'}
@@ -2465,7 +2466,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 onClick={async () => {
                   setRecipientRetryBusy(true);
                   try {
-                    await runLiveDispatch(recipientCampaignId, { retryFailedOnly: true });
+                    await runLiveDispatch(recipientCampaignId, { retryFailedOnly: true, providers: composeProviders });
                   } finally {
                     setRecipientRetryBusy(false);
                   }
@@ -2550,11 +2551,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         </span>
                       </td>
                       <td className="py-1.5 pr-2 max-w-[240px] truncate text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
-                        {item.failureReason ? (
-                          <span className="text-rose-300">{item.failureReason}</span>
-                        ) : item.status === 'Queued' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
+                        {(item.status === 'Queued' || item.status === 'Sent') && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
                           <div className="flex flex-col items-start gap-1">
                             <a href={item.providerMessageId} target="_self" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
+                            {item.status === 'Sent' ? <span className="text-amber-300">Manual Send confirmed; carrier delivery is not verified.</span> : null}
                             <button
                               type="button"
                               className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
@@ -2575,8 +2575,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               }}
                             >I tapped Send · Confirm</button>
                           </div>
-                        ) : item.status === 'Sent' && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
-                          <span className="text-amber-300">Manual Send confirmed; delivery not verified.</span>
+                        ) : item.failureReason ? (
+                          <span className="text-rose-300">{item.failureReason}</span>
                         ) : item.providerMessageId ? (
                           <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
                         ) : (
@@ -2779,7 +2779,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.category || 'General'} · {tpl.channel}</span></div>
                 <div className="text-[10px] text-slate-400">{tpl.subject}</div>
-                <p className="text-[10px] text-slate-500 whitespace-pre-wrap line-clamp-3">{tpl.body}</p>
+                <p className="text-[10px] text-slate-500 whitespace-pre-wrap max-h-40 overflow-y-auto">{tpl.body}</p>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
                   <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateCategory(tpl.category || 'General'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>

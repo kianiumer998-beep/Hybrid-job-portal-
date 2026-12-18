@@ -272,6 +272,7 @@ export const BroadcastRepository = {
       linkedAdId: validation.clean.linkedAdId,
       subject: validation.clean.subject!,
       messageBody: validation.clean.messageBody!,
+      providers: validation.clean.providers,
       sentAt: undefined, // No delivery in this step
       status: 'Draft',   // Strictly Draft only
       recipientsCount: validation.clean.recipientsCount ?? 0,

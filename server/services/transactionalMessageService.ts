@@ -108,7 +108,7 @@ function renderTemplate(template: string, user: any, message: string): string {
 
 function providerOverride(channel: TransactionalChannel, selected: string): string | undefined {
   if (!selected || selected === 'system') return undefined;
-  return selected;
+  return channel === 'SMS' && selected === 'android-sim' ? 'disabled' : selected;
 }
 
 async function sendOne(user: any, channel: TransactionalChannel, subject: string, body: string, key: string, provider: string) {

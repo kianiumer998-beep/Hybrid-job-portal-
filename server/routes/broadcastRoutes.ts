@@ -607,7 +607,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
               : {}),
             ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {}),
             ...(campaign.providers?.[row.channel] && campaign.providers[row.channel] !== 'system'
-              ? { providerOverride: campaign.providers[row.channel] }
+              ? { providerOverride: row.channel === 'SMS' && campaign.providers[row.channel] === 'android-sim' ? 'disabled' : campaign.providers[row.channel] }
               : {})
           }
         );

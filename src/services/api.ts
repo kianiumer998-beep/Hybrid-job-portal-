@@ -580,9 +580,15 @@ export const api = {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(data)
       });
     },
-    async updateSmsJobBroadcastSettings(autoSendOnNewLiveJob: boolean) {
+    async updateExpiryReminderProviders(providers: { sms: string; email: string; whatsapp: string }) {
+      return safeFetchJson<any>(`${API_BASE}/pricing/expiry-reminder-providers`, {
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ providers })
+      });
+    },
+    async updateSmsJobBroadcastSettings(settings: boolean | { autoSendOnNewLiveJob: boolean; channels?: { sms: boolean; email: boolean; whatsapp: boolean }; providers?: { sms: string; email: string; whatsapp: string } }) {
+      const payload = typeof settings === 'boolean' ? { autoSendOnNewLiveJob: settings } : settings;
       return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
-        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ autoSendOnNewLiveJob })
+        method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(payload)
       });
     },
     async update(pricingData: any) {
@@ -954,7 +960,7 @@ export const api = {
     },
     async dispatchCampaign(
       campaignId: string,
-      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; limit?: number }
+      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: { email?: string; whatsapp?: string; sms?: string }; limit?: number }
     ) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/dispatch`, {
         method: 'POST',

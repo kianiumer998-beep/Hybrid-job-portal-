@@ -153,8 +153,14 @@ export const BroadcastRecipientRepository = {
         name: String(row.recipientName || 'Manual recipient'),
         phone: String(decoded.phone || ''),
         email: String(decoded.email || ''),
+        // Manual-contact confirmation explicitly covers the channels selected for this campaign.
+        // Keep the resolved contact consistent with each channel's dispatch-time consent gate.
         smsAlertsEnabled: true,
         smsEnabled: true,
+        emailAlertsEnabled: true,
+        emailEnabled: true,
+        whatsappAlertsEnabled: true,
+        whatsappEnabled: true,
         broadcastConsentConfirmed: true,
         customContact: true
       };
@@ -209,7 +215,7 @@ export const BroadcastRecipientRepository = {
     const updateOp: Record<string, any> = {
       $set: {
         status: input.outcome,
-        providerMessageId: safeText(input.providerMessageId, 250) || undefined,
+        providerMessageId: safeText(input.providerMessageId, 50000) || undefined,
         updatedAt: now,
         lastAttemptAt: now
       },

@@ -208,6 +208,37 @@ pricingRouter.post('/cv-ai/generate', requireAuth, async (req: any, res) => {
 });
 
 // 4. Update Dynamic Pricing Configuration (Admin Only)
+pricingRouter.put('/expiry-reminder-providers', requireAdminPermission('settings.manage'), async (req, res) => {
+  try {
+    const requested = req.body?.providers || {};
+    const allowed = {
+      sms: ['configured', 'disabled', 'twilio'],
+      email: ['configured', 'resend', 'sendgrid'],
+      whatsapp: ['configured', 'meta-cloud', 'twilio', 'qr-gateway', 'android-assisted']
+    };
+    const providers = {
+      sms: String(requested.sms || 'configured'),
+      email: String(requested.email || 'configured'),
+      whatsapp: String(requested.whatsapp || 'configured')
+    };
+    for (const channel of ['sms', 'email', 'whatsapp'] as const) {
+      if (!allowed[channel].includes(providers[channel])) {
+        return res.status(400).json({ success: false, message: 'Unsupported ' + channel.toUpperCase() + ' expiry reminder provider.' });
+      }
+    }
+    const current = await PricingRepository.get();
+    const updated = await PricingRepository.update({
+      subscriptionReminderSettings: {
+        ...(current.subscriptionReminderSettings || {}),
+        providers
+      }
+    });
+    return res.json({ success: true, providers: updated.subscriptionReminderSettings?.providers || providers });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save expiry reminder gateways.' });
+  }
+});
+
 pricingRouter.put('/expiry-percent-reminders', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const current = await PricingRepository.get();
@@ -230,16 +261,40 @@ pricingRouter.put('/expiry-percent-reminders', requireAdminPermission('settings.
 pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const current = await PricingRepository.get();
+    const previous = current.smsJobBroadcastSettings || {};
     const enabled = req.body?.autoSendOnNewLiveJob === true;
+    const allowed = {
+      sms: ['disabled', 'twilio'],
+      whatsapp: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
+      email: ['smtp', 'resend', 'sendgrid']
+    };
+    const requestedChannels = req.body?.channels;
+    const requestedProviders = req.body?.providers;
+    const channels = requestedChannels && typeof requestedChannels === 'object'
+      ? { sms: requestedChannels.sms === true, email: requestedChannels.email === true, whatsapp: requestedChannels.whatsapp === true }
+      : (previous.channels || { sms: enabled, email: false, whatsapp: false });
+    const providers = requestedProviders && typeof requestedProviders === 'object'
+      ? {
+          sms: String(requestedProviders.sms || previous.providers?.sms || 'disabled'),
+          email: String(requestedProviders.email || previous.providers?.email || 'smtp'),
+          whatsapp: String(requestedProviders.whatsapp || previous.providers?.whatsapp || 'meta-cloud')
+        }
+      : (previous.providers || { sms: 'disabled', email: 'smtp', whatsapp: 'meta-cloud' });
+    for (const channel of ['sms', 'email', 'whatsapp'] as const) {
+      if (!allowed[channel].includes(providers[channel])) return res.status(400).json({ success: false, message: 'Unsupported ' + channel.toUpperCase() + ' provider.' });
+    }
+    const anyChannelEnabled = channels.sms || channels.email || channels.whatsapp;
     const updated = await PricingRepository.update({
       smsJobBroadcastSettings: {
-        ...(current.smsJobBroadcastSettings || {}),
-        autoSendOnNewLiveJob: enabled
+        ...previous,
+        autoSendOnNewLiveJob: requestedChannels ? anyChannelEnabled && req.body?.autoSendOnNewLiveJob !== false : enabled,
+        channels,
+        providers
       }
     });
     return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings });
   } catch (error: any) {
-    return res.status(500).json({ success: false, message: error?.message || 'Could not update automatic SMS job broadcast settings.' });
+    return res.status(500).json({ success: false, message: error?.message || 'Could not save automatic job broadcast settings.' });
   }
 });
 

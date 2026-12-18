@@ -258,7 +258,7 @@ export async function deliverChannelMessageWithDetails(
       if (!digits) return { ok: false, provider: 'android-assisted', error: 'Recipient phone number is not valid for WhatsApp.' };
       // Use the Android WhatsApp app scheme so the queued action opens the installed app directly.
       // Do not truncate the manually reviewed message: all selected jobs/details must be preserved.
-      const composeUrl = 'whatsapp://send?phone=' + digits + '&text=' + encodeURIComponent(String(message));
+      const composeUrl = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message));
       return { ok: true, provider: 'android-assisted', messageId: composeUrl, queued: true };
     }
 
@@ -436,7 +436,7 @@ export async function sendProviderTestMessage(channel: DeliveryChannel, recipien
 
 /** Applies the paid subscription quota around a real provider delivery. Failed provider
  * attempts release their reservation; repeated event IDs cannot send twice. */
-export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string): Promise<boolean> {
+export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryChannel, subject: string, message: string, eventId: string, providerOverride?: string): Promise<boolean> {
   const cleanEventId = String(eventId || '').trim();
   if (!user?.id || !cleanEventId) return false;
   const featureId = channel === 'email' ? 'email_alerts' : channel === 'whatsapp' ? 'whatsapp_alerts' : 'sms_alerts';
@@ -455,7 +455,7 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     subject,
     message,
     cleanEventId,
-    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId } } : undefined
+    channel === 'sms' ? { premiumDelivery: { eventId: cleanEventId, userId: String(user.id), featureId }, ...(providerOverride ? { providerOverride } : {}) } : (providerOverride ? { providerOverride } : undefined)
   );
   const delivered = delivery.ok;
   try {

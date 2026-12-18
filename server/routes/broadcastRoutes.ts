@@ -438,6 +438,22 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;
+    const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : {};
+    const allowedProviders: Record<'email' | 'whatsapp' | 'sms', string[]> = {
+      email: ['smtp', 'resend', 'sendgrid'],
+      whatsapp: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
+      sms: ['disabled', 'twilio']
+    };
+    const providerOverrides: Partial<Record<'email' | 'whatsapp' | 'sms', string>> = {};
+    for (const key of ['email', 'whatsapp', 'sms'] as const) {
+      if (requestedProviders[key] !== undefined && requestedProviders[key] !== 'configured') {
+        const provider = String(requestedProviders[key]);
+        if (!allowedProviders[key].includes(provider)) {
+          return res.status(400).json({ success: false, message: 'Unsupported ' + key.toUpperCase() + ' provider selection.' });
+        }
+        providerOverrides[key] = provider;
+      }
+    }
     const batchLimit = Math.min(500, Math.max(1, Math.floor(Number(req.body?.limit) || 250)));
 
     const [flags, readiness, allUsers, allSubscribers] = await Promise.all([
@@ -604,7 +620,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
             ...(row.channel === 'SMS'
               ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const }
               : {}),
-            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {})
+            ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {}),
+            ...(providerOverrides[chLower] ? { providerOverride: providerOverrides[chLower] } : {})
           }
         );
       }

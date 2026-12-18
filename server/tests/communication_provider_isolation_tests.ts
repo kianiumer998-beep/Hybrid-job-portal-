@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
+import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
+import { encryptSensitiveSmsPayload } from '../services/phoneOtpSecurity';
 
 async function run() {
   const legacyWhatsAppOnly = await CommunicationProviderRepository.getConfig({
@@ -27,7 +29,31 @@ async function run() {
   assert.equal(explicitSms.whatsappProvider, 'qr-gateway');
   assert.equal(explicitSms.smsProvider, 'twilio');
   assert.equal(explicitSms.smsFromNumber, '+15550002222');
-  console.log('Communication provider isolation tests passed (6 assertions).');
+
+  const priorSecret = process.env.JWT_SECRET;
+  const testSecret = 'manual-contact-test-secret-with-at-least-32-characters';
+  process.env.JWT_SECRET = testSecret;
+  try {
+    const encrypted = encryptSensitiveSmsPayload(JSON.stringify({
+      phone: '+923001234567',
+      email: 'manual@example.test',
+      consentConfirmed: true
+    }), testSecret);
+    const resolved = await BroadcastRecipientRepository.resolveRecipientPerson({
+      subscriberId: 'manual-contact-1',
+      recipientName: 'Manual Contact',
+      customContactEncrypted: encrypted
+    } as any);
+    assert.equal(resolved?.smsAlertsEnabled, true, 'Explicitly consented manual contacts must retain SMS consent');
+    assert.equal(resolved?.emailAlertsEnabled, true, 'Explicitly consented manual contacts must retain Email consent');
+    assert.equal(resolved?.whatsappAlertsEnabled, true, 'Explicitly consented manual contacts must retain WhatsApp consent');
+    assert.equal(resolved?.phone, '+923001234567');
+    assert.equal(resolved?.email, 'manual@example.test');
+  } finally {
+    if (priorSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = priorSecret;
+  }
+  console.log('Communication provider isolation and manual-contact consent tests passed (11 assertions).');
 }
 
 run().catch((error) => {

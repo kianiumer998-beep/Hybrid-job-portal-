@@ -816,6 +816,24 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       ['urgent_job_posting', 'featured_job_posting', 'pinned_job_posting', 'vip_job_posting', 'future_job_posting', 'premium_job_posting'].some(featureIsSelected);
     const isAdsMonitored = targetScopes.adCampaignsPlcSic !== false && targetScopes.campaigns !== false && featureIsSelected('campaign_credits');
 
+    // Event-driven expiry automations run independently of the legacy reminder toggles.
+    for (const user of users || []) {
+      if (!user?.id || !user.subscriptionExpiresAt) continue;
+      const expiry = Date.parse(String(user.subscriptionExpiresAt));
+      if (!Number.isFinite(expiry)) continue;
+      const expiryKey = new Date(expiry).toISOString();
+      if (expiry <= now.getTime()) {
+        try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expired:' + expiryKey }); }
+        catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
+      } else {
+        const daysRemaining = Math.max(0, Math.ceil((expiry - now.getTime()) / 86400000));
+        if (daysRemaining <= 30) {
+          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey }); }
+          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
+        }
+      }
+    }
+
     // Per-channel subscription expiry reminders (In-App + Email + WhatsApp + SMS)
     const inAppEnabled = settings.inAppEnabled !== undefined ? settings.inAppEnabled === true : settings.enabled === true;
     const emailEnabled = settings.emailEnabled !== undefined ? settings.emailEnabled === true : settings.enabled === true;
@@ -835,16 +853,8 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
         const expiry = Date.parse(String(user.subscriptionExpiresAt));
         if (!Number.isFinite(expiry)) continue;
         const expiryKey = new Date(expiry).toISOString();
-        if (expiry <= nowMs) {
-          try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expired:' + expiryKey }); }
-          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
-          continue;
-        }
+        if (expiry <= nowMs) continue;
         const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
-        if (expiryDaysRemaining <= 30) {
-          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining: expiryDaysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey }); }
-          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
-        }
         const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {
           package_name: String(user.membershipTier || 'Premium') + ' subscription',
           usage_percent: Math.max(0, 100 - (getRemainingSubscriptionPercent(user, nowMs) ?? 100)),

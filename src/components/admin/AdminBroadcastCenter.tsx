@@ -273,7 +273,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }).catch(() => {
       if (!cancelled) setScheduleNotice('Could not load schedule list. Please check database connection and admin access.');
     }).finally(() => { if (!cancelled) setScheduleLoading(false); });
-    return () => { cancelled = true; };
+
+
+  return () => { cancelled = true; };
   }, [activeTab]);
 
   useEffect(() => {
@@ -498,6 +500,42 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
+
+  // Master Expiry & Usage Rule Engine actions prepare drafts here without dispatching.
+  useEffect(() => {
+    const handleMasterExpiryAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: 'expiry' | 'renewal' }>).detail?.action;
+      if (action === 'expiry') {
+        const windows = (['sms', 'whatsapp', 'email'] as const)
+          .filter(key => expiryRulesSummary?.[key]?.enabled)
+          .map(key => Number(expiryRulesSummary[key]?.daysBefore || 0));
+        setTargetAudience('Subscribed Members');
+        setMembershipStatusFilter('expiring soon');
+        setMembershipExpiryWithinDays(String(Math.max(1, ...windows)));
+        setTitle('Subscription Expiry Reminder');
+        setSubject('Your subscription is expiring soon');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.');
+      } else if (action === 'renewal') {
+        setTargetAudience('Unpaid / Expired Users');
+        setMembershipStatusFilter('expired');
+        setMembershipExpiryWithinDays('all');
+        setTitle('Subscription Renewal Reminder');
+        setSubject('Renew your subscription today');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.');
+      } else {
+        return;
+      }
+      setActiveTab('compose');
+    };
+    window.addEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+    const pendingAction = window.sessionStorage.getItem('master-expiry-pending-campaign') as 'expiry' | 'renewal' | null;
+    if (pendingAction) {
+      window.sessionStorage.removeItem('master-expiry-pending-campaign');
+      handleMasterExpiryAction(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: pendingAction } }));
+    }
+    return () => window.removeEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+  }, [expiryRulesSummary]);
+
   const [expiryProviders, setExpiryProviders] = useState<{ sms: string; whatsapp: string; email: string }>({ sms: 'configured', whatsapp: 'configured', email: 'configured' });
   const [expiryProvidersSaving, setExpiryProvidersSaving] = useState(false);
   const [expiryProvidersNotice, setExpiryProvidersNotice] = useState('');
@@ -1968,70 +2006,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             )}
 
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div><div className="text-[11px] font-black text-white">Automatic Broadcast for New Live Jobs</div><p className="text-[10px] text-slate-400">Send newly approved jobs through selected channels to eligible, opted-in active package holders.</p></div>
-                <input aria-label="Enable automatic new job broadcast" type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(['sms', 'email', 'whatsapp'] as const).map(key => <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 p-2 text-[10px] text-slate-200"><input type="checkbox" disabled={!autoSmsJobBroadcast} checked={autoJobChannels[key]} onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-emerald-400" />{key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp'}</label>)}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="text-[9px] text-slate-400">SMS Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.sms} value={autoJobProviders.sms} onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio</option></select></label>
-                <label className="text-[9px] text-slate-400">Email Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.email} value={autoJobProviders.email} onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway (SMTP)</option><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></select></label>
-                <label className="text-[9px] text-slate-400">WhatsApp Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.whatsapp} value={autoJobProviders.whatsapp} onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">QR Gateway</option></select></label>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-amber-300">Consent, active package entitlement, gateway readiness and duplicate protection remain enforced. Android Assisted requires user action.</span><button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button></div>
-              {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
-            </div>
-
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-black text-white">Subscription Expiry Reminders</div>
-                <span className="text-[9px] font-bold text-amber-200">Controlled by Master Rules</span>
-              </div>
-              <p className="text-[10px] leading-relaxed text-slate-300">
-                Har enabled reminder channel ke liye gateway yahan select karein. Timing aur reminder rules Master Expiry &amp; Usage Rules se hi control honge.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(['sms', 'whatsapp', 'email'] as const).map((key) => {
-                  const item = expiryRulesSummary?.[key];
-                  const active = expiryRulesSummary?.enabled === true && item?.enabled === true;
-                  const label = key === 'sms' ? 'SMS' : key === 'whatsapp' ? 'WhatsApp' : 'Email';
-                  const expiryProviderAvailable = (provider: string) => {
-                    if (provider === 'configured') return Boolean(channelReadiness?.[key]?.ready);
-                    if (key === 'email') return provider === 'resend' ? safeProviderConfig.resendApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : provider === 'sendgrid' ? safeProviderConfig.sendgridApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : false;
-                    if (key === 'whatsapp') return provider === 'meta-cloud' ? safeProviderConfig.whatsappCloudApiTokenConfigured && Boolean(safeProviderConfig.whatsappPhoneNumberId) : provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.twilioPhoneNumber) : provider === 'qr-gateway' ? channelReadiness?.whatsapp?.provider === 'qr-gateway' && channelReadiness.whatsapp.ready : provider === 'android-assisted';
-                    return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'android-sim' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
-                  };
-                  const options = key === 'sms'
-                    ? [['configured','Use configured gateway'],['android-sim','Android SIM Gateway'],['twilio','Twilio SMS']]
-                    : key === 'email'
-                      ? [['configured','Use configured gateway'],['resend','Resend'],['sendgrid','SendGrid']]
-                      : [['configured','Use configured gateway'],['meta-cloud','Meta Cloud'],['twilio','Twilio'],['qr-gateway','QR Gateway']];
-                  return <label key={key} className="block text-[10px] text-slate-300">{label} · {active ? `ON · ${item.daysBefore} day(s) before` : 'OFF'}
-                    <select disabled={!active || expiryProvidersSaving} value={expiryProviders[key]} onChange={e => setExpiryProviders(prev => ({ ...prev, [key]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white disabled:opacity-40">
-                      {options.map(([value, labelText]) => <option key={value} value={value} disabled={!expiryProviderAvailable(value)}>{labelText} · {expiryProviderAvailable(value) ? 'Available' : 'Unavailable'}</option>)}
-                    </select>
-                  </label>;
-                })}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] text-slate-400">Unavailable providers ko select karne par delivery gateway failure return karega; configured gateway default rahega.</span>
-                <button type="button" onClick={saveExpiryProviders} disabled={expiryProvidersSaving} className="shrink-0 rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryProvidersSaving ? 'Saving…' : 'Save Gateways'}</button>
-              </div>
-              {expiryProvidersNotice && <p className="text-[10px] text-emerald-300">{expiryProvidersNotice}</p>}
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nRenew here: {{website_url}}/subscription\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
-              </div>
-              <div className="text-[9px] text-slate-400">
-                Usage alerts: {expiryRulesSummary?.enabled && expiryRulesSummary?.percentTriggers?.length
-                  ? expiryRulesSummary.percentTriggers.map((value: number) => `${value}%`).join(' · ')
-                  : 'No usage milestones loaded / engine is OFF'}
-              </div>
-            </div>
-
             <details className="rounded-xl border-2 border-indigo-400/50 bg-indigo-500/10 p-3 group shadow-lg shadow-indigo-950/20">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-black text-indigo-100">
                 <span>✦ Manual Contacts · Optional / Manual-only</span>
@@ -2495,7 +2469,24 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <h3 className="text-sm font-bold text-white">Campaign Schedule & Queue</h3>
             <p className="text-xs text-slate-400 mt-1">Save a future send time in Pakistan time. The server checks due campaigns every minute and dispatches when the selected provider is ready.</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
+          {/* Automatic new-live-job broadcast settings are managed from Schedule. */}
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div><div className="text-[11px] font-black text-white">Automatic Broadcast for New Live Jobs</div><p className="text-[10px] text-slate-400">Send newly approved jobs through selected channels to eligible, opted-in active package holders.</p></div>
+                <input aria-label="Enable automatic new job broadcast" type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['sms', 'email', 'whatsapp'] as const).map(key => <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 p-2 text-[10px] text-slate-200"><input type="checkbox" disabled={!autoSmsJobBroadcast} checked={autoJobChannels[key]} onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-emerald-400" />{key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp'}</label>)}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="text-[9px] text-slate-400">SMS Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.sms} value={autoJobProviders.sms} onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio</option></select></label>
+                <label className="text-[9px] text-slate-400">Email Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.email} value={autoJobProviders.email} onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway (SMTP)</option><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></select></label>
+                <label className="text-[9px] text-slate-400">WhatsApp Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.whatsapp} value={autoJobProviders.whatsapp} onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">QR Gateway</option></select></label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-amber-300">Consent, active package entitlement, gateway readiness and duplicate protection remain enforced. Android Assisted requires user action.</span><button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button></div>
+              {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
+            </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Draft Campaign</label>
               <select value={scheduleCampaignId} onChange={e => setScheduleCampaignId(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
@@ -3182,7 +3173,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           {(['email', 'whatsapp'] as const).map(channelKey => {
             const label = channelKey === 'email' ? 'Email' : 'WhatsApp';
             const policy = communicationRegistrationPolicy[channelKey];
-            return (
+          
+
+
+  return (
               <div key={channelKey} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-bold text-white">{label} permission on registration</span>

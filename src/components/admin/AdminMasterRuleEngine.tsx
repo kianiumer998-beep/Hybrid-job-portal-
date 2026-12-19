@@ -197,6 +197,31 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [isDispatchingLive, setIsDispatchingLive] = useState<boolean>(false);
+  const [expiryGatewayProviders, setExpiryGatewayProviders] = useState<{ SMS: string; WhatsApp: string; Email: string }>(() => ({
+    SMS: reminderRaw.providers?.SMS || 'configured',
+    WhatsApp: reminderRaw.providers?.WhatsApp || 'configured',
+    Email: reminderRaw.providers?.Email || 'configured'
+  }));
+  const [expiryGatewaySaving, setExpiryGatewaySaving] = useState(false);
+  const [expiryGatewayNotice, setExpiryGatewayNotice] = useState('');
+  const saveExpiryGatewayProviders = async () => {
+    if (!canManagePricing || expiryGatewaySaving) return;
+    setExpiryGatewaySaving(true);
+    setExpiryGatewayNotice('');
+    try {
+      const result = await api.pricing.updateExpiryReminderProviders(expiryGatewayProviders);
+      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder gateways.');
+      setExpiryGatewayNotice('Saving channel switches and gateway settings…');
+      const channelsSaved = await handleSaveEngine();
+      if (!channelsSaved) throw new Error('Gateway settings were saved, but channel switches could not be confirmed. Please review the Master Rule Engine save error.');
+      setExpiryGatewayNotice('Subscription expiry reminder channel switches and gateways saved.');
+    } catch (error: any) {
+      setExpiryGatewayNotice(error?.message || 'Could not save expiry reminder gateways.');
+    } finally {
+      setExpiryGatewaySaving(false);
+    }
+  };
+
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [simulationReport, setSimulationReport] = useState<any>(null);
   const [dispatchNotice, setDispatchNotice] = useState<string | null>(null);
@@ -206,6 +231,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   useEffect(() => {
     if (!pricing?.subscriptionReminderSettings) return;
     const s = pricing.subscriptionReminderSettings;
+    setExpiryGatewayProviders({ SMS: s.providers?.SMS || 'configured', WhatsApp: s.providers?.WhatsApp || 'configured', Email: s.providers?.Email || 'configured' });
     setEngineEnabled(s.enabled !== false);
     if (s.automationProfile) setAutomationProfile(s.automationProfile);
     if (Array.isArray(s.percentTriggers) && s.percentTriggers.length > 0) {
@@ -485,11 +511,14 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         setSaveSuccess(true);
         onUpdatePricing?.(result.pricing);
         setTimeout(() => setSaveSuccess(false), 4500);
+        return true;
       } else {
         setSaveError(result?.message || 'Failed to save Master Rule Engine configuration.');
+        return false;
       }
     } catch (err: any) {
       setSaveError(err?.message || 'Network error saving Master Rule Engine configuration.');
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -552,6 +581,82 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             </button>
           </div>
         </div>
+
+
+        {/* Subscription expiry reminder gateway routing belongs with the Master Rules. */}
+        <section className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black text-white">Subscription Expiry Reminder Gateways</h4>
+              <p className="text-[10px] text-slate-400 mt-1">Reminder timing, channel eligibility and usage milestones remain controlled by this Master Engine.</p>
+            </div>
+            <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {([
+              { key: 'SMS', label: 'SMS', enabled: smsEnabled, setEnabled: setSmsEnabled },
+              { key: 'WhatsApp', label: 'WhatsApp', enabled: whatsappEnabled, setEnabled: setWhatsappEnabled },
+              { key: 'Email', label: 'Email', enabled: emailEnabled, setEnabled: setEmailEnabled }
+            ] as const).map(channel => (
+              <div key={channel.key} className="rounded-lg border border-slate-700 bg-slate-950/80 p-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold text-white">{channel.label} Reminder</span>
+                  <button type="button" role="switch" aria-checked={channel.enabled} aria-label={`Enable ${channel.label} expiry reminders`} disabled={!canManagePricing || expiryGatewaySaving} onClick={() => channel.setEnabled(!channel.enabled)} className={`rounded-lg px-3 py-1 text-[10px] font-black border disabled:opacity-40 ${channel.enabled ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-400 border-slate-700'}`}>{channel.enabled ? 'ON' : 'OFF'}</button>
+                </div>
+                <label className="block text-[10px] text-slate-300">
+                  {channel.label} Provider
+                  <select value={expiryGatewayProviders[channel.key]} disabled={!canManagePricing || expiryGatewaySaving || !channel.enabled} onChange={event => setExpiryGatewayProviders(prev => ({ ...prev, [channel.key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white disabled:opacity-40">
+                    {(channel.key === 'SMS' ? [['configured', 'Use configured gateway'], ['android-sim', 'Android SIM Gateway'], ['twilio', 'Twilio SMS']] : channel.key === 'WhatsApp' ? [['configured', 'Use configured gateway'], ['meta-cloud', 'Meta Cloud'], ['twilio', 'Twilio'], ['qr-gateway', 'QR Gateway']] : [['configured', 'Use configured gateway'], ['resend', 'Resend'], ['sendgrid', 'SendGrid']]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[9px] text-slate-400">Turn SMS, WhatsApp and Email reminders ON/OFF independently. Save also stores the channel switches; package prices and quotas are unchanged.</span>
+            <button type="button" disabled={!canManagePricing || expiryGatewaySaving} onClick={saveExpiryGatewayProviders} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryGatewaySaving ? 'Saving…' : 'Save Channels & Gateways'}</button>
+          </div>
+          {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}
+        </section>
+
+        {/* Usage alerts summary: reflects the same saved milestones and channel switches used by the engine. */}
+        <section aria-label="Usage Alerts Summary" className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-black text-white">Usage Alerts Summary</h4>
+            <span className={engineEnabled ? "text-[9px] font-bold text-emerald-300" : "text-[9px] font-bold text-slate-400"}>{engineEnabled ? "Engine Active" : "Engine Paused"}</span>
+          </div>
+          <p className="text-[10px] text-slate-400">Configured usage milestones and enabled reminder channels. This is a read-only summary; edit thresholds and timing in the steps below.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {percentTriggers.length ? percentTriggers.map(value => <span key={value} className="rounded-md border border-indigo-400/30 bg-slate-950 px-2 py-1 text-[10px] font-bold text-indigo-200">{value}% used</span>) : <span className="text-[10px] text-slate-500">No usage milestones configured.</span>}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { label: "In-App", enabled: inAppEnabled, days: inAppDaysBefore },
+              { label: "SMS", enabled: smsEnabled, days: smsDaysBefore },
+              { label: "WhatsApp", enabled: whatsappEnabled, days: whatsappDaysBefore },
+              { label: "Email", enabled: emailEnabled, days: emailDaysBefore }
+            ].map(channel => <div key={channel.label} className="rounded-lg border border-slate-800 bg-slate-950 p-2">
+              <div className="text-[10px] font-bold text-white">{channel.label}: <span className={channel.enabled ? "text-emerald-300" : "text-slate-500"}>{channel.enabled ? "ON" : "OFF"}</span></div>
+              <div className="mt-0.5 text-[9px] text-slate-500">{channel.enabled ? `Expiry: ${channel.days} day(s) before` : "No expiry reminders"}</div>
+            </div>)}
+          </div>
+        </section>
+
+
+        {/* Subscription expiry and renewal campaign preparation belongs with the Master Engine. */}
+        <section aria-label="Subscription Expiry and Renewal Actions" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black text-white">Subscription Expiry &amp; Renewal Actions</h4>
+              <p className="mt-1 text-[10px] text-slate-400">Prepare campaign drafts using these Master Engine settings. Review recipients and message in Broadcast Compose before sending. Nothing is sent automatically.</p>
+            </div>
+            <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'expiry'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+            <button type="button" onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'renewal'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+          </div>
+        </section>
 
         {/* Save Notifications */}
         {saveSuccess && (

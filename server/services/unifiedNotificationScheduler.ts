@@ -326,7 +326,8 @@ async function dispatch(row: any) {
       const deliveryUser = channel === 'whatsapp' ? { ...user, phone: user.whatsappNumber || user.phone || user.phoneNumber } : user;
       let result: any;
       try {
-        result = await deliverChannelMessageWithDetails(deliveryUser, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
+        const providerIdempotencyKey = createHash('sha256').update(idempotencyKey).digest('hex');
+        result = await deliverChannelMessageWithDetails(deliveryUser, channel, subject, message, providerIdempotencyKey, { sensitiveMessage: false });
       } catch (error: any) {
         await finishScheduledDelivery(idempotencyKey, 'unknown', {
           error: clean(error?.message || error, 300),

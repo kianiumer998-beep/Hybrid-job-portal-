@@ -1001,7 +1001,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 quotaTokens[tokenKey] = new Date().toISOString();
                 quotaTokensChanged = true;
                 notified += 1;
-                try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent }); }
+                try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent, eventId: eventId }); }
                 catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription usage event failed:', eventError?.message || eventError); }
               }
             }

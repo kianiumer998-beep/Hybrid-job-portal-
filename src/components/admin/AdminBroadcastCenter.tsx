@@ -2357,7 +2357,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       if (provider === 'configured') return Boolean(channelReadiness?.[key]?.ready);
                       if (key === 'email') return provider === 'resend' ? safeProviderConfig.resendApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : provider === 'sendgrid' ? safeProviderConfig.sendgridApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : false;
                       if (key === 'whatsapp') return provider === 'meta-cloud' ? safeProviderConfig.whatsappCloudApiTokenConfigured && Boolean(safeProviderConfig.whatsappPhoneNumberId) : provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.twilioPhoneNumber) : provider === 'qr-gateway' ? channelReadiness?.whatsapp?.provider === 'qr-gateway' && channelReadiness.whatsapp.ready : provider === 'android-assisted';
-                      return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'disabled' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
+                      return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'android-sim' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
                     };
                     const options = key === 'email'
                       ? [['configured','Use configured gateway'],['resend','Resend'],['sendgrid','SendGrid']]

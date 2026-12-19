@@ -32,7 +32,9 @@ export const BroadcastScheduleRepository = {
     const collection = db.collection<BroadcastScheduleRecord>(COLLECTION);
     if (!ready.has(collection)) {
       await collection.createIndex({ campaignId: 1 }, { unique: true, name: 'uniq_campaign_schedule' });
-      await collection.createIndex({ state: 1, dispatchAt: 1 }, { name: 'idx_due_broadcast_schedules' });
+      // Keep the legacy scheduledAt index intact on existing MongoDB deployments.
+      // A new name avoids IndexOptionsConflict when the collection already has the old index.
+      await collection.createIndex({ state: 1, dispatchAt: 1 }, { name: 'idx_due_broadcast_dispatch_at' });
       ready.add(collection);
     }
     return collection;

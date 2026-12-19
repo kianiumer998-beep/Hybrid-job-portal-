@@ -12,7 +12,9 @@ export interface SmartScheduleInput {
   channels: SmartScheduleChannel[];
   audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number };
   scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
-  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;\n  sendWindowStart?: string; sendWindowEnd?: string;\n  conditions?: { minDaysRemaining?: number; maxDaysRemaining?: number; minUsagePercent?: number; maxUsagePercent?: number; featureIds?: string[] };
+  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
+  sendWindowStart?: string; sendWindowEnd?: string;
+  conditions?: { minDaysRemaining?: number; maxDaysRemaining?: number; minUsagePercent?: number; maxUsagePercent?: number; featureIds?: string[] };
 }
 const COLLECTION = 'unified_notification_schedules';
 const DELIVERY_COLLECTION = 'unified_notification_deliveries';
@@ -44,7 +46,21 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt) + delayMinutes * 60000) {
     throw new Error('endAt must be later than the scheduled start including its delay.');
   }
-  const sendWindowStart = clean(input.sendWindowStart, 5);\n  const sendWindowEnd = clean(input.sendWindowEnd, 5);\n  if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(sendWindowStart) || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(sendWindowEnd)))) {\n    throw new Error('Send window requires both start and end times in HH:mm format.');\n  }\n  const conditions = {\n    minDaysRemaining: input.conditions?.minDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),\n    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),\n    minUsagePercent: input.conditions?.minUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),\n    maxUsagePercent: input.conditions?.maxUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),\n    featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []\n  };\n  if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');\n  if (conditions.minUsagePercent !== null && conditions.maxUsagePercent !== null && conditions.minUsagePercent > conditions.maxUsagePercent) throw new Error('Minimum usage percent cannot exceed maximum.');\n  const userIds = Array.isArray(input.audience?.userIds)
+  const sendWindowStart = clean(input.sendWindowStart, 5);
+  const sendWindowEnd = clean(input.sendWindowEnd, 5);
+  if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowStart) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowEnd)))) {
+    throw new Error('Send window requires both start and end times in HH:mm format.');
+  }
+  const conditions = {
+    minDaysRemaining: input.conditions?.minDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),
+    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),
+    minUsagePercent: input.conditions?.minUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),
+    maxUsagePercent: input.conditions?.maxUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),
+    featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []
+  };
+  if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');
+  if (conditions.minUsagePercent !== null && conditions.maxUsagePercent !== null && conditions.minUsagePercent > conditions.maxUsagePercent) throw new Error('Minimum usage percent cannot exceed maximum.');
+  const userIds = Array.isArray(input.audience?.userIds)
     ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000)
     : [];
   const recipientPolicy = input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const;
@@ -514,6 +530,7 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
   const now = Date.now();
   let queued = 0;
   for (const template of templates) {
+    if (!matchesSmartScheduleEventConditions(template.conditions || {}, context)) continue;
     const { _id: _templateMongoId, ...templateData } = template;
     const eventToken = clean(context.eventId || randomUUID(), 180);
     const id = 'uns-event-' + createHash('sha256').update(String(template.id) + ':' + eventToken).digest('hex').slice(0, 32);

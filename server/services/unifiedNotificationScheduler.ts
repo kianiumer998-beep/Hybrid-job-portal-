@@ -96,7 +96,7 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*job_title\s*\}\}/gi, clean(context.jobTitle, 180))
     .replace(/\{\{\s*job_company\s*\}\}/gi, clean(context.jobCompany, 180))
     .replace(/\{\{\s*job_location\s*\}\}/gi, clean(context.jobLocation, 180))
-    .replace(/\{\{\s*job_link\s*\}\}/gi, context.jobId ? website + '/?jobId=' + encodeURIComponent(String(context.jobId)) : '');
+    .replace(/\{\{\s*job_link\s*\}\}/gi, context.jobId ? website + '/?jobId=' + encodeURIComponent(String(context.jobId)) : '')
     .replace(/\{\{\s*job_id\s*\}\}/gi, clean(context.jobId, 120))
     .replace(/\{\{\s*days_remaining\s*\}\}/gi, context.daysRemaining === undefined ? '' : String(context.daysRemaining))
     .replace(/\{\{\s*expiry_date\s*\}\}/gi, clean(context.expiryDate, 40))

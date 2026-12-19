@@ -213,8 +213,13 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         if (!hasEarlyAccess && isEarlyAccessJobLocked(job, pricing?.earlyAccess, nowMs)) return false;
         return dueAlerts.some((alert: any) => matchesAlert(alert, job));
       }).slice(0, 20);
-      await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
-      if (!matchedJobs.length) continue;
+      // Advance the digest cursor only after there is nothing to send or every
+      // eligible channel accepted the delivery. A transient provider failure must
+      // leave the same window eligible for retry on the next scheduler tick.
+      if (!matchedJobs.length) {
+        await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
+        continue;
+      }
 
       const dateKey = now.toISOString().slice(0, 10);
       const jobLines = matchedJobs.slice(0, 10).map((job: any, index: number) =>
@@ -233,14 +238,27 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         eventId,
         metadata: { frequency, matchedJobCount: matchedJobs.length, jobIds: matchedJobs.map((job: any) => String(job.id)) }
       });
-      if (channelFlags.enableEmailAlerts === true && user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'email', frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up', message, eventId + ':email');
-      }
-      if (channelFlags.enableWhatsAppAlerts === true && user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'whatsapp', 'Your job alert digest', message, eventId + ':whatsapp');
-      }
-      if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'sms', 'Your job alert digest', message, eventId + ':sms');
+      let allEligibleDeliveriesAccepted = true;
+      const attemptChannel = async (enabled: boolean, consented: boolean, featureId: 'email_alerts' | 'whatsapp_alerts' | 'sms_alerts', channel: 'email' | 'whatsapp' | 'sms', subject: string) => {
+        if (!enabled || !consented) return;
+        if (!(await hasActiveSubscriptionFeature(String(user.id), featureId))) return;
+        try {
+          const accepted = await sendConfiguredPremiumAlert(user, channel, subject, message, eventId + ':' + channel);
+          if (!accepted) allEligibleDeliveriesAccepted = false;
+        } catch (error: any) {
+          allEligibleDeliveriesAccepted = false;
+          console.error('[Job Alert Digest] Channel delivery failed:', channel, error?.message || error);
+        }
+      };
+      await attemptChannel(channelFlags.enableEmailAlerts === true, user.emailAlertsEnabled === true, 'email_alerts', 'email',
+        frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up');
+      await attemptChannel(channelFlags.enableWhatsAppAlerts === true, user.whatsappAlertsEnabled === true, 'whatsapp_alerts', 'whatsapp', 'Your job alert digest');
+      await attemptChannel(channelFlags.enableSmsAlerts === true, user.smsAlertsEnabled === true, 'sms_alerts', 'sms', 'Your job alert digest');
+
+      // Stable event IDs plus quota reservations make successful channels idempotent;
+      // failed channels can retry without resending channels already accepted.
+      if (allEligibleDeliveriesAccepted) {
+        await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
       }
       digestCount += 1;
     }

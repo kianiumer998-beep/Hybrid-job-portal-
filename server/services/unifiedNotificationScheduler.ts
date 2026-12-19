@@ -255,30 +255,42 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  const children = await schedules.find({ parentScheduleId: id } as any).sort({ updatedAt: -1 }).toArray();
+  if (children.some((child: any) => child.status === 'processing')) {
+    throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
+  }
+  const now = new Date().toISOString();
   if (action === 'run' && row.eventKey) {
+    const failedOccurrence = children.find((child: any) => child.status === 'failed');
+    if (failedOccurrence) {
+      const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
+      await schedules.updateOne({ id: failedOccurrence.id, status: 'failed' } as any, {
+        $set: {
+          status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0,
+          activeOccurrenceAt: occurrenceAt, updatedAt: now
+        },
+        $unset: { leaseUntil: '', leaseToken: '' }
+      });
+      return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), manualRetry: failedOccurrence.id };
+    }
     await schedules.updateOne({ id } as any, {
-      $set: { status: 'waiting_event', enabled: true, updatedAt: new Date().toISOString() }
+      $set: { status: 'waiting_event', enabled: true, updatedAt: now }
     });
     const manualEvent = await triggerUnifiedEvent(row.eventKey, { eventId: 'manual-run:' + randomUUID() });
     return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), manualRun: manualEvent };
-  }
-  const children = await schedules.find({ parentScheduleId: id } as any).toArray();
-  if (children.some((child: any) => child.status === 'processing')) {
-    throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
   }
   if (action === 'delete') {
     await schedules.deleteMany({ $or: [{ id }, { parentScheduleId: id }] } as any);
     await (await getMongoDb()).collection(DELIVERY_COLLECTION).deleteMany({ $or: [{ scheduleId: id }, { parentScheduleId: id }] } as any);
     return { id, deleted: true, deletedOccurrences: children.length };
   }
-  const now = new Date().toISOString();
   const status = action === 'pause' ? 'paused'
     : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 && !row.lastResult?.note ? 'waiting_event' : 'scheduled')
     : action === 'cancel' ? 'cancelled'
     : action === 'run' ? 'scheduled' : row.status;
   const forceRun = action === 'run';
   const resumeCompleted = action === 'resume' && !row.nextRunAt;
-  const retryFailedOccurrence = forceRun && row.status === 'failed' && Boolean(row.lastResult?.occurrence);
+  const retryFailedOccurrence = (forceRun || action === 'resume') && row.status === 'failed' && Boolean(row.lastResult?.occurrence);
   await schedules.updateOne({ id } as any, {
     $set: {
       status,
@@ -287,7 +299,10 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
         nextRunAt: now, batchOffset: 0, retryCount: 0,
         activeOccurrenceAt: retryFailedOccurrence ? row.lastResult.occurrence : null
       } : {}),
-      ...(resumeCompleted ? { nextRunAt: now } : {}),
+      ...(resumeCompleted ? {
+        nextRunAt: now,
+        ...(retryFailedOccurrence ? { batchOffset: 0, retryCount: 0, activeOccurrenceAt: row.lastResult.occurrence } : {})
+      } : {}),
       updatedAt: now
     },
     $unset: forceRun ? { leaseUntil: '', leaseToken: '' } : {}

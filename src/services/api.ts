@@ -922,6 +922,18 @@ export const api = {
         method: 'DELETE', headers: getAuthHeader()
       });
     },
+    async getSmartNotificationSettings() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-settings`, { headers: getAuthHeader() });
+    },
+    async updateSmartNotificationSettings(settings: { profileDelayHours: number; cvDelayHours: number }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-settings`, { method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(settings) });
+    },
+    async getSmartNotificationEvents() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-events`, { headers: getAuthHeader() });
+    },
+    async retrySmartNotificationEvent(eventId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-events/${encodeURIComponent(eventId)}/retry`, { method: 'POST', headers: getAuthHeader() });
+    },
     async getSchedules() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/schedules`, { headers: getAuthHeader() });
     },

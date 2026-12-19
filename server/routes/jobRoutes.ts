@@ -3258,6 +3258,7 @@ jobRouter.post('/', async (req, res) => {
       try { await dispatchAllSmsPackageJobAlert(savedJob); }
       catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
       await triggerUnifiedJobEvents(savedJob);
+      try { await maybeNotifyEarlyAccessUnlock(savedJob); } catch (eaErr: any) { console.error('[Early Access Alert] Admin direct-publish event failed:', eaErr?.message || eaErr); }
     }
 
     res.status(201).json({

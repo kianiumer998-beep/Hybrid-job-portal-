@@ -54,14 +54,37 @@ function render(template:string,user:any):string {
     .replace(/\{\{\s*website_url\s*\}\}/gi,website)
     .replace(/\{\{\s*user_email\s*\}\}/gi,clean(user.email,180));
 }
-function nextDate(current:string, frequency:string, interval:number):string|null {
-  const d=new Date(current);
+function zonedParts(date:Date, timezone:string) {
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date);
+  const value=(type:string)=>Number(parts.find(p=>p.type===type)?.value||0);
+  return {year:value('year'),month:value('month'),day:value('day'),hour:value('hour'),minute:value('minute'),second:value('second')};
+}
+function zonedLocalToUtc(parts:{year:number;month:number;day:number;hour:number;minute:number;second:number},timezone:string):Date {
+  const target=Date.UTC(parts.year,parts.month-1,parts.day,parts.hour,parts.minute,parts.second);
+  let guess=target;
+  for(let i=0;i<3;i++){
+    const actual=zonedParts(new Date(guess),timezone);
+    const represented=Date.UTC(actual.year,actual.month-1,actual.day,actual.hour,actual.minute,actual.second);
+    const delta=target-represented;
+    if(!delta) break;
+    guess+=delta;
+  }
+  return new Date(guess);
+}
+function nextDate(current:string, frequency:string, interval:number, timezone=TZ_DEFAULT):string|null {
   if(frequency==='once') return null;
-  if(frequency==='daily') d.setUTCDate(d.getUTCDate()+1);
-  else if(frequency==='weekly') d.setUTCDate(d.getUTCDate()+7);
-  else if(frequency==='monthly') { const day=d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+1); d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate())); }
-  else d.setTime(d.getTime()+interval*60000);
-  return d.toISOString();
+  const source=new Date(current);
+  if(frequency==='custom') return new Date(source.getTime()+interval*60000).toISOString();
+  const local=zonedParts(source,timezone);
+  const day=new Date(Date.UTC(local.year,local.month-1,local.day));
+  if(frequency==='daily') day.setUTCDate(day.getUTCDate()+1);
+  else if(frequency==='weekly') day.setUTCDate(day.getUTCDate()+7);
+  else if(frequency==='monthly') {
+    const wanted=local.day;
+    day.setUTCDate(1); day.setUTCMonth(day.getUTCMonth()+1);
+    day.setUTCDate(Math.min(wanted,new Date(Date.UTC(day.getUTCFullYear(),day.getUTCMonth()+1,0)).getUTCDate()));
+  }
+  return zonedLocalToUtc({year:day.getUTCFullYear(),month:day.getUTCMonth()+1,day:day.getUTCDate(),hour:local.hour,minute:local.minute,second:local.second},timezone).toISOString();
 }
 async function collection(){ if(!isMongoConfigured()) throw new Error('MongoDB is not configured.'); const c=(await getMongoDb()).collection(COLLECTION); await c.createIndex({id:1},{unique:true}); await c.createIndex({status:1,nextRunAt:1,leaseUntil:1}); await c.createIndex({eventKey:1,status:1}); return c; }
 
@@ -100,7 +123,7 @@ async function dispatch(row:any) {
       }
       const consent=channel==='email'?hasEmailBroadcastConsent(user):channel==='sms'?hasSmsBroadcastConsent(user):hasWhatsAppBroadcastConsent(user);
       const contact=channel==='email'?user.email:channel==='sms'? (user.phone||user.phoneNumber):(user.whatsappNumber||user.phone||user.phoneNumber);
-      if(!consent||!contact){skipped++;continue;}
+      if(!consent||!contact){skipped++;stats.skipped++;continue;}
       try {
         const result=await deliverChannelMessageWithDetails(user,channel,subject,message,row.id+':'+user.id+':'+channel,{sensitiveMessage:false});
         if(result.ok||result.queued) sent++; else failed++;
@@ -122,7 +145,7 @@ export async function processUnifiedSchedules(now=new Date()):Promise<number> {
       const raw=await c.findOneAndUpdate({$and:[{nextRunAt:{$lte:iso}},{ $or:[{status:'scheduled'},{status:'processing',leaseUntil:{$lte:iso}}] }]},{$set:{status:'processing',leaseUntil:new Date(now.getTime()+10*60000).toISOString(),updatedAt:iso}},{sort:{nextRunAt:1},returnDocument:'after'});
       const row=raw&&'value' in (raw as any)?(raw as any).value:raw; if(!row) break;
       try {
-        const result=await dispatch(row); const next=nextDate(row.nextRunAt,row.frequency,row.intervalMinutes);
+        const result=await dispatch(row); const next=nextDate(row.nextRunAt,row.frequency,row.intervalMinutes,row.timezone||TZ_DEFAULT);
         const withinEnd=!row.endAt||!next||Date.parse(next)<=Date.parse(row.endAt);
         await c.updateOne({id:row.id,status:'processing'},{$set:{status:next&&withinEnd?'scheduled':'completed',nextRunAt:next&&withinEnd?next:null,lastRunAt:iso,lastResult:result,runCount:Number(row.runCount||0)+1,updatedAt:new Date().toISOString()},$unset:{leaseUntil:''}});
       } catch(error:any) {

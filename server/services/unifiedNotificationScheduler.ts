@@ -83,8 +83,14 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   if (recipientPolicy === 'all_selected' && userIds.length === 0) {
     throw new Error('Admin override requires at least one explicitly selected user ID.');
   }
-  const minWalletBalance = String(input.audience?.minWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.minWalletBalance)) ? Math.max(0, Number(input.audience.minWalletBalance)) : null;
-  const maxWalletBalance = String(input.audience?.maxWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.maxWalletBalance)) ? Math.max(0, Number(input.audience.maxWalletBalance)) : null;
+  const walletBound = (value: unknown, label: string): number | null => {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) throw new Error(label + ' must be a valid non-negative number.');
+    return number;
+  };
+  const minWalletBalance = walletBound(input.audience?.minWalletBalance, 'Minimum wallet balance');
+  const maxWalletBalance = walletBound(input.audience?.maxWalletBalance, 'Maximum wallet balance');
   if (minWalletBalance !== null && maxWalletBalance !== null && minWalletBalance > maxWalletBalance) {
     throw new Error('Minimum wallet balance cannot exceed maximum wallet balance.');
   }

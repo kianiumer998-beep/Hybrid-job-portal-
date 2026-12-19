@@ -155,14 +155,15 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
     scheduledAt: input.scheduledAt || old.scheduledAt,
     channels: input.channels || old.channels
   } as SmartScheduleInput);
-  const nextRunAt = data.eventKey && Number(old.runCount || 0) === 0
+  const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 && old.status !== 'scheduled';
+  const nextRunAt = waitingForEvent
     ? null
-    : input.scheduledAt
+    : input.scheduledAt || (old.status === 'waiting_event' && !data.eventKey)
       ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
       : old.nextRunAt;
   const status = !data.enabled ? 'paused'
-    : data.eventKey && Number(old.runCount || 0) === 0 && old.status !== 'scheduled' ? 'waiting_event'
-    : old.status === 'paused' || old.status === 'waiting_event' ? (data.eventKey ? 'waiting_event' : 'scheduled')
+    : waitingForEvent ? 'waiting_event'
+    : old.status === 'paused' || old.status === 'waiting_event' ? 'scheduled'
     : old.status;
   await schedules.updateOne({ id } as any, { $set: { ...data, nextRunAt, status, updatedAt: new Date().toISOString() } });
   return schedules.findOne({ id }, { projection: { _id: 0 } });

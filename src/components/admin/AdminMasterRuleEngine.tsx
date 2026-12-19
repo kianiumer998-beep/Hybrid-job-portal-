@@ -212,7 +212,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
       const result = await api.pricing.updateExpiryReminderProviders(expiryGatewayProviders);
       if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder gateways.');
       setExpiryGatewayNotice('Saving channel switches and gateway settings…');
-      await handleSaveEngine();
+      const channelsSaved = await handleSaveEngine();
+      if (!channelsSaved) throw new Error('Gateway settings were saved, but channel switches could not be confirmed. Please review the Master Rule Engine save error.');
       setExpiryGatewayNotice('Subscription expiry reminder channel switches and gateways saved.');
     } catch (error: any) {
       setExpiryGatewayNotice(error?.message || 'Could not save expiry reminder gateways.');
@@ -510,11 +511,14 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         setSaveSuccess(true);
         onUpdatePricing?.(result.pricing);
         setTimeout(() => setSaveSuccess(false), 4500);
+        return true;
       } else {
         setSaveError(result?.message || 'Failed to save Master Rule Engine configuration.');
+        return false;
       }
     } catch (err: any) {
       setSaveError(err?.message || 'Network error saving Master Rule Engine configuration.');
+      return false;
     } finally {
       setIsSaving(false);
     }

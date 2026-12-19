@@ -346,6 +346,9 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
     if (failedOccurrence) {
       const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
+      await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({ scheduleId: failedOccurrence.id, status: 'failed' }, {
+        $set: { attempts: 0, updatedAt: now, error: 'Manual retry requested by administrator.' }
+      });
       await schedules.updateOne({ id: failedOccurrence.id, status: 'failed' } as any, {
         $set: {
           status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0,

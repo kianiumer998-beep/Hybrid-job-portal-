@@ -7,12 +7,12 @@ import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastC
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 
 export type SmartScheduleChannel = 'in-app' | 'email' | 'sms' | 'whatsapp';
-export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'custom';
+export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'custom' | 'specific_dates';
 export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
   channels: SmartScheduleChannel[];
   audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number; includeSubscribers?: boolean };
-  scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
+  scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number; specificDates?: string[];
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
   sendWindowStart?: string; sendWindowEnd?: string;
   conditions?: { minDaysRemaining?: number; maxDaysRemaining?: number; minUsagePercent?: number; maxUsagePercent?: number; featureIds?: string[] };
@@ -37,11 +37,17 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     throw new Error('Title, message and at least one valid channel are required.');
   }
   const frequency = input.frequency || 'once';
-  if (!['once', 'daily', 'weekly', 'monthly', 'custom'].includes(frequency)) throw new Error('Invalid recurrence.');
+  if (!['once', 'daily', 'weekly', 'monthly', 'custom', 'specific_dates'].includes(frequency)) throw new Error('Invalid recurrence.');
   const timezone = clean(input.timezone || TZ_DEFAULT, 80);
   try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date()); }
   catch { throw new Error('timezone must be a valid IANA timezone, for example Asia/Karachi.'); }
-  const scheduledAt = input.scheduledAt ? validDate(input.scheduledAt) : input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey is selected.'); })();
+  const specificDates = Array.isArray(input.specificDates)
+    ? [...new Set(input.specificDates.map(value => validDate(value, 'specificDates entry')))].sort((a, b) => Date.parse(a) - Date.parse(b)).slice(0, 100)
+    : [];
+  if (frequency === 'specific_dates' && !specificDates.length) throw new Error('At least one specific date/time is required.');
+  if (frequency !== 'specific_dates' && specificDates.length) throw new Error('specificDates can only be used with the specific_dates recurrence.');
+  if (input.eventKey && frequency === 'specific_dates') throw new Error('Event-triggered schedules cannot use specific dates.');
+  const scheduledAt = input.scheduledAt ? validDate(input.scheduledAt) : specificDates[0] || (input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey or specific date list is selected.'); })());
   const endAt = input.endAt ? validDate(input.endAt, 'endAt') : null;
   const delayMinutes = Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)));
   if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt) + delayMinutes * 60000) {
@@ -238,8 +244,8 @@ export function nextSmartScheduleWindowDate(value: string, timezone: string, sta
   }
   return zonedLocalToUtc({ year, month, day, hour: Math.floor(startMinutes / 60), minute: startMinutes % 60, second: 0 }, timezone).toISOString();
 }
-export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT, anchorDay?: number, anchorLastDay = false): string | null {
-  if (frequency === 'once') return null;
+export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT, anchorDay?: number, anchorLastDay = false, specificDates?: string[]): string | null {
+  if (frequency === 'once') return null;\n  if (frequency === 'specific_dates') return Array.isArray(specificDates) ? specificDates.find(value => Date.parse(value) > Date.parse(current)) || null : null;
   const source = new Date(current);
   if (frequency === 'custom') return new Date(source.getTime() + interval * 60000).toISOString();
   const local = zonedParts(source, timezone);
@@ -336,7 +342,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
   const waitingForEvent = Boolean(data.eventKey) &&
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);
-  const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
+  const scheduleTimeChanged = (Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''))) || JSON.stringify(data.specificDates || []) !== JSON.stringify(old.specificDates || []);
   const unchangedExceptEndDate = data.title === old.title && data.subject === old.subject && data.category === old.category &&
     data.message === old.message && JSON.stringify(data.channels) === JSON.stringify(old.channels) &&
     JSON.stringify(data.audience) === JSON.stringify(old.audience) && data.timezone === old.timezone &&
@@ -822,7 +828,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           totalMatched: result.totalMatched,
           hasMore: result.hasMore
         };
-        const rawNext = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT, row.recurrenceAnchorDay, row.recurrenceAnchorLastDay === true);
+        const rawNext = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT, row.recurrenceAnchorDay, row.recurrenceAnchorLastDay === true, row.specificDates);
         const next = rawNext ? nextSmartScheduleWindowDate(rawNext, row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd) : null;
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;

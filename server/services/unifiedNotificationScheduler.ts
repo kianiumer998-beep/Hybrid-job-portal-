@@ -58,6 +58,7 @@ function normalize(input: SmartScheduleInput) {
     timezone,
     frequency,
     intervalMinutes: Math.max(15, Math.min(525600, Math.floor(Number(input.intervalMinutes) || 1440))),
+    batchSize: Math.max(10, Math.min(1000, Math.floor(Number(input.batchSize) || 100))),
     endAt,
     enabled: input.enabled !== false,
     eventKey: clean(input.eventKey, 120),
@@ -141,7 +142,7 @@ export async function createUnifiedSchedule(input: SmartScheduleInput, actor = '
     id, ...data,
     status: !data.enabled ? 'paused' : data.eventKey ? 'waiting_event' : 'scheduled',
     nextRunAt: data.eventKey ? null : new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString(),
-    runCount: 0, createdAt: now, updatedAt: now, createdBy: clean(actor, 160),
+    runCount: 0, batchOffset: 0, retryCount: 0, activeOccurrenceAt: null, createdAt: now, updatedAt: now, createdBy: clean(actor, 160),
     lastRunAt: null, lastResult: null
   };
   await (await collection()).insertOne(doc as any);
@@ -227,7 +228,8 @@ async function dispatch(row: any) {
       } catch { failed++; stats.failed++; }
     }
   }
-  const nextOffset = offset + batchUsers.length;\n  return { sent, skipped, failed, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
+  const nextOffset = offset + batchUsers.length;
+  return { sent, skipped, failed, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
 }
 export async function triggerUnifiedEvent(eventKey: string) {
   const key = clean(eventKey, 120);

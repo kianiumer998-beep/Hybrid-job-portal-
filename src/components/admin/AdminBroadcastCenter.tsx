@@ -111,6 +111,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   } | null>(null);
   const [scheduleDateTime, setScheduleDateTime] = useState('');
   const [scheduleRecurrence, setScheduleRecurrence] = useState<'once' | 'daily' | 'weekly' | 'monthly' | 'custom'>('once');
+  const [scheduleIntervalMinutes, setScheduleIntervalMinutes] = useState(1440);
   const [scheduleCampaignId, setScheduleCampaignId] = useState('');
   const [scheduleItems, setScheduleItems] = useState<any[]>([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -2502,14 +2503,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Repeat</label>
               <select value={scheduleRecurrence} onChange={e => setScheduleRecurrence(e.target.value as any)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
-                <option value="once">One Time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+                <option value="once">One Time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom Interval</option>
               </select>
+              {scheduleRecurrence === 'custom' && <input aria-label="Repeat interval in minutes" type="number" min={15} max={525600} value={scheduleIntervalMinutes} onChange={e => setScheduleIntervalMinutes(Math.max(15, Math.min(525600, Number(e.target.value) || 15)))} className="mt-2 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />}
             </div>
             <button type="button" disabled={!scheduleCampaignId || !scheduleDateTime || new Date(scheduleDateTime).getTime() <= Date.now() || scheduleBusy} onClick={async () => {
               setScheduleBusy(true); setScheduleNotice('');
               try {
                 const scheduledAt = new Date(scheduleDateTime + ':00+05:00').toISOString();
-                const result = await api.broadcasts.scheduleCampaign(scheduleCampaignId, scheduledAt, 'Asia/Karachi', { purpose: 'admin-campaign', mode: scheduleRecurrence === 'once' ? 'manual' : 'recurring', recurrence: scheduleRecurrence });
+                const result = await api.broadcasts.scheduleCampaign(scheduleCampaignId, scheduledAt, 'Asia/Karachi', { purpose: 'admin-campaign', mode: scheduleRecurrence === 'once' ? 'manual' : 'recurring', recurrence: scheduleRecurrence, intervalMinutes: scheduleIntervalMinutes });
                 if (!result?.success) throw new Error(result?.message || 'Schedule save failed.');
                 setScheduleNotice(result.message || 'Schedule saved; provider setup is still required for dispatch.');
                 const refreshed = await api.broadcasts.getSchedules();
@@ -2532,6 +2534,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <div className="text-[10px] text-amber-300 mt-1">{item.note}</div>
                   </div>
                   <div className="flex gap-2">
+                    <button type="button" disabled={scheduleBusy || !['Scheduled','Paused','WaitingForProvider'].includes(item.state)} onClick={async () => { const local = new Date(new Date(item.scheduledAt).getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0,16); const value = window.prompt('New date/time in Pakistan (YYYY-MM-DDTHH:mm):', local); if (!value) return; setScheduleBusy(true); try { const result = await api.broadcasts.rescheduleCampaign(item.campaignId, new Date(value + ':00+05:00').toISOString(), 'Asia/Karachi'); if (!result?.success) throw new Error(result?.message || 'Update failed.'); const refreshed = await api.broadcasts.getSchedules(); if (refreshed?.success) setScheduleItems(Array.isArray(refreshed.schedules) ? refreshed.schedules : []); } catch (err: any) { setScheduleNotice(err?.message || 'Update failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-sky-500/20 text-sky-300 text-xs disabled:opacity-40">Edit</button>
                     {item.state === 'Paused' ? <button type="button" disabled={scheduleBusy} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Scheduled'); if (!result?.success) throw new Error(result?.message || 'Resume failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Scheduled'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Resume failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-emerald-500/20 text-emerald-300 text-xs disabled:opacity-40">Resume</button> : <button type="button" disabled={scheduleBusy || item.state === 'Cancelled' || item.state === 'Completed'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Paused'); if (!result?.success) throw new Error(result?.message || 'Pause failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Paused'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Pause failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-amber-500/20 text-amber-300 text-xs disabled:opacity-40">Pause</button>}
                     <button type="button" disabled={scheduleBusy || item.state === 'Dispatching'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.deleteSchedule(item.campaignId); if (!result?.success) throw new Error(result?.message || 'Delete failed.'); setScheduleItems(prev => prev.filter(row => row.campaignId !== item.campaignId)); } catch (err: any) { setScheduleNotice(err?.message || 'Delete failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-rose-500/20 text-rose-300 text-xs disabled:opacity-40">Delete</button>
                   </div>

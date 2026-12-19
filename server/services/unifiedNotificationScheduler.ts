@@ -557,8 +557,9 @@ async function dispatch(row: any) {
   ]);
   const batchUserMap = new Map((batchUsers || []).filter((user: any) => user?.id).map((user: any) => [String(user.id), user]));
   for (const subscriber of batchSubscribers || []) {
-    if (subscriber?.id && batchIds.includes(String(subscriber.id)) && !batchUserMap.has(String(subscriber.id))) {
-      batchUserMap.set(String(subscriber.id), { ...subscriber, role: 'Subscriber', isSubscriber: true });
+    const subscriberId = subscriber?.id ? 'subscriber:' + String(subscriber.id) : '';
+    if (subscriberId && batchIds.includes(subscriberId) && !batchUserMap.has(subscriberId)) {
+      batchUserMap.set(subscriberId, { ...subscriber, id: subscriberId, sourceId: String(subscriber.id), role: 'Subscriber', isSubscriber: true });
     }
   }
   const batchUsersResolved = batchIds.map(id => batchUserMap.get(id)).filter(Boolean) as any[];

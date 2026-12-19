@@ -87,7 +87,7 @@ export function matchesSmartScheduleAudience(user: any, audience: any): boolean 
   }
   return true;
 }
-function render(template: string, user: any): string {
+function render(template: string, user: any, context: any = {}): string {
   const website = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
   return template
     .replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi, clean(user.name || 'User', 120))
@@ -256,7 +256,7 @@ async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 
 }
 async function dispatch(row: any) {
   const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
-  const matchedUsers = (users || []).filter(user => user?.id && matchesSmartScheduleAudience(user, row.audience || {}));
+  const eventContext = row.eventContext || {};\n  const matchedUsers = (users || []).filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) && matchesSmartScheduleAudience(user, row.audience || {}));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
@@ -318,7 +318,7 @@ async function dispatch(row: any) {
   const nextOffset = offset + batchUsers.length;
   return { sent, skipped, failed, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
 }
-export async function triggerUnifiedEvent(eventKey: string) {
+export async function triggerUnifiedEvent(eventKey: string, context: Record<string, any> = {}) {
   const key = clean(eventKey, 120);
   if (!key) throw new Error('eventKey is required.');
   const schedules = await collection();
@@ -330,7 +330,7 @@ export async function triggerUnifiedEvent(eventKey: string) {
         status: 'scheduled',
         nextRunAt: new Date(now + Math.max(0, Number(row.delayMinutes || 0)) * 60000).toISOString(),
         updatedAt: new Date().toISOString(),
-        lastResult: { note: 'Triggered by matching event.' }
+        eventContext: {\n          ...(context.userId ? { userId: clean(context.userId, 120) } : {}),\n          ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),\n          ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),\n          ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),\n          ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),\n          ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),\n          ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),\n          ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),\n          ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})\n        },\n        lastResult: { note: 'Triggered by matching event.' }
       }
     });
   }

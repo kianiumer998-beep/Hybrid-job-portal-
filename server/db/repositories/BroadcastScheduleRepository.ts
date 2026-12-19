@@ -1,7 +1,7 @@
 import { Collection } from 'mongodb';
 import { getMongoDb, isMongoConfigured } from '../mongodb';
 
-export type BroadcastScheduleState = 'Scheduled' | 'Dispatching' | 'Completed' | 'Paused' | 'Cancelled' | 'WaitingForProvider';
+export type BroadcastScheduleState = 'Scheduled' | 'Dispatching' | 'Completed' | 'Paused' | 'Cancelled' | 'WaitingForProvider' | 'Failed';
 
 export interface BroadcastScheduleRecord {
   id: string;

@@ -2002,7 +2002,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     if (provider === 'configured') return Boolean(channelReadiness?.[key]?.ready);
                     if (key === 'email') return provider === 'resend' ? safeProviderConfig.resendApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : provider === 'sendgrid' ? safeProviderConfig.sendgridApiKeyConfigured && Boolean(safeProviderConfig.smtpSenderEmail) : false;
                     if (key === 'whatsapp') return provider === 'meta-cloud' ? safeProviderConfig.whatsappCloudApiTokenConfigured && Boolean(safeProviderConfig.whatsappPhoneNumberId) : provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.twilioPhoneNumber) : provider === 'qr-gateway' ? channelReadiness?.whatsapp?.provider === 'qr-gateway' && channelReadiness.whatsapp.ready : provider === 'android-assisted';
-                    return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'disabled' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
+                    return provider === 'twilio' ? safeProviderConfig.twilioAuthTokenConfigured && Boolean(safeProviderConfig.twilioAccountSid && safeProviderConfig.smsFromNumber) : provider === 'android-sim' ? channelReadiness?.sms?.provider === 'disabled' && channelReadiness.sms.ready : false;
                   };
                   const options = key === 'sms'
                     ? [['configured','Use configured gateway'],['android-sim','Android SIM Gateway'],['twilio','Twilio SMS']]
@@ -2145,23 +2145,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <option value="Government Job Seekers">Govt &amp; BPS Seekers</option>
                     <option value="Overseas / Gulf Candidates">Overseas &amp; Gulf</option>
                   </select>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2">
-                <div className="text-[11px] font-black text-cyan-100">Sending Method · Provider</div>
-                <p className="text-[10px] text-slate-400">Choose the gateway for each selected channel. “Use configured gateway” follows Gateway Settings. Official Cloud API remains disabled until separately activated.</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {(['Email', 'WhatsApp', 'SMS'] as const).filter(ch => channel === 'Multi-Channel' ? selectedMultiChannels.includes(ch) : channel === ch).map(ch => (
-                    <label key={ch} className="text-[10px] font-bold text-slate-300">{ch} method
-                      <select value={composeProviders[ch.toLowerCase() as 'email' | 'whatsapp' | 'sms']} onChange={e => setComposeProviders(p => ({ ...p, [ch.toLowerCase()]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white">
-                        <option value="configured">Use configured gateway</option>
-                        {ch === 'Email' && <><option value="smtp" disabled>Custom SMTP · Not supported yet</option><option value="resend">Resend API</option><option value="sendgrid">SendGrid API</option></>}
-                        {ch === 'WhatsApp' && <><option value="android-assisted">Manual WhatsApp</option><option value="qr-gateway">QR Gateway</option><option value="twilio">Twilio WhatsApp</option><option value="meta-cloud">Official Meta Cloud API</option></>}
-                        {ch === 'SMS' && <><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio SMS</option></>}
-                      </select>
-                    </label>
-                  ))}
                 </div>
               </div>
 
@@ -2379,8 +2362,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     const options = key === 'email'
                       ? [['configured','Use configured gateway'],['resend','Resend'],['sendgrid','SendGrid']]
                       : key === 'whatsapp'
-                        ? [['configured','Use configured gateway'],['meta-cloud','Meta Cloud'],['twilio','Twilio'],['qr-gateway','QR Gateway']]
-                        : [['configured','Use configured gateway'],['disabled','Android SIM Gateway'],['twilio','Twilio SMS']];
+                        ? [['configured','Use configured gateway'],['android-assisted','Manual WhatsApp'],['qr-gateway','QR Gateway'],['twilio','Twilio'],['meta-cloud','Official Meta Cloud API']]
+                        : [['configured','Use configured gateway'],['android-sim','Android SIM Gateway'],['twilio','Twilio SMS']];
                     return <label key={item} className="block text-[10px] text-slate-300">{item} Provider
                       <select value={composeProviders[key]} onChange={e => setComposeProviders(prev => ({ ...prev, [key]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[11px] text-white">
                         {options.map(([value,label]) => <option key={value} value={value} disabled={!isAvailable(value)}>{label} · {isAvailable(value) ? 'Available' : 'Unavailable'}</option>)}

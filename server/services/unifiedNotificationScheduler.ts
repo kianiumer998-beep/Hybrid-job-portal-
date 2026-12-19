@@ -187,7 +187,7 @@ async function dispatch(row: any) {
   const users = await UserRepository.getAllAsync();
   let sent = 0, skipped = 0, failed = 0;
   const channels: Record<string, {sent:number;skipped:number;failed:number}> = {};
-  const occurrence = String(row.nextRunAt || row.scheduledAt || row.id);
+  const occurrence = String(row.lastResult?.occurrence || row.nextRunAt || row.scheduledAt || row.id);
   for (const user of users || []) {
     if (!user?.id || !matches(user, row.audience || {})) continue;
     const subject = render(row.subject || row.title, user);
@@ -259,14 +259,20 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       if (!row) break;
       try {
         const result = await dispatch(row);
-        const next = nextDate(row.nextRunAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
+        const retryCount = Number(row.retryCount || 0);
+        const shouldRetry = result.failed > 0 && retryCount < 5;
+        const occurrenceAt = String(result.occurrence || row.lastResult?.occurrence || row.nextRunAt);
+        const next = nextDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         await schedules.updateOne({ id: row.id, status: 'processing' }, {
           $set: {
-            status: next && withinEnd ? 'scheduled' : 'completed',
-            nextRunAt: next && withinEnd ? next : null,
-            lastRunAt: nowIso, lastResult: result,
-            runCount: Number(row.runCount || 0) + 1, updatedAt: new Date().toISOString()
+            status: shouldRetry ? 'scheduled' : next && withinEnd ? 'scheduled' : 'completed',
+            nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString() : next && withinEnd ? next : null,
+            lastRunAt: nowIso,
+            lastResult: { ...result, ...(shouldRetry ? { retryScheduled: true } : retryCount >= 5 && result.failed > 0 ? { retryExhausted: true } : {}) },
+            retryCount: shouldRetry ? retryCount + 1 : 0,
+            runCount: shouldRetry ? Number(row.runCount || 0) : Number(row.runCount || 0) + 1,
+            updatedAt: new Date().toISOString()
           },
           $unset: { leaseUntil: '' }
         });

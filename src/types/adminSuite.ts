@@ -81,6 +81,8 @@ export interface BroadcastCampaign {
   messageBody: string;
   /** Optional per-campaign provider override; system uses the global channel gateway. */
   providers?: { Email?: string; WhatsApp?: string; SMS?: string };
+  /** Channels selected for a Multi-Channel campaign; absent on legacy campaigns means all enabled channels. */
+  selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>;
   sentAt?: string;
   scheduledAt?: string;
   status: 'Draft' | 'Scheduled' | 'Sent' | 'Failed';

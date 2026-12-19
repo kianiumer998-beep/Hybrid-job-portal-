@@ -169,8 +169,23 @@ export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function listUnifiedSchedules(limit = 200) {
-  return (await collection()).find({ parentScheduleId: { $exists: false } }, { projection: { _id: 0 } })
+  const schedules = await collection();
+  const rows = await schedules.find({ parentScheduleId: { $exists: false } }, { projection: { _id: 0 } })
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
+  const ids = rows.map((row: any) => String(row.id));
+  if (!ids.length) return rows;
+  const occurrences = await schedules.find({ parentScheduleId: { $in: ids } }, {
+    projection: { _id: 0, id: 1, parentScheduleId: 1, status: 1, updatedAt: 1, lastRunAt: 1, lastResult: 1 }
+  }).sort({ updatedAt: -1 }).toArray();
+  const latestByParent = new Map<string, any>();
+  for (const occurrence of occurrences) {
+    const parentId = String(occurrence.parentScheduleId || '');
+    if (parentId && !latestByParent.has(parentId)) latestByParent.set(parentId, occurrence);
+  }
+  return rows.map((row: any) => ({
+    ...row,
+    ...(latestByParent.has(String(row.id)) ? { lastOccurrence: latestByParent.get(String(row.id)) } : {})
+  }));
 }
 export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {
   const data = normalizeSmartScheduleInput(input);

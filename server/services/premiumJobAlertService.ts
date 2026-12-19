@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
@@ -222,7 +223,10 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         continue;
       }
 
-      const dateKey = now.toISOString().slice(0, 10);
+      // Stable digest identity across retries and scheduler restarts. It changes only when
+      // the matching job set changes, so a failed delivery cannot create a new daily duplicate.
+      const digestFingerprint = createHash('sha256').update(matchedJobs.map((job: any) => String(job.id)).sort().join('|')).digest('hex').slice(0, 24);
+      const dateKey = digestFingerprint;
       const jobLines = matchedJobs.slice(0, 10).map((job: any, index: number) =>
         (index + 1) + '. ' + String(job.title || 'Job') + ' — ' + String(job.company || 'Company') + ' (' + String(job.city || job.location || 'Pakistan') + ')'
       );
@@ -230,15 +234,22 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         ? 'Your daily job-alert digest contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n')
         : 'Your weekly job-alert roundup contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n');
       const eventId = 'job-alert-digest:' + String(user.id) + ':' + frequency + ':' + dateKey;
-      await NotificationRepository.createAsync({
-        userId: String(user.id),
-        title: frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up',
-        message,
-        type: 'info',
-        channel: 'in-app',
-        eventId,
-        metadata: { frequency, matchedJobCount: matchedJobs.length, jobIds: matchedJobs.map((job: any) => String(job.id)) }
-      });
+      try {
+        await NotificationRepository.createAsync({
+          userId: String(user.id),
+          title: frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up',
+          message,
+          type: 'info',
+          channel: 'in-app',
+          eventId,
+          idempotencyKey: eventId,
+          metadata: { frequency, matchedJobCount: matchedJobs.length, jobIds: matchedJobs.map((job: any) => String(job.id)) }
+        });
+      } catch (error: any) {
+        // A prior attempt may already have persisted the in-app digest before an
+        // external provider failed. Treat only the same event's duplicate as success.
+        if (error?.code !== 11000 && !/duplicate key/i.test(String(error?.message || ''))) throw error;
+      }
       let allEligibleDeliveriesAccepted = true;
       const attemptChannel = async (enabled: boolean, consented: boolean, featureId: 'email_alerts' | 'whatsapp_alerts' | 'sms_alerts', channel: 'email' | 'whatsapp' | 'sms', subject: string) => {
         if (!enabled || !consented) return;
@@ -251,10 +262,10 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
           console.error('[Job Alert Digest] Channel delivery failed:', channel, error?.message || error);
         }
       };
-      await attemptChannel(channelFlags.enableEmailAlerts === true, user.emailAlertsEnabled === true, 'email_alerts', 'email',
+      await attemptChannel(channelFlags.enableEmailAlerts === true, user.emailAlertsEnabled === true && hasEmailBroadcastConsent(user), 'email_alerts', 'email',
         frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up');
-      await attemptChannel(channelFlags.enableWhatsAppAlerts === true, user.whatsappAlertsEnabled === true, 'whatsapp_alerts', 'whatsapp', 'Your job alert digest');
-      await attemptChannel(channelFlags.enableSmsAlerts === true, user.smsAlertsEnabled === true, 'sms_alerts', 'sms', 'Your job alert digest');
+      await attemptChannel(channelFlags.enableWhatsAppAlerts === true, user.whatsappAlertsEnabled === true && hasWhatsAppBroadcastConsent(user), 'whatsapp_alerts', 'whatsapp', 'Your job alert digest');
+      await attemptChannel(channelFlags.enableSmsAlerts === true, user.smsAlertsEnabled === true && hasSmsBroadcastConsent(user), 'sms_alerts', 'sms', 'Your job alert digest');
 
       // Stable event IDs plus quota reservations make successful channels idempotent;
       // failed channels can retry without resending channels already accepted.

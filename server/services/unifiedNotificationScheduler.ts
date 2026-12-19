@@ -98,7 +98,8 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     endAt,
     enabled: input.enabled !== false,
     eventKey: clean(input.eventKey, 120),
-    delayMinutes
+    delayMinutes,
+    sendWindowStart, sendWindowEnd, conditions
   };
 }
 function roleAliases(value: unknown): string[] {
@@ -593,6 +594,23 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       );
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
+      const allowedAt = nextSmartScheduleWindowDate(
+        String(row.nextRunAt), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd
+      );
+      if (Date.parse(allowedAt) > now.getTime()) {
+        const cutoffExpired = Boolean(row.endAt && Date.parse(allowedAt) > Date.parse(row.endAt));
+        await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
+          $set: {
+            status: cutoffExpired ? (Number(row.lastResult?.failed || 0) > 0 ? 'failed' : 'completed') : 'scheduled',
+            nextRunAt: cutoffExpired ? null : allowedAt,
+            ...(cutoffExpired ? { lastResult: { ...(row.lastResult || {}), cutoffExpired: true, note: 'Send window falls after schedule end date.' } } : {}),
+            updatedAt: nowIso
+          },
+          $unset: { leaseUntil: '', leaseToken: '' }
+        });
+        processed++;
+        continue;
+      }
       const leaseHeartbeat = setInterval(() => {
         schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: { leaseUntil: new Date(Date.now() + 30 * 60000).toISOString(), updatedAt: new Date().toISOString() }
@@ -637,7 +655,8 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           totalMatched: result.totalMatched,
           hasMore: result.hasMore
         };
-        const next = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT, row.recurrenceAnchorDay, row.recurrenceAnchorLastDay === true);
+        const rawNext = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT, row.recurrenceAnchorDay, row.recurrenceAnchorLastDay === true);
+        const next = rawNext ? nextSmartScheduleWindowDate(rawNext, row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd) : null;
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;
@@ -646,8 +665,8 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
             status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : needsAttention ? 'attention_required' : 'completed',
-            nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString()
-              : continueBatch ? new Date(now.getTime() + 60000).toISOString()
+            nextRunAt: shouldRetry ? nextSmartScheduleWindowDate(new Date(now.getTime() + 5 * 60000).toISOString(), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd)
+              : continueBatch ? nextSmartScheduleWindowDate(new Date(now.getTime() + 60000).toISOString(), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd)
               : completedOccurrence && next && withinEnd ? next : null,
             batchOffset: shouldRetry ? Number(row.batchOffset || 0) : continueBatch ? result.nextOffset : 0,
             lastRunAt: completedOccurrence ? nowIso : row.lastRunAt || null,

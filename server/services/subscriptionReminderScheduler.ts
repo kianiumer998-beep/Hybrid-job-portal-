@@ -793,12 +793,12 @@ export async function maybeNotifyEarlyAccessUnlock(job: any): Promise<void> {
   const pricing = await PricingRepository.get();
   const early = pricing?.earlyAccess || {};
   if (early.enabled !== true) return;
-  const reminderCfg = early.reminderSettings || {};
-  if (reminderCfg.enabled !== true || reminderCfg.notifyOnNewEarlyAccess !== true) return;
   if (!isEarlyAccessJobLocked(job, early, Date.now())) return;
-  await dispatchEarlyAccessReminderNow({ jobIds: [String(job.id)], manualTrigger: true });
   try { await triggerUnifiedEvent('early_access.available', { jobId: String(job.id), jobTitle: String(job.title || ''), jobCompany: String(job.company || ''), jobLocation: String(job.city || job.province || ''), eventId: String(job.id) + ':early-access' }); }
   catch (eventError: any) { console.warn('[Unified Notification Scheduler] Early Access event failed:', eventError?.message || eventError); }
+  const reminderCfg = early.reminderSettings || {};
+  if (reminderCfg.enabled !== true || reminderCfg.notifyOnNewEarlyAccess !== true) return;
+  await dispatchEarlyAccessReminderNow({ jobIds: [String(job.id)], manualTrigger: true });
 }
 
 /**

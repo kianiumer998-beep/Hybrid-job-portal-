@@ -256,7 +256,8 @@ async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 
 }
 async function dispatch(row: any) {
   const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
-  const eventContext = row.eventContext || {};\n  const matchedUsers = (users || []).filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) && matchesSmartScheduleAudience(user, row.audience || {}));
+  const eventContext = row.eventContext || {};
+  const matchedUsers = (users || []).filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) && matchesSmartScheduleAudience(user, row.audience || {}));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
@@ -330,7 +331,18 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
         status: 'scheduled',
         nextRunAt: new Date(now + Math.max(0, Number(row.delayMinutes || 0)) * 60000).toISOString(),
         updatedAt: new Date().toISOString(),
-        eventContext: {\n          ...(context.userId ? { userId: clean(context.userId, 120) } : {}),\n          ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),\n          ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),\n          ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),\n          ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),\n          ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),\n          ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),\n          ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),\n          ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})\n        },\n        lastResult: { note: 'Triggered by matching event.' }
+        eventContext: {
+          ...(context.userId ? { userId: clean(context.userId, 120) } : {}),
+          ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),
+          ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),
+          ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),
+          ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),
+          ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),
+          ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),
+          ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),
+          ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})
+        },
+        lastResult: { note: 'Triggered by matching event.' }
       }
     });
   }

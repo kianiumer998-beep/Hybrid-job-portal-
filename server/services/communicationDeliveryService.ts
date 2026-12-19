@@ -7,6 +7,11 @@ import { getSmsOperationsPolicy, isSmsNumberOptedOut, reserveSmsRateSlot, releas
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
+/** Map the UI's explicit Android SIM choice to the internal queue adapter. */
+export function normalizeCommunicationProviderSelection(channel: DeliveryChannel, provider: string): string {
+  return channel === 'sms' && provider === 'android-sim' ? 'disabled' : provider;
+}
+
 export interface DirectDeliveryResult {
   ok: boolean;
   provider: string;
@@ -166,7 +171,7 @@ export async function deliverChannelMessageWithDetails(
       else if (channel === 'sms') {
         // Android SIM is the app-level provider name; the shared SMS adapter uses
         // `disabled` to route into the paired Android device queue.
-        config.smsProvider = (deliveryContext.providerOverride === 'android-sim' ? 'disabled' : deliveryContext.providerOverride) as any;
+        config.smsProvider = normalizeCommunicationProviderSelection('sms', deliveryContext.providerOverride) as any;
       }
     }
     if (channel === 'email') {

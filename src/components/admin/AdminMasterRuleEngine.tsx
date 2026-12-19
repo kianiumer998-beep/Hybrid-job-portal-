@@ -197,6 +197,28 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [isDispatchingLive, setIsDispatchingLive] = useState<boolean>(false);
+  const [expiryGatewayProviders, setExpiryGatewayProviders] = useState<{ SMS: string; WhatsApp: string; Email: string }>(() => ({
+    SMS: reminderRaw.providers?.SMS || 'system',
+    WhatsApp: reminderRaw.providers?.WhatsApp || 'system',
+    Email: reminderRaw.providers?.Email || 'system'
+  }));
+  const [expiryGatewaySaving, setExpiryGatewaySaving] = useState(false);
+  const [expiryGatewayNotice, setExpiryGatewayNotice] = useState('');
+  const saveExpiryGatewayProviders = async () => {
+    if (!canManagePricing || expiryGatewaySaving) return;
+    setExpiryGatewaySaving(true);
+    setExpiryGatewayNotice('');
+    try {
+      const result = await api.pricing.updateExpiryReminderProviders(expiryGatewayProviders);
+      if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder gateways.');
+      setExpiryGatewayNotice('Subscription expiry reminder gateways saved.');
+    } catch (error: any) {
+      setExpiryGatewayNotice(error?.message || 'Could not save expiry reminder gateways.');
+    } finally {
+      setExpiryGatewaySaving(false);
+    }
+  };
+
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [simulationReport, setSimulationReport] = useState<any>(null);
   const [dispatchNotice, setDispatchNotice] = useState<string | null>(null);
@@ -552,6 +574,37 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             </button>
           </div>
         </div>
+
+
+        {/* Subscription expiry reminder gateway routing belongs with the Master Rules. */}
+        <section className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black text-white">Subscription Expiry Reminder Gateways</h4>
+              <p className="text-[10px] text-slate-400 mt-1">Reminder timing, channel eligibility and usage milestones remain controlled by this Master Engine.</p>
+            </div>
+            <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {([
+              { key: 'SMS', label: 'SMS', options: [['system', 'Use configured gateway'], ['android-sim', 'Android SIM Gateway'], ['twilio', 'Twilio SMS']] },
+              { key: 'WhatsApp', label: 'WhatsApp', options: [['system', 'Use configured gateway'], ['meta-cloud', 'Meta Cloud'], ['twilio', 'Twilio'], ['qr-gateway', 'QR Gateway']] },
+              { key: 'Email', label: 'Email', options: [['system', 'Use configured gateway'], ['resend', 'Resend'], ['sendgrid', 'SendGrid']] }
+            ] as const).map(channel => (
+              <label key={channel.key} className="block text-[10px] text-slate-300">
+                {channel.label} Provider
+                <select value={expiryGatewayProviders[channel.key]} disabled={!canManagePricing || expiryGatewaySaving} onChange={event => setExpiryGatewayProviders(prev => ({ ...prev, [channel.key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white disabled:opacity-40">
+                  {channel.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[9px] text-slate-400">These settings only choose delivery gateways; they do not change subscription package prices or quotas.</span>
+            <button type="button" disabled={!canManagePricing || expiryGatewaySaving} onClick={saveExpiryGatewayProviders} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryGatewaySaving ? 'Saving…' : 'Save Gateways'}</button>
+          </div>
+          {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}
+        </section>
 
         {/* Save Notifications */}
         {saveSuccess && (

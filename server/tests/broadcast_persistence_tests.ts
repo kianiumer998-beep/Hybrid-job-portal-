@@ -79,6 +79,14 @@ async function simulateMigrationCheck(
 
   const STORAGE_KEY = 'career_pak_broadcast_campaigns';
 
+  // Multi-Channel selection is persisted and rejects invalid/empty channel sets.
+  const selectedMulti = validateBroadcastPayload({ ...validPayload, channel: 'Multi-Channel', selectedChannels: ['SMS'], providers: { SMS: 'android-sim' } });
+  if (!selectedMulti.valid || selectedMulti.clean?.selectedChannels?.length !== 1 || selectedMulti.clean?.selectedChannels?.[0] !== 'SMS') {
+    throw new Error('Multi-Channel campaign must retain its explicitly selected channels.');
+  }
+  const invalidMulti = validateBroadcastPayload({ ...validPayload, channel: 'Multi-Channel', selectedChannels: ['SMS', 'Push'] });
+  if (invalidMulti.valid) throw new Error('Multi-Channel campaign must reject unsupported selected channels.');
+
   try {
     const legacyRaw = storage.get(STORAGE_KEY);
     if (legacyRaw) {

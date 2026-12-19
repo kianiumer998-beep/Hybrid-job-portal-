@@ -1418,7 +1418,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         ? JSON.stringify(buildStructuredAudienceFilters())
         : 'All Categories',
       linkedAdId: linkedAdId.trim() || undefined,
-      providers: { Email: composeProviders.email === 'configured' ? 'system' : composeProviders.email, WhatsApp: composeProviders.whatsapp === 'configured' ? 'system' : composeProviders.whatsapp, SMS: composeProviders.sms === 'configured' ? 'system' : composeProviders.sms }
+      providers: { Email: composeProviders.email === 'configured' ? 'system' : composeProviders.email, WhatsApp: composeProviders.whatsapp === 'configured' ? 'system' : composeProviders.whatsapp, SMS: composeProviders.sms === 'configured' ? 'system' : composeProviders.sms },
+      ...(channel === 'Multi-Channel' ? { selectedChannels: [...selectedMultiChannels] } : {})
     };
 
     try {

@@ -331,13 +331,18 @@ async function recordSkippedScheduledDelivery(key: string, row: any, user: any, 
 async function dispatch(row: any) {
   const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
   const eventContext = row.eventContext || {};
-  const matchedUsers = (users || []).filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) && matchesSmartScheduleAudience(user, row.audience || {}));
+  const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
+  const occurrenceMs = Date.parse(occurrence);
+  const matchedUsers = (users || [])
+    .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
+      (!user.createdAt || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
+      matchesSmartScheduleAudience(user, row.audience || {}))
+    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
   let sent = 0, skipped = 0, failed = 0, deduplicated = 0;
   const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
-  const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   for (const user of batchUsers) {
     const subject = render(row.subject || row.title, user, eventContext);
     const message = render(row.message, user, eventContext);

@@ -4,6 +4,7 @@ import { initScraperScheduler } from './server/services/scraperScheduler';
 import { initSubscriptionReminderScheduler } from './server/services/subscriptionReminderScheduler';
 import { initBroadcastScheduleWorker } from './server/services/broadcastScheduleWorker';
 import { initSmartNotificationScheduler } from './server/services/smartNotificationScheduler';
+import { initUnifiedNotificationScheduler } from './server/services/unifiedNotificationScheduler';
 import { featureFlags, updateFeatureFlags, setFeatureFlags } from './server/config/featureFlags';
 import { FeatureFlagsRepository } from './server/db/repositories/FeatureFlagsRepository';
 import { isMongoConfigured } from './server/db/mongodb';
@@ -304,6 +305,7 @@ async function startServer() {
     initSubscriptionReminderScheduler();
     initBroadcastScheduleWorker();
     initSmartNotificationScheduler();
+    initUnifiedNotificationScheduler();
   });
 
   server.on('error', (err: any) => {

@@ -225,7 +225,15 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
-  if (action === 'delete') { await schedules.deleteOne({ id } as any); return { id, deleted: true }; }
+  const children = await schedules.find({ parentScheduleId: id } as any).toArray();
+  if (children.some((child: any) => child.status === 'processing')) {
+    throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
+  }
+  if (action === 'delete') {
+    await schedules.deleteMany({ $or: [{ id }, { parentScheduleId: id }] } as any);
+    await (await getMongoDb()).collection(DELIVERY_COLLECTION).deleteMany({ $or: [{ scheduleId: id }, { parentScheduleId: id }] } as any);
+    return { id, deleted: true, deletedOccurrences: children.length };
+  }
   const now = new Date().toISOString();
   const status = action === 'pause' ? 'paused'
     : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 && !row.lastResult?.note ? 'waiting_event' : 'scheduled')
@@ -233,16 +241,29 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     : action === 'run' ? 'scheduled' : row.status;
   const forceRun = action === 'run';
   const resumeCompleted = action === 'resume' && !row.nextRunAt;
+  const retryFailedOccurrence = forceRun && row.status === 'failed' && Boolean(row.lastResult?.occurrence);
   await schedules.updateOne({ id } as any, {
     $set: {
       status,
       ...(action === 'pause' || action === 'cancel' ? { enabled: false } : action === 'resume' || action === 'run' ? { enabled: true } : {}),
-      ...(forceRun ? { nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: null } : {}),
+      ...(forceRun ? {
+        nextRunAt: now, batchOffset: 0, retryCount: 0,
+        activeOccurrenceAt: retryFailedOccurrence ? row.lastResult.occurrence : null
+      } : {}),
       ...(resumeCompleted ? { nextRunAt: now } : {}),
       updatedAt: now
     },
-    $unset: forceRun ? { leaseUntil: '' } : {}
+    $unset: forceRun ? { leaseUntil: '', leaseToken: '' } : {}
   });
+  if (action === 'pause' || action === 'cancel') {
+    await schedules.updateMany({ parentScheduleId: id, status: { $in: ['scheduled', 'paused', 'waiting_event'] } } as any, {
+      $set: { status: action === 'pause' ? 'paused' : 'cancelled', enabled: false, updatedAt: now }
+    });
+  } else if (action === 'resume') {
+    await schedules.updateMany({ parentScheduleId: id, status: 'paused' } as any, {
+      $set: { status: 'scheduled', enabled: true, updatedAt: now, nextRunAt: now }
+    });
+  }
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
 async function claimScheduledDelivery(key: string, row: any, user: any, channel: SmartScheduleChannel) {

@@ -244,6 +244,7 @@ async function collection() {
   await schedules.createIndex({ id: 1 }, { unique: true });
   await schedules.createIndex({ status: 1, nextRunAt: 1, leaseUntil: 1 });
   await schedules.createIndex({ eventKey: 1, status: 1 });
+  await schedules.createIndex({ parentScheduleId: 1, updatedAt: -1 });
   return schedules;
 }
 export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
@@ -257,14 +258,18 @@ export async function listUnifiedSchedules(limit = 200) {
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
   const ids = rows.map((row: any) => String(row.id));
   if (!ids.length) return rows;
-  const occurrences = await schedules.find({ parentScheduleId: { $in: ids } }, {
-    projection: { _id: 0, id: 1, parentScheduleId: 1, status: 1, updatedAt: 1, lastRunAt: 1, lastResult: 1 }
-  }).sort({ updatedAt: -1 }).toArray();
-  const latestByParent = new Map<string, any>();
-  for (const occurrence of occurrences) {
-    const parentId = String(occurrence.parentScheduleId || '');
-    if (parentId && !latestByParent.has(parentId)) latestByParent.set(parentId, occurrence);
-  }
+  const occurrences = await schedules.aggregate([
+    { $match: { parentScheduleId: { $in: ids } } },
+    { $sort: { updatedAt: -1 } },
+    { $group: {
+      _id: '$parentScheduleId',
+      occurrence: { $first: {
+        id: '$id', parentScheduleId: '$parentScheduleId', status: '$status',
+        updatedAt: '$updatedAt', lastRunAt: '$lastRunAt', lastResult: '$lastResult'
+      } }
+    } }
+  ]).toArray();
+  const latestByParent = new Map<string, any>(occurrences.map((entry: any) => [String(entry._id), entry.occurrence]));
   return rows.map((row: any) => ({
     ...row,
     ...(latestByParent.has(String(row.id)) ? { lastOccurrence: latestByParent.get(String(row.id)) } : {})

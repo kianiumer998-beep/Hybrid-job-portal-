@@ -66,6 +66,9 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     maxUsagePercent: conditionNumber(input.conditions?.maxUsagePercent, 'Maximum usage percent', 100),
     featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []
   };
+  for (const [key, value] of Object.entries(conditions)) {
+    if (key !== 'featureIds' && value !== null && !Number.isFinite(Number(value))) throw new Error('Event conditions must contain valid numeric values.');
+  }
   if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');
   if (conditions.minUsagePercent !== null && conditions.maxUsagePercent !== null && conditions.minUsagePercent > conditions.maxUsagePercent) throw new Error('Minimum usage percent cannot exceed maximum.');
   const userIds = Array.isArray(input.audience?.userIds)
@@ -196,13 +199,13 @@ export function nextSmartScheduleWindowDate(value: string, timezone: string, sta
   const local = zonedParts(new Date(value), timezone);
   const currentMinutes = local.hour * 60 + local.minute;
   const overnight = startMinutes > endMinutes;
-  const inside = overnight ? currentMinutes >= startMinutes || currentMinutes <= endMinutes
-    : currentMinutes >= startMinutes && currentMinutes <= endMinutes;
+  const inside = overnight ? currentMinutes >= startMinutes || currentMinutes < endMinutes
+    : currentMinutes >= startMinutes && currentMinutes < endMinutes;
   if (inside) return new Date(value).toISOString();
   let day = local.day;
   let month = local.month;
   let year = local.year;
-  if (currentMinutes > endMinutes || overnight && currentMinutes < startMinutes) {
+  if (!overnight && currentMinutes >= endMinutes) {
     const next = new Date(Date.UTC(year, month - 1, day + 1));
     year = next.getUTCFullYear(); month = next.getUTCMonth() + 1; day = next.getUTCDate();
   }

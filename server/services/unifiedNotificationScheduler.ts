@@ -40,7 +40,22 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   catch { throw new Error('timezone must be a valid IANA timezone, for example Asia/Karachi.'); }
   const scheduledAt = input.scheduledAt ? validDate(input.scheduledAt) : input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey is selected.'); })();
   const endAt = input.endAt ? validDate(input.endAt, 'endAt') : null;
-  if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt)) throw new Error('endAt must be later than scheduledAt.');
+  const delayMinutes = Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)));
+  if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt) + delayMinutes * 60000) {
+    throw new Error('endAt must be later than the scheduled start including its delay.');
+  }
+  const userIds = Array.isArray(input.audience?.userIds)
+    ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000)
+    : [];
+  const recipientPolicy = input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const;
+  if (recipientPolicy === 'all_selected' && userIds.length === 0) {
+    throw new Error('Admin override requires at least one explicitly selected user ID.');
+  }
+  const minWalletBalance = String(input.audience?.minWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.minWalletBalance)) ? Math.max(0, Number(input.audience.minWalletBalance)) : null;
+  const maxWalletBalance = String(input.audience?.maxWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.maxWalletBalance)) ? Math.max(0, Number(input.audience.maxWalletBalance)) : null;
+  if (minWalletBalance !== null && maxWalletBalance !== null && minWalletBalance > maxWalletBalance) {
+    throw new Error('Minimum wallet balance cannot exceed maximum wallet balance.');
+  }
   return {
     title: clean(input.title, 120),
     subject: clean(input.subject || input.title, 160),
@@ -52,12 +67,12 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
       country: clean(input.audience?.country, 80),
       province: clean(input.audience?.province, 80),
       city: clean(input.audience?.city, 80),
-      userIds: Array.isArray(input.audience?.userIds) ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000) : [],
-      recipientPolicy: input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const,
+      userIds,
+      recipientPolicy,
       membershipStatus: clean(input.audience?.membershipStatus, 60),
       membershipTier: clean(input.audience?.membershipTier, 80),
-      minWalletBalance: String(input.audience?.minWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.minWalletBalance)) ? Math.max(0, Number(input.audience.minWalletBalance)) : null,
-      maxWalletBalance: String(input.audience?.maxWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.maxWalletBalance)) ? Math.max(0, Number(input.audience.maxWalletBalance)) : null
+      minWalletBalance,
+      maxWalletBalance
     },
     scheduledAt,
     timezone,
@@ -67,7 +82,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     endAt,
     enabled: input.enabled !== false,
     eventKey: clean(input.eventKey, 120),
-    delayMinutes: Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)))
+    delayMinutes
   };
 }
 function roleAliases(value: unknown): string[] {

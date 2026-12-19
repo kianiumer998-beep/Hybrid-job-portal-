@@ -94,7 +94,7 @@ export async function listUnifiedSchedules(limit=200) {
 }
 export async function createUnifiedSchedule(input:SmartScheduleInput, actor='Administrator') {
   const data=normalize(input); const now=new Date().toISOString(); const id='uns-'+randomUUID();
-  const doc={id,...data,status:data.enabled?'scheduled':'paused',nextRunAt:new Date(Date.parse(data.scheduledAt)+data.delayMinutes*60000).toISOString(),runCount:0,createdAt:now,updatedAt:now,createdBy:clean(actor,160),lastRunAt:null,lastResult:null};
+  const doc={id,...data,status:!data.enabled?'paused':data.eventKey?'waiting_event':'scheduled',nextRunAt:new Date(Date.parse(data.scheduledAt)+data.delayMinutes*60000).toISOString(),runCount:0,createdAt:now,updatedAt:now,createdBy:clean(actor,160),lastRunAt:null,lastResult:null};
   await (await collection()).insertOne(doc as any); return doc;
 }
 export async function updateUnifiedSchedule(id:string,input:Partial<SmartScheduleInput>) {
@@ -107,7 +107,7 @@ export async function updateUnifiedSchedule(id:string,input:Partial<SmartSchedul
 export async function controlUnifiedSchedule(id:string, action:'pause'|'resume'|'cancel'|'delete'|'run') {
   const c=await collection(); const row=await c.findOne({id} as any); if(!row) return null;
   if(action==='delete'){await c.deleteOne({id} as any);return {id,deleted:true};}
-  const status=action==='pause'?'paused':action==='resume'?'scheduled':action==='cancel'?'cancelled':action==='run'?'scheduled':row.status;
+  const status=action==='pause'?'paused':action==='resume'?(row.eventKey&&Number(row.runCount||0)===0?'waiting_event':'scheduled'):action==='cancel'?'cancelled':action==='run'?'scheduled':row.status;
   await c.updateOne({id} as any,{$set:{status,...(action==='run'?{nextRunAt:new Date().toISOString()}:{}) ,updatedAt:new Date().toISOString()}});
   return c.findOne({id},{projection:{_id:0}});
 }

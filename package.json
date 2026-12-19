@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
-    "test:subscription": "tsx server/tests/subscription_entitlements_tests.ts",
+    "test:subscription": "tsx server/tests/unified_notification_scheduler_tests.ts && tsx server/tests/subscription_entitlements_tests.ts",
     "test:subscription-modal-filters": "tsx server/tests/subscription_modal_filters_tests.ts",
     "test:early-access": "tsx server/tests/early_access_policy_tests.ts",
     "test:job-resubmission": "tsx server/tests/job_resubmission_policy_tests.ts",

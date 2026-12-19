@@ -121,6 +121,10 @@ assert.equal(matchesSmartScheduleEventConditions({ featureIds: ['sms_alerts'] },
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T00:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-01-31T04:00:00.000Z');
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T13:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-02-01T04:00:00.000Z');
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T12:00:00.000Z', 'Asia/Karachi', '22:00', '06:00'), '2027-01-31T17:00:00.000Z', 'overnight window resumes at the same local day start');
+const dateList = ['2027-02-01T04:00:00.000Z', '2027-02-08T04:00:00.000Z'];
+assert.equal(nextSmartScheduleDate(dateList[0], 'specific_dates', 1440, 'Asia/Karachi', undefined, false, dateList), dateList[1]);
+assert.equal(nextSmartScheduleDate(dateList[1], 'specific_dates', 1440, 'Asia/Karachi', undefined, false, dateList), null);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, frequency: 'specific_dates', specificDates: [] }), /At least one specific date/);
 assert.throws(() => normalizeSmartScheduleInput({ ...base, conditions: { minUsagePercent: 'not-a-number' as any } }), /valid number/);
 assert.throws(() => normalizeSmartScheduleInput({ ...base, audience: { minWalletBalance: 'not-a-number' as any } }), /Minimum wallet balance must be a valid non-negative number/);
 assert.throws(() => normalizeSmartScheduleInput({ ...base, audience: { maxWalletBalance: -1 } }), /Maximum wallet balance must be a valid non-negative number/);

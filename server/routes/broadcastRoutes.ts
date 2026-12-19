@@ -4,7 +4,7 @@ import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAu
 import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { requireAdminPermission } from '../auth/authManager';
-import { isMongoConfigured } from '../db/mongodb';
+import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from '../services/smsConsentPolicy';
 import { allowsBroadcastRecipientConsentOverride, matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from '../services/broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolicy';
@@ -26,6 +26,37 @@ import {
 } from '../services/communicationDeliveryService';
 
 export const broadcastRouter = express.Router();
+
+/** Admin visibility and controlled retry for durable profile/CV reminder events. */
+broadcastRouter.get('/smart-notification-events', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const db = await getMongoDb();
+    const events = await db.collection('smart_notification_events').find(
+      {}, { projection: { _id: 0, eventId: 1, userId: 1, kind: 1, state: 1, attempts: 1, channelResults: 1, dueAt: 1, nextAttemptAt: 1, note: 1, createdAt: 1, updatedAt: 1 } }
+    ).sort({ updatedAt: -1 }).limit(200).toArray();
+    return res.json({ success: true, events });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load smart notification events.' });
+  }
+});
+
+broadcastRouter.post('/smart-notification-events/:eventId/retry', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const eventId = String(req.params.eventId || '').slice(0, 240);
+    const result = await (await getMongoDb()).collection('smart_notification_events').updateOne(
+      { eventId, state: { $in: ['pending', 'failed'] } },
+      { $set: { state: 'pending', nextAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString(), note: 'Retry requested by administrator.' }, $unset: { leaseUntil: '' } }
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, message: 'A retryable event was not found.' });
+    return res.json({ success: true, message: 'Event queued for retry.' });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not queue event retry.' });
+  }
+});
+
+
 
 type ChannelName = 'Email' | 'WhatsApp' | 'SMS';
 

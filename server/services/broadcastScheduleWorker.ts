@@ -4,8 +4,8 @@ import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
-import { hasSmsBroadcastConsent } from './smsConsentPolicy';
-import { matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
+import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
+import { allowsBroadcastRecipientConsentOverride, matchesBroadcastAudienceFilters, parseBroadcastAudienceFilters } from './broadcastAudiencePolicy';
 import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 import { processDueTransactionalMessages } from './transactionalMessageService';
@@ -31,7 +31,11 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
   if (campaign.status !== 'Scheduled') return { complete: true, note: 'Campaign is no longer scheduled; automatic dispatch skipped.' };
   const [flags, readiness, users, subscribers] = await Promise.all([
     FeatureFlagsRepository.getFlags(),
-    getCommunicationChannelReadiness(),
+    getCommunicationChannelReadiness({
+      email: campaign.providers?.Email || 'system',
+      whatsapp: campaign.providers?.WhatsApp || 'system',
+      sms: campaign.providers?.SMS || 'system'
+    }),
     UserRepository.getAllAsync(),
     SubscriberRepository.getAllSubscribers()
   ]);
@@ -39,7 +43,7 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     campaign.channel === 'Email' ? ['Email'] :
     campaign.channel === 'WhatsApp' ? ['WhatsApp'] :
     campaign.channel === 'SMS' ? ['SMS'] :
-    campaign.channel === 'Multi-Channel' ? ['Email', 'WhatsApp', 'SMS'] : [];
+    campaign.channel === 'Multi-Channel' ? (campaign.selectedChannels?.length ? campaign.selectedChannels : ['Email', 'WhatsApp', 'SMS']) : [];
   const enabledRequested = requested.filter((channel) =>
     channel === 'Email' ? flags.enableEmailAlerts === true :
       channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true : flags.enableSmsAlerts === true
@@ -62,7 +66,9 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     const phone = String(person?.phone || person?.phoneNumber || person?.whatsappNumber || '').trim();
     for (const channel of active) {
       const contact = channel === 'Email' ? email : phone;
-      if (!contact || (channel === 'SMS' && !hasSmsBroadcastConsent(person))) continue;
+      const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(filters, channel, id);
+      const hasConsent = channel === 'Email' ? hasEmailBroadcastConsent(person) : channel === 'WhatsApp' ? hasWhatsAppBroadcastConsent(person) : hasSmsBroadcastConsent(person);
+      if (!contact || (!consentOverrideAllowed && !hasConsent)) continue;
       prepared.push({ subscriberId: id, recipientName: String(person?.name || '').slice(0, 120), channel, contactMask: maskContact(contact, channel) });
     }
   };
@@ -79,8 +85,12 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     let result: any;
     if (!person) {
       result = { ok: false, provider: 'directory', error: 'Recipient record is no longer available.' };
-    } else if (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) {
-      result = { ok: false, provider: 'consent', error: 'SMS recipient has not opted in.' };
+    } else if (!allowsBroadcastRecipientConsentOverride(filters, row.channel, row.subscriberId) && (
+      (row.channel === 'SMS' && !hasSmsBroadcastConsent(person)) ||
+      (row.channel === 'Email' && !hasEmailBroadcastConsent(person)) ||
+      (row.channel === 'WhatsApp' && !hasWhatsAppBroadcastConsent(person))
+    )) {
+      result = { ok: false, provider: 'consent', error: row.channel + ' recipient has not opted in.' };
     } else {
       const name = String(person.name || row.recipientName || 'Candidate');
       const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
@@ -93,7 +103,10 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
         person, row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms',
         subject, message,
         `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}`,
-        row.channel === 'SMS' ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' } : undefined
+        {
+          ...(row.channel === 'SMS' ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const } : {}),
+          ...(campaign.providers?.[row.channel] && campaign.providers[row.channel] !== 'system' ? { providerOverride: campaign.providers[row.channel] === 'android-sim' ? 'android-sim' : campaign.providers[row.channel] } : {})
+        }
       );
     }
     await BroadcastRecipientRepository.recordProviderOutcome({

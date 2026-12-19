@@ -3,6 +3,7 @@ import path from 'path';
 import { Database } from '../db/database';
 import { AuditRepository, PaymentRepository, PricingRepository, UserRepository, NotificationRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, hasAdminPermission, getPermissionsForRole } from '../auth/authManager';
+import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 
 export const userRouter = Router();
 
@@ -541,6 +542,10 @@ userRouter.post('/saved-jobs/toggle', requireAuth, (req: any, res) => {
     }
 
     const result = Database.toggleSavedJob(currentUserId, safeJob);
+    if (result.saved) {
+      try { await triggerUnifiedEvent('job.saved', { userId: String(currentUserId), jobId: cleanId, jobTitle: String(safeJob.title || ''), jobCompany: String(safeJob.company || ''), jobLocation: String(safeJob.city || safeJob.province || ''), eventId: 'saved:' + String(currentUserId) + ':' + cleanId + ':' + Date.now() }); }
+      catch (eventError: any) { console.warn('[Unified Notification Scheduler] Saved-job event failed:', eventError?.message || eventError); }
+    }
     res.json({ success: true, saved: result.saved, count: result.count });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error toggling saved job' });

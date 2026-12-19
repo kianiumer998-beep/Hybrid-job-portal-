@@ -498,7 +498,7 @@ userRouter.get('/saved-jobs', requireAuth, (req: any, res) => {
   }
 });
 
-userRouter.post('/saved-jobs/toggle', requireAuth, (req: any, res) => {
+userRouter.post('/saved-jobs/toggle', requireAuth, async (req: any, res) => {
   try {
     const { job } = req.body || {};
     const currentUserId = req.user?.userId || req.user?.id;

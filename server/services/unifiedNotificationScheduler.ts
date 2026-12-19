@@ -92,7 +92,7 @@ function render(template: string, user: any, context: any = {}): string {
   return template
     .replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi, clean(user.name || 'User', 120))
     .replace(/\{\{\s*website_url\s*\}\}/gi, website)
-    .replace(/\{\{\s*user_email\s*\}\}/gi, clean(user.email, 180));
+    .replace(/\{\{\s*user_email\s*\}\}/gi, clean(user.email, 180))
     .replace(/\{\{\s*job_title\s*\}\}/gi, clean(context.jobTitle, 180))
     .replace(/\{\{\s*job_company\s*\}\}/gi, clean(context.jobCompany, 180))
     .replace(/\{\{\s*job_location\s*\}\}/gi, clean(context.jobLocation, 180))

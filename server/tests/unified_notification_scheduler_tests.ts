@@ -39,6 +39,10 @@ const normalized = normalizeSmartScheduleInput({
 assert.equal(normalized.batchSize, 1000, 'batch size is capped safely');
 assert.equal(normalized.audience.recipientPolicy, 'all_selected');
 assert.equal(normalized.audience.minWalletBalance, 0);
+const externalSubscriber = { id: 'subscriber:sub-1', sourceId: 'sub-1', role: 'Subscriber', isSubscriber: true, status: 'Active', plan: 'Pro Alerts' };
+assert.equal(matchesSmartScheduleAudience(externalSubscriber, { roles: ['Subscriber'], userIds: ['sub-1'], membershipTier: 'Pro Alerts' }), true);
+assert.equal(matchesSmartScheduleAudience({ ...externalSubscriber, status: 'Pending' }, { roles: ['Subscriber'] }), false, 'external subscribers default to active-only audience');
+assert.equal(matchesSmartScheduleAudience({ ...externalSubscriber, status: 'Pending' }, { roles: ['Subscriber'], membershipStatus: 'Pending' }), true);
 
 const user = {
   id: 'user-1', role: 'Candidate', country: 'Pakistan', province: 'Punjab', city: 'Rawalpindi',

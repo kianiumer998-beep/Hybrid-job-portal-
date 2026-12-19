@@ -256,7 +256,7 @@ export const BroadcastRepository = {
     return this.getById(cleanId);
   },
 
-  async createCampaign(input: any, coll?: Collection<BroadcastCampaign>): Promise<BroadcastCampaign> {
+  async createCampaign(input: any, coll?: Collection<BroadcastCampaign>, campaignIdOverride?: string): Promise<BroadcastCampaign> {
     const dbColl = await this.getCollection(coll);
     await this.ensureIndexes(dbColl);
 
@@ -267,7 +267,8 @@ export const BroadcastRepository = {
 
     // Fix B: Normal campaign creation generates a new unique campaign ID on the server.
     // Client-supplied IDs are strictly ignored during normal campaign creation.
-    const campaignId = `camp-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+    const campaignId = campaignIdOverride ? String(campaignIdOverride).trim().slice(0, 160) : `camp-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+    if (!campaignId || !/^[a-zA-Z0-9_-]+$/.test(campaignId)) throw new Error('Invalid server campaign ID.');
 
     const now = new Date().toISOString();
     // Delivery safety: Newly created campaigns are strictly Draft only.

@@ -166,7 +166,9 @@ async function createNextRecurringCampaign(schedule: any, now = new Date()): Pro
   // Reserve a deterministic ID before inserting. If a worker crashes after the insert,
   // the next lease retry reuses the same ID instead of creating a duplicate campaign.
   const reservation = 'camp-repeat-' + createHash('sha256').update(String(schedule.campaignId) + '|' + nextAt).digest('hex').slice(0, 40);
-  const nextId = await BroadcastScheduleRepository.reserveNextRecurringCampaignId(schedule.campaignId, reservation);
+  const reserved = await BroadcastScheduleRepository.reserveNextRecurringCampaign(schedule.campaignId, reservation, nextAt);
+  const nextId = reserved.campaignId;
+  const reservedNextAt = reserved.scheduledAt;
   let next = await BroadcastRepository.getById(nextId);
   if (!next) {
     try {
@@ -183,11 +185,11 @@ async function createNextRecurringCampaign(schedule: any, now = new Date()): Pro
       if (!next) throw error;
     }
   }
-  await BroadcastScheduleRepository.schedule(next.id, nextAt, schedule.timezone || 'Asia/Karachi', {
+  await BroadcastScheduleRepository.schedule(next.id, reservedNextAt, schedule.timezone || 'Asia/Karachi', {
     purpose: schedule.purpose || 'campaign', mode: 'recurring', recurrence: schedule.recurrence,
     intervalMinutes: schedule.intervalMinutes, eventDelayMinutes: schedule.eventDelayMinutes
   });
-  await BroadcastRepository.setCampaignStatus(next.id, 'Scheduled', nextAt);
+  await BroadcastRepository.setCampaignStatus(next.id, 'Scheduled', reservedNextAt);
   return true;
 }
 

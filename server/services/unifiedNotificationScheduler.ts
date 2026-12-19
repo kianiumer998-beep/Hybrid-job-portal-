@@ -425,7 +425,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     : action === 'cancel' ? 'cancelled'
     : action === 'run' ? 'scheduled' : row.status;
   const forceRun = action === 'run';
-  const resumeCompleted = action === 'resume' && ['completed', 'failed', 'attention_required'].includes(String(row.status)) && !row.nextRunAt;
+  const resumeCompleted = action === 'resume' && !row.eventKey && ['completed', 'failed', 'attention_required', 'cancelled'].includes(String(row.status)) && !row.nextRunAt;
   const retryFailedOccurrence = (forceRun || action === 'resume') && ['failed', 'attention_required'].includes(String(row.status)) && Boolean(row.lastResult?.occurrence);
   if (retryFailedOccurrence && !row.eventKey) {
     await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({

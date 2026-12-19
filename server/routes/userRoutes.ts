@@ -1440,6 +1440,23 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
           console.error('[User Notification Admin Update Error]:', userUpdateNotifErr);
         }
       }
+      const subscriptionLifecycleChanged = ['plan', 'membershipStatus', 'paymentStatus', 'expiryDate', 'activationDate', 'renewalCount']
+        .some(field => Object.prototype.hasOwnProperty.call(finalUpdates, field));
+      const membershipExpiry = Date.parse(String(updated.subscriptionExpiresAt || updated.expiryDate || ''));
+      if (subscriptionLifecycleChanged && updated.membershipStatus === 'Active' &&
+          (updated.plan !== 'Free' || updated.paymentStatus === 'Paid') && Number.isFinite(membershipExpiry) && membershipExpiry > Date.now()) {
+        try {
+          await triggerUnifiedEvent('subscription.renewed', {
+            userId: String(updated.id),
+            expiryDate: new Date(membershipExpiry).toISOString().slice(0, 10),
+            daysRemaining: Math.max(0, Math.ceil((membershipExpiry - Date.now()) / 86400000)),
+            featureId: String(updated.plan || ''),
+            eventId: 'admin-membership-update:' + String(updated.id) + ':' + String(updated.updatedAt || Date.now())
+          });
+        } catch (eventError: any) {
+          console.warn('[Unified Notification Scheduler] Admin membership lifecycle event failed:', eventError?.message || eventError);
+        }
+      }
     }
 
     const { passwordHash, salt, password, ...safeUser } = updated;

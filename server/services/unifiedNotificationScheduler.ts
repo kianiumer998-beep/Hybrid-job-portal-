@@ -254,13 +254,13 @@ async function dispatch(row: any) {
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
   let sent = 0, skipped = 0, failed = 0;
-  const channels: Record<string, {sent:number;skipped:number;failed:number}> = {};
+  const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   for (const user of batchUsers) {
     const subject = render(row.subject || row.title, user);
     const message = render(row.message, user);
     for (const channel of row.channels as SmartScheduleChannel[]) {
-      const stats = channels[channel] || (channels[channel] = { sent: 0, skipped: 0, failed: 0 });
+      const stats = channels[channel] || (channels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0 });
       const idempotencyKey = row.id + ':' + occurrence + ':' + user.id + ':' + channel;
       if (channel === 'in-app') {
         try {
@@ -297,7 +297,7 @@ async function dispatch(row: any) {
             provider: result.provider, providerMessageId: result.messageId || null,
             outcome: result.queued ? 'accepted_for_queue_or_manual_action' : 'provider_accepted'
           });
-          sent++; stats.sent++;
+          if (result.queued) { stats.queued++; } else { sent++; stats.sent++; }
         } else {
           await finishScheduledDelivery(idempotencyKey, 'failed', { provider: result.provider, error: clean(result.error, 300) });
           failed++; stats.failed++;
@@ -356,11 +356,12 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const previous = row.lastResult?.occurrence === occurrenceAt ? row.lastResult : null;
         const combinedChannels: Record<string, any> = { ...(previous?.channels || {}) };
         for (const [channel, value] of Object.entries(result.channels || {})) {
-          const prior = combinedChannels[channel] || { sent: 0, skipped: 0, failed: 0 };
-          combinedChannels[channel] = { sent: prior.sent + value.sent, skipped: prior.skipped + value.skipped, failed: prior.failed + value.failed };
+          const prior = combinedChannels[channel] || { sent: 0, queued: 0, skipped: 0, failed: 0 };
+          combinedChannels[channel] = { sent: prior.sent + value.sent, queued: Number(prior.queued || 0) + Number((value as any).queued || 0), skipped: prior.skipped + value.skipped, failed: prior.failed + value.failed };
         }
         const combined = {
           sent: Number(previous?.sent || 0) + result.sent,
+          queued: Number(previous?.queued || 0) + Object.values(result.channels).reduce((sum, value) => sum + Number((value as any).queued || 0), 0),
           skipped: Number(previous?.skipped || 0) + result.skipped,
           failed: Number(previous?.failed || 0) + result.failed,
           channels: combinedChannels,
@@ -373,15 +374,16 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;
+        const retryExhausted = completedOccurrence && retryCount >= 5 && Number(combined.failed || 0) > 0;
         await schedules.updateOne({ id: row.id, status: 'processing' }, {
           $set: {
-            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : 'completed',
+            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : 'completed',
             nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString()
               : continueBatch ? new Date(now.getTime() + 60000).toISOString()
               : completedOccurrence && next && withinEnd ? next : null,
             batchOffset: shouldRetry ? Number(row.batchOffset || 0) : continueBatch ? result.nextOffset : 0,
             lastRunAt: completedOccurrence ? nowIso : row.lastRunAt || null,
-            lastResult: { ...combined, ...(shouldRetry ? { retryScheduled: true } : retryCount >= 5 && result.failed > 0 ? { retryExhausted: true } : {}) },
+            lastResult: { ...combined, ...(shouldRetry ? { retryScheduled: true } : retryExhausted ? { retryExhausted: true } : {}) },
             retryCount: shouldRetry ? retryCount + 1 : 0,
             runCount: completedOccurrence ? Number(row.runCount || 0) + 1 : Number(row.runCount || 0),
             updatedAt: new Date().toISOString()
@@ -389,8 +391,16 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           $unset: { leaseUntil: '', ...(completedOccurrence ? { activeOccurrenceAt: '' } : {}) }
         });
       } catch (error: any) {
+        const retryCount = Number(row.retryCount || 0) + 1;
+        const exhausted = retryCount > 5;
         await schedules.updateOne({ id: row.id, status: 'processing' }, {
-          $set: { status: 'scheduled', nextRunAt: new Date(now.getTime() + 5 * 60000).toISOString(), lastResult: { error: clean(error?.message || error, 300) }, updatedAt: new Date().toISOString() },
+          $set: {
+            status: exhausted ? 'failed' : 'scheduled',
+            nextRunAt: exhausted ? null : new Date(now.getTime() + 5 * 60000).toISOString(),
+            retryCount,
+            lastResult: { error: clean(error?.message || error, 300), ...(exhausted ? { retryExhausted: true } : {}) },
+            updatedAt: new Date().toISOString()
+          },
           $unset: { leaseUntil: '' }
         });
       }

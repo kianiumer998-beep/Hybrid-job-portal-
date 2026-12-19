@@ -1898,7 +1898,7 @@ transactionRouter.post('/', async (req, res) => {
               await triggerUnifiedEvent('subscription.renewed', {
                 userId: String(effectiveUserId),
                 expiryDate: String(renewedUser?.subscriptionExpiresAt || '').slice(0, 10),
-                eventId: String(newTx.id)
+                eventId: String(effectiveUserId) + ':renewed:' + String(renewedUser?.subscriptionExpiresAt || '')
               });
             } catch (eventError: any) {
               console.warn('[Unified Notification Scheduler] Wallet subscription event failed:', eventError?.message || eventError);

@@ -1,0 +1,39 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../../services/api';
+
+const blank = () => ({ title:'', category:'announcement', subject:'', message:'', channels:['in-app'] as string[], scheduledAt:'', timezone:'Asia/Karachi', frequency:'once', intervalMinutes:1440, audience:{ roles:[] as string[], country:'', province:'', city:'', userIds:[] as string[] } });
+
+export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:string)=>void }> = ({onNotice}) => {
+  const [form,setForm]=useState<any>(blank());
+  const [rows,setRows]=useState<any[]>([]);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const load=async()=>{const r=await api.broadcasts.getUnifiedSchedules();if(!r?.success)throw new Error(r?.message||'Schedules could not be loaded.');setRows(Array.isArray(r.schedules)?r.schedules:[]);};
+  useEffect(()=>{void load().catch(e=>setError(e?.message||'Load failed.'));},[]);
+  const patch=(key:string,value:any)=>setForm((p:any)=>({...p,[key]:value}));
+  const patchAudience=(key:string,value:any)=>setForm((p:any)=>({...p,audience:{...p.audience,[key]:value}}));
+  const submit=async()=>{setBusy(true);setError('');try{if(!form.title.trim()||!form.message.trim()||!form.scheduledAt||!form.channels.length)throw new Error('Title, message, date/time aur kam az kam aik channel select karein.');const r=await api.broadcasts.createUnifiedSchedule({...form,scheduledAt:new Date(form.scheduledAt).toISOString()});if(!r?.success)throw new Error(r?.message||'Schedule save failed.');setRows(p=>[r.schedule,...p]);setForm(blank());onNotice?.('Unified notification schedule save ho gaya.');}catch(e:any){setError(e?.message||'Schedule save failed.');}finally{setBusy(false);}};
+  const action=async(id:string,a:'pause'|'resume'|'cancel'|'delete'|'run')=>{setBusy(true);try{const r=await api.broadcasts.controlUnifiedSchedule(id,a);if(!r?.success)throw new Error(r?.message||'Action failed.');if(a==='delete')setRows(p=>p.filter(x=>x.id!==id));else await load();}catch(e:any){setError(e?.message||'Action failed.');}finally{setBusy(false);}};
+  const field='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white';
+  return <section className="rounded-2xl border border-indigo-500/30 bg-slate-950 p-4 sm:p-6 space-y-4">
+    <div><h3 className="text-sm font-black text-white">Unified Smart Notification Scheduler</h3><p className="mt-1 text-xs text-slate-400">In-App, Email, SMS aur WhatsApp schedules. External channels par existing user consent aur gateway policies apply hoti hain.</p></div>
+    {error&&<div className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{error}</div>}
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label className="text-xs text-slate-300">Schedule title<input className={field} value={form.title} onChange={e=>patch('title',e.target.value)} /></label>
+      <label className="text-xs text-slate-300">Category<select className={field} value={form.category} onChange={e=>patch('category',e.target.value)}><option value="announcement">Announcement</option><option value="promotion">Promotion</option><option value="job-alert">Job alert</option><option value="account">Account</option><option value="subscription">Subscription</option><option value="custom">Custom event</option></select></label>
+      <label className="text-xs text-slate-300 sm:col-span-2">Subject / title<input className={field} value={form.subject} onChange={e=>patch('subject',e.target.value)} /></label>
+      <label className="text-xs text-slate-300 sm:col-span-2">Message<textarea rows={3} className={field} value={form.message} onChange={e=>patch('message',e.target.value)} placeholder="Use {{candidate_name}}, {{user_email}}, {{website_url}}" /></label>
+      <label className="text-xs text-slate-300">Date & time (Pakistan default)<input type="datetime-local" className={field} value={form.scheduledAt} onChange={e=>patch('scheduledAt',e.target.value)} /></label>
+      <label className="text-xs text-slate-300">Frequency<select className={field} value={form.frequency} onChange={e=>patch('frequency',e.target.value)}><option value="once">One time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom interval</option></select></label>
+      {form.frequency==='custom'&&<label className="text-xs text-slate-300">Interval minutes<input type="number" min="15" max="525600" className={field} value={form.intervalMinutes} onChange={e=>patch('intervalMinutes',Number(e.target.value))}/></label>}
+      <label className="text-xs text-slate-300">Audience role<select className={field} value={form.audience.roles[0]||''} onChange={e=>patchAudience('roles',e.target.value?[e.target.value]:[])}><option value="">All users</option><option value="Candidate">Candidates</option><option value="Employer">Employers</option></select></label>
+      <label className="text-xs text-slate-300">Country<input className={field} value={form.audience.country} onChange={e=>patchAudience('country',e.target.value)} placeholder="Blank = all countries"/></label>
+      <label className="text-xs text-slate-300">Province<input className={field} value={form.audience.province} onChange={e=>patchAudience('province',e.target.value)}/></label>
+      <label className="text-xs text-slate-300">City<input className={field} value={form.audience.city} onChange={e=>patchAudience('city',e.target.value)}/></label>
+    </div>
+    <div className="flex flex-wrap items-center gap-4">{['in-app','email','sms','whatsapp'].map(ch=><label key={ch} className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={form.channels.includes(ch)} onChange={e=>patch('channels',e.target.checked?[...form.channels,ch]:form.channels.filter((x:string)=>x!==ch))}/>{ch.toUpperCase()}</label>)}
+      <button disabled={busy} onClick={()=>void submit()} className="ml-auto rounded-lg bg-indigo-500 px-4 py-2 text-xs font-black text-white disabled:opacity-40">{busy?'Saving…':'Create schedule'}</button>
+    </div>
+    <div className="space-y-2">{rows.map(row=><div key={row.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 p-3"><div><div className="text-xs font-bold text-white">{row.title} • {row.status}</div><div className="text-[10px] text-slate-400">{row.nextRunAt?new Date(row.nextRunAt).toLocaleString():'Completed'} • {row.timezone} • {row.frequency} • {(row.channels||[]).join(', ')}</div><div className="text-[10px] text-slate-500">Sent {row.lastResult?.sent||0} • Skipped {row.lastResult?.skipped||0} • Failed {row.lastResult?.failed||0}</div></div><div className="flex flex-wrap gap-1">{(['run','pause','resume','cancel','delete'] as const).map(a=><button key={a} disabled={busy} onClick={()=>void action(row.id,a)} className="rounded-md border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">{a.toUpperCase()}</button>)}</div></div>)}{!rows.length&&<div className="text-xs text-slate-500">No unified schedules created.</div>}</div>
+  </section>;
+};

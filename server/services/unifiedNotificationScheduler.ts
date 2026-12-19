@@ -51,11 +51,19 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowStart) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowEnd)))) {
     throw new Error('Send window requires both start and end times in HH:mm format.');
   }
+  const conditionNumber = (value: unknown, label: string, max?: number, integer = false): number | null => {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0 || (max !== undefined && number > max)) {
+      throw new Error(label + ' must be a valid number between 0 and ' + (max === undefined ? 'the allowed limit' : max) + '.');
+    }
+    return integer ? Math.floor(number) : number;
+  };
   const conditions = {
-    minDaysRemaining: input.conditions?.minDaysRemaining === undefined || String(input.conditions.minDaysRemaining).trim() === '' ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),
-    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined || String(input.conditions.maxDaysRemaining).trim() === '' ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),
-    minUsagePercent: input.conditions?.minUsagePercent === undefined || String(input.conditions.minUsagePercent).trim() === '' ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),
-    maxUsagePercent: input.conditions?.maxUsagePercent === undefined || String(input.conditions.maxUsagePercent).trim() === '' ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),
+    minDaysRemaining: conditionNumber(input.conditions?.minDaysRemaining, 'Minimum days remaining', 3650, true),
+    maxDaysRemaining: conditionNumber(input.conditions?.maxDaysRemaining, 'Maximum days remaining', 3650, true),
+    minUsagePercent: conditionNumber(input.conditions?.minUsagePercent, 'Minimum usage percent', 100),
+    maxUsagePercent: conditionNumber(input.conditions?.maxUsagePercent, 'Maximum usage percent', 100),
     featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []
   };
   if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');

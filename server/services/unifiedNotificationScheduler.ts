@@ -12,7 +12,7 @@ export interface SmartScheduleInput {
   channels: SmartScheduleChannel[];
   audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected' };
   scheduledAt: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
-  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number;
+  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
 }
 const COLLECTION = 'unified_notification_schedules';
 const TZ_DEFAULT = 'Asia/Karachi';
@@ -186,11 +186,14 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
 }
 async function dispatch(row: any) {
   const users = await UserRepository.getAllAsync();
+  const matchedUsers = (users || []).filter(user => user?.id && matches(user, row.audience || {}));
+  const offset = Math.max(0, Number(row.batchOffset || 0));
+  const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
+  const batchUsers = matchedUsers.slice(offset, offset + batchSize);
   let sent = 0, skipped = 0, failed = 0;
   const channels: Record<string, {sent:number;skipped:number;failed:number}> = {};
-  const occurrence = String(Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id);
-  for (const user of users || []) {
-    if (!user?.id || !matches(user, row.audience || {})) continue;
+  const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
+  for (const user of batchUsers) {
     const subject = render(row.subject || row.title, user);
     const message = render(row.message, user);
     for (const channel of row.channels as SmartScheduleChannel[]) {
@@ -224,7 +227,7 @@ async function dispatch(row: any) {
       } catch { failed++; stats.failed++; }
     }
   }
-  return { sent, skipped, failed, channels, occurrence };
+  const nextOffset = offset + batchUsers.length;\n  return { sent, skipped, failed, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
 }
 export async function triggerUnifiedEvent(eventKey: string) {
   const key = clean(eventKey, 120);
@@ -260,23 +263,48 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
       try {
+        const occurrenceAt = String(row.activeOccurrenceAt || row.nextRunAt);
+        if (!row.activeOccurrenceAt) {
+          await schedules.updateOne({ id: row.id, status: 'processing' }, { $set: { activeOccurrenceAt: occurrenceAt } });
+          row.activeOccurrenceAt = occurrenceAt;
+        }
         const result = await dispatch(row);
         const retryCount = Number(row.retryCount || 0);
         const shouldRetry = result.failed > 0 && retryCount < 5;
-        const occurrenceAt = String(result.occurrence || row.lastResult?.occurrence || row.nextRunAt);
+        const previous = row.lastResult?.occurrence === occurrenceAt ? row.lastResult : null;
+        const combinedChannels: Record<string, any> = { ...(previous?.channels || {}) };
+        for (const [channel, value] of Object.entries(result.channels || {})) {
+          const prior = combinedChannels[channel] || { sent: 0, skipped: 0, failed: 0 };
+          combinedChannels[channel] = { sent: prior.sent + value.sent, skipped: prior.skipped + value.skipped, failed: prior.failed + value.failed };
+        }
+        const combined = {
+          sent: Number(previous?.sent || 0) + result.sent,
+          skipped: Number(previous?.skipped || 0) + result.skipped,
+          failed: Number(previous?.failed || 0) + result.failed,
+          channels: combinedChannels,
+          occurrence: occurrenceAt,
+          processed: Number(previous?.processed || 0) + result.processed,
+          totalMatched: result.totalMatched,
+          hasMore: result.hasMore
+        };
         const next = nextDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
+        const continueBatch = !shouldRetry && result.hasMore;
+        const completedOccurrence = !shouldRetry && !result.hasMore;
         await schedules.updateOne({ id: row.id, status: 'processing' }, {
           $set: {
-            status: shouldRetry ? 'scheduled' : next && withinEnd ? 'scheduled' : 'completed',
-            nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString() : next && withinEnd ? next : null,
-            lastRunAt: nowIso,
-            lastResult: { ...result, ...(shouldRetry ? { retryScheduled: true } : retryCount >= 5 && result.failed > 0 ? { retryExhausted: true } : {}) },
+            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : 'completed',
+            nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString()
+              : continueBatch ? new Date(now.getTime() + 60000).toISOString()
+              : completedOccurrence && next && withinEnd ? next : null,
+            batchOffset: shouldRetry ? Number(row.batchOffset || 0) : continueBatch ? result.nextOffset : 0,
+            lastRunAt: completedOccurrence ? nowIso : row.lastRunAt || null,
+            lastResult: { ...combined, ...(shouldRetry ? { retryScheduled: true } : retryCount >= 5 && result.failed > 0 ? { retryExhausted: true } : {}) },
             retryCount: shouldRetry ? retryCount + 1 : 0,
-            runCount: shouldRetry ? Number(row.runCount || 0) : Number(row.runCount || 0) + 1,
+            runCount: completedOccurrence ? Number(row.runCount || 0) + 1 : Number(row.runCount || 0),
             updatedAt: new Date().toISOString()
           },
-          $unset: { leaseUntil: '' }
+          $unset: { leaseUntil: '', ...(completedOccurrence ? { activeOccurrenceAt: '' } : {}) }
         });
       } catch (error: any) {
         await schedules.updateOne({ id: row.id, status: 'processing' }, {

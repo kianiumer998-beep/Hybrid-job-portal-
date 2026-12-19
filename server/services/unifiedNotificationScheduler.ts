@@ -109,12 +109,17 @@ async function dispatch(row:any) {
   }
   return {sent,skipped,failed};
 }
+export async function triggerUnifiedEvent(eventKey:string) {
+  const key=clean(eventKey,120); if(!key) throw new Error('eventKey is required.');
+  const result=await (await collection()).updateMany({eventKey:key,status:'scheduled'},{$set:{nextRunAt:new Date().toISOString(),updatedAt:new Date().toISOString(),lastResult:{note:'Triggered by matching event.'}}});
+  return {matched:result.matchedCount,queued:result.modifiedCount};
+}
 export async function processUnifiedSchedules(now=new Date()):Promise<number> {
   if(running||!isMongoConfigured()) return 0; running=true; let processed=0;
   try {
     const c=await collection(); const iso=now.toISOString();
     for(let i=0;i<5;i++){
-      const raw=await c.findOneAndUpdate({status:'scheduled',nextRunAt:{$lte:iso},$or:[{leaseUntil:{$exists:false}},{leaseUntil:{$lte:iso}}]},{$set:{status:'processing',leaseUntil:new Date(now.getTime()+10*60000).toISOString(),updatedAt:iso}},{sort:{nextRunAt:1},returnDocument:'after'});
+      const raw=await c.findOneAndUpdate({$and:[{nextRunAt:{$lte:iso}},{ $or:[{status:'scheduled'},{status:'processing',leaseUntil:{$lte:iso}}] }]},{$set:{status:'processing',leaseUntil:new Date(now.getTime()+10*60000).toISOString(),updatedAt:iso}},{sort:{nextRunAt:1},returnDocument:'after'});
       const row=raw&&'value' in (raw as any)?(raw as any).value:raw; if(!row) break;
       try {
         const result=await dispatch(row); const next=nextDate(row.nextRunAt,row.frequency,row.intervalMinutes);

@@ -96,6 +96,14 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
     SMS: ['system', 'android-sim', 'twilio']
   };
   const cleanProviders: { Email?: string; WhatsApp?: string; SMS?: string } = {};
+  const allowedSelectedChannels = ['Email', 'WhatsApp', 'SMS'];
+  if (payload.selectedChannels !== undefined && (!Array.isArray(payload.selectedChannels) || payload.selectedChannels.some((channel: any) => !allowedSelectedChannels.includes(channel)))) {
+    return { valid: false, error: 'selectedChannels must contain only Email, WhatsApp, or SMS.' };
+  }
+  const cleanSelectedChannels = Array.isArray(payload.selectedChannels) ? [...new Set(payload.selectedChannels)] : undefined;
+  if (payload.channel === 'Multi-Channel' && Array.isArray(payload.selectedChannels) && cleanSelectedChannels!.length === 0) {
+    return { valid: false, error: 'Select at least one channel for a Multi-Channel campaign.' };
+  }
   for (const channel of ['Email', 'WhatsApp', 'SMS']) {
     const selected = String(rawProviders[channel] || 'system');
     if (!providerOptions[channel].includes(selected)) return { valid: false, error: `Unsupported ${channel} provider selection.` };
@@ -117,6 +125,7 @@ export function validateBroadcastPayload(payload: any): { valid: boolean; error?
       subject: rawSubject,
       messageBody: cleanMessageBody,
       providers: cleanProviders,
+      ...(cleanSelectedChannels ? { selectedChannels: cleanSelectedChannels as any } : {}),
       categoryFilter: cleanCategoryFilter,
       linkedAdId: cleanLinkedAdId || undefined,
       recipientsCount: cleanRecipientsCount
@@ -273,6 +282,7 @@ export const BroadcastRepository = {
       subject: validation.clean.subject!,
       messageBody: validation.clean.messageBody!,
       providers: validation.clean.providers,
+      selectedChannels: validation.clean.selectedChannels,
       sentAt: undefined, // No delivery in this step
       status: 'Draft',   // Strictly Draft only
       recipientsCount: validation.clean.recipientsCount ?? 0,

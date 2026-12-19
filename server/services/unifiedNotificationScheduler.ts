@@ -36,9 +36,9 @@ function normalize(input: SmartScheduleInput) {
       country: clean(input.audience?.country,80), province: clean(input.audience?.province,80), city: clean(input.audience?.city,80),
       userIds: Array.isArray(input.audience?.userIds) ? input.audience!.userIds!.map(x=>clean(x,120)).filter(Boolean).slice(0,5000) : []
     },
-    scheduledAt: validDate(input.scheduledAt), timezone: clean(input.timezone || TZ_DEFAULT,80),
+    scheduledAt, timezone,
     frequency, intervalMinutes: Math.max(15, Math.min(525600, Math.floor(Number(input.intervalMinutes)||1440))),
-    endAt: input.endAt ? validDate(input.endAt) : null, enabled: input.enabled !== false,
+    endAt, enabled: input.enabled !== false,
     eventKey: clean(input.eventKey,120), delayMinutes: Math.max(0,Math.min(43200,Math.floor(Number(input.delayMinutes)||0)))
   };
 }

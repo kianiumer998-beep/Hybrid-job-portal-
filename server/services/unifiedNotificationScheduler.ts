@@ -524,7 +524,8 @@ async function dispatch(row: any) {
       if (result.ok || result.queued) {
         try {
           await finishScheduledDelivery(idempotencyKey, result.queued ? 'queued' : 'sent', {
-            provider: result.provider, providerMessageId: result.messageId || null,
+            provider: result.provider, providerMessageId: result.provider === 'android-assisted' ? null : result.messageId || null,
+            ...(result.provider === 'android-assisted' && result.messageId ? { manualActionUrl: result.messageId } : {}),
             outcome: result.queued ? 'accepted_for_queue_or_manual_action' : 'provider_accepted'
           });
         } catch (ledgerError: any) {

@@ -390,7 +390,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     $unset: forceRun ? { leaseUntil: '', leaseToken: '' } : {}
   });
   if (action === 'pause' || action === 'cancel') {
-    await schedules.updateMany({ parentScheduleId: id, status: { $in: ['scheduled', 'paused', 'waiting_event'] } } as any, {
+    await schedules.updateMany({ parentScheduleId: id, status: { $in: ['scheduled', 'paused', 'waiting_event', 'attention_required'] } } as any, {
       $set: { status: action === 'pause' ? 'paused' : 'cancelled', enabled: false, updatedAt: now }
     });
   } else if (action === 'resume') {

@@ -336,6 +336,7 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
   const now = Date.now();
   let queued = 0;
   for (const template of templates) {
+    const { _id: _templateMongoId, ...templateData } = template;
     const eventToken = clean(context.eventId || randomUUID(), 180);
     const id = 'uns-event-' + createHash('sha256').update(String(template.id) + ':' + eventToken).digest('hex').slice(0, 32);
     const scheduledAt = new Date(now + Math.max(0, Number(template.delayMinutes || 0) * 60000)).toISOString();
@@ -352,7 +353,7 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
       ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})
     };
     const occurrence = {
-      ...template,
+      ...templateData,
       id,
       parentScheduleId: String(template.id),
       eventKey: '',

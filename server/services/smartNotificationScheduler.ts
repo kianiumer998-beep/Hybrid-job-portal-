@@ -20,26 +20,38 @@ function isCandidate(user: any): boolean {
   return Boolean(user?.id) && !['admin', 'super admin', 'job moderator', 'scraper manager', 'payment manager', 'finance manager', 'seo manager', 'advertisement manager'].includes(role);
 }
 
+function hasContent(value: any): boolean {
+  if (Array.isArray(value)) return value.some((item) => hasContent(item));
+  if (value && typeof value === 'object') return Object.values(value).some((item) => hasContent(item));
+  return Boolean(String(value ?? '').trim());
+}
+
 function profileComplete(user: any): boolean {
-  if (user?.profileCompleted === true || user?.profileCompletionStatus === 'complete') return true;
-  const hasName = Boolean(String(user?.name || '').trim());
-  const hasPhone = Boolean(String(user?.phone || user?.phoneNumber || '').trim());
-  const hasLocation = Boolean(String(user?.city || user?.location || user?.province || '').trim());
-  const hasProfession = Boolean(String(user?.profession || user?.jobTitle || user?.desiredJobTitle || '').trim());
+  if (user?.profileCompleted === true || String(user?.profileCompletionStatus || '').toLowerCase() === 'complete') return true;
+  const hasName = hasContent(user?.name);
+  const hasPhone = hasContent(user?.phone || user?.phoneNumber);
+  const hasLocation = hasContent(user?.city || user?.location || user?.province);
+  const hasProfession = hasContent(user?.profession || user?.jobTitle || user?.desiredJobTitle || user?.headline || user?.title);
   return hasName && hasPhone && hasLocation && hasProfession;
 }
 
 function cvComplete(user: any): boolean {
-  if (user?.cvCompleted === true || user?.resumeCompleted === true || user?.cvCompletionStatus === 'complete') return true;
-  const cv = user?.cvData || user?.resumeData || user?.cv || user?.resume;
-  if (!cv || typeof cv !== 'object') return false;
-  const education = cv.education || user?.education;
-  const experience = cv.experience || user?.experience;
-  const skills = cv.skills || user?.skills;
-  const hasEducation = Array.isArray(education) ? education.length > 0 : Boolean(String(education || '').trim());
-  const hasExperience = Array.isArray(experience) ? experience.length > 0 : Boolean(String(experience || '').trim());
-  const hasSkills = Array.isArray(skills) ? skills.length > 0 : Boolean(String(skills || '').trim());
-  return hasEducation && hasExperience && hasSkills;
+  if (user?.cvCompleted === true || user?.resumeCompleted === true || String(user?.cvCompletionStatus || '').toLowerCase() === 'complete') return true;
+  const documents = Array.isArray(user?.cvDocuments) ? user.cvDocuments : [];
+  const cv = user?.cvData || user?.resumeData || user?.cv || user?.resume || documents.find((item: any) => item?.data)?.data;
+  const education = cv?.education || user?.education;
+  const experience = cv?.experience || user?.experience;
+  const rawSkills = cv?.skills || user?.skills;
+  const skills = rawSkills && typeof rawSkills === 'object' && !Array.isArray(rawSkills)
+    ? Object.values(rawSkills).flat()
+    : rawSkills;
+  const hasEducation = hasContent(education);
+  const hasExperience = hasContent(experience);
+  const hasSkills = hasContent(skills);
+  const personalInfo = cv?.personalInfo || {};
+  const hasCvIdentity = hasContent(personalInfo.fullName || user?.name) &&
+    hasContent(personalInfo.email || user?.email);
+  return hasEducation && hasExperience && hasSkills && (hasCvIdentity || hasContent(user?.cvUrl) || hasContent(user?.resumeUrl));
 }
 
 async function ensureIndexes() {

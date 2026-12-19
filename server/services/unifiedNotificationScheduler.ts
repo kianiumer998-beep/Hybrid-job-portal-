@@ -312,7 +312,8 @@ async function dispatch(row: any) {
       try {
         deliveryClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
         if (!deliveryClaim) { deduplicated++; continue; }
-        const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
+        const deliveryUser = channel === 'whatsapp' ? { ...user, phone: user.whatsappNumber || user.phone || user.phoneNumber } : user;
+        const result = await deliverChannelMessageWithDetails(deliveryUser, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
         if (result.ok || result.queued) {
           await finishScheduledDelivery(idempotencyKey, result.queued ? 'queued' : 'sent', {
             provider: result.provider, providerMessageId: result.messageId || null,

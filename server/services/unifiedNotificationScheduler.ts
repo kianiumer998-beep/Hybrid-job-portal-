@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { randomUUID } from 'crypto';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
-import { UserRepository, NotificationRepository } from '../db/repositories';
+import { UserRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
 
@@ -224,6 +224,10 @@ async function dispatch(row: any) {
         }
         continue;
       }
+      const channelEnabled = channel === 'email' ? flags.enableEmailAlerts === true
+        : channel === 'sms' ? flags.enableSmsAlerts === true
+        : flags.enableWhatsAppAlerts === true;
+      if (!channelEnabled) { skipped++; stats.skipped++; continue; }
       const consent = channel === 'email' ? hasEmailBroadcastConsent(user)
         : channel === 'sms' ? hasSmsBroadcastConsent(user) : hasWhatsAppBroadcastConsent(user);
       const contact = channel === 'email' ? user.email

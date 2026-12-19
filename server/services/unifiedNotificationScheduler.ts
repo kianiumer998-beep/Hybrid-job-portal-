@@ -289,7 +289,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     : action === 'cancel' ? 'cancelled'
     : action === 'run' ? 'scheduled' : row.status;
   const forceRun = action === 'run';
-  const resumeCompleted = action === 'resume' && !row.nextRunAt;
+  const resumeCompleted = action === 'resume' && ['completed', 'failed', 'attention_required'].includes(String(row.status)) && !row.nextRunAt;
   const retryFailedOccurrence = (forceRun || action === 'resume') && row.status === 'failed' && Boolean(row.lastResult?.occurrence);
   await schedules.updateOne({ id } as any, {
     $set: {

@@ -315,12 +315,18 @@ async function claimScheduledDelivery(key: string, row: any, user: any, channel:
   }, { returnDocument: 'after' });
   return raw && 'value' in (raw as any) ? (raw as any).value : raw;
 }
-async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 'failed' | 'unknown', details: Record<string, any> = {}) {
+async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 'failed' | 'unknown' | 'skipped', details: Record<string, any> = {}) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
   await coll.updateOne({ idempotencyKey: key, status: 'processing' }, {
     $set: { status, ...details, updatedAt: new Date().toISOString() },
     $unset: { leaseUntil: '' }
   });
+}
+async function recordSkippedScheduledDelivery(key: string, row: any, user: any, channel: SmartScheduleChannel, reason: string): Promise<boolean> {
+  const claim = await claimScheduledDelivery(key, row, user, channel);
+  if (!claim) return false;
+  await finishScheduledDelivery(key, 'skipped', { reason: clean(reason, 220), outcome: 'not_sent' });
+  return true;
 }
 async function dispatch(row: any) {
   const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
@@ -359,14 +365,22 @@ async function dispatch(row: any) {
       const channelEnabled = channel === 'email' ? flags.enableEmailAlerts === true
         : channel === 'sms' ? flags.enableSmsAlerts === true
         : flags.enableWhatsAppAlerts === true;
-      if (!channelEnabled) { skipped++; stats.skipped++; continue; }
       const consent = channel === 'email' ? hasEmailBroadcastConsent(user)
         : channel === 'sms' ? hasSmsBroadcastConsent(user) : hasWhatsAppBroadcastConsent(user);
       const contact = channel === 'email' ? user.email
         : channel === 'sms' ? (user.phone || user.phoneNumber)
         : (user.whatsappNumber || user.phone || user.phoneNumber);
       const explicitAdminOverride = row.audience?.recipientPolicy === 'all_selected' && Array.isArray(row.audience?.userIds) && row.audience.userIds.includes(String(user.id));
-      if ((!consent && !explicitAdminOverride) || !contact) { skipped++; stats.skipped++; continue; }
+      const skipReason = !channelEnabled ? 'Global channel is disabled in Feature Flags.'
+        : !contact ? 'Recipient contact detail is missing.'
+        : !consent && !explicitAdminOverride ? 'Recipient channel consent is disabled.' : '';
+      if (skipReason) {
+        try {
+          if (await recordSkippedScheduledDelivery(idempotencyKey, row, user, channel, skipReason)) { skipped++; stats.skipped++; }
+          else deduplicated++;
+        } catch (error: any) { failed++; stats.failed++; }
+        continue;
+      }
       let deliveryClaim: any = null;
       try {
         deliveryClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
@@ -501,17 +515,18 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           if (item.status === 'sent') { stats.sent++; ledgerSent++; }
           else if (item.status === 'queued') { stats.queued++; ledgerQueued++; }
           else if (item.status === 'failed') { stats.failed++; ledgerFailed++; }
+          else if (item.status === 'skipped') { stats.skipped++; }
           else if (item.status === 'processing' || item.status === 'unknown') { stats.pending++; ledgerPending++; }
         }
         for (const [channel, value] of Object.entries(result.channels || {})) {
           const stats = combinedChannels[channel] || (combinedChannels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0, pending: 0 });
-          stats.skipped = Number(previous?.channels?.[channel]?.skipped || 0) + value.skipped;
+          stats.skipped = Number(stats.skipped || 0);
         }
         const combined = {
           sent: ledgerSent,
           queued: ledgerQueued,
           pending: ledgerPending,
-          skipped: Number(previous?.skipped || 0) + result.skipped,
+          skipped: Object.values(combinedChannels).reduce((sum, value) => sum + Number(value.skipped || 0), 0),
           failed: ledgerFailed,
           deduplicated: Number(previous?.deduplicated || 0) + result.deduplicated,
           channels: combinedChannels,

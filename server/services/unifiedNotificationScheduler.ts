@@ -196,7 +196,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
 async function dispatch(row: any) {
-  const users = await UserRepository.getAllAsync();
+  const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
   const matchedUsers = (users || []).filter(user => user?.id && matchesSmartScheduleAudience(user, row.audience || {}));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));

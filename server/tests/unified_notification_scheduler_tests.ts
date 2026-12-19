@@ -79,4 +79,15 @@ assert.throws(() => normalizeSmartScheduleInput({
   ...base, endAt: '2027-01-30T00:00:00.000Z'
 }), /endAt must be later/);
 
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, audience: { recipientPolicy: 'all_selected', userIds: [] }
+}), /at least one explicitly selected user ID/);
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, audience: { minWalletBalance: 500, maxWalletBalance: 100 }
+}), /cannot exceed maximum/);
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, scheduledAt: '2027-01-31T04:00:00.000Z', delayMinutes: 120,
+  endAt: '2027-01-31T05:00:00.000Z'
+}), /including its delay/);
+
 console.log('Unified notification scheduler policy tests passed.');

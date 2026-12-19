@@ -614,7 +614,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[9px] text-slate-400">Turn SMS, WhatsApp and Email reminders ON/OFF independently. Save also stores the channel switches; package prices and quotas are unchanged.</span>
-            <button type="button" disabled={!canManagePricing || expiryGatewaySaving} onClick={saveExpiryGatewayProviders} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryGatewaySaving ? 'Saving…' : 'Save Gateways'}</button>
+            <button type="button" disabled={!canManagePricing || expiryGatewaySaving} onClick={saveExpiryGatewayProviders} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryGatewaySaving ? 'Saving…' : 'Save Channels & Gateways'}</button>
           </div>
           {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}
         </section>

@@ -20,12 +20,26 @@ import {
   sendTransactionalTest,
   TRANSACTIONAL_EVENT_DEFINITIONS
 } from '../services/transactionalMessageService';
+import { getSmartNotificationSettings, saveSmartNotificationSettings } from '../services/smartNotificationScheduler';
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
 } from '../services/communicationDeliveryService';
 
 export const broadcastRouter = express.Router();
+
+/** Admin-managed timing controls for automatic profile and CV reminders. */
+broadcastRouter.get('/smart-notification-settings', requireAdminPermission('settings.manage'), async (_req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { return res.json({ success: true, settings: await getSmartNotificationSettings() }); }
+  catch (error: any) { return res.status(500).json({ success: false, message: error?.message || 'Could not load reminder settings.' }); }
+});
+
+broadcastRouter.put('/smart-notification-settings', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try { const settings = await saveSmartNotificationSettings(req.body || {}); return res.json({ success: true, settings, message: 'Smart reminder timing saved.' }); }
+  catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not save reminder settings.' }); }
+});
 
 /** Admin visibility and controlled retry for durable profile/CV reminder events. */
 broadcastRouter.get('/smart-notification-events', requireAdminPermission('settings.manage'), async (_req, res) => {

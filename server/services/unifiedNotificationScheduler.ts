@@ -688,7 +688,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
       if (row.endAt && Date.parse(nowIso) > Date.parse(row.endAt)) {
-        const hasUnresolvedDelivery = Number(row.lastResult?.failed || 0) > 0 || Number(row.lastResult?.pending || 0) > 0;
+        const hasUnresolvedDelivery = Number(row.lastResult?.failed || 0) > 0 || Number(row.lastResult?.pending || 0) > 0 || row.lastResult?.hasMore === true || Number(row.batchOffset || 0) > 0;
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
             status: hasUnresolvedDelivery ? 'failed' : 'completed',
@@ -708,7 +708,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const cutoffExpired = Boolean(row.endAt && Date.parse(allowedAt) > Date.parse(row.endAt));
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
-            status: cutoffExpired ? (Number(row.lastResult?.failed || 0) > 0 ? 'failed' : 'completed') : 'scheduled',
+            status: cutoffExpired ? (Number(row.lastResult?.failed || 0) > 0 ? 'failed' : row.lastResult?.hasMore === true || Number(row.batchOffset || 0) > 0 ? 'attention_required' : 'completed') : 'scheduled',
             nextRunAt: cutoffExpired ? null : allowedAt,
             ...(cutoffExpired ? { lastResult: { ...(row.lastResult || {}), cutoffExpired: true, note: 'Send window falls after schedule end date.' } } : {}),
             updatedAt: nowIso

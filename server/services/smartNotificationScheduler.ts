@@ -172,7 +172,7 @@ async function dispatchReminder(event: any) {
     }, $unset: { leaseUntil: '' } }
   );
   if (!failed) {
-    try { await triggerUnifiedEvent(isCv ? 'account.cv.incomplete' : 'account.profile.incomplete'); }
+    try { await triggerUnifiedEvent(isCv ? 'account.cv.incomplete' : 'account.profile.incomplete', { userId: String(user.id) }); }
     catch (error: any) { console.warn('[Unified Notification Scheduler] Profile/CV event trigger failed:', error?.message || error); }
   }
 }

@@ -447,7 +447,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     };
     const providerOverrides: Partial<Record<'email' | 'whatsapp' | 'sms', string>> = {};
     for (const key of ['email', 'whatsapp', 'sms'] as const) {
-      if (requestedProviders[key] !== undefined && requestedProviders[key] !== 'configured') {
+      if (requestedProviders[key] !== undefined && !['configured', 'system'].includes(String(requestedProviders[key]))) {
         const provider = String(requestedProviders[key]);
         if (!allowedProviders[key].includes(provider)) {
           return res.status(400).json({ success: false, message: 'Unsupported ' + key.toUpperCase() + ' provider selection.' });

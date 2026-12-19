@@ -19,6 +19,7 @@ import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { resolveSubscriptionPackage } from '../services/subscriptionEntitlements';
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
 import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
+import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 
 export const transactionRouter = Router();
 
@@ -1891,6 +1892,18 @@ transactionRouter.post('/', async (req, res) => {
           newTx.balanceBefore = effectiveBalanceBefore;
           newTx.balanceAfter = effectiveBalanceAfter;
           finalStatus = 'Success';
+          if (effectiveType === 'Subscription') {
+            try {
+              const renewedUser = await UserRepository.getByIdAsync(effectiveUserId);
+              await triggerUnifiedEvent('subscription.renewed', {
+                userId: String(effectiveUserId),
+                expiryDate: String(renewedUser?.subscriptionExpiresAt || '').slice(0, 10),
+                eventId: String(newTx.id)
+              });
+            } catch (eventError: any) {
+              console.warn('[Unified Notification Scheduler] Wallet subscription event failed:', eventError?.message || eventError);
+            }
+          }
         } catch (walletProcessingErr: any) {
           const failureReason = walletProcessingErr?.message || 'Wallet Balance processing failed.';
           let escrowReleaseConfirmed = false;

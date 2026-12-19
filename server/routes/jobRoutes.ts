@@ -55,8 +55,8 @@ const activeEscrowJobCreationLocks = new Set<string>();
 async function triggerUnifiedJobEvents(job: any): Promise<void> {
   const events = ['job.approved'];
   const tier = String(job?.priorityTier || '').toLowerCase();
-  if (job?.featured === true || tier.includes('featured')) events.push('job.priority.featured');
-  if (job?.urgent === true || tier === 'urgent') events.push('job.priority.urgent');
+  if (job?.featured === true || job?.isFeatured === true || tier.includes('featured')) events.push('job.priority.featured');
+  if (job?.urgent === true || job?.isUrgent === true || tier.includes('urgent')) events.push('job.priority.urgent');
   if (job?.vipBundle === true || tier.includes('vip')) events.push('job.priority.vip');
   if (job?.pinned === true || job?.isPinnedTop === true || tier.includes('pinned')) events.push('job.priority.pinned');
   const eventContext = { jobId: String(job?.id || ''), jobTitle: String(job?.title || ''), jobCompany: String(job?.company || ''), jobLocation: String(job?.city || job?.province || ''), featureId: String(job?.priorityTier || '') };

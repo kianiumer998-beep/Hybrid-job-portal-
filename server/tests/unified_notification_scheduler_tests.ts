@@ -75,6 +75,12 @@ assert.equal(
   '2027-01-31T04:30:00.000Z'
 );
 assert.equal(nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'once', 1440, 'Asia/Karachi'), null);
+const dateSeries = ['2027-02-01T04:00:00.000Z', '2027-02-15T04:00:00.000Z'];
+const specificSchedule = normalizeSmartScheduleInput({ ...base, frequency: 'specific_dates', scheduledAt: undefined, specificDates: dateSeries });
+assert.equal(specificSchedule.scheduledAt, dateSeries[0]);
+assert.equal(nextSmartScheduleDate(dateSeries[0], 'specific_dates', 1440, 'Asia/Karachi', undefined, false, dateSeries), dateSeries[1]);
+assert.equal(nextSmartScheduleDate(dateSeries[1], 'specific_dates', 1440, 'Asia/Karachi', undefined, false, dateSeries), null);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, frequency: 'specific_dates', eventKey: 'job.saved', specificDates: dateSeries }), /cannot use specific dates/);
 const specificDateSchedule = normalizeSmartScheduleInput({
   ...base,
   frequency: 'specific_dates',

@@ -56,6 +56,12 @@ const monthlyParts = localParts(monthly!, 'Asia/Karachi');
 assert.equal(monthlyParts.month, '02');
 assert.equal(monthlyParts.day, '28', 'monthly recurrence clamps to the final day of shorter months');
 assert.equal(monthlyParts.hour, '09', 'local wall-clock time is preserved');
+const monthlyMarch = nextSmartScheduleDate(monthly!, 'monthly', 1440, 'Asia/Karachi', 31, true);
+assert.equal(localParts(monthlyMarch!, 'Asia/Karachi').month, '03');
+assert.equal(localParts(monthlyMarch!, 'Asia/Karachi').day, '31', 'end-of-month anchor remains end-of-month after February');
+const anchored30February = nextSmartScheduleDate('2027-01-30T04:00:00.000Z', 'monthly', 1440, 'Asia/Karachi', 30, false);
+const anchored30March = nextSmartScheduleDate(anchored30February!, 'monthly', 1440, 'Asia/Karachi', 30, false);
+assert.equal(localParts(anchored30March!, 'Asia/Karachi').day, '30', 'day-30 anchor is restored after February');
 
 assert.equal(
   nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'custom', 30, 'Asia/Karachi'),

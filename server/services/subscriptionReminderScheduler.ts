@@ -25,6 +25,7 @@ async function sendAdminReminder(user: any, channel: 'email' | 'whatsapp' | 'sms
 }
 
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
+import { triggerUnifiedEvent } from './unifiedNotificationScheduler';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
 import { getRemainingSubscriptionPercent, normalizePercentThresholds } from './subscriptionExpiryReminderPolicy';
@@ -1063,6 +1064,17 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
 
     // Ad Placement pre-expiry reminders
     const adPlacementNotified = isAdsMonitored ? await processAdPlacementReminders(pricing, users || [], channelFlags, now) : 0;
+
+    const unifiedEvents: string[] = [];
+    if (notified > 0) unifiedEvents.push('subscription.expiry.reminder', 'subscription.usage.threshold');
+    if (autoRenewed > 0) unifiedEvents.push('subscription.renewed');
+    if (earlyAccessNotified > 0) unifiedEvents.push('early_access.reminder');
+    if (jobTierNotified > 0) unifiedEvents.push('job.priority.expiry.reminder');
+    if (adPlacementNotified > 0) unifiedEvents.push('campaign.expiry.reminder');
+    await Promise.all(unifiedEvents.map(async eventKey => {
+      try { await triggerUnifiedEvent(eventKey); }
+      catch (error: any) { console.warn('[Unified Notification Scheduler] Subscription event trigger failed:', eventKey, error?.message || error); }
+    }));
 
     return {
       scanned: (users || []).length,

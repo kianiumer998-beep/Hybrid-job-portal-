@@ -139,19 +139,27 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
 }
 
 
-function nextRecurringAt(current: string, recurrence?: string, intervalMinutes?: number): string | null {
+function nextRecurringAt(current: string, recurrence: string | undefined, intervalMinutes: number | undefined, now = new Date()): string | null {
   const next = new Date(current);
   if (!Number.isFinite(next.getTime())) return null;
-  if (recurrence === 'daily') next.setDate(next.getDate() + 1);
-  else if (recurrence === 'weekly') next.setDate(next.getDate() + 7);
-  else if (recurrence === 'monthly') { const day = next.getDate(); next.setDate(1); next.setMonth(next.getMonth() + 1); const last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate(); next.setDate(Math.min(day, last)); }
-  else if (recurrence === 'custom') next.setTime(next.getTime() + Math.max(15, Math.min(525600, Number(intervalMinutes) || 1440)) * 60 * 1000);
-  else return null;
-  return next.toISOString();
+  const advance = () => {
+    if (recurrence === 'daily') next.setUTCDate(next.getUTCDate() + 1);
+    else if (recurrence === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
+    else if (recurrence === 'monthly') {
+      const day = next.getUTCDate(); next.setUTCDate(1); next.setUTCMonth(next.getUTCMonth() + 1);
+      const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate(); next.setUTCDate(Math.min(day, last));
+    } else if (recurrence === 'custom') next.setTime(next.getTime() + Math.max(15, Math.min(525600, Number(intervalMinutes) || 1440)) * 60000);
+    else return false;
+    return true;
+  };
+  if (!['daily', 'weekly', 'monthly', 'custom'].includes(String(recurrence))) return null;
+  let guard = 0;
+  do { if (!advance()) return null; guard++; } while (next.getTime() <= now.getTime() && guard < 10000);
+  return next.getTime() > now.getTime() ? next.toISOString() : null;
 }
 
-async function createNextRecurringCampaign(schedule: any): Promise<boolean> {
-  const nextAt = nextRecurringAt(schedule.scheduledAt, schedule.recurrence, schedule.intervalMinutes);
+async function createNextRecurringCampaign(schedule: any, now = new Date()): Promise<boolean> {
+  const nextAt = nextRecurringAt(schedule.scheduledAt, schedule.recurrence, schedule.intervalMinutes, now);
   if (!nextAt) return false;
   const previous = await BroadcastRepository.getById(schedule.campaignId);
   if (!previous || !['Sent', 'Failed'].includes(String(previous.status))) return false;
@@ -196,7 +204,7 @@ export async function processDueBroadcastSchedules(now = new Date()): Promise<nu
       try {
         const outcome = await dispatchScheduledCampaign(schedule.campaignId);
         if (outcome.complete) {
-          const repeated = await createNextRecurringCampaign(schedule).catch((error: any) => { console.error('[Broadcast Scheduler] Could not create recurring run:', error?.message || error); return false; });
+          const repeated = await createNextRecurringCampaign(schedule, now);
           await BroadcastScheduleRepository.finish(schedule.campaignId, 'Completed', repeated ? `${outcome.note} Next recurring campaign has been scheduled.` : outcome.note);
         } else {
           await BroadcastScheduleRepository.finish(

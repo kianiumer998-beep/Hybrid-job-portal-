@@ -153,7 +153,7 @@ async function createNextRecurringCampaign(schedule: any): Promise<boolean> {
   const nextAt = nextRecurringAt(schedule.scheduledAt, schedule.recurrence, schedule.intervalMinutes);
   if (!nextAt) return false;
   const previous = await BroadcastRepository.getById(schedule.campaignId);
-  if (!previous) return false;
+  if (!previous || !['Sent', 'Failed'].includes(String(previous.status))) return false;
   const next = await BroadcastRepository.createCampaign({
     title: previous.title, channel: previous.channel, targetAudience: previous.targetAudience,
     categoryFilter: previous.categoryFilter, linkedAdId: previous.linkedAdId,

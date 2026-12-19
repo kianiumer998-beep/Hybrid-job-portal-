@@ -123,7 +123,7 @@ function zonedLocalToUtc(parts: {year:number;month:number;day:number;hour:number
   }
   return new Date(guess);
 }
-export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT): string | null {
+export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT, anchorDay?: number, anchorLastDay = false): string | null {
   if (frequency === 'once') return null;
   const source = new Date(current);
   if (frequency === 'custom') return new Date(source.getTime() + interval * 60000).toISOString();
@@ -132,7 +132,7 @@ export function nextSmartScheduleDate(current: string, frequency: string, interv
   if (frequency === 'daily') calendarDay.setUTCDate(calendarDay.getUTCDate() + 1);
   else if (frequency === 'weekly') calendarDay.setUTCDate(calendarDay.getUTCDate() + 7);
   else if (frequency === 'monthly') {
-    const wantedDay = local.day;
+    const wantedDay = anchorLastDay ? 31 : Math.max(1, Math.min(31, Number(anchorDay) || local.day));
     calendarDay.setUTCDate(1);
     calendarDay.setUTCMonth(calendarDay.getUTCMonth() + 1);
     calendarDay.setUTCDate(Math.min(wantedDay, new Date(Date.UTC(calendarDay.getUTCFullYear(), calendarDay.getUTCMonth() + 1, 0)).getUTCDate()));
@@ -171,6 +171,8 @@ export async function createUnifiedSchedule(input: SmartScheduleInput, actor = '
     id, ...data,
     status: !data.enabled ? 'paused' : data.eventKey ? 'waiting_event' : 'scheduled',
     nextRunAt: data.eventKey ? null : new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString(),
+    recurrenceAnchorDay: zonedParts(new Date(data.scheduledAt), data.timezone).day,
+    recurrenceAnchorLastDay: zonedParts(new Date(data.scheduledAt), data.timezone).day === new Date(Date.UTC(zonedParts(new Date(data.scheduledAt), data.timezone).year, zonedParts(new Date(data.scheduledAt), data.timezone).month, 0)).getUTCDate(),
     runCount: 0, batchOffset: 0, retryCount: 0, activeOccurrenceAt: null, createdAt: now, updatedAt: now, createdBy: clean(actor, 160),
     lastRunAt: null, lastResult: null
   };
@@ -203,7 +205,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   await schedules.updateOne({ id } as any, {
     $set: {
       ...data, nextRunAt, status,
-      ...(shouldRequeue ? { batchOffset: 0, retryCount: 0, activeOccurrenceAt: null } : {}),
+      ...(shouldRequeue ? { batchOffset: 0, retryCount: 0, activeOccurrenceAt: null, recurrenceAnchorDay: zonedParts(new Date(data.scheduledAt), data.timezone).day, recurrenceAnchorLastDay: zonedParts(new Date(data.scheduledAt), data.timezone).day === new Date(Date.UTC(zonedParts(new Date(data.scheduledAt), data.timezone).year, zonedParts(new Date(data.scheduledAt), data.timezone).month, 0)).getUTCDate() } : {}),
       updatedAt: new Date().toISOString()
     }
   });
@@ -446,7 +448,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           totalMatched: result.totalMatched,
           hasMore: result.hasMore
         };
-        const next = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
+        const next = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT, row.recurrenceAnchorDay, row.recurrenceAnchorLastDay === true);
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;

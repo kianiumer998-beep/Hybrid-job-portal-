@@ -75,6 +75,18 @@ assert.equal(
   '2027-01-31T04:30:00.000Z'
 );
 assert.equal(nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'once', 1440, 'Asia/Karachi'), null);
+const specificDateSchedule = normalizeSmartScheduleInput({
+  ...base,
+  frequency: 'specific_dates',
+  scheduledAt: '2027-01-31T04:00:00.000Z',
+  specificDates: ['2027-02-15T04:00:00.000Z', '2027-02-01T04:00:00.000Z', '2027-02-15T04:00:00.000Z']
+});
+assert.deepEqual(specificDateSchedule.specificDates, ['2027-02-01T04:00:00.000Z', '2027-02-15T04:00:00.000Z']);
+assert.equal(specificDateSchedule.scheduledAt, '2027-02-01T04:00:00.000Z', 'first selected date anchors the schedule');
+assert.equal(nextSmartScheduleDate('2027-02-01T04:00:00.000Z', 'specific_dates', 1440, 'Asia/Karachi', undefined, false, specificDateSchedule.specificDates), '2027-02-15T04:00:00.000Z');
+assert.equal(nextSmartScheduleDate('2027-02-15T04:00:00.000Z', 'specific_dates', 1440, 'Asia/Karachi', undefined, false, specificDateSchedule.specificDates), null);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, frequency: 'specific_dates', specificDates: [] }), /At least one specific date\/time is required/);
+
 
 assert.throws(() => normalizeSmartScheduleInput({ ...base, timezone: 'Not/A_Timezone' }), /valid IANA timezone/);
 const eventTemplate = normalizeSmartScheduleInput({ ...base, scheduledAt: undefined, eventKey: 'account.registered' });

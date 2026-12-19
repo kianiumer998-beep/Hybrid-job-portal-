@@ -48,7 +48,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   }
   const sendWindowStart = clean(input.sendWindowStart, 5);
   const sendWindowEnd = clean(input.sendWindowEnd, 5);
-  if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowStart) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowEnd)))) {
+  if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowStart) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendWindowEnd) || sendWindowStart === sendWindowEnd)) {
     throw new Error('Send window requires both start and end times in HH:mm format.');
   }
   const conditionNumber = (value: unknown, label: string, max?: number, integer = false): number | null => {

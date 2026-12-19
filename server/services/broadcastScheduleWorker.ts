@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { createHash } from 'crypto';
 import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
@@ -154,13 +155,26 @@ async function createNextRecurringCampaign(schedule: any): Promise<boolean> {
   if (!nextAt) return false;
   const previous = await BroadcastRepository.getById(schedule.campaignId);
   if (!previous || !['Sent', 'Failed'].includes(String(previous.status))) return false;
-  const next = await BroadcastRepository.createCampaign({
-    title: previous.title, channel: previous.channel, targetAudience: previous.targetAudience,
-    categoryFilter: previous.categoryFilter, linkedAdId: previous.linkedAdId,
-    subject: previous.subject, messageBody: previous.messageBody,
-    providers: previous.providers, selectedChannels: previous.selectedChannels,
-    recipientsCount: previous.recipientsCount
-  });
+  // Reserve a deterministic ID before inserting. If a worker crashes after the insert,
+  // the next lease retry reuses the same ID instead of creating a duplicate campaign.
+  const reservation = 'camp-repeat-' + createHash('sha256').update(String(schedule.campaignId) + '|' + nextAt).digest('hex').slice(0, 40);
+  const nextId = await BroadcastScheduleRepository.reserveNextRecurringCampaignId(schedule.campaignId, reservation);
+  let next = await BroadcastRepository.getById(nextId);
+  if (!next) {
+    try {
+      next = await BroadcastRepository.createCampaign({
+        title: previous.title, channel: previous.channel, targetAudience: previous.targetAudience,
+        categoryFilter: previous.categoryFilter, linkedAdId: previous.linkedAdId,
+        subject: previous.subject, messageBody: previous.messageBody,
+        providers: previous.providers, selectedChannels: previous.selectedChannels,
+        recipientsCount: previous.recipientsCount
+      }, undefined, nextId);
+    } catch (error: any) {
+      // Concurrent retry may have inserted the same deterministic ID first.
+      next = await BroadcastRepository.getById(nextId);
+      if (!next) throw error;
+    }
+  }
   await BroadcastScheduleRepository.schedule(next.id, nextAt, schedule.timezone || 'Asia/Karachi', {
     purpose: schedule.purpose || 'campaign', mode: 'recurring', recurrence: schedule.recurrence,
     intervalMinutes: schedule.intervalMinutes, eventDelayMinutes: schedule.eventDelayMinutes

@@ -421,6 +421,11 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const forceRun = action === 'run';
   const resumeCompleted = action === 'resume' && ['completed', 'failed', 'attention_required'].includes(String(row.status)) && !row.nextRunAt;
   const retryFailedOccurrence = (forceRun || action === 'resume') && ['failed', 'attention_required'].includes(String(row.status)) && Boolean(row.lastResult?.occurrence);
+  if (retryFailedOccurrence && !row.eventKey) {
+    await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({
+      scheduleId: id, occurrence: row.lastResult.occurrence, status: 'failed'
+    }, { $set: { attempts: 0, updatedAt: now, error: 'Administrator resumed failed occurrence.' } });
+  }
   await schedules.updateOne({ id } as any, {
     $set: {
       status,

@@ -311,25 +311,37 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
     scheduledAt: input.scheduledAt || old.scheduledAt,
     channels: input.channels || old.channels
   } as SmartScheduleInput);
-  if (old.status === 'processing') throw new Error('This schedule is currently processing. Pause or edit it after the active batch finishes.');
-  if (old.activeOccurrenceAt && Number(old.batchOffset || 0) > 0) throw new Error('A multi-batch occurrence has already started. Wait for the current occurrence to finish, or duplicate the schedule to change its audience or content safely.');
-  if (old.activeOccurrenceAt) throw new Error('This occurrence has already started. Let its batches finish, or cancel and duplicate the schedule before changing its content or audience.');
+  if (old.status === 'processing') throw new Error('This schedule is currently processing. Edit it after the active batch finishes.');
   const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
   const waitingForEvent = Boolean(data.eventKey) &&
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);
   const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
+  const unchangedExceptEndDate = data.title === old.title && data.subject === old.subject && data.category === old.category &&
+    data.message === old.message && JSON.stringify(data.channels) === JSON.stringify(old.channels) &&
+    JSON.stringify(data.audience) === JSON.stringify(old.audience) && data.timezone === old.timezone &&
+    data.frequency === old.frequency && data.intervalMinutes === old.intervalMinutes && data.batchSize === old.batchSize &&
+    data.enabled === old.enabled && data.eventKey === old.eventKey && data.delayMinutes === old.delayMinutes &&
+    data.sendWindowStart === old.sendWindowStart && data.sendWindowEnd === old.sendWindowEnd &&
+    JSON.stringify(data.conditions) === JSON.stringify(old.conditions) && !scheduleTimeChanged;
+  const shouldContinueCutoff = Boolean(old.lastResult?.cutoffExpired) && Number(old.lastResult?.pending || 0) === 0 &&
+    Boolean(old.activeOccurrenceAt) && unchangedExceptEndDate && Boolean(data.endAt) &&
+    Date.parse(data.endAt) > Date.now() && (!old.endAt || Date.parse(data.endAt) > Date.parse(old.endAt));
+  if (old.activeOccurrenceAt && !shouldContinueCutoff) {
+    throw new Error('This occurrence has already started. Let its batches finish, or cancel and duplicate the schedule before changing its content or audience.');
+  }
   if (scheduleTimeChanged && (Number(old.lastResult?.pending || 0) > 0 || ['failed', 'attention_required'].includes(String(old.status)) &&
       (Number(old.lastResult?.sent || 0) > 0 || Number(old.lastResult?.queued || 0) > 0))) {
     throw new Error('This schedule has partial or uncertain deliveries. Duplicate it for a new run instead of replaying the same recipients.');
   }
-  const shouldRequeue = scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
-    (['completed', 'failed', 'attention_required', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged);
+  const shouldRequeue = !shouldContinueCutoff && (scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
+    (['completed', 'failed', 'attention_required', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged));
   const nextRunAt = waitingForEvent ? null
+    : shouldContinueCutoff ? new Date().toISOString()
     : shouldRequeue ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
     : old.nextRunAt;
   const status = !data.enabled ? 'paused'
     : waitingForEvent ? 'waiting_event'
-    : shouldRequeue || old.status === 'paused' || old.status === 'waiting_event' ? 'scheduled'
+    : shouldContinueCutoff || shouldRequeue || old.status === 'paused' || old.status === 'waiting_event' ? 'scheduled'
     : old.status;
   await schedules.updateOne({ id } as any, {
     $set: {

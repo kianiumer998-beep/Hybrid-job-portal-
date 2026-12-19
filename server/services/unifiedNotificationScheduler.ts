@@ -194,7 +194,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);
   const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
   const shouldRequeue = scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
-    (['completed', 'failed', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged);
+    (['completed', 'failed', 'attention_required', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged);
   const nextRunAt = waitingForEvent ? null
     : shouldRequeue ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
     : old.nextRunAt;
@@ -472,9 +472,10 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;
         const retryExhausted = completedOccurrence && retryCount >= 5 && Number(combined.failed || 0) > 0;
+        const needsAttention = completedOccurrence && Number(combined.pending || 0) > 0;
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
-            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : 'completed',
+            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : needsAttention ? 'attention_required' : 'completed',
             nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString()
               : continueBatch ? new Date(now.getTime() + 60000).toISOString()
               : completedOccurrence && next && withinEnd ? next : null,

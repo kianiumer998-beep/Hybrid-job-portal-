@@ -393,7 +393,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
     for (let index = 0; index < 5; index++) {
       const raw = await schedules.findOneAndUpdate(
         { $and: [{ nextRunAt: { $lte: nowIso } }, { $or: [{ status: 'scheduled' }, { status: 'processing', leaseUntil: { $lte: nowIso } }] }] },
-        { $set: { status: 'processing', leaseUntil: new Date(now.getTime() + 30 * 60000).toISOString(), updatedAt: nowIso } },
+        { $set: { status: 'processing', leaseToken: randomUUID(), leaseUntil: new Date(now.getTime() + 30 * 60000).toISOString(), updatedAt: nowIso } },
         { sort: { nextRunAt: 1 }, returnDocument: 'after' }
       );
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
@@ -401,7 +401,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       try {
         const occurrenceAt = String(row.activeOccurrenceAt || row.nextRunAt);
         if (!row.activeOccurrenceAt) {
-          await schedules.updateOne({ id: row.id, status: 'processing' }, { $set: { activeOccurrenceAt: occurrenceAt } });
+          await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, { $set: { activeOccurrenceAt: occurrenceAt } });
           row.activeOccurrenceAt = occurrenceAt;
         }
         const result = await dispatch(row);
@@ -442,7 +442,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
             runCount: completedOccurrence ? Number(row.runCount || 0) + 1 : Number(row.runCount || 0),
             updatedAt: new Date().toISOString()
           },
-          $unset: { leaseUntil: '', ...(completedOccurrence ? { activeOccurrenceAt: '' } : {}) }
+          $unset: { leaseUntil: '', leaseToken: '', ...(completedOccurrence ? { activeOccurrenceAt: '' } : {}) }
         });
       } catch (error: any) {
         const retryCount = Number(row.retryCount || 0) + 1;
@@ -455,7 +455,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
             lastResult: { error: clean(error?.message || error, 300), ...(exhausted ? { retryExhausted: true } : {}) },
             updatedAt: new Date().toISOString()
           },
-          $unset: { leaseUntil: '' }
+          $unset: { leaseUntil: '', leaseToken: '' }
         });
       }
       processed++;

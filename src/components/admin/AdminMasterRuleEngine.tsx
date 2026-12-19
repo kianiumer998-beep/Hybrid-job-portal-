@@ -228,6 +228,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   useEffect(() => {
     if (!pricing?.subscriptionReminderSettings) return;
     const s = pricing.subscriptionReminderSettings;
+    setExpiryGatewayProviders({ SMS: s.providers?.SMS || 'system', WhatsApp: s.providers?.WhatsApp || 'system', Email: s.providers?.Email || 'system' });
     setEngineEnabled(s.enabled !== false);
     if (s.automationProfile) setAutomationProfile(s.automationProfile);
     if (Array.isArray(s.percentTriggers) && s.percentTriggers.length > 0) {

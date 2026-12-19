@@ -270,7 +270,7 @@ async function dispatch(row: any) {
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
-  let sent = 0, skipped = 0, failed = 0;
+  let sent = 0, skipped = 0, failed = 0, deduplicated = 0;
   const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   for (const user of batchUsers) {
@@ -283,7 +283,7 @@ async function dispatch(row: any) {
         let inAppClaim: any = null;
         try {
           inAppClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
-          if (!inAppClaim) { skipped++; stats.skipped++; continue; }
+          if (!inAppClaim) { deduplicated++; continue; }
           await NotificationRepository.createAsync({
             userId: String(user.id), title: subject, message, type: 'info', channel: 'in-app',
             eventId: idempotencyKey, idempotencyKey,
@@ -311,7 +311,7 @@ async function dispatch(row: any) {
       let deliveryClaim: any = null;
       try {
         deliveryClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
-        if (!deliveryClaim) { skipped++; stats.skipped++; continue; }
+        if (!deliveryClaim) { deduplicated++; continue; }
         const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
         if (result.ok || result.queued) {
           await finishScheduledDelivery(idempotencyKey, result.queued ? 'queued' : 'sent', {
@@ -330,7 +330,7 @@ async function dispatch(row: any) {
     }
   }
   const nextOffset = offset + batchUsers.length;
-  return { sent, skipped, failed, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
+  return { sent, skipped, failed, deduplicated, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
 }
 export async function triggerUnifiedEvent(eventKey: string, context: Record<string, any> = {}) {
   const key = clean(eventKey, 120);
@@ -412,16 +412,28 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const retryCount = Number(row.retryCount || 0);
         const shouldRetry = result.failed > 0 && retryCount < 5;
         const previous = row.lastResult?.occurrence === occurrenceAt ? row.lastResult : null;
-        const combinedChannels: Record<string, any> = { ...(previous?.channels || {}) };
+        const ledgerRows = await (await getMongoDb()).collection(DELIVERY_COLLECTION).find({ scheduleId: row.id }).toArray();
+        const combinedChannels: Record<string, any> = {};
+        let ledgerSent = 0, ledgerQueued = 0, ledgerFailed = 0, ledgerPending = 0;
+        for (const item of ledgerRows) {
+          const channel = String(item.channel || 'unknown');
+          const stats = combinedChannels[channel] || (combinedChannels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0, pending: 0 });
+          if (item.status === 'sent') { stats.sent++; ledgerSent++; }
+          else if (item.status === 'queued') { stats.queued++; ledgerQueued++; }
+          else if (item.status === 'failed') { stats.failed++; ledgerFailed++; }
+          else if (item.status === 'processing' || item.status === 'unknown') { stats.pending++; ledgerPending++; }
+        }
         for (const [channel, value] of Object.entries(result.channels || {})) {
-          const prior = combinedChannels[channel] || { sent: 0, queued: 0, skipped: 0, failed: 0 };
-          combinedChannels[channel] = { sent: prior.sent + value.sent, queued: Number(prior.queued || 0) + Number((value as any).queued || 0), skipped: prior.skipped + value.skipped, failed: prior.failed + value.failed };
+          const stats = combinedChannels[channel] || (combinedChannels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0, pending: 0 });
+          stats.skipped = Number(previous?.channels?.[channel]?.skipped || 0) + value.skipped;
         }
         const combined = {
-          sent: Number(previous?.sent || 0) + result.sent,
-          queued: Number(previous?.queued || 0) + Object.values(result.channels).reduce((sum, value) => sum + Number((value as any).queued || 0), 0),
+          sent: ledgerSent,
+          queued: ledgerQueued,
+          pending: ledgerPending,
           skipped: Number(previous?.skipped || 0) + result.skipped,
-          failed: Number(previous?.failed || 0) + result.failed,
+          failed: ledgerFailed,
+          deduplicated: Number(previous?.deduplicated || 0) + result.deduplicated,
           channels: combinedChannels,
           occurrence: occurrenceAt,
           processed: Number(previous?.processed || 0) + result.processed,
@@ -442,7 +454,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
             batchOffset: shouldRetry ? Number(row.batchOffset || 0) : continueBatch ? result.nextOffset : 0,
             lastRunAt: completedOccurrence ? nowIso : row.lastRunAt || null,
             lastResult: { ...combined, ...(shouldRetry ? { retryScheduled: true } : retryExhausted ? { retryExhausted: true } : {}) },
-            retryCount: shouldRetry ? retryCount + 1 : 0,
+            retryCount: shouldRetry ? retryCount + 1 : retryExhausted ? retryCount : 0,
             runCount: completedOccurrence ? Number(row.runCount || 0) + 1 : Number(row.runCount || 0),
             updatedAt: new Date().toISOString()
           },

@@ -6,7 +6,8 @@ const blank = () => ({ title:'', category:'announcement', subject:'', message:''
 export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:string)=>void }> = ({onNotice}) => {
   const [form,setForm]=useState<any>(blank());
   const [rows,setRows]=useState<any[]>([]);
-  const [busy,setBusy]=useState(false);\n  const [editingId,setEditingId]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [editingId,setEditingId]=useState<string|null>(null);
   const [error,setError]=useState('');
   const load=async()=>{const r=await api.broadcasts.getUnifiedSchedules();if(!r?.success)throw new Error(r?.message||'Schedules could not be loaded.');setRows(Array.isArray(r.schedules)?r.schedules:[]);};
   useEffect(()=>{void load().catch(e=>setError(e?.message||'Load failed.'));},[]);

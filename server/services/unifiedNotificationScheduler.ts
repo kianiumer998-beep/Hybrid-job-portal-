@@ -12,7 +12,7 @@ export interface SmartScheduleInput {
   channels: SmartScheduleChannel[];
   audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number };
   scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
-  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
+  endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;\n  sendWindowStart?: string; sendWindowEnd?: string;\n  conditions?: { minDaysRemaining?: number; maxDaysRemaining?: number; minUsagePercent?: number; maxUsagePercent?: number; featureIds?: string[] };
 }
 const COLLECTION = 'unified_notification_schedules';
 const DELIVERY_COLLECTION = 'unified_notification_deliveries';
@@ -44,7 +44,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt) + delayMinutes * 60000) {
     throw new Error('endAt must be later than the scheduled start including its delay.');
   }
-  const userIds = Array.isArray(input.audience?.userIds)
+  const sendWindowStart = clean(input.sendWindowStart, 5);\n  const sendWindowEnd = clean(input.sendWindowEnd, 5);\n  if (Boolean(sendWindowStart) !== Boolean(sendWindowEnd) || (sendWindowStart && (!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(sendWindowStart) || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(sendWindowEnd)))) {\n    throw new Error('Send window requires both start and end times in HH:mm format.');\n  }\n  const conditions = {\n    minDaysRemaining: input.conditions?.minDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),\n    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),\n    minUsagePercent: input.conditions?.minUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),\n    maxUsagePercent: input.conditions?.maxUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),\n    featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []\n  };\n  if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');\n  if (conditions.minUsagePercent !== null && conditions.maxUsagePercent !== null && conditions.minUsagePercent > conditions.maxUsagePercent) throw new Error('Minimum usage percent cannot exceed maximum.');\n  const userIds = Array.isArray(input.audience?.userIds)
     ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000)
     : [];
   const recipientPolicy = input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const;
@@ -146,6 +146,42 @@ function zonedLocalToUtc(parts: {year:number;month:number;day:number;hour:number
     guess += delta;
   }
   return new Date(guess);
+}
+export function matchesSmartScheduleEventConditions(conditions: any = {}, context: any = {}): boolean {
+  const checks: Array<[string, string, 'min' | 'max']> = [
+    ['minDaysRemaining', 'daysRemaining', 'min'], ['maxDaysRemaining', 'daysRemaining', 'max'],
+    ['minUsagePercent', 'usagePercent', 'min'], ['maxUsagePercent', 'usagePercent', 'max']
+  ];
+  for (const [conditionKey, contextKey, direction] of checks) {
+    const bound = conditions?.[conditionKey];
+    if (bound === null || bound === undefined || bound === '') continue;
+    const actual = Number(context?.[contextKey]);
+    if (!Number.isFinite(actual)) return false;
+    if (direction === 'min' && actual < Number(bound)) return false;
+    if (direction === 'max' && actual > Number(bound)) return false;
+  }
+  const featureIds = Array.isArray(conditions?.featureIds) ? conditions.featureIds : [];
+  if (featureIds.length && !featureIds.includes(String(context?.featureId || ''))) return false;
+  return true;
+}
+export function nextSmartScheduleWindowDate(value: string, timezone: string, start?: string, end?: string): string {
+  if (!start || !end) return new Date(value).toISOString();
+  const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
+  const endMinutes = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
+  const local = zonedParts(new Date(value), timezone);
+  const currentMinutes = local.hour * 60 + local.minute;
+  const overnight = startMinutes > endMinutes;
+  const inside = overnight ? currentMinutes >= startMinutes || currentMinutes <= endMinutes
+    : currentMinutes >= startMinutes && currentMinutes <= endMinutes;
+  if (inside) return new Date(value).toISOString();
+  let day = local.day;
+  let month = local.month;
+  let year = local.year;
+  if (currentMinutes > endMinutes || overnight && currentMinutes < startMinutes) {
+    const next = new Date(Date.UTC(year, month - 1, day + 1));
+    year = next.getUTCFullYear(); month = next.getUTCMonth() + 1; day = next.getUTCDate();
+  }
+  return zonedLocalToUtc({ year, month, day, hour: Math.floor(startMinutes / 60), minute: startMinutes % 60, second: 0 }, timezone).toISOString();
 }
 export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT, anchorDay?: number, anchorLastDay = false): string | null {
   if (frequency === 'once') return null;

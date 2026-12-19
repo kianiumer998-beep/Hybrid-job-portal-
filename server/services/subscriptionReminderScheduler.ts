@@ -267,7 +267,7 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
     } catch (deliveryError: any) {
       console.warn('[Subscription Lifecycle] Renewal message delivery failed:', deliveryError?.message || deliveryError);
     }
-    try { await triggerUnifiedEvent('subscription.renewed', { userId: String(user.id), expiryDate: renewedExpiry.slice(0, 10), featureId: String(pkg.id) }); }
+    try { await triggerUnifiedEvent('subscription.renewed', { userId: String(user.id), expiryDate: renewedExpiry.slice(0, 10), featureId: String(pkg.id), eventId: String(user.id) + ':renewed:' + renewedExpiry }); }
     catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription renewal event failed:', eventError?.message || eventError); }
     renewed += 1;
   }

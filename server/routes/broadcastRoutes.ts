@@ -33,7 +33,7 @@ export const broadcastRouter = express.Router();
 /** Unified Smart Notification Scheduler: durable admin-managed schedules. */
 
 broadcastRouter.post('/unified-schedules/trigger/:eventKey', requireAdminPermission('settings.manage'), async (req,res) => {
-  try { const result=await triggerUnifiedEvent(String(req.params.eventKey)); return res.json({success:true,...result}); }
+  try { const result=await triggerUnifiedEvent(String(req.params.eventKey), req.body?.context || {}); return res.json({success:true,...result}); }
   catch(error:any) { return res.status(400).json({success:false,message:error?.message || 'Event trigger failed.'}); }
 });
 

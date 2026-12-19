@@ -642,6 +642,22 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
         </section>
 
+
+        {/* Subscription expiry and renewal campaign preparation belongs with the Master Engine. */}
+        <section aria-label="Subscription Expiry and Renewal Actions" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black text-white">Subscription Expiry &amp; Renewal Actions</h4>
+              <p className="mt-1 text-[10px] text-slate-400">Prepare campaign drafts using these Master Engine settings. Review recipients and message in Broadcast Compose before sending. Nothing is sent automatically.</p>
+            </div>
+            <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } }))} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } }))} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+          </div>
+        </section>
+
         {/* Save Notifications */}
         {saveSuccess && (
           <div className="mt-3 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-2">

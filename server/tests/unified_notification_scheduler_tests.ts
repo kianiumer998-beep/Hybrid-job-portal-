@@ -1,0 +1,71 @@
+import { strict as assert } from 'assert';
+import {
+  normalizeSmartScheduleInput,
+  nextSmartScheduleDate,
+  matchesSmartScheduleAudience
+} from '../services/unifiedNotificationScheduler';
+
+const base = {
+  title: 'Scheduler policy test',
+  message: 'Hello {{candidate_name}}',
+  channels: ['sms' as const],
+  scheduledAt: '2027-01-31T04:00:00.000Z',
+  timezone: 'Asia/Karachi',
+  frequency: 'daily' as const
+};
+
+function localParts(value: string, timezone: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date(value));
+  return Object.fromEntries(parts.map(part => [part.type, part.value]));
+}
+
+const normalized = normalizeSmartScheduleInput({
+  ...base,
+  batchSize: 5000,
+  audience: {
+    userIds: ['user-1'],
+    recipientPolicy: 'all_selected',
+    membershipStatus: 'Active',
+    membershipTier: 'Gold',
+    minWalletBalance: 0
+  }
+});
+assert.equal(normalized.batchSize, 1000, 'batch size is capped safely');
+assert.equal(normalized.audience.recipientPolicy, 'all_selected');
+assert.equal(normalized.audience.minWalletBalance, 0);
+
+const user = {
+  id: 'user-1', role: 'Candidate', country: 'Pakistan', province: 'Punjab', city: 'Rawalpindi',
+  membershipStatus: 'Active', membershipTier: 'Gold', walletBalance: 250
+};
+assert.equal(matchesSmartScheduleAudience(user, normalized.audience), true, 'matching user satisfies all audience conditions');
+assert.equal(matchesSmartScheduleAudience({ ...user, walletBalance: 0 }, { ...normalized.audience, minWalletBalance: 100 }), false);
+assert.equal(matchesSmartScheduleAudience({ ...user, membershipTier: 'Silver' }, normalized.audience), false);
+assert.equal(matchesSmartScheduleAudience({ ...user, id: 'user-2' }, normalized.audience), false);
+
+const daily = nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'daily', 1440, 'Asia/Karachi');
+assert.equal(localParts(daily!, 'Asia/Karachi').day, '01');
+assert.equal(localParts(daily!, 'Asia/Karachi').hour, '09');
+
+const monthly = nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'monthly', 1440, 'Asia/Karachi');
+const monthlyParts = localParts(monthly!, 'Asia/Karachi');
+assert.equal(monthlyParts.month, '02');
+assert.equal(monthlyParts.day, '28', 'monthly recurrence clamps to the final day of shorter months');
+assert.equal(monthlyParts.hour, '09', 'local wall-clock time is preserved');
+
+assert.equal(
+  nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'custom', 30, 'Asia/Karachi'),
+  '2027-01-31T04:30:00.000Z'
+);
+assert.equal(nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'once', 1440, 'Asia/Karachi'), null);
+
+assert.throws(() => normalizeSmartScheduleInput({ ...base, timezone: 'Not/A_Timezone' }), /valid IANA timezone/);
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, endAt: '2027-01-30T00:00:00.000Z'
+}), /endAt must be later/);
+
+console.log('Unified notification scheduler policy tests passed.');

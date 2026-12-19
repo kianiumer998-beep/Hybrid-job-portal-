@@ -294,7 +294,7 @@ async function claimScheduledDelivery(key: string, row: any, user: any, channel:
   try {
     await coll.updateOne({ idempotencyKey: key }, {
       $setOnInsert: {
-        idempotencyKey: key, scheduleId: row.id, parentScheduleId: row.parentScheduleId || row.id, userId: String(user.id), channel,
+        idempotencyKey: key, scheduleId: row.id, parentScheduleId: row.parentScheduleId || row.id, occurrence: String(row.activeOccurrenceAt || row.nextRunAt || row.scheduledAt), userId: String(user.id), channel,
         status: 'pending', attempts: 0, createdAt: now.toISOString(), updatedAt: now.toISOString()
       }
     }, { upsert: true });
@@ -506,7 +506,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const retryCount = Number(row.retryCount || 0);
         const shouldRetry = result.failed > 0 && retryCount < 5;
         const previous = row.lastResult?.occurrence === occurrenceAt ? row.lastResult : null;
-        const ledgerRows = await (await getMongoDb()).collection(DELIVERY_COLLECTION).find({ scheduleId: row.id }).toArray();
+        const ledgerRows = await (await getMongoDb()).collection(DELIVERY_COLLECTION).find({ scheduleId: row.id, occurrence: occurrenceAt }).toArray();
         const combinedChannels: Record<string, any> = {};
         let ledgerSent = 0, ledgerQueued = 0, ledgerFailed = 0, ledgerPending = 0;
         for (const item of ledgerRows) {

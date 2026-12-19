@@ -18,6 +18,7 @@ export interface BroadcastScheduleRecord {
   recurrence?: 'once' | 'daily' | 'weekly' | 'monthly' | 'custom';
   intervalMinutes?: number;
   eventDelayMinutes?: number;
+  nextCampaignId?: string;
 }
 
 const COLLECTION = 'broadcast_campaign_schedules';
@@ -91,6 +92,20 @@ export const BroadcastScheduleRepository = {
     return { campaignId: id, state };
   },
 
+
+  async reserveNextRecurringCampaignId(campaignId: string, nextCampaignId: string): Promise<string> {
+    const id = String(campaignId || '').trim().slice(0, 160);
+    const proposed = String(nextCampaignId || '').trim().slice(0, 160);
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(proposed)) throw new Error('Invalid recurring campaign reservation.');
+    const collection = await this.collection();
+    await collection.updateOne(
+      { campaignId: id, state: 'Dispatching', nextCampaignId: { $exists: false } } as any,
+      { $set: { nextCampaignId: proposed, updatedAt: new Date().toISOString() } }
+    );
+    const record = await collection.findOne({ campaignId: id } as any);
+    if (!record?.nextCampaignId) throw new Error('Could not reserve the next recurring campaign.');
+    return String(record.nextCampaignId);
+  },
 
   async reschedule(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
     const id = String(campaignId || '').trim().slice(0, 160);

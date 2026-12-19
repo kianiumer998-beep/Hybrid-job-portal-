@@ -23,8 +23,10 @@ export async function getSmartNotificationSettings(): Promise<SmartNotificationS
 
 export async function saveSmartNotificationSettings(input: Partial<SmartNotificationSettings>): Promise<SmartNotificationSettings> {
   if (!isMongoConfigured()) throw new Error('MongoDB is not configured.');
-  const profileDelayHours = Math.max(1, Math.min(720, Math.floor(Number(input.profileDelayHours) || 24)));
-  const cvDelayHours = Math.max(1, Math.min(720, Math.floor(Number(input.cvDelayHours) || 48)));
+  const profileInput = Number(input.profileDelayHours);
+  const cvInput = Number(input.cvDelayHours);
+  const profileDelayHours = Math.max(1, Math.min(720, Math.floor(Number.isFinite(profileInput) ? profileInput : 24)));
+  const cvDelayHours = Math.max(1, Math.min(720, Math.floor(Number.isFinite(cvInput) ? cvInput : 48)));
   const updatedAt = new Date().toISOString();
   await (await getMongoDb()).collection(SETTINGS_COLLECTION).updateOne({ _id: SETTINGS_ID } as any, { $set: { profileDelayHours, cvDelayHours, updatedAt } }, { upsert: true });
   return { profileDelayHours, cvDelayHours, updatedAt };

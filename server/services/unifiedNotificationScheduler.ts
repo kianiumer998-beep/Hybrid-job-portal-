@@ -344,7 +344,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   if ((action === 'run' || action === 'retry-failed') && Number(row.lastResult?.pending || 0) > 0) {
     throw new Error('This schedule has an uncertain delivery outcome. Review delivery logs before running it again to avoid duplicate messages.');
   }
-  if (action !== 'retry-failed' && ['failed', 'attention_required'].includes(String(row.status)) &&
+  if (['run', 'resume'].includes(action) && ['failed', 'attention_required'].includes(String(row.status)) &&
       (Number(row.lastResult?.sent || 0) > 0 || Number(row.lastResult?.queued || 0) > 0 || Number(row.lastResult?.pending || 0) > 0)) {
     throw new Error('This schedule has partial or uncertain deliveries. Review recipient delivery logs before creating a new run; automatic replay is blocked to prevent duplicate messages.');
   }
@@ -352,7 +352,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   if (children.some((child: any) => child.status === 'processing')) {
     throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
   }
-  if ((action === 'run' || action === 'resume') && children.some((child: any) => child.status === 'attention_required')) {
+  if ((action === 'run' || action === 'resume') && children.some((child: any) => child.status === 'attention_required' || Number(child.lastResult?.pending || 0) > 0)) {
     throw new Error('A triggered event occurrence has an uncertain provider outcome. Review its delivery logs before running or resuming this event template.');
   }
   const now = new Date().toISOString();

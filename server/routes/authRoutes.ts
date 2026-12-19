@@ -507,7 +507,7 @@ authRouter.post('/register', async (req, res) => {
       autoRenew: false
     });
 
-    try { await triggerUnifiedEvent('account.registered'); }
+    try { await triggerUnifiedEvent('account.registered', { userId: String(newUser.id) }); }
     catch (eventError: any) { console.warn('[Unified Notification Scheduler] Account registration event failed:', eventError?.message || eventError); }
 
     if (smsConsentPolicy.registrationEnabled && smsConsentChoiceProvided) {

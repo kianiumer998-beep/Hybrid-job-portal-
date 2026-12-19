@@ -47,7 +47,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   if (frequency === 'specific_dates' && !specificDates.length) throw new Error('At least one specific date/time is required.');
   if (frequency !== 'specific_dates' && specificDates.length) throw new Error('specificDates can only be used with the specific_dates recurrence.');
   if (input.eventKey && frequency === 'specific_dates') throw new Error('Event-triggered schedules cannot use specific dates.');
-  const scheduledAt = input.scheduledAt ? validDate(input.scheduledAt) : specificDates[0] || (input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey or specific date list is selected.'); })());
+  const scheduledAt = frequency === 'specific_dates' ? specificDates[0] : input.scheduledAt ? validDate(input.scheduledAt) : input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey or specific date list is selected.'); })();
   const endAt = input.endAt ? validDate(input.endAt, 'endAt') : null;
   const delayMinutes = Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)));
   if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt) + delayMinutes * 60000) {

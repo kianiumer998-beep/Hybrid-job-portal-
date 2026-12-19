@@ -2,7 +2,9 @@ import { strict as assert } from 'assert';
 import {
   normalizeSmartScheduleInput,
   nextSmartScheduleDate,
-  matchesSmartScheduleAudience
+  matchesSmartScheduleAudience,
+  matchesSmartScheduleEventConditions,
+  nextSmartScheduleWindowDate
 } from '../services/unifiedNotificationScheduler';
 
 const base = {
@@ -89,5 +91,18 @@ assert.throws(() => normalizeSmartScheduleInput({
   ...base, scheduledAt: '2027-01-31T04:00:00.000Z', delayMinutes: 120,
   endAt: '2027-01-31T05:00:00.000Z'
 }), /including its delay/);
+
+assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '09:00' }), /both start and end/);
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, conditions: { minDaysRemaining: 10, maxDaysRemaining: 3 }
+}), /Minimum days remaining/);
+assert.throws(() => normalizeSmartScheduleInput({
+  ...base, conditions: { minUsagePercent: 90, maxUsagePercent: 50 }
+}), /Minimum usage percent/);
+assert.equal(matchesSmartScheduleEventConditions({ minDaysRemaining: 3, maxDaysRemaining: 7 }, { daysRemaining: 5 }), true);
+assert.equal(matchesSmartScheduleEventConditions({ minDaysRemaining: 3 }, { daysRemaining: 2 }), false);
+assert.equal(matchesSmartScheduleEventConditions({ featureIds: ['sms_alerts'] }, { featureId: 'email_alerts' }), false);
+assert.equal(nextSmartScheduleWindowDate('2027-01-31T00:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-01-31T04:00:00.000Z');
+assert.equal(nextSmartScheduleWindowDate('2027-01-31T13:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-02-01T04:00:00.000Z');
 
 console.log('Unified notification scheduler policy tests passed.');

@@ -114,6 +114,14 @@ async function dispatchReminder(event: any) {
     return;
   }
 
+  try {
+    await triggerUnifiedEvent(event.kind === 'cv_incomplete' ? 'cv.reminder.due' : 'profile.reminder.due', {
+      userId: String(user.id)
+    });
+  } catch (eventError: any) {
+    console.warn('[Unified Notification Scheduler] Profile/CV reminder event failed:', eventError?.message || eventError);
+  }
+
   const isCv = event.kind === 'cv_incomplete';
   const title = isCv ? 'Complete Your CV' : 'Complete Your Profile';
   const message = isCv

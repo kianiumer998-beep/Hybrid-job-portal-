@@ -55,7 +55,7 @@ broadcastRouter.get('/unified-schedules/:id/deliveries', requireAdminPermission(
 });
 broadcastRouter.post('/unified-schedules/:id/:action', requireAdminPermission('settings.manage'), async (req,res) => {
   const action=String(req.params.action);
-  if(!['pause','resume','cancel','delete','run'].includes(action)) return res.status(400).json({success:false,message:'Unsupported schedule action.'});
+  if(!['pause','resume','cancel','delete','run','retry-failed'].includes(action)) return res.status(400).json({success:false,message:'Unsupported schedule action.'});
   try { const result=await controlUnifiedSchedule(String(req.params.id),action as any); if(!result)return res.status(404).json({success:false,message:'Schedule not found.'}); return res.json({success:true,result}); }
   catch(error:any) { return res.status(500).json({success:false,message:error?.message || 'Schedule action failed.'}); }
 });

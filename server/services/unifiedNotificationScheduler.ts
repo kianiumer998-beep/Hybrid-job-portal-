@@ -120,6 +120,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
       includeSubscribers: input.audience?.includeSubscribers === true
     },
     scheduledAt,
+    specificDates,
     timezone,
     frequency,
     intervalMinutes: Math.max(15, Math.min(525600, Math.floor(Number(input.intervalMinutes) || 1440))),

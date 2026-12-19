@@ -270,9 +270,18 @@ export async function listUnifiedSchedules(limit = 200) {
     } }
   ]).toArray();
   const latestByParent = new Map<string, any>(occurrences.map((entry: any) => [String(entry._id), entry.occurrence]));
+  const failedOccurrences = await schedules.aggregate([
+    { $match: { parentScheduleId: { $in: ids }, status: 'failed' } },
+    { $sort: { updatedAt: -1 } },
+    { $group: { _id: '$parentScheduleId', occurrence: { $first: {
+      id: '$id', status: '$status', updatedAt: '$updatedAt', lastResult: '$lastResult'
+    } } } }
+  ]).toArray();
+  const failedByParent = new Map<string, any>(failedOccurrences.map((entry: any) => [String(entry._id), entry.occurrence]));
   return rows.map((row: any) => ({
     ...row,
-    ...(latestByParent.has(String(row.id)) ? { lastOccurrence: latestByParent.get(String(row.id)) } : {})
+    ...(latestByParent.has(String(row.id)) ? { lastOccurrence: latestByParent.get(String(row.id)) } : {}),
+    ...(failedByParent.has(String(row.id)) ? { failedOccurrence: failedByParent.get(String(row.id)) } : {})
   }));
 }
 export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {

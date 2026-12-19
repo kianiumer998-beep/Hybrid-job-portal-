@@ -126,7 +126,7 @@ function roleAliases(value: unknown): string[] {
   return [role];
 }
 export function matchesSmartScheduleAudience(user: any, audience: any): boolean {
-  if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
+  if (audience.userIds?.length && !audience.userIds.includes(String(user.id)) && !audience.userIds.includes(String(user.sourceId || ''))) return false;
   if (audience.roles?.length) {
     const actualRoles = roleAliases(user.role || 'Candidate');
     if (!audience.roles.some((role: string) => roleAliases(role).some(alias => actualRoles.includes(alias)))) return false;
@@ -533,10 +533,10 @@ async function dispatch(row: any) {
     ]);
     const allRecipients = [
       ...(users || []),
-      ...(subscribers || []).map((subscriber: any) => ({ ...subscriber, role: 'Subscriber', isSubscriber: true }))
+      ...(subscribers || []).map((subscriber: any) => ({ ...subscriber, id: 'subscriber:' + String(subscriber.id), sourceId: String(subscriber.id), role: 'Subscriber', isSubscriber: true }))
     ];
     const matchedUsers = allRecipients
-      .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
+      .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId) || String(user.sourceId || '') === String(eventContext.userId)) &&
         (!user.createdAt && !user.subscribedAt || !Number.isFinite(Date.parse(String(user.createdAt || user.subscribedAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt || user.subscribedAt)) <= occurrenceMs) &&
         matchesSmartScheduleAudience(user, row.audience || {}))
       .sort((a, b) => String(a.createdAt || a.subscribedAt || '').localeCompare(String(b.createdAt || b.subscribedAt || '')) || String(a.id).localeCompare(String(b.id)));
@@ -603,7 +603,7 @@ async function dispatch(row: any) {
       const contact = channel === 'email' ? user.email
         : channel === 'sms' ? (user.phone || user.phoneNumber)
         : (user.whatsappNumber || user.phone || user.phoneNumber);
-      const explicitAdminOverride = row.audience?.recipientPolicy === 'all_selected' && Array.isArray(row.audience?.userIds) && row.audience.userIds.includes(String(user.id));
+      const explicitAdminOverride = row.audience?.recipientPolicy === 'all_selected' && Array.isArray(row.audience?.userIds) && (row.audience.userIds.includes(String(user.id)) || row.audience.userIds.includes(String(user.sourceId || '')));
       const skipReason = !channelEnabled ? 'Global channel is disabled in Feature Flags.'
         : !contact ? 'Recipient contact detail is missing.'
         : !consent && !explicitAdminOverride ? 'Recipient channel consent is disabled.' : '';

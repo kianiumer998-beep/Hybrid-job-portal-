@@ -66,6 +66,17 @@ function createMockBroadcastCollection(initialDocs: any[] = []) {
   } as any;
 }
 
+// Shared valid fixture for migration validation and persistence regression tests.
+const validPayload = {
+  title: 'Weekly Digest #42',
+  channel: 'Email' as const,
+  targetAudience: 'Job Seekers Only' as const,
+  subject: 'Top Engineering Openings This Week',
+  messageBody: 'Hello {{candidate_name}}, check out the top 50 jobs.',
+  recipientsCount: 450,
+  categoryFilter: 'All Categories'
+};
+
 // Simulation of AdminDashboard migration logic
 async function simulateMigrationCheck(
   storage: Map<string, string>,
@@ -146,15 +157,6 @@ async function simulateMigrationCheck(
 export async function runBroadcastUnitTests() {
   console.log('[START] Running Broadcast persistence unit tests (STEP-04.4-02.4 restoration & Fix B hash tests)...');
 
-  const validPayload = {
-    title: 'Weekly Digest #42',
-    channel: 'Email' as const,
-    targetAudience: 'Job Seekers Only' as const,
-    subject: 'Top Engineering Openings This Week',
-    messageBody: 'Hello {{candidate_name}}, check out the top 50 jobs.',
-    recipientsCount: 450,
-    categoryFilter: 'All Categories'
-  };
 
   const STORAGE_KEY = 'career_pak_broadcast_campaigns';
 

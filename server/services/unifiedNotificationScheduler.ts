@@ -93,6 +93,10 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi, clean(user.name || 'User', 120))
     .replace(/\{\{\s*website_url\s*\}\}/gi, website)
     .replace(/\{\{\s*user_email\s*\}\}/gi, clean(user.email, 180));
+    .replace(/\{\{\s*job_title\s*\}\}/gi, clean(context.jobTitle, 180))
+    .replace(/\{\{\s*job_company\s*\}\}/gi, clean(context.jobCompany, 180))
+    .replace(/\{\{\s*job_location\s*\}\}/gi, clean(context.jobLocation, 180))
+    .replace(/\{\{\s*job_link\s*\}\}/gi, context.jobId ? website + '/jobs/' + encodeURIComponent(String(context.jobId)) : '');
 }
 function zonedParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {

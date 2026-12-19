@@ -595,7 +595,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
       const allowedAt = nextSmartScheduleWindowDate(
-        String(row.nextRunAt), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd
+        nowIso, row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd
       );
       if (Date.parse(allowedAt) > now.getTime()) {
         const cutoffExpired = Boolean(row.endAt && Date.parse(allowedAt) > Date.parse(row.endAt));

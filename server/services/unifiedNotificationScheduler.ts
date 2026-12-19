@@ -333,7 +333,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
       (Number(old.lastResult?.sent || 0) > 0 || Number(old.lastResult?.queued || 0) > 0))) {
     throw new Error('This schedule has partial or uncertain deliveries. Duplicate it for a new run instead of replaying the same recipients.');
   }
-  const shouldRequeue = !shouldContinueCutoff && (scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
+  const shouldRequeue = !shouldContinueCutoff && (scheduleTimeChanged || Boolean(old.eventKey) && !data.eventKey && ['waiting_event', 'paused'].includes(String(old.status)) ||
     (['completed', 'failed', 'attention_required', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged));
   const nextRunAt = waitingForEvent ? null
     : shouldContinueCutoff ? new Date().toISOString()

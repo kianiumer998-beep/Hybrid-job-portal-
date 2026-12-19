@@ -842,7 +842,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
         }
         const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
         if (expiryDaysRemaining <= 30) {
-          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining: expiryDaysRemaining, expiryDate: expiryKey.slice(0, 10) }); }
+          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining: expiryDaysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey }); }
           catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
         }
         const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {

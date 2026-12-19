@@ -343,6 +343,9 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  if (action === 'run' && row.activeOccurrenceAt) {
+    throw new Error('This occurrence has already started. Use Resume to continue its remaining batches; Run Now is blocked to prevent duplicate recipients.');
+  }
   if ((action === 'run' || action === 'retry-failed') && Number(row.lastResult?.pending || 0) > 0) {
     throw new Error('This schedule has an uncertain delivery outcome. Review delivery logs before running it again to avoid duplicate messages.');
   }
@@ -351,6 +354,9 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     throw new Error('This schedule has partial or uncertain deliveries. Review recipient delivery logs before creating a new run; automatic replay is blocked to prevent duplicate messages.');
   }
   const children = await schedules.find({ parentScheduleId: id } as any).sort({ updatedAt: -1 }).toArray();
+  if (action === 'run' && row.eventKey && children.some((child: any) => ['scheduled', 'paused'].includes(String(child.status)) || Boolean(child.activeOccurrenceAt))) {
+    throw new Error('A previous event occurrence is still scheduled or paused. Resume or cancel it before creating another occurrence.');
+  }
   if (children.some((child: any) => child.status === 'processing')) {
     throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
   }

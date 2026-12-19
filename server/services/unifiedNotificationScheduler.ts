@@ -846,7 +846,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const needsAttention = completedOccurrence && Number(combined.pending || 0) > 0;
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
-            status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : needsAttention ? 'attention_required' : 'completed',
+            status: shouldRetry || continueBatch ? 'scheduled' : retryExhausted ? 'failed' : needsAttention ? 'attention_required' : completedOccurrence && next && withinEnd ? 'scheduled' : 'completed',
             nextRunAt: shouldRetry ? nextSmartScheduleWindowDate(new Date(now.getTime() + 5 * 60000).toISOString(), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd)
               : continueBatch ? nextSmartScheduleWindowDate(new Date(now.getTime() + 60000).toISOString(), row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd)
               : completedOccurrence && next && withinEnd ? next : null,

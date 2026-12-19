@@ -1084,7 +1084,8 @@ export function initSubscriptionReminderScheduler(): void {
   }
   // Saved-job daily/weekly digests are delivered at 15:00 Pakistan time, after the collection window.
   if (!jobDigestTask) {
-    jobDigestTask = cron.schedule('0 15 * * *', () => {
+    const digestCron = String(process.env.JOB_ALERT_DIGEST_CRON || '0 15 * * *').trim();
+    jobDigestTask = cron.schedule(digestCron, () => {
       dispatchPremiumJobAlertDigests(new Date()).catch((error: any) => {
         console.error('[Job Alert Digest] Scheduled dispatch failed:', error?.message || error);
       });

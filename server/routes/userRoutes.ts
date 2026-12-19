@@ -1442,7 +1442,8 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
       }
       const subscriptionLifecycleChanged = ['plan', 'membershipStatus', 'paymentStatus', 'expiryDate', 'activationDate', 'renewalCount']
         .some(field => Object.prototype.hasOwnProperty.call(finalUpdates, field));
-      const membershipExpiry = Date.parse(String(updated.subscriptionExpiresAt || updated.expiryDate || ''));
+      const membershipExpiryRaw = Object.prototype.hasOwnProperty.call(finalUpdates, 'expiryDate') ? updated.expiryDate : (updated.subscriptionExpiresAt || updated.expiryDate);
+      const membershipExpiry = Date.parse(String(membershipExpiryRaw || ''));
       if (subscriptionLifecycleChanged && updated.membershipStatus === 'Active' &&
           (updated.plan !== 'Free' || updated.paymentStatus === 'Paid') && Number.isFinite(membershipExpiry) && membershipExpiry > Date.now()) {
         try {

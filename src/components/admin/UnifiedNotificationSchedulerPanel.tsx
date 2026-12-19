@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 
-const blank = () => ({ title:'', category:'announcement', subject:'', message:'', channels:['in-app'] as string[], scheduledAt:'', timezone:'Asia/Karachi', frequency:'once', intervalMinutes:1440, endAt:'', delayMinutes:0, eventKey:'', audience:{ roles:[] as string[], country:'', province:'', city:'', userIds:[] as string[] } });
+const blank = () => ({ title:'', category:'announcement', subject:'', message:'', channels:['in-app'] as string[], scheduledAt:'', timezone:'Asia/Karachi', frequency:'once', intervalMinutes:1440, endAt:'', delayMinutes:0, eventKey:'', audience:{ roles:[] as string[], country:'', province:'', city:'', userIds:[] as string[], recipientPolicy:'consented_only' } });
 
 export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:string)=>void }> = ({onNotice}) => {
   const [form,setForm]=useState<any>(blank());
@@ -36,6 +36,7 @@ export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:s
       <label className="text-xs text-slate-300">Province<input className={field} value={form.audience.province} onChange={e=>patchAudience('province',e.target.value)}/></label>
       <label className="text-xs text-slate-300">City<input className={field} value={form.audience.city} onChange={e=>patchAudience('city',e.target.value)}/></label>
       <label className="text-xs text-slate-300 sm:col-span-2">Selected user IDs (comma-separated; blank = filter-based audience)<textarea rows={2} className={field} value={(form.audience.userIds||[]).join(', ')} onChange={e=>patchAudience('userIds',e.target.value.split(',').map((v:string)=>v.trim()).filter(Boolean))} placeholder="user-id-1, user-id-2"/></label>
+      <label className="text-xs text-slate-300">Recipient permission policy<select className={field} value={form.audience.recipientPolicy||'consented_only'} onChange={e=>patchAudience('recipientPolicy',e.target.value)}><option value="consented_only">Only users with channel consent ON</option><option value="all_selected">All explicitly selected users (admin override)</option></select><span className="mt-1 block text-[10px] text-slate-500">Admin override only applies to the explicit user IDs above; contact details and enabled gateways are still required.</span></label>
     </div>
     <div className="flex flex-wrap items-center gap-4">{['in-app','email','sms','whatsapp'].map(ch=><label key={ch} className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={form.channels.includes(ch)} onChange={e=>patch('channels',e.target.checked?[...form.channels,ch]:form.channels.filter((x:string)=>x!==ch))}/>{ch.toUpperCase()}</label>)}
       <button disabled={busy} onClick={()=>void submit()} className="ml-auto rounded-lg bg-indigo-500 px-4 py-2 text-xs font-black text-white disabled:opacity-40">{busy?'Saving…':editingId?'Update schedule':'Create schedule'}</button>

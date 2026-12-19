@@ -110,6 +110,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     sms?: { ready: boolean; provider: string; reason?: string };
   } | null>(null);
   const [scheduleDateTime, setScheduleDateTime] = useState('');
+  const [scheduleRecurrence, setScheduleRecurrence] = useState<'once' | 'daily' | 'weekly' | 'monthly' | 'custom'>('once');
   const [scheduleCampaignId, setScheduleCampaignId] = useState('');
   const [scheduleItems, setScheduleItems] = useState<any[]>([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -2486,7 +2487,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-amber-300">Consent, active package entitlement, gateway readiness and duplicate protection remain enforced. Android Assisted requires user action.</span><button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button></div>
               {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
             </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Draft Campaign</label>
               <select value={scheduleCampaignId} onChange={e => setScheduleCampaignId(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
@@ -2498,11 +2499,17 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Date & Time (Pakistan)</label>
               <input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} value={scheduleDateTime} onChange={e => setScheduleDateTime(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
             </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Repeat</label>
+              <select value={scheduleRecurrence} onChange={e => setScheduleRecurrence(e.target.value as any)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                <option value="once">One Time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+              </select>
+            </div>
             <button type="button" disabled={!scheduleCampaignId || !scheduleDateTime || new Date(scheduleDateTime).getTime() <= Date.now() || scheduleBusy} onClick={async () => {
               setScheduleBusy(true); setScheduleNotice('');
               try {
                 const scheduledAt = new Date(scheduleDateTime + ':00+05:00').toISOString();
-                const result = await api.broadcasts.scheduleCampaign(scheduleCampaignId, scheduledAt, 'Asia/Karachi');
+                const result = await api.broadcasts.scheduleCampaign(scheduleCampaignId, scheduledAt, 'Asia/Karachi', { purpose: 'admin-campaign', mode: scheduleRecurrence === 'once' ? 'manual' : 'recurring', recurrence: scheduleRecurrence });
                 if (!result?.success) throw new Error(result?.message || 'Schedule save failed.');
                 setScheduleNotice(result.message || 'Schedule saved; provider setup is still required for dispatch.');
                 const refreshed = await api.broadcasts.getSchedules();
@@ -2521,28 +2528,12 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
                   <div>
                     <div className="text-xs font-bold text-white">{campaignList.find(camp => camp.id === item.campaignId)?.title || item.campaignId}</div>
-                    <div className="text-[11px] text-slate-400 mt-1">{new Date(item.scheduledAt).toLocaleString()} • {item.timezone} • {item.state}</div>
+                    <div className="text-[11px] text-slate-400 mt-1">{new Date(item.scheduledAt).toLocaleString()} • {item.timezone} • {item.state} • {item.recurrence || 'once'}</div>
                     <div className="text-[10px] text-amber-300 mt-1">{item.note}</div>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" disabled={scheduleBusy || item.state === 'Paused' || item.state === 'Cancelled'} onClick={async () => {
-                      setScheduleBusy(true);
-                      try {
-                        const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Paused');
-                        if (!result?.success) throw new Error(result?.message || 'Pause failed.');
-                        setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Paused'} : row));
-                      } catch (err: any) { setScheduleNotice(err?.message || 'Pause failed.'); }
-                      finally { setScheduleBusy(false); }
-                    }} className="px-3 py-2 rounded-lg border border-amber-500/20 text-amber-300 text-xs disabled:opacity-40">Pause</button>
-                    <button type="button" disabled={scheduleBusy || item.state === 'Cancelled'} onClick={async () => {
-                      setScheduleBusy(true);
-                      try {
-                        const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Cancelled');
-                        if (!result?.success) throw new Error(result?.message || 'Cancel failed.');
-                        setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Cancelled'} : row));
-                      } catch (err: any) { setScheduleNotice(err?.message || 'Cancel failed.'); }
-                      finally { setScheduleBusy(false); }
-                    }} className="px-3 py-2 rounded-lg border border-rose-500/20 text-rose-300 text-xs disabled:opacity-40">Cancel</button>
+                    {item.state === 'Paused' ? <button type="button" disabled={scheduleBusy} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Scheduled'); if (!result?.success) throw new Error(result?.message || 'Resume failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Scheduled'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Resume failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-emerald-500/20 text-emerald-300 text-xs disabled:opacity-40">Resume</button> : <button type="button" disabled={scheduleBusy || item.state === 'Cancelled' || item.state === 'Completed'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Paused'); if (!result?.success) throw new Error(result?.message || 'Pause failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Paused'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Pause failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-amber-500/20 text-amber-300 text-xs disabled:opacity-40">Pause</button>}
+                    <button type="button" disabled={scheduleBusy || item.state === 'Dispatching'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.deleteSchedule(item.campaignId); if (!result?.success) throw new Error(result?.message || 'Delete failed.'); setScheduleItems(prev => prev.filter(row => row.campaignId !== item.campaignId)); } catch (err: any) { setScheduleNotice(err?.message || 'Delete failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-rose-500/20 text-rose-300 text-xs disabled:opacity-40">Delete</button>
                   </div>
                 </div>
               ))}

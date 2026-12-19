@@ -261,7 +261,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   }
   const now = new Date().toISOString();
   if (action === 'run' && row.eventKey) {
-    const failedOccurrence = children.find((child: any) => child.status === 'failed');
+    const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
     if (failedOccurrence) {
       const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
       await schedules.updateOne({ id: failedOccurrence.id, status: 'failed' } as any, {

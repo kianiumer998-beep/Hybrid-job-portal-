@@ -55,8 +55,8 @@ function normalize(input: SmartScheduleInput) {
       recipientPolicy: input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const,
       membershipStatus: clean(input.audience?.membershipStatus, 60),
       membershipTier: clean(input.audience?.membershipTier, 80),
-      minWalletBalance: Number.isFinite(Number(input.audience?.minWalletBalance)) && input.audience?.minWalletBalance !== undefined ? Math.max(0, Number(input.audience.minWalletBalance)) : null,
-      maxWalletBalance: Number.isFinite(Number(input.audience?.maxWalletBalance)) && input.audience?.maxWalletBalance !== undefined ? Math.max(0, Number(input.audience.maxWalletBalance)) : null
+      minWalletBalance: String(input.audience?.minWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.minWalletBalance)) ? Math.max(0, Number(input.audience.minWalletBalance)) : null,
+      maxWalletBalance: String(input.audience?.maxWalletBalance ?? '').trim() !== '' && Number.isFinite(Number(input.audience?.maxWalletBalance)) ? Math.max(0, Number(input.audience.maxWalletBalance)) : null
     },
     scheduledAt,
     timezone,

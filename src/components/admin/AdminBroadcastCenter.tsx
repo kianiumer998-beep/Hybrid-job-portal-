@@ -1968,17 +1968,6 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               </div>
             )}
 
-            <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
-              <div>
-                <h4 className="text-[11px] font-black text-white">Subscription Expiry & Renewal Actions</h4>
-                <p className="mt-1 text-[10px] text-slate-400">Prepare a campaign using the existing Master Expiry & Usage Rule Engine settings. This only fills the draft; review recipients and message before sending.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={!expiryRulesSummary?.enabled || !(['sms','whatsapp','email'] as const).some(key => expiryRulesSummary?.[key]?.enabled)} onClick={() => { const windows = (['sms','whatsapp','email'] as const).filter(key => expiryRulesSummary?.[key]?.enabled).map(key => Number(expiryRulesSummary[key]?.daysBefore || 0)); const days = Math.max(1, ...windows); setTargetAudience('Subscribed Members'); setMembershipStatusFilter('expiring soon'); setMembershipExpiryWithinDays(String(days)); setTitle('Subscription Expiry Reminder'); setSubject('Your subscription is expiring soon'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-                <button type="button" onClick={() => { setTargetAudience('Unpaid / Expired Users'); setMembershipStatusFilter('expired'); setMembershipExpiryWithinDays('all'); setTitle('Subscription Renewal Reminder'); setSubject('Renew your subscription today'); setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.'); setActiveTab('compose'); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
-              </div>
-            </section>
-
             <details className="rounded-xl border-2 border-indigo-400/50 bg-indigo-500/10 p-3 group shadow-lg shadow-indigo-950/20">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-black text-indigo-100">
                 <span>✦ Manual Contacts · Optional / Manual-only</span>
@@ -3146,7 +3135,38 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           {(['email', 'whatsapp'] as const).map(channelKey => {
             const label = channelKey === 'email' ? 'Email' : 'WhatsApp';
             const policy = communicationRegistrationPolicy[channelKey];
-            return (
+          
+  // Master Expiry & Usage Rule Engine actions prepare drafts here without dispatching.
+  useEffect(() => {
+    const handleMasterExpiryAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: 'expiry' | 'renewal' }>).detail?.action;
+      if (action === 'expiry') {
+        const windows = (['sms', 'whatsapp', 'email'] as const)
+          .filter(key => expiryRulesSummary?.[key]?.enabled)
+          .map(key => Number(expiryRulesSummary[key]?.daysBefore || 0));
+        setTargetAudience('Subscribed Members');
+        setMembershipStatusFilter('expiring soon');
+        setMembershipExpiryWithinDays(String(Math.max(1, ...windows)));
+        setTitle('Subscription Expiry Reminder');
+        setSubject('Your subscription is expiring soon');
+        setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.');
+      } else if (action === 'renewal') {
+        setTargetAudience('Unpaid / Expired Users');
+        setMembershipStatusFilter('expired');
+        setMembershipExpiryWithinDays('all');
+        setTitle('Subscription Renewal Reminder');
+        setSubject('Renew your subscription today');
+        setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.');
+      } else {
+        return;
+      }
+      setActiveTab('compose');
+    };
+    window.addEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+    return () => window.removeEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+  }, [expiryRulesSummary]);
+
+  return (
               <div key={channelKey} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-bold text-white">{label} permission on registration</span>

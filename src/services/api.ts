@@ -925,14 +925,22 @@ export const api = {
     async getSchedules() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/schedules`, { headers: getAuthHeader() });
     },
-    async scheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
+    async scheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi', options: { purpose?: string; mode?: 'manual' | 'automatic' | 'recurring'; recurrence?: 'once' | 'daily' | 'weekly' | 'monthly' | 'custom'; intervalMinutes?: number; eventDelayMinutes?: number } = {}) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, {
         method: 'POST',
         headers: getAuthHeader(),
-        body: JSON.stringify({ scheduledAt, timezone })
+        body: JSON.stringify({ scheduledAt, timezone, ...options })
       });
     },
-    async updateScheduleState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider') {
+    async rescheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, {
+        method: 'PATCH', headers: getAuthHeader(), body: JSON.stringify({ scheduledAt, timezone })
+      });
+    },
+    async deleteSchedule(campaignId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, { method: 'DELETE', headers: getAuthHeader() });
+    },
+    async updateScheduleState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider' | 'Scheduled') {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule-state`, {
         method: 'PATCH',
         headers: getAuthHeader(),

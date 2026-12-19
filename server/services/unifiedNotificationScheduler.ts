@@ -410,6 +410,11 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       );
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
+      const leaseHeartbeat = setInterval(() => {
+        schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
+          $set: { leaseUntil: new Date(Date.now() + 30 * 60000).toISOString(), updatedAt: new Date().toISOString() }
+        }).catch((error: any) => console.warn('[Unified Notification Scheduler] Lease heartbeat failed:', error?.message || error));
+      }, 5 * 60000);
       try {
         const occurrenceAt = String(row.activeOccurrenceAt || row.nextRunAt);
         if (!row.activeOccurrenceAt) {
@@ -482,6 +487,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           $unset: { leaseUntil: '', leaseToken: '' }
         });
       }
+      clearInterval(leaseHeartbeat);
       processed++;
     }
   } catch (error: any) {

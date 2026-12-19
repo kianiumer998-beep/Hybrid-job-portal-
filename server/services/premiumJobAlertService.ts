@@ -73,8 +73,9 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
   while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
   const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  const priorityLabel = job?.vipBundle === true || job?.priorityTier === 'vip_bundle' ? 'VIP JOB' : job?.urgent === true || job?.priorityTier === 'urgent' ? 'URGENT JOB' : job?.featured === true || String(job?.priorityTier || '').includes('featured') ? 'FEATURED JOB' : '';
   const message = [
-    'A new job matching your saved alert is now available.',
+    priorityLabel ? priorityLabel + ' — a priority job matching your saved alert is now available.' : 'A new job matching your saved alert is now available.',
     'Job: ' + String(job.title || 'New Job'),
     'Company: ' + String(job.company || 'Not specified'),
     'City: ' + String(job.city || job.location || 'Not specified'),
@@ -90,12 +91,12 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
     try {
       await NotificationRepository.createAsync({
         userId: String(user.id),
-        title: 'New Job Matches Your Alert',
+        title: priorityLabel ? priorityLabel + ': New Job Matches Your Alert' : 'New Job Matches Your Alert',
         message,
         type: 'info',
         channel: 'in-app',
         eventId: 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id),
-        metadata: { jobId: String(job.id), jobTitle: String(job.title || ''), jobUrl }
+        metadata: { jobId: String(job.id), jobTitle: String(job.title || ''), jobUrl, priorityLabel: priorityLabel || null, priorityTier: String(job.priorityTier || '') }
       });
       if (channelFlags.enableEmailAlerts === true && user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
         if (await sendConfiguredPremiumAlert(user, 'email', 'New job matching your alert: ' + String(job.title || ''), message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':email')) deliveredChannels += 1;

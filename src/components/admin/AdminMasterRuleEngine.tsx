@@ -198,9 +198,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
 
   const [isDispatchingLive, setIsDispatchingLive] = useState<boolean>(false);
   const [expiryGatewayProviders, setExpiryGatewayProviders] = useState<{ SMS: string; WhatsApp: string; Email: string }>(() => ({
-    SMS: reminderRaw.providers?.SMS || 'system',
-    WhatsApp: reminderRaw.providers?.WhatsApp || 'system',
-    Email: reminderRaw.providers?.Email || 'system'
+    SMS: reminderRaw.providers?.SMS || 'configured',
+    WhatsApp: reminderRaw.providers?.WhatsApp || 'configured',
+    Email: reminderRaw.providers?.Email || 'configured'
   }));
   const [expiryGatewaySaving, setExpiryGatewaySaving] = useState(false);
   const [expiryGatewayNotice, setExpiryGatewayNotice] = useState('');
@@ -211,7 +211,9 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
     try {
       const result = await api.pricing.updateExpiryReminderProviders(expiryGatewayProviders);
       if (!result?.success) throw new Error(result?.message || 'Could not save expiry reminder gateways.');
-      setExpiryGatewayNotice('Subscription expiry reminder gateways saved.');
+      setExpiryGatewayNotice('Saving channel switches and gateway settings…');
+      await handleSaveEngine();
+      setExpiryGatewayNotice('Subscription expiry reminder channel switches and gateways saved.');
     } catch (error: any) {
       setExpiryGatewayNotice(error?.message || 'Could not save expiry reminder gateways.');
     } finally {
@@ -228,7 +230,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   useEffect(() => {
     if (!pricing?.subscriptionReminderSettings) return;
     const s = pricing.subscriptionReminderSettings;
-    setExpiryGatewayProviders({ SMS: s.providers?.SMS || 'system', WhatsApp: s.providers?.WhatsApp || 'system', Email: s.providers?.Email || 'system' });
+    setExpiryGatewayProviders({ SMS: s.providers?.SMS || 'configured', WhatsApp: s.providers?.WhatsApp || 'configured', Email: s.providers?.Email || 'configured' });
     setEngineEnabled(s.enabled !== false);
     if (s.automationProfile) setAutomationProfile(s.automationProfile);
     if (Array.isArray(s.percentTriggers) && s.percentTriggers.length > 0) {
@@ -588,20 +590,26 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {([
-              { key: 'SMS', label: 'SMS', options: [['system', 'Use configured gateway'], ['android-sim', 'Android SIM Gateway'], ['twilio', 'Twilio SMS']] },
-              { key: 'WhatsApp', label: 'WhatsApp', options: [['system', 'Use configured gateway'], ['meta-cloud', 'Meta Cloud'], ['twilio', 'Twilio'], ['qr-gateway', 'QR Gateway']] },
-              { key: 'Email', label: 'Email', options: [['system', 'Use configured gateway'], ['resend', 'Resend'], ['sendgrid', 'SendGrid']] }
+              { key: 'SMS', label: 'SMS', enabled: smsEnabled, setEnabled: setSmsEnabled },
+              { key: 'WhatsApp', label: 'WhatsApp', enabled: whatsappEnabled, setEnabled: setWhatsappEnabled },
+              { key: 'Email', label: 'Email', enabled: emailEnabled, setEnabled: setEmailEnabled }
             ] as const).map(channel => (
-              <label key={channel.key} className="block text-[10px] text-slate-300">
-                {channel.label} Provider
-                <select value={expiryGatewayProviders[channel.key]} disabled={!canManagePricing || expiryGatewaySaving} onChange={event => setExpiryGatewayProviders(prev => ({ ...prev, [channel.key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white disabled:opacity-40">
-                  {channel.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
+              <div key={channel.key} className="rounded-lg border border-slate-700 bg-slate-950/80 p-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold text-white">{channel.label} Reminder</span>
+                  <button type="button" role="switch" aria-checked={channel.enabled} aria-label={`Enable ${channel.label} expiry reminders`} disabled={!canManagePricing || expiryGatewaySaving} onClick={() => channel.setEnabled(!channel.enabled)} className={`rounded-lg px-3 py-1 text-[10px] font-black border disabled:opacity-40 ${channel.enabled ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-400 border-slate-700'}`}>{channel.enabled ? 'ON' : 'OFF'}</button>
+                </div>
+                <label className="block text-[10px] text-slate-300">
+                  {channel.label} Provider
+                  <select value={expiryGatewayProviders[channel.key]} disabled={!canManagePricing || expiryGatewaySaving || !channel.enabled} onChange={event => setExpiryGatewayProviders(prev => ({ ...prev, [channel.key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white disabled:opacity-40">
+                    {(channel.key === 'SMS' ? [['configured', 'Use configured gateway'], ['android-sim', 'Android SIM Gateway'], ['twilio', 'Twilio SMS']] : channel.key === 'WhatsApp' ? [['configured', 'Use configured gateway'], ['meta-cloud', 'Meta Cloud'], ['twilio', 'Twilio'], ['qr-gateway', 'QR Gateway']] : [['configured', 'Use configured gateway'], ['resend', 'Resend'], ['sendgrid', 'SendGrid']]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[9px] text-slate-400">These settings only choose delivery gateways; they do not change subscription package prices or quotas.</span>
+            <span className="text-[9px] text-slate-400">Turn SMS, WhatsApp and Email reminders ON/OFF independently. Save also stores the channel switches; package prices and quotas are unchanged.</span>
             <button type="button" disabled={!canManagePricing || expiryGatewaySaving} onClick={saveExpiryGatewayProviders} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{expiryGatewaySaving ? 'Saving…' : 'Save Gateways'}</button>
           </div>
           {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}

@@ -232,8 +232,8 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 &&
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);
   const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
-  if (scheduleTimeChanged && ['failed', 'attention_required'].includes(String(old.status)) &&
-      (Number(old.lastResult?.sent || 0) > 0 || Number(old.lastResult?.queued || 0) > 0 || Number(old.lastResult?.pending || 0) > 0)) {
+  if (scheduleTimeChanged && (Number(old.lastResult?.pending || 0) > 0 || ['failed', 'attention_required'].includes(String(old.status)) &&
+      (Number(old.lastResult?.sent || 0) > 0 || Number(old.lastResult?.queued || 0) > 0))) {
     throw new Error('This schedule has partial or uncertain deliveries. Duplicate it for a new run instead of replaying the same recipients.');
   }
   const shouldRequeue = scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
@@ -259,6 +259,9 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  if (action === 'run' && Number(row.lastResult?.pending || 0) > 0) {
+    throw new Error('This schedule has an uncertain delivery outcome. Review delivery logs before running it again to avoid duplicate messages.');
+  }
   if (['failed', 'attention_required'].includes(String(row.status)) &&
       (Number(row.lastResult?.sent || 0) > 0 || Number(row.lastResult?.queued || 0) > 0 || Number(row.lastResult?.pending || 0) > 0)) {
     throw new Error('This schedule has partial or uncertain deliveries. Review recipient delivery logs before creating a new run; automatic replay is blocked to prevent duplicate messages.');

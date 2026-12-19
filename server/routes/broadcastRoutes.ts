@@ -21,7 +21,7 @@ import {
   TRANSACTIONAL_EVENT_DEFINITIONS
 } from '../services/transactionalMessageService';
 import { getSmartNotificationSettings, saveSmartNotificationSettings } from '../services/smartNotificationScheduler';
-import { listUnifiedSchedules, createUnifiedSchedule, updateUnifiedSchedule, controlUnifiedSchedule, triggerUnifiedEvent, type SmartScheduleInput } from '../services/unifiedNotificationScheduler';
+import { listUnifiedSchedules, listUnifiedDeliveryLogs, createUnifiedSchedule, updateUnifiedSchedule, controlUnifiedSchedule, triggerUnifiedEvent, type SmartScheduleInput } from '../services/unifiedNotificationScheduler';
 
 import {
   deliverChannelMessageWithDetails,
@@ -48,6 +48,10 @@ broadcastRouter.post('/unified-schedules', requireAdminPermission('settings.mana
 broadcastRouter.put('/unified-schedules/:id', requireAdminPermission('settings.manage'), async (req,res) => {
   try { const schedule=await updateUnifiedSchedule(String(req.params.id),req.body||{}); if(!schedule)return res.status(404).json({success:false,message:'Schedule not found.'}); return res.json({success:true,schedule}); }
   catch(error:any) { return res.status(400).json({success:false,message:error?.message || 'Could not update schedule.'}); }
+});
+broadcastRouter.get('/unified-schedules/:id/deliveries', requireAdminPermission('settings.manage'), async (req,res) => {
+  try { return res.json({ success:true, deliveries: await listUnifiedDeliveryLogs(String(req.params.id), Number(req.query.limit) || 200) }); }
+  catch(error:any) { return res.status(503).json({ success:false, message:error?.message || 'Could not load delivery logs.' }); }
 });
 broadcastRouter.post('/unified-schedules/:id/:action', requireAdminPermission('settings.manage'), async (req,res) => {
   const action=String(req.params.action);

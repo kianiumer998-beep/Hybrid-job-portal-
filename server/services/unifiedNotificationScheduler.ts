@@ -453,7 +453,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;
         const retryExhausted = completedOccurrence && retryCount >= 5 && Number(combined.failed || 0) > 0;
-        await schedules.updateOne({ id: row.id, status: 'processing' }, {
+        await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
             status: shouldRetry || continueBatch || (completedOccurrence && next && withinEnd) ? 'scheduled' : retryExhausted ? 'failed' : 'completed',
             nextRunAt: shouldRetry ? new Date(now.getTime() + 5 * 60000).toISOString()
@@ -471,7 +471,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       } catch (error: any) {
         const retryCount = Number(row.retryCount || 0) + 1;
         const exhausted = retryCount > 5;
-        await schedules.updateOne({ id: row.id, status: 'processing' }, {
+        await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {
             status: exhausted ? 'failed' : 'scheduled',
             nextRunAt: exhausted ? null : new Date(now.getTime() + 5 * 60000).toISOString(),

@@ -249,7 +249,7 @@ async function collection() {
 }
 export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
-  return coll.find({ $or: [{ scheduleId }, { parentScheduleId: scheduleId }] }, { projection: { _id: 0 } })
+  return coll.find({ $or: [{ scheduleId }, { parentScheduleId: scheduleId }] }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } })
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function listUnifiedSchedules(limit = 200) {
@@ -334,7 +334,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
       updatedAt: new Date().toISOString()
     }
   });
-  return schedules.findOne({ id }, { projection: { _id: 0 } });
+  return schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } });
 }
 export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume'|'cancel'|'delete'|'run'|'retry-failed') {
   const schedules = await collection();
@@ -370,7 +370,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
         $set: { status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: occurrenceAt, updatedAt: now },
         $unset: { leaseUntil: '', leaseToken: '' }
       });
-      return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), retriedOccurrence: failedOccurrence.id };
+      return { ...(await schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } })), retriedOccurrence: failedOccurrence.id };
     }
     if (!['failed', 'attention_required'].includes(String(row.status)) || !row.lastResult?.occurrence) {
       throw new Error('This schedule has no failed occurrence to retry.');
@@ -382,7 +382,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
       $set: { status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: row.lastResult.occurrence, updatedAt: now },
       $unset: { leaseUntil: '', leaseToken: '' }
     });
-    return schedules.findOne({ id }, { projection: { _id: 0 } });
+    return schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } });
   }
   if (action === 'run' && row.eventKey) {
     const failedOccurrence = children.find((child: any) => child.status === 'failed') || null;
@@ -399,13 +399,13 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
         },
         $unset: { leaseUntil: '', leaseToken: '' }
       });
-      return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), manualRetry: failedOccurrence.id };
+      return { ...(await schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } })), manualRetry: failedOccurrence.id };
     }
     await schedules.updateOne({ id } as any, {
       $set: { status: 'waiting_event', enabled: true, updatedAt: now }
     });
     const manualEvent = await triggerUnifiedEvent(row.eventKey, { eventId: 'manual-run:' + randomUUID() });
-    return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), manualRun: manualEvent };
+    return { ...(await schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } })), manualRun: manualEvent };
   }
   if (action === 'delete') {
     await schedules.deleteMany({ $or: [{ id }, { parentScheduleId: id }] } as any);
@@ -448,7 +448,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
       $set: { status: 'scheduled', enabled: true, updatedAt: now, nextRunAt: now }
     });
   }
-  return schedules.findOne({ id }, { projection: { _id: 0 } });
+  return schedules.findOne({ id }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } });
 }
 async function claimScheduledDelivery(key: string, row: any, user: any, channel: SmartScheduleChannel) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
@@ -743,6 +743,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           skipped: Object.values(combinedChannels).reduce((sum, value) => sum + Number(value.skipped || 0), 0),
           failed: ledgerFailed,
           deduplicated: Number(previous?.deduplicated || 0) + result.deduplicated,
+          missingRecipients: Number(previous?.missingRecipients || 0) + result.missingRecipients,
           channels: combinedChannels,
           occurrence: occurrenceAt,
           processed: Number(previous?.processed || 0) + result.processed,

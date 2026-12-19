@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { UserRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
@@ -151,11 +151,11 @@ async function collection() {
 }
 export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
-  return coll.find({ scheduleId }, { projection: { _id: 0 } })
+  return coll.find({ $or: [{ scheduleId }, { parentScheduleId: scheduleId }] }, { projection: { _id: 0 } })
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function listUnifiedSchedules(limit = 200) {
-  return (await collection()).find({}, { projection: { _id: 0 } })
+  return (await collection()).find({ parentScheduleId: { $exists: false } }, { projection: { _id: 0 } })
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {
@@ -328,30 +328,55 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
   const key = clean(eventKey, 120);
   if (!key) throw new Error('eventKey is required.');
   const schedules = await collection();
-  const waiting = await schedules.find({ eventKey: key, status: 'waiting_event' } as any).toArray();
+  const templates = await schedules.find({ eventKey: key, status: 'waiting_event', enabled: true } as any).toArray();
   const now = Date.now();
-  for (const row of waiting) {
-    await schedules.updateOne({ id: row.id, status: 'waiting_event' } as any, {
-      $set: {
-        status: 'scheduled',
-        nextRunAt: new Date(now + Math.max(0, Number(row.delayMinutes || 0)) * 60000).toISOString(),
-        updatedAt: new Date().toISOString(),
-        eventContext: {
-          ...(context.userId ? { userId: clean(context.userId, 120) } : {}),
-          ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),
-          ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),
-          ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),
-          ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),
-          ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),
-          ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),
-          ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),
-          ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})
-        },
-        lastResult: { note: 'Triggered by matching event.' }
-      }
-    });
+  let queued = 0;
+  for (const template of templates) {
+    const eventToken = clean(context.eventId || randomUUID(), 180);
+    const id = 'uns-event-' + createHash('sha256').update(String(template.id) + ':' + eventToken).digest('hex').slice(0, 32);
+    const scheduledAt = new Date(now + Math.max(0, Number(template.delayMinutes || 0) * 60000)).toISOString();
+    if (template.endAt && Date.parse(scheduledAt) > Date.parse(template.endAt)) continue;
+    const eventContext = {
+      ...(context.userId ? { userId: clean(context.userId, 120) } : {}),
+      ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),
+      ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),
+      ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),
+      ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),
+      ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),
+      ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),
+      ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),
+      ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})
+    };
+    const occurrence = {
+      ...template,
+      id,
+      parentScheduleId: String(template.id),
+      eventKey: '',
+      eventContext,
+      frequency: 'once',
+      scheduledAt,
+      nextRunAt: scheduledAt,
+      delayMinutes: 0,
+      status: 'scheduled',
+      enabled: true,
+      runCount: 0,
+      batchOffset: 0,
+      retryCount: 0,
+      activeOccurrenceAt: null,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      createdBy: 'Event: ' + key,
+      lastRunAt: null,
+      lastResult: { note: 'Queued by event ' + key, eventId: eventToken }
+    };
+    try {
+      await schedules.insertOne(occurrence as any);
+      queued++;
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+    }
   }
-  return { matched: waiting.length, queued: waiting.length };
+  return { matched: templates.length, queued };
 }
 export async function processUnifiedSchedules(now = new Date()): Promise<number> {
   if (running || !isMongoConfigured()) return 0;

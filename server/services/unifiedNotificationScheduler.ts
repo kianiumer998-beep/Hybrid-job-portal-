@@ -25,7 +25,7 @@ function validDate(value: unknown, field = 'scheduledAt'): string {
   if (!Number.isFinite(date.getTime())) throw new Error(field + ' must be a valid date.');
   return date.toISOString();
 }
-function normalize(input: SmartScheduleInput) {
+export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   const channels = Array.isArray(input.channels)
     ? [...new Set(input.channels)].filter((channel): channel is SmartScheduleChannel => ['in-app', 'email', 'sms', 'whatsapp'].includes(channel))
     : [];
@@ -69,7 +69,7 @@ function normalize(input: SmartScheduleInput) {
     delayMinutes: Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)))
   };
 }
-function matches(user: any, audience: any): boolean {
+export function matchesSmartScheduleAudience(user: any, audience: any): boolean {
   if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
   if (audience.roles?.length && !audience.roles.includes(String(user.role || 'Candidate'))) return false;
   if (audience.membershipStatus && String(user.membershipStatus || '').toLowerCase() !== audience.membershipStatus.toLowerCase()) return false;
@@ -113,7 +113,7 @@ function zonedLocalToUtc(parts: {year:number;month:number;day:number;hour:number
   }
   return new Date(guess);
 }
-function nextDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT): string | null {
+export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT): string | null {
   if (frequency === 'once') return null;
   const source = new Date(current);
   if (frequency === 'custom') return new Date(source.getTime() + interval * 60000).toISOString();
@@ -145,7 +145,7 @@ export async function listUnifiedSchedules(limit = 200) {
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {
-  const data = normalize(input);
+  const data = normalizeSmartScheduleInput(input);
   const now = new Date().toISOString();
   const id = 'uns-' + randomUUID();
   const doc = {
@@ -162,7 +162,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   const schedules = await collection();
   const old = await schedules.findOne({ id } as any);
   if (!old) return null;
-  const data = normalize({
+  const data = normalizeSmartScheduleInput({
     ...old, ...input,
     scheduledAt: input.scheduledAt || old.scheduledAt,
     channels: input.channels || old.channels
@@ -197,7 +197,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
 }
 async function dispatch(row: any) {
   const users = await UserRepository.getAllAsync();
-  const matchedUsers = (users || []).filter(user => user?.id && matches(user, row.audience || {}));
+  const matchedUsers = (users || []).filter(user => user?.id && matchesSmartScheduleAudience(user, row.audience || {}));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchUsers = matchedUsers.slice(offset, offset + batchSize);
@@ -299,7 +299,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
           totalMatched: result.totalMatched,
           hasMore: result.hasMore
         };
-        const next = nextDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
+        const next = nextSmartScheduleDate(occurrenceAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;

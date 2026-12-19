@@ -43,6 +43,7 @@ const user = {
   membershipStatus: 'Active', membershipTier: 'Gold', walletBalance: 250
 };
 assert.equal(matchesSmartScheduleAudience(user, normalized.audience), true, 'matching user satisfies all audience conditions');
+assert.equal(matchesSmartScheduleAudience({ ...user, role: 'Job Seeker' }, { ...normalized.audience, roles: ['Candidate'] }), true, 'Candidate audience includes the portal Job Seeker role');
 assert.equal(matchesSmartScheduleAudience({ ...user, walletBalance: 0 }, { ...normalized.audience, minWalletBalance: 100 }), false);
 assert.equal(matchesSmartScheduleAudience({ ...user, membershipTier: 'Silver' }, normalized.audience), false);
 assert.equal(matchesSmartScheduleAudience({ ...user, id: 'user-2' }, normalized.audience), false);

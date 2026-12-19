@@ -70,9 +70,18 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     delayMinutes: Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)))
   };
 }
+function roleAliases(value: unknown): string[] {
+  const role = clean(value, 60).toLowerCase();
+  if (['candidate', 'job seeker', 'jobseeker'].includes(role)) return ['candidate', 'job seeker', 'jobseeker'];
+  if (['employer', 'recruiter', 'company'].includes(role)) return ['employer', 'recruiter', 'company'];
+  return [role];
+}
 export function matchesSmartScheduleAudience(user: any, audience: any): boolean {
   if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
-  if (audience.roles?.length && !audience.roles.includes(String(user.role || 'Candidate'))) return false;
+  if (audience.roles?.length) {
+    const actualRoles = roleAliases(user.role || 'Candidate');
+    if (!audience.roles.some((role: string) => roleAliases(role).some(alias => actualRoles.includes(alias)))) return false;
+  }
   if (audience.membershipStatus && String(user.membershipStatus || '').toLowerCase() !== audience.membershipStatus.toLowerCase()) return false;
   const tier = String(user.membershipTier || user.membershipTierName || user.membershipPlan || user.plan || '').toLowerCase();
   if (audience.membershipTier && tier !== audience.membershipTier.toLowerCase()) return false;

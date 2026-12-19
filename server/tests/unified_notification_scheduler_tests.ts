@@ -104,5 +104,8 @@ assert.equal(matchesSmartScheduleEventConditions({ minDaysRemaining: 3 }, { days
 assert.equal(matchesSmartScheduleEventConditions({ featureIds: ['sms_alerts'] }, { featureId: 'email_alerts' }), false);
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T00:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-01-31T04:00:00.000Z');
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T13:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-02-01T04:00:00.000Z');
+assert.equal(nextSmartScheduleWindowDate('2027-01-31T12:00:00.000Z', 'Asia/Karachi', '22:00', '06:00'), '2027-01-31T17:00:00.000Z', 'overnight window resumes at the same local day start');
+assert.throws(() => normalizeSmartScheduleInput({ ...base, conditions: { minUsagePercent: 'not-a-number' as any } }), /valid number/);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '25:00', sendWindowEnd: '06:00' }), /HH:mm/);
 
 console.log('Unified notification scheduler policy tests passed.');

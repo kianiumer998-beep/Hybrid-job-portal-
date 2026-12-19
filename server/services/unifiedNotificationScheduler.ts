@@ -255,6 +255,10 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  if (['failed', 'attention_required'].includes(String(row.status)) &&
+      (Number(row.lastResult?.sent || 0) > 0 || Number(row.lastResult?.queued || 0) > 0 || Number(row.lastResult?.pending || 0) > 0)) {
+    throw new Error('This schedule has partial or uncertain deliveries. Review recipient delivery logs before creating a new run; automatic replay is blocked to prevent duplicate messages.');
+  }
   const children = await schedules.find({ parentScheduleId: id } as any).sort({ updatedAt: -1 }).toArray();
   if (children.some((child: any) => child.status === 'processing')) {
     throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');

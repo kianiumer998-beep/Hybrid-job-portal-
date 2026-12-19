@@ -246,7 +246,8 @@ export function nextSmartScheduleWindowDate(value: string, timezone: string, sta
   return zonedLocalToUtc({ year, month, day, hour: Math.floor(startMinutes / 60), minute: startMinutes % 60, second: 0 }, timezone).toISOString();
 }
 export function nextSmartScheduleDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT, anchorDay?: number, anchorLastDay = false, specificDates?: string[]): string | null {
-  if (frequency === 'once') return null;\n  if (frequency === 'specific_dates') return Array.isArray(specificDates) ? specificDates.find(value => Date.parse(value) > Date.parse(current)) || null : null;
+  if (frequency === 'once') return null;
+  if (frequency === 'specific_dates') return Array.isArray(specificDates) ? specificDates.find(value => Date.parse(value) > Date.parse(current)) || null : null;
   const source = new Date(current);
   if (frequency === 'custom') return new Date(source.getTime() + interval * 60000).toISOString();
   const local = zonedParts(source, timezone);

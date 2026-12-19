@@ -335,7 +335,7 @@ async function dispatch(row: any) {
   const occurrenceMs = Date.parse(occurrence);
   const matchedUsers = (users || [])
     .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
-      (!user.createdAt || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
+      (!user.createdAt || !Number.isFinite(Date.parse(String(user.createdAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
       matchesSmartScheduleAudience(user, row.audience || {}))
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
   const offset = Math.max(0, Number(row.batchOffset || 0));

@@ -131,7 +131,9 @@ export function matchesSmartScheduleAudience(user: any, audience: any): boolean 
     const actualRoles = roleAliases(user.role || 'Candidate');
     if (!audience.roles.some((role: string) => roleAliases(role).some(alias => actualRoles.includes(alias)))) return false;
   }
-  if (audience.membershipStatus && String(user.membershipStatus || '').toLowerCase() !== audience.membershipStatus.toLowerCase()) return false;
+  const membershipStatus = String(user.membershipStatus || user.status || '').toLowerCase();
+  if (user.isSubscriber && !audience.membershipStatus && membershipStatus !== 'active') return false;
+  if (audience.membershipStatus && membershipStatus !== audience.membershipStatus.toLowerCase()) return false;
   const tier = String(user.membershipTier || user.membershipTierName || user.membershipPlan || user.plan || '').toLowerCase();
   if (audience.membershipTier && tier !== audience.membershipTier.toLowerCase()) return false;
   const wallet = Number(user.walletBalance || 0);
@@ -560,6 +562,11 @@ async function dispatch(row: any) {
     for (const channel of row.channels as SmartScheduleChannel[]) {
       const stats = channels[channel] || (channels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0 });
       const idempotencyKey = row.id + ':' + occurrence + ':' + user.id + ':' + channel;
+      if (channel === 'in-app' && user.isSubscriber) {
+        try { if (await recordSkippedScheduledDelivery(idempotencyKey, row, user, channel, 'In-app notifications are unavailable for external subscriber records.')) { skipped++; stats.skipped++; } else deduplicated++; }
+        catch { failed++; stats.failed++; }
+        continue;
+      }
       if (channel === 'in-app') {
         let inAppClaim: any = null;
         try {
@@ -581,8 +588,9 @@ async function dispatch(row: any) {
       const channelEnabled = channel === 'email' ? flags.enableEmailAlerts === true
         : channel === 'sms' ? flags.enableSmsAlerts === true
         : flags.enableWhatsAppAlerts === true;
-      const consent = channel === 'email' ? hasEmailBroadcastConsent(user)
-        : channel === 'sms' ? hasSmsBroadcastConsent(user) : hasWhatsAppBroadcastConsent(user);
+      const consent = user.isSubscriber
+        ? (channel === 'email' ? user.emailEnabled === true : channel === 'sms' ? user.smsEnabled === true : user.whatsappEnabled === true)
+        : (channel === 'email' ? hasEmailBroadcastConsent(user) : channel === 'sms' ? hasSmsBroadcastConsent(user) : hasWhatsAppBroadcastConsent(user));
       const contact = channel === 'email' ? user.email
         : channel === 'sms' ? (user.phone || user.phoneNumber)
         : (user.whatsappNumber || user.phone || user.phoneNumber);

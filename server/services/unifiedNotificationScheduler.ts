@@ -520,21 +520,21 @@ async function recordSkippedScheduledDelivery(key: string, row: any, user: any, 
   return true;
 }
 async function dispatch(row: any) {
-  const [users, flags, subscribers] = await Promise.all([
-    UserRepository.getAllAsync(),
-    FeatureFlagsRepository.getFlags(),
-    row.audience?.includeSubscribers ? SubscriberRepository.getAllSubscribers() : Promise.resolve([])
-  ]);
-  const allRecipients = [
-    ...(users || []),
-    ...(subscribers || []).map((subscriber: any) => ({ ...subscriber, role: 'Subscriber', isSubscriber: true }))
-  ];
+  const flags = await FeatureFlagsRepository.getFlags();
   const eventContext = row.eventContext || {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   const occurrenceMs = Date.parse(occurrence);
   let recipientSnapshot: string[] | null = row.recipientSnapshotOccurrence === occurrence && Array.isArray(row.recipientSnapshot)
     ? row.recipientSnapshot.map((id: any) => String(id)) : null;
   if (!recipientSnapshot) {
+    const [users, subscribers] = await Promise.all([
+      UserRepository.getAllAsync(),
+      row.audience?.includeSubscribers ? SubscriberRepository.getAllSubscribers() : Promise.resolve([])
+    ]);
+    const allRecipients = [
+      ...(users || []),
+      ...(subscribers || []).map((subscriber: any) => ({ ...subscriber, role: 'Subscriber', isSubscriber: true }))
+    ];
     const matchedUsers = allRecipients
       .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
         (!user.createdAt && !user.subscribedAt || !Number.isFinite(Date.parse(String(user.createdAt || user.subscribedAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt || user.subscribedAt)) <= occurrenceMs) &&
@@ -548,15 +548,24 @@ async function dispatch(row: any) {
     row.recipientSnapshot = recipientSnapshot;
     row.recipientSnapshotOccurrence = occurrence;
   }
-  const usersById = new Map(allRecipients.filter(user => user?.id).map(user => [String(user.id), user]));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchIds = recipientSnapshot.slice(offset, offset + batchSize);
-  const batchUsers = batchIds.map(id => usersById.get(id)).filter(Boolean) as any[];
-  const missingRecipients = batchIds.length - batchUsers.length;
+  const [batchUsers, batchSubscribers] = await Promise.all([
+    UserRepository.getByIdsAsync(batchIds),
+    row.audience?.includeSubscribers ? SubscriberRepository.getAllSubscribers() : Promise.resolve([])
+  ]);
+  const batchUserMap = new Map((batchUsers || []).filter((user: any) => user?.id).map((user: any) => [String(user.id), user]));
+  for (const subscriber of batchSubscribers || []) {
+    if (subscriber?.id && batchIds.includes(String(subscriber.id)) && !batchUserMap.has(String(subscriber.id))) {
+      batchUserMap.set(String(subscriber.id), { ...subscriber, role: 'Subscriber', isSubscriber: true });
+    }
+  }
+  const batchUsersResolved = batchIds.map(id => batchUserMap.get(id)).filter(Boolean) as any[];
+  const missingRecipients = batchIds.length - batchUsersResolved.length;
   let sent = 0, skipped = 0, failed = 0, deduplicated = 0;
   const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
-  for (const user of batchUsers) {
+  for (const user of batchUsersResolved) {
     const subject = render(row.subject || row.title, user, eventContext);
     const message = render(row.message, user, eventContext);
     for (const channel of row.channels as SmartScheduleChannel[]) {
@@ -644,7 +653,7 @@ async function dispatch(row: any) {
     }
   }
   const nextOffset = offset + batchIds.length;
-  return { sent, skipped, failed, deduplicated, missingRecipients, channels, occurrence, processed: batchIds.length, totalMatched: recipientSnapshot.length, nextOffset, hasMore: nextOffset < recipientSnapshot.length };
+  return { sent, skipped, failed, deduplicated, missingRecipients, channels, occurrence, processed: batchUsersResolved.length, totalMatched: recipientSnapshot.length, nextOffset, hasMore: nextOffset < recipientSnapshot.length };
 }
 export async function triggerUnifiedEvent(eventKey: string, context: Record<string, any> = {}) {
   const key = clean(eventKey, 120);

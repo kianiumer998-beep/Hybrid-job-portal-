@@ -157,7 +157,7 @@ export const BroadcastScheduleRepository = {
     const id = String(campaignId || '').trim().slice(0, 160);
     const result = await collection.updateOne(
       { campaignId: id, state: 'Dispatching' } as any,
-      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt, dispatchAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
+      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { dispatchAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
     );
     return { success: result.modifiedCount > 0, campaignId: id, state };
   }

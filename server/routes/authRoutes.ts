@@ -16,6 +16,7 @@ import {
 import { deliverChannelMessageWithDetails } from '../services/communicationDeliveryService';
 import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from '../services/transactionalMessageService';
 import { createRegistrationFingerprint, generatePhoneOtp, hashPhoneOtp, hashPhoneVerificationToken, safeEqualHex } from '../services/phoneOtpSecurity';
+import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 
 export const authRouter = Router();
 
@@ -505,6 +506,9 @@ authRouter.post('/register', async (req, res) => {
       membershipStatus: 'Active',
       autoRenew: false
     });
+
+    try { await triggerUnifiedEvent('account.registered', { userId: String(newUser.id), eventId: String(newUser.id) }); }
+    catch (eventError: any) { console.warn('[Unified Notification Scheduler] Account registration event failed:', eventError?.message || eventError); }
 
     if (smsConsentPolicy.registrationEnabled && smsConsentChoiceProvided) {
       try {

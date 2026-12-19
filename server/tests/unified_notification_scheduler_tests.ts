@@ -110,5 +110,6 @@ assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '25:
 assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '09:00', sendWindowEnd: '09:00' }), /HH:mm/);
 assert.equal(matchesSmartScheduleEventConditions({ minUsagePercent: 50, maxUsagePercent: 90 }, { usagePercent: 75 }), true);
 assert.equal(matchesSmartScheduleEventConditions({ minUsagePercent: 80 }, { usagePercent: 75 }), false);
+assert.equal(matchesSmartScheduleAudience({ id: 'sub-42', role: 'Subscriber', status: 'Active' }, { roles: ['Subscriber'] }), true);
 
 console.log('Unified notification scheduler policy tests passed.');

@@ -263,7 +263,7 @@ async function claimScheduledDelivery(key: string, row: any, user: any, channel:
   }, { returnDocument: 'after' });
   return raw && 'value' in (raw as any) ? (raw as any).value : raw;
 }
-async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 'failed', details: Record<string, any> = {}) {
+async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 'failed' | 'unknown', details: Record<string, any> = {}) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
   await coll.updateOne({ idempotencyKey: key, status: 'processing' }, {
     $set: { status, ...details, updatedAt: new Date().toISOString() },
@@ -319,20 +319,34 @@ async function dispatch(row: any) {
       try {
         deliveryClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
         if (!deliveryClaim) { deduplicated++; continue; }
-        const deliveryUser = channel === 'whatsapp' ? { ...user, phone: user.whatsappNumber || user.phone || user.phoneNumber } : user;
-        const result = await deliverChannelMessageWithDetails(deliveryUser, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
-        if (result.ok || result.queued) {
+      } catch (error: any) {
+        failed++; stats.failed++;
+        continue;
+      }
+      const deliveryUser = channel === 'whatsapp' ? { ...user, phone: user.whatsappNumber || user.phone || user.phoneNumber } : user;
+      let result: any;
+      try {
+        result = await deliverChannelMessageWithDetails(deliveryUser, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
+      } catch (error: any) {
+        await finishScheduledDelivery(idempotencyKey, 'unknown', {
+          error: clean(error?.message || error, 300),
+          outcome: 'provider_outcome_unknown_no_automatic_resend'
+        }).catch(() => undefined);
+        continue;
+      }
+      if (result.ok || result.queued) {
+        try {
           await finishScheduledDelivery(idempotencyKey, result.queued ? 'queued' : 'sent', {
             provider: result.provider, providerMessageId: result.messageId || null,
             outcome: result.queued ? 'accepted_for_queue_or_manual_action' : 'provider_accepted'
           });
-          if (result.queued) { stats.queued++; } else { sent++; stats.sent++; }
-        } else {
-          await finishScheduledDelivery(idempotencyKey, 'failed', { provider: result.provider, error: clean(result.error, 300) });
-          failed++; stats.failed++;
+        } catch (ledgerError: any) {
+          console.error('[Unified Notification Scheduler] Provider accepted delivery but ledger finalization failed:', ledgerError?.message || ledgerError);
+          continue;
         }
-      } catch (error: any) {
-        if (deliveryClaim) await finishScheduledDelivery(idempotencyKey, 'failed', { error: clean(error?.message || error, 300) }).catch(() => undefined);
+        if (result.queued) { stats.queued++; } else { sent++; stats.sent++; }
+      } else {
+        await finishScheduledDelivery(idempotencyKey, 'failed', { provider: result.provider, error: clean(result.error, 300) });
         failed++; stats.failed++;
       }
     }

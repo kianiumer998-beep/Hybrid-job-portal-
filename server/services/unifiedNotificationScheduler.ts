@@ -15,6 +15,7 @@ export interface SmartScheduleInput {
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
 }
 const COLLECTION = 'unified_notification_schedules';
+const DELIVERY_COLLECTION = 'unified_notification_deliveries';
 const TZ_DEFAULT = 'Asia/Karachi';
 let task: ReturnType<typeof cron.schedule> | null = null;
 let running = false;
@@ -195,6 +196,38 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   });
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
+async function claimScheduledDelivery(key: string, row: any, user: any, channel: SmartScheduleChannel) {
+  const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
+  await coll.createIndex({ idempotencyKey: 1 }, { unique: true });
+  await coll.createIndex({ scheduleId: 1, createdAt: -1 });
+  const now = new Date();
+  try {
+    await coll.updateOne({ idempotencyKey: key }, {
+      $setOnInsert: {
+        idempotencyKey: key, scheduleId: row.id, userId: String(user.id), channel,
+        status: 'pending', attempts: 0, createdAt: now.toISOString(), updatedAt: now.toISOString()
+      }
+    }, { upsert: true });
+  } catch (error: any) {
+    if (error?.code !== 11000) throw error;
+  }
+  const raw = await coll.findOneAndUpdate({
+    idempotencyKey: key,
+    status: { $in: ['pending', 'failed'] },
+    attempts: { $lt: 6 }
+  }, {
+    $set: { status: 'processing', leaseUntil: new Date(now.getTime() + 30 * 60000).toISOString(), updatedAt: now.toISOString() },
+    $inc: { attempts: 1 }
+  }, { returnDocument: 'after' });
+  return raw && 'value' in (raw as any) ? (raw as any).value : raw;
+}
+async function finishScheduledDelivery(key: string, status: 'sent' | 'queued' | 'failed', details: Record<string, any> = {}) {
+  const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
+  await coll.updateOne({ idempotencyKey: key, status: 'processing' }, {
+    $set: { status, ...details, updatedAt: new Date().toISOString() },
+    $unset: { leaseUntil: '' }
+  });
+}
 async function dispatch(row: any) {
   const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
   const matchedUsers = (users || []).filter(user => user?.id && matchesSmartScheduleAudience(user, row.audience || {}));
@@ -235,11 +268,25 @@ async function dispatch(row: any) {
         : (user.whatsappNumber || user.phone || user.phoneNumber);
       const explicitAdminOverride = row.audience?.recipientPolicy === 'all_selected' && Array.isArray(row.audience?.userIds) && row.audience.userIds.includes(String(user.id));
       if ((!consent && !explicitAdminOverride) || !contact) { skipped++; stats.skipped++; continue; }
+      let deliveryClaim: any = null;
       try {
+        deliveryClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
+        if (!deliveryClaim) { skipped++; stats.skipped++; continue; }
         const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
-        if (result.ok || result.queued) { sent++; stats.sent++; }
-        else { failed++; stats.failed++; }
-      } catch { failed++; stats.failed++; }
+        if (result.ok || result.queued) {
+          await finishScheduledDelivery(idempotencyKey, result.queued ? 'queued' : 'sent', {
+            provider: result.provider, providerMessageId: result.messageId || null,
+            outcome: result.queued ? 'accepted_for_queue_or_manual_action' : 'provider_accepted'
+          });
+          sent++; stats.sent++;
+        } else {
+          await finishScheduledDelivery(idempotencyKey, 'failed', { provider: result.provider, error: clean(result.error, 300) });
+          failed++; stats.failed++;
+        }
+      } catch (error: any) {
+        if (deliveryClaim) await finishScheduledDelivery(idempotencyKey, 'failed', { error: clean(error?.message || error, 300) }).catch(() => undefined);
+        failed++; stats.failed++;
+      }
     }
   }
   const nextOffset = offset + batchUsers.length;

@@ -4,13 +4,14 @@ import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { UserRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
+import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 
 export type SmartScheduleChannel = 'in-app' | 'email' | 'sms' | 'whatsapp';
 export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
   channels: SmartScheduleChannel[];
-  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number };
+  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number; includeSubscribers?: boolean };
   scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
   sendWindowStart?: string; sendWindowEnd?: string;
@@ -103,7 +104,8 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
       membershipStatus: clean(input.audience?.membershipStatus, 60),
       membershipTier: clean(input.audience?.membershipTier, 80),
       minWalletBalance,
-      maxWalletBalance
+      maxWalletBalance,
+      includeSubscribers: input.audience?.includeSubscribers === true
     },
     scheduledAt,
     timezone,
@@ -504,18 +506,26 @@ async function recordSkippedScheduledDelivery(key: string, row: any, user: any, 
   return true;
 }
 async function dispatch(row: any) {
-  const [users, flags] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags()]);
+  const [users, flags, subscribers] = await Promise.all([
+    UserRepository.getAllAsync(),
+    FeatureFlagsRepository.getFlags(),
+    row.audience?.includeSubscribers ? SubscriberRepository.getAllSubscribers() : Promise.resolve([])
+  ]);
+  const allRecipients = [
+    ...(users || []),
+    ...(subscribers || []).map((subscriber: any) => ({ ...subscriber, role: 'Subscriber', isSubscriber: true }))
+  ];
   const eventContext = row.eventContext || {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   const occurrenceMs = Date.parse(occurrence);
   let recipientSnapshot: string[] | null = row.recipientSnapshotOccurrence === occurrence && Array.isArray(row.recipientSnapshot)
     ? row.recipientSnapshot.map((id: any) => String(id)) : null;
   if (!recipientSnapshot) {
-    const matchedUsers = (users || [])
+    const matchedUsers = allRecipients
       .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
-        (!user.createdAt || !Number.isFinite(Date.parse(String(user.createdAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
+        (!user.createdAt && !user.subscribedAt || !Number.isFinite(Date.parse(String(user.createdAt || user.subscribedAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt || user.subscribedAt)) <= occurrenceMs) &&
         matchesSmartScheduleAudience(user, row.audience || {}))
-      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+      .sort((a, b) => String(a.createdAt || a.subscribedAt || '').localeCompare(String(b.createdAt || b.subscribedAt || '')) || String(a.id).localeCompare(String(b.id)));
     if (matchedUsers.length > 80000) throw new Error('This audience exceeds the safe 80,000-recipient snapshot limit. Narrow the audience or split it into smaller schedules.');
     recipientSnapshot = matchedUsers.map(user => String(user.id));
     await (await collection()).updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken } as any, {
@@ -524,7 +534,7 @@ async function dispatch(row: any) {
     row.recipientSnapshot = recipientSnapshot;
     row.recipientSnapshotOccurrence = occurrence;
   }
-  const usersById = new Map((users || []).filter(user => user?.id).map(user => [String(user.id), user]));
+  const usersById = new Map(allRecipients.filter(user => user?.id).map(user => [String(user.id), user]));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
   const batchIds = recipientSnapshot.slice(offset, offset + batchSize);

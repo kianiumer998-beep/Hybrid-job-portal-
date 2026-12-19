@@ -110,6 +110,11 @@ assert.equal(nextSmartScheduleWindowDate('2027-01-31T00:00:00.000Z', 'Asia/Karac
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T13:00:00.000Z', 'Asia/Karachi', '09:00', '17:00'), '2027-02-01T04:00:00.000Z');
 assert.equal(nextSmartScheduleWindowDate('2027-01-31T12:00:00.000Z', 'Asia/Karachi', '22:00', '06:00'), '2027-01-31T17:00:00.000Z', 'overnight window resumes at the same local day start');
 assert.throws(() => normalizeSmartScheduleInput({ ...base, conditions: { minUsagePercent: 'not-a-number' as any } }), /valid number/);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, audience: { minWalletBalance: 'not-a-number' as any } }), /Minimum wallet balance must be a valid non-negative number/);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, audience: { maxWalletBalance: -1 } }), /Maximum wallet balance must be a valid non-negative number/);
+assert.throws(() => normalizeSmartScheduleInput({ ...base, audience: { recipientPolicy: 'all_selected' } }), /Admin override requires at least one explicitly selected user ID/);
+assert.equal(normalizeSmartScheduleInput({ ...base, audience: { recipientPolicy: 'all_selected', userIds: ['u-1'] } }).audience.recipientPolicy, 'all_selected');
+
 assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '25:00', sendWindowEnd: '06:00' }), /HH:mm/);
 assert.throws(() => normalizeSmartScheduleInput({ ...base, sendWindowStart: '09:00', sendWindowEnd: '09:00' }), /HH:mm/);
 assert.equal(matchesSmartScheduleEventConditions({ minUsagePercent: 50, maxUsagePercent: 90 }, { usagePercent: 75 }), true);

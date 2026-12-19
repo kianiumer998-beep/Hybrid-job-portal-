@@ -281,8 +281,8 @@ async function dispatch(row: any) {
   const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   for (const user of batchUsers) {
-    const subject = render(row.subject || row.title, user);
-    const message = render(row.message, user);
+    const subject = render(row.subject || row.title, user, eventContext);
+    const message = render(row.message, user, eventContext);
     for (const channel of row.channels as SmartScheduleChannel[]) {
       const stats = channels[channel] || (channels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0 });
       const idempotencyKey = row.id + ':' + occurrence + ':' + user.id + ':' + channel;

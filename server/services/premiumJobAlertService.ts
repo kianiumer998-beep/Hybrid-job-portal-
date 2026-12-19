@@ -238,7 +238,7 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         : 'Your weekly job-alert roundup contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n');
       const eventId = 'job-alert-digest:' + String(user.id) + ':' + frequency + ':' + dateKey;
       try {
-        try { await triggerUnifiedEvent(frequency === 'daily' ? 'job.digest.daily' : 'job.digest.weekly', { userId: String(user.id), featureId: frequency + '_digest', eventId }); }
+        try { await triggerUnifiedEvent(frequency === 'daily' ? 'job.digest.daily' : 'job.digest.weekly', { userId: String(user.id), featureId: frequency + '_digest', digestContent: message, jobCount: matchedJobs.length, eventId }); }
         catch (eventError: any) { console.warn('[Unified Notification Scheduler] Job digest event failed:', eventError?.message || eventError); }
         await NotificationRepository.createAsync({
           userId: String(user.id),

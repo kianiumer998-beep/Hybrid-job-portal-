@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { createHash } from 'crypto';
 import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
@@ -137,6 +138,61 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     : { complete: true, note: `Automatic dispatch finished: ${sent} sent/delivered, ${failed} failed. No queued deliveries remain.` };
 }
 
+
+function nextRecurringAt(current: string, recurrence: string | undefined, intervalMinutes: number | undefined, now = new Date()): string | null {
+  const next = new Date(current);
+  if (!Number.isFinite(next.getTime())) return null;
+  const advance = () => {
+    if (recurrence === 'daily') next.setUTCDate(next.getUTCDate() + 1);
+    else if (recurrence === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
+    else if (recurrence === 'monthly') {
+      const day = next.getUTCDate(); next.setUTCDate(1); next.setUTCMonth(next.getUTCMonth() + 1);
+      const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate(); next.setUTCDate(Math.min(day, last));
+    } else if (recurrence === 'custom') next.setTime(next.getTime() + Math.max(15, Math.min(525600, Number(intervalMinutes) || 1440)) * 60000);
+    else return false;
+    return true;
+  };
+  if (!['daily', 'weekly', 'monthly', 'custom'].includes(String(recurrence))) return null;
+  let guard = 0;
+  do { if (!advance()) return null; guard++; } while (next.getTime() <= now.getTime() && guard < 10000);
+  return next.getTime() > now.getTime() ? next.toISOString() : null;
+}
+
+async function createNextRecurringCampaign(schedule: any, now = new Date()): Promise<boolean> {
+  const nextAt = nextRecurringAt(schedule.scheduledAt, schedule.recurrence, schedule.intervalMinutes, now);
+  if (!nextAt) return false;
+  const previous = await BroadcastRepository.getById(schedule.campaignId);
+  if (!previous || !['Sent', 'Failed'].includes(String(previous.status))) return false;
+  // Reserve a deterministic ID before inserting. If a worker crashes after the insert,
+  // the next lease retry reuses the same ID instead of creating a duplicate campaign.
+  const reservation = 'camp-repeat-' + createHash('sha256').update(String(schedule.campaignId) + '|' + nextAt).digest('hex').slice(0, 40);
+  const reserved = await BroadcastScheduleRepository.reserveNextRecurringCampaign(schedule.campaignId, reservation, nextAt);
+  const nextId = reserved.campaignId;
+  const reservedNextAt = reserved.scheduledAt;
+  let next = await BroadcastRepository.getById(nextId);
+  if (!next) {
+    try {
+      next = await BroadcastRepository.createCampaign({
+        title: previous.title, channel: previous.channel, targetAudience: previous.targetAudience,
+        categoryFilter: previous.categoryFilter, linkedAdId: previous.linkedAdId,
+        subject: previous.subject, messageBody: previous.messageBody,
+        providers: previous.providers, selectedChannels: previous.selectedChannels,
+        recipientsCount: previous.recipientsCount
+      }, undefined, nextId);
+    } catch (error: any) {
+      // Concurrent retry may have inserted the same deterministic ID first.
+      next = await BroadcastRepository.getById(nextId);
+      if (!next) throw error;
+    }
+  }
+  await BroadcastScheduleRepository.schedule(next.id, reservedNextAt, schedule.timezone || 'Asia/Karachi', {
+    purpose: schedule.purpose || 'campaign', mode: 'recurring', recurrence: schedule.recurrence,
+    intervalMinutes: schedule.intervalMinutes, eventDelayMinutes: schedule.eventDelayMinutes
+  });
+  await BroadcastRepository.setCampaignStatus(next.id, 'Scheduled', reservedNextAt);
+  return true;
+}
+
 export async function processDueBroadcastSchedules(now = new Date()): Promise<number> {
   if (tickRunning) return 0;
   tickRunning = true;
@@ -150,7 +206,8 @@ export async function processDueBroadcastSchedules(now = new Date()): Promise<nu
       try {
         const outcome = await dispatchScheduledCampaign(schedule.campaignId);
         if (outcome.complete) {
-          await BroadcastScheduleRepository.finish(schedule.campaignId, 'Completed', outcome.note);
+          const repeated = await createNextRecurringCampaign(schedule, now);
+          await BroadcastScheduleRepository.finish(schedule.campaignId, 'Completed', repeated ? `${outcome.note} Next recurring campaign has been scheduled.` : outcome.note);
         } else {
           await BroadcastScheduleRepository.finish(
             schedule.campaignId, 'Scheduled', outcome.note,

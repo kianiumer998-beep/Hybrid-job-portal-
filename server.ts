@@ -3,6 +3,7 @@ import path from 'path';
 import { initScraperScheduler } from './server/services/scraperScheduler';
 import { initSubscriptionReminderScheduler } from './server/services/subscriptionReminderScheduler';
 import { initBroadcastScheduleWorker } from './server/services/broadcastScheduleWorker';
+import { initSmartNotificationScheduler } from './server/services/smartNotificationScheduler';
 import { featureFlags, updateFeatureFlags, setFeatureFlags } from './server/config/featureFlags';
 import { FeatureFlagsRepository } from './server/db/repositories/FeatureFlagsRepository';
 import { isMongoConfigured } from './server/db/mongodb';
@@ -302,6 +303,7 @@ async function startServer() {
     initScraperScheduler();
     initSubscriptionReminderScheduler();
     initBroadcastScheduleWorker();
+    initSmartNotificationScheduler();
   });
 
   server.on('error', (err: any) => {

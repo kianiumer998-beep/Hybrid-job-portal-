@@ -922,17 +922,37 @@ export const api = {
         method: 'DELETE', headers: getAuthHeader()
       });
     },
+    async getSmartNotificationSettings() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-settings`, { headers: getAuthHeader() });
+    },
+    async updateSmartNotificationSettings(settings: { profileDelayHours: number; cvDelayHours: number }) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-settings`, { method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(settings) });
+    },
+    async getSmartNotificationEvents() {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-events`, { headers: getAuthHeader() });
+    },
+    async retrySmartNotificationEvent(eventId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-events/${encodeURIComponent(eventId)}/retry`, { method: 'POST', headers: getAuthHeader() });
+    },
     async getSchedules() {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/schedules`, { headers: getAuthHeader() });
     },
-    async scheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
+    async scheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi', options: { purpose?: string; mode?: 'manual' | 'automatic' | 'recurring'; recurrence?: 'once' | 'daily' | 'weekly' | 'monthly' | 'custom'; intervalMinutes?: number; eventDelayMinutes?: number } = {}) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, {
         method: 'POST',
         headers: getAuthHeader(),
-        body: JSON.stringify({ scheduledAt, timezone })
+        body: JSON.stringify({ scheduledAt, timezone, ...options })
       });
     },
-    async updateScheduleState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider') {
+    async rescheduleCampaign(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, {
+        method: 'PATCH', headers: getAuthHeader(), body: JSON.stringify({ scheduledAt, timezone })
+      });
+    },
+    async deleteSchedule(campaignId: string) {
+      return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule`, { method: 'DELETE', headers: getAuthHeader() });
+    },
+    async updateScheduleState(campaignId: string, state: 'Paused' | 'Cancelled' | 'WaitingForProvider' | 'Scheduled') {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/schedule-state`, {
         method: 'PATCH',
         headers: getAuthHeader(),

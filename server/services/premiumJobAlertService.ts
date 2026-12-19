@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Database } from '../db/database';
 import { NotificationRepository, UserRepository } from '../db/repositories';
 import { hasActiveSubscriptionFeature } from './subscriptionEntitlements';
@@ -73,8 +74,9 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
   while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
   const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+  const priorityLabel = job?.vipBundle === true || job?.priorityTier === 'vip_bundle' ? 'VIP JOB' : job?.urgent === true || job?.priorityTier === 'urgent' ? 'URGENT JOB' : job?.featured === true || String(job?.priorityTier || '').includes('featured') ? 'FEATURED JOB' : '';
   const message = [
-    'A new job matching your saved alert is now available.',
+    priorityLabel ? priorityLabel + ' — a priority job matching your saved alert is now available.' : 'A new job matching your saved alert is now available.',
     'Job: ' + String(job.title || 'New Job'),
     'Company: ' + String(job.company || 'Not specified'),
     'City: ' + String(job.city || job.location || 'Not specified'),
@@ -90,12 +92,12 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
     try {
       await NotificationRepository.createAsync({
         userId: String(user.id),
-        title: 'New Job Matches Your Alert',
+        title: priorityLabel ? priorityLabel + ': New Job Matches Your Alert' : 'New Job Matches Your Alert',
         message,
         type: 'info',
         channel: 'in-app',
         eventId: 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id),
-        metadata: { jobId: String(job.id), jobTitle: String(job.title || ''), jobUrl }
+        metadata: { jobId: String(job.id), jobTitle: String(job.title || ''), jobUrl, priorityLabel: priorityLabel || null, priorityTier: String(job.priorityTier || '') }
       });
       if (channelFlags.enableEmailAlerts === true && user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
         if (await sendConfiguredPremiumAlert(user, 'email', 'New job matching your alert: ' + String(job.title || ''), message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':email')) deliveredChannels += 1;
@@ -213,10 +215,18 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         if (!hasEarlyAccess && isEarlyAccessJobLocked(job, pricing?.earlyAccess, nowMs)) return false;
         return dueAlerts.some((alert: any) => matchesAlert(alert, job));
       }).slice(0, 20);
-      await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
-      if (!matchedJobs.length) continue;
+      // Advance the digest cursor only after there is nothing to send or every
+      // eligible channel accepted the delivery. A transient provider failure must
+      // leave the same window eligible for retry on the next scheduler tick.
+      if (!matchedJobs.length) {
+        await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
+        continue;
+      }
 
-      const dateKey = now.toISOString().slice(0, 10);
+      // Stable digest identity across retries and scheduler restarts. It changes only when
+      // the matching job set changes, so a failed delivery cannot create a new daily duplicate.
+      const digestFingerprint = createHash('sha256').update(matchedJobs.map((job: any) => String(job.id)).sort().join('|')).digest('hex').slice(0, 24);
+      const dateKey = digestFingerprint;
       const jobLines = matchedJobs.slice(0, 10).map((job: any, index: number) =>
         (index + 1) + '. ' + String(job.title || 'Job') + ' — ' + String(job.company || 'Company') + ' (' + String(job.city || job.location || 'Pakistan') + ')'
       );
@@ -224,23 +234,43 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         ? 'Your daily job-alert digest contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n')
         : 'Your weekly job-alert roundup contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n');
       const eventId = 'job-alert-digest:' + String(user.id) + ':' + frequency + ':' + dateKey;
-      await NotificationRepository.createAsync({
-        userId: String(user.id),
-        title: frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up',
-        message,
-        type: 'info',
-        channel: 'in-app',
-        eventId,
-        metadata: { frequency, matchedJobCount: matchedJobs.length, jobIds: matchedJobs.map((job: any) => String(job.id)) }
-      });
-      if (channelFlags.enableEmailAlerts === true && user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'email', frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up', message, eventId + ':email');
+      try {
+        await NotificationRepository.createAsync({
+          userId: String(user.id),
+          title: frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up',
+          message,
+          type: 'info',
+          channel: 'in-app',
+          eventId,
+          idempotencyKey: eventId,
+          metadata: { frequency, matchedJobCount: matchedJobs.length, jobIds: matchedJobs.map((job: any) => String(job.id)) }
+        });
+      } catch (error: any) {
+        // A prior attempt may already have persisted the in-app digest before an
+        // external provider failed. Treat only the same event's duplicate as success.
+        if (error?.code !== 11000 && !/duplicate key/i.test(String(error?.message || ''))) throw error;
       }
-      if (channelFlags.enableWhatsAppAlerts === true && user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'whatsapp', 'Your job alert digest', message, eventId + ':whatsapp');
-      }
-      if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
-        await sendConfiguredPremiumAlert(user, 'sms', 'Your job alert digest', message, eventId + ':sms');
+      let allEligibleDeliveriesAccepted = true;
+      const attemptChannel = async (enabled: boolean, consented: boolean, featureId: 'email_alerts' | 'whatsapp_alerts' | 'sms_alerts', channel: 'email' | 'whatsapp' | 'sms', subject: string) => {
+        if (!enabled || !consented) return;
+        if (!(await hasActiveSubscriptionFeature(String(user.id), featureId))) return;
+        try {
+          const accepted = await sendConfiguredPremiumAlert(user, channel, subject, message, eventId + ':' + channel);
+          if (!accepted) allEligibleDeliveriesAccepted = false;
+        } catch (error: any) {
+          allEligibleDeliveriesAccepted = false;
+          console.error('[Job Alert Digest] Channel delivery failed:', channel, error?.message || error);
+        }
+      };
+      await attemptChannel(channelFlags.enableEmailAlerts === true, user.emailAlertsEnabled === true && hasEmailBroadcastConsent(user), 'email_alerts', 'email',
+        frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up');
+      await attemptChannel(channelFlags.enableWhatsAppAlerts === true, user.whatsappAlertsEnabled === true && hasWhatsAppBroadcastConsent(user), 'whatsapp_alerts', 'whatsapp', 'Your job alert digest');
+      await attemptChannel(channelFlags.enableSmsAlerts === true, user.smsAlertsEnabled === true && hasSmsBroadcastConsent(user), 'sms_alerts', 'sms', 'Your job alert digest');
+
+      // Stable event IDs plus quota reservations make successful channels idempotent;
+      // failed channels can retry without resending channels already accepted.
+      if (allEligibleDeliveriesAccepted) {
+        await UserRepository.updateAsync(String(user.id), { [lastSentField]: now.toISOString() });
       }
       digestCount += 1;
     }

@@ -176,6 +176,8 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*expiry_date\s*\}\}/gi, clean(context.expiryDate, 40))
     .replace(/\{\{\s*feature_id\s*\}\}/gi, clean(context.featureId, 80))
     .replace(/\{\{\s*usage_percent\s*\}\}/gi, context.usagePercent === undefined ? '' : String(context.usagePercent))
+    .replace(/\{\{\s*digest_content\s*\}\}/gi, clean(context.digestContent, 6000))
+    .replace(/\{\{\s*job_count\s*\}\}/gi, context.jobCount === undefined ? '' : String(context.jobCount))
 }
 function zonedParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -713,7 +715,9 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
       ...(context.daysRemaining !== undefined ? { daysRemaining: Number(context.daysRemaining) } : {}),
       ...(context.expiryDate ? { expiryDate: clean(context.expiryDate, 40) } : {}),
       ...(context.featureId ? { featureId: clean(context.featureId, 80) } : {}),
-      ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {})
+      ...(context.usagePercent !== undefined ? { usagePercent: Number(context.usagePercent) } : {}),
+      ...(context.digestContent ? { digestContent: clean(context.digestContent, 6000) } : {}),
+      ...(context.jobCount !== undefined ? { jobCount: Math.max(0, Math.floor(Number(context.jobCount) || 0)) } : {})
     };
     const occurrence = {
       ...templateData,

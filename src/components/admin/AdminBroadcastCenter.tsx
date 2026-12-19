@@ -3149,14 +3149,14 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         setMembershipExpiryWithinDays(String(Math.max(1, ...windows)));
         setTitle('Subscription Expiry Reminder');
         setSubject('Your subscription is expiring soon');
-        setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal\\n\\nThank you.');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.');
       } else if (action === 'renewal') {
         setTargetAudience('Unpaid / Expired Users');
         setMembershipStatusFilter('expired');
         setMembershipExpiryWithinDays('all');
         setTitle('Subscription Renewal Reminder');
         setSubject('Renew your subscription today');
-        setMessageBody('Hi {{candidate_name}},\\n\\nYour subscription has expired. Renew today to restore access to your selected services.\\n\\nOpen your account: {{website_url}} and choose Subscription & Renewal.\\n\\nThank you.');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.');
       } else {
         return;
       }

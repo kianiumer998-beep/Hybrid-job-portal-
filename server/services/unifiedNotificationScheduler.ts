@@ -330,7 +330,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   if ((action === 'run' || action === 'retry-failed') && Number(row.lastResult?.pending || 0) > 0) {
     throw new Error('This schedule has an uncertain delivery outcome. Review delivery logs before running it again to avoid duplicate messages.');
   }
-  if (['failed', 'attention_required'].includes(String(row.status)) &&
+  if (action !== 'retry-failed' && ['failed', 'attention_required'].includes(String(row.status)) &&
       (Number(row.lastResult?.sent || 0) > 0 || Number(row.lastResult?.queued || 0) > 0 || Number(row.lastResult?.pending || 0) > 0)) {
     throw new Error('This schedule has partial or uncertain deliveries. Review recipient delivery logs before creating a new run; automatic replay is blocked to prevent duplicate messages.');
   }

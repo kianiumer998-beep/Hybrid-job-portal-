@@ -185,7 +185,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
   const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 &&
     (eventKeyChanged || old.status === 'waiting_event');
-  const scheduleTimeChanged = Boolean(input.scheduledAt);
+  const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
   const shouldRequeue = scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
     (['completed', 'failed', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged);
   const nextRunAt = waitingForEvent ? null
@@ -212,7 +212,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   if (action === 'delete') { await schedules.deleteOne({ id } as any); return { id, deleted: true }; }
   const now = new Date().toISOString();
   const status = action === 'pause' ? 'paused'
-    : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 ? 'waiting_event' : 'scheduled')
+    : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 && !row.lastResult?.note ? 'waiting_event' : 'scheduled')
     : action === 'cancel' ? 'cancelled'
     : action === 'run' ? 'scheduled' : row.status;
   const forceRun = action === 'run';
@@ -220,6 +220,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   await schedules.updateOne({ id } as any, {
     $set: {
       status,
+      ...(action === 'pause' || action === 'cancel' ? { enabled: false } : action === 'resume' || action === 'run' ? { enabled: true } : {}),
       ...(forceRun ? { nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: null } : {}),
       ...(resumeCompleted ? { nextRunAt: now } : {}),
       updatedAt: now

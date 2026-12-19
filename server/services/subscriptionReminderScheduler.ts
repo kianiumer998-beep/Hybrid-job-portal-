@@ -534,7 +534,7 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
         });
         if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) {
           notified += 1;
-          try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), expiryDate: expiryIso.slice(0, 10), eventId }); }
+          try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), daysRemaining: Math.max(0, Math.ceil((expiryMs - nowMs) / 86400000)), expiryDate: expiryIso.slice(0, 10), eventId }); }
           catch (eventError: any) { console.warn('[Unified Notification Scheduler] Campaign expiry event failed:', eventError?.message || eventError); }
         }
       } catch (err: any) {
@@ -639,7 +639,7 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
       const deliveredCount = sent.inApp + sent.email + sent.whatsapp + sent.sms;
       if (deliveredCount > 0) {
         notified += 1;
-        try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), expiryDate: expiryIso.slice(0, 10), eventId }); }
+        try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), daysRemaining: Math.max(0, Math.ceil((expiryMs - nowMs) / 86400000)), expiryDate: expiryIso.slice(0, 10), eventId }); }
         catch (eventError: any) { console.warn('[Unified Notification Scheduler] Campaign expiry event failed:', eventError?.message || eventError); }
       }
       // For the mini-bar, advance only after a successful delivery or an explicit

@@ -33,6 +33,7 @@ import type { SubscriptionFeatureId } from './subscriptionEntitlements';
 
 let reminderTask: ReturnType<typeof cron.schedule> | null = null;
 let campaignReminderTask: ReturnType<typeof cron.schedule> | null = null;
+let jobDigestTask: ReturnType<typeof cron.schedule> | null = null;
 let reminderTickRunning = false;
 let campaignReminderTickRunning = false;
 
@@ -799,7 +800,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
     ]);
 
     const autoRenewed = await processConsentedAutoRenewals(users || [], now);
-    const jobDigests = await dispatchPremiumJobAlertDigests(now);
+    // Daily/weekly saved-job digests run independently at the configured daily digest window (15:00 PKT).
     const settings = pricing?.subscriptionReminderSettings || {};
     const transactionalConfig = await getTransactionalMessageConfig();
     const transactionalExpiryEnabled = transactionalConfig.masterEnabled === true && transactionalConfig.events?.subscription_expiry?.enabled === true;
@@ -1065,7 +1066,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
 
     return {
       scanned: (users || []).length,
-      notified: notified + autoRenewed + jobDigests + earlyAccessNotified + jobTierNotified + adPlacementNotified,
+      notified: notified + autoRenewed + earlyAccessNotified + jobTierNotified + adPlacementNotified,
       skipped: false
     };
   } finally {
@@ -1081,6 +1082,14 @@ export function initSubscriptionReminderScheduler(): void {
       });
     }, { timezone: 'Asia/Karachi' });
   }
+  // Saved-job daily/weekly digests are delivered at 15:00 Pakistan time, after the collection window.
+  if (!jobDigestTask) {
+    jobDigestTask = cron.schedule('0 15 * * *', () => {
+      dispatchPremiumJobAlertDigests(new Date()).catch((error: any) => {
+        console.error('[Job Alert Digest] Scheduled dispatch failed:', error?.message || error);
+      });
+    }, { timezone: 'Asia/Karachi' });
+  }
   // Campaign reminders run separately every 15 minutes so short-hour expiry windows are not missed.
   if (!campaignReminderTask) {
     campaignReminderTask = cron.schedule('*/15 * * * *', () => {
@@ -1089,5 +1098,5 @@ export function initSubscriptionReminderScheduler(): void {
       });
     }, { timezone: 'Asia/Karachi' });
   }
-  console.log('[Subscription Reminder] Daily subscription and 15-minute campaign expiry schedulers initialized.');
+  console.log('[Subscription Reminder] Daily subscription, 15:00 PKT job digest, and 15-minute campaign expiry schedulers initialized.');
 }

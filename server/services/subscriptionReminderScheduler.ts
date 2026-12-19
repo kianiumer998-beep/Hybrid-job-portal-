@@ -267,6 +267,8 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
     } catch (deliveryError: any) {
       console.warn('[Subscription Lifecycle] Renewal message delivery failed:', deliveryError?.message || deliveryError);
     }
+    try { await triggerUnifiedEvent('subscription.renewed', { userId: String(user.id), expiryDate: renewedExpiry.slice(0, 10), featureId: String(pkg.id) }); }
+    catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription renewal event failed:', eventError?.message || eventError); }
     renewed += 1;
   }
   return renewed;
@@ -831,9 +833,18 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       for (const user of users || []) {
         if (!user?.id || user.membershipStatus !== 'Active' || !user.subscriptionExpiresAt) continue;
         const expiry = Date.parse(String(user.subscriptionExpiresAt));
-        if (!Number.isFinite(expiry) || expiry <= nowMs) continue;
+        if (!Number.isFinite(expiry)) continue;
         const expiryKey = new Date(expiry).toISOString();
+        if (expiry <= nowMs) {
+          try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10) }); }
+          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
+          continue;
+        }
         const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
+        if (expiryDaysRemaining <= 30) {
+          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining: expiryDaysRemaining, expiryDate: expiryKey.slice(0, 10) }); }
+          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
+        }
         const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {
           package_name: String(user.membershipTier || 'Premium') + ' subscription',
           usage_percent: Math.max(0, 100 - (getRemainingSubscriptionPercent(user, nowMs) ?? 100)),
@@ -990,6 +1001,8 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 quotaTokens[tokenKey] = new Date().toISOString();
                 quotaTokensChanged = true;
                 notified += 1;
+                try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent }); }
+                catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription usage event failed:', eventError?.message || eventError); }
               }
             }
           }

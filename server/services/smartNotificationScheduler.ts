@@ -82,11 +82,16 @@ async function dispatchReminder(event: any) {
     ? 'Your CV is not complete yet. Add your education, experience and skills to improve your job application profile.'
     : 'Your profile is still incomplete. Add your contact details, location and professional information to improve job matches.';
   const eventId = String(event.eventId);
-  await NotificationRepository.createAsync({
-    userId: String(user.id), title, message, type: 'info', channel: 'in-app',
-    eventId, idempotencyKey: eventId,
-    metadata: { reminderKind: event.kind, source: 'smart-notification-scheduler' }
-  });
+  try {
+    await NotificationRepository.createAsync({
+      userId: String(user.id), title, message, type: 'info', channel: 'in-app',
+      eventId, idempotencyKey: eventId,
+      metadata: { reminderKind: event.kind, source: 'smart-notification-scheduler' }
+    });
+  } catch (error: any) {
+    // A previous attempt may have persisted the in-app event before a provider failure.
+    if (error?.code !== 11000 && !/duplicate key/i.test(String(error?.message || ''))) throw error;
+  }
 
   const flags = await FeatureFlagsRepository.getFlags();
   const channels: Array<'email' | 'whatsapp' | 'sms'> = [];

@@ -70,6 +70,10 @@ assert.equal(
 assert.equal(nextSmartScheduleDate('2027-01-31T04:00:00.000Z', 'once', 1440, 'Asia/Karachi'), null);
 
 assert.throws(() => normalizeSmartScheduleInput({ ...base, timezone: 'Not/A_Timezone' }), /valid IANA timezone/);
+const eventTemplate = normalizeSmartScheduleInput({ ...base, scheduledAt: undefined, eventKey: 'account.registered' });
+assert.equal(eventTemplate.eventKey, 'account.registered', 'event-driven templates may omit a fixed date');
+assert.ok(Number.isFinite(Date.parse(eventTemplate.scheduledAt)));
+assert.throws(() => normalizeSmartScheduleInput({ ...base, scheduledAt: undefined }), /scheduledAt is required/);
 assert.throws(() => normalizeSmartScheduleInput({
   ...base, endAt: '2027-01-30T00:00:00.000Z'
 }), /endAt must be later/);

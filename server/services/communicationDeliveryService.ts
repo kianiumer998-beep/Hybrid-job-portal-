@@ -163,7 +163,11 @@ export async function deliverChannelMessageWithDetails(
     if (deliveryContext?.providerOverride) {
       if (channel === 'email') config.emailProvider = deliveryContext.providerOverride as any;
       else if (channel === 'whatsapp') config.whatsappProvider = deliveryContext.providerOverride as any;
-      else if (channel === 'sms') config.smsProvider = deliveryContext.providerOverride as any;
+      else if (channel === 'sms') {
+        // Android SIM is the app-level provider name; the shared SMS adapter uses
+        // `disabled` to route into the paired Android device queue.
+        config.smsProvider = (deliveryContext.providerOverride === 'android-sim' ? 'disabled' : deliveryContext.providerOverride) as any;
+      }
     }
     if (channel === 'email') {
       const provider = config.emailProvider || 'smtp';

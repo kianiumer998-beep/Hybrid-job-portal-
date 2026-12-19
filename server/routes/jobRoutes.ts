@@ -3256,6 +3256,7 @@ jobRouter.post('/', async (req, res) => {
       catch (alertError: any) { console.error('[Premium Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
       try { await dispatchAllSmsPackageJobAlert(savedJob); }
       catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
+      await triggerUnifiedJobEvents(savedJob);
     }
 
     res.status(201).json({

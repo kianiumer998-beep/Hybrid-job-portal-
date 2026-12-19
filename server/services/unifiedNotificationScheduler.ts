@@ -254,7 +254,7 @@ export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
 }
 export async function listUnifiedSchedules(limit = 200) {
   const schedules = await collection();
-  const rows = await schedules.find({ parentScheduleId: { $exists: false } }, { projection: { _id: 0 } })
+  const rows = await schedules.find({ parentScheduleId: { $exists: false } }, { projection: { _id: 0, recipientSnapshot: 0, recipientSnapshotOccurrence: 0, recipientSnapshotCreatedAt: 0 } })
     .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
   const ids = rows.map((row: any) => String(row.id));
   if (!ids.length) return rows;
@@ -495,14 +495,28 @@ async function dispatch(row: any) {
   const eventContext = row.eventContext || {};
   const occurrence = String(row.activeOccurrenceAt || (Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id));
   const occurrenceMs = Date.parse(occurrence);
-  const matchedUsers = (users || [])
-    .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
-      (!user.createdAt || !Number.isFinite(Date.parse(String(user.createdAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
-      matchesSmartScheduleAudience(user, row.audience || {}))
-    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+  let recipientSnapshot: string[] | null = row.recipientSnapshotOccurrence === occurrence && Array.isArray(row.recipientSnapshot)
+    ? row.recipientSnapshot.map((id: any) => String(id)) : null;
+  if (!recipientSnapshot) {
+    const matchedUsers = (users || [])
+      .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId)) &&
+        (!user.createdAt || !Number.isFinite(Date.parse(String(user.createdAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt)) <= occurrenceMs) &&
+        matchesSmartScheduleAudience(user, row.audience || {}))
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+    if (matchedUsers.length > 80000) throw new Error('This audience exceeds the safe 80,000-recipient snapshot limit. Narrow the audience or split it into smaller schedules.');
+    recipientSnapshot = matchedUsers.map(user => String(user.id));
+    await (await collection()).updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken } as any, {
+      $set: { recipientSnapshot, recipientSnapshotOccurrence: occurrence, recipientSnapshotCreatedAt: new Date().toISOString() }
+    });
+    row.recipientSnapshot = recipientSnapshot;
+    row.recipientSnapshotOccurrence = occurrence;
+  }
+  const usersById = new Map((users || []).filter(user => user?.id).map(user => [String(user.id), user]));
   const offset = Math.max(0, Number(row.batchOffset || 0));
   const batchSize = Math.max(10, Math.min(1000, Number(row.batchSize) || 100));
-  const batchUsers = matchedUsers.slice(offset, offset + batchSize);
+  const batchIds = recipientSnapshot.slice(offset, offset + batchSize);
+  const batchUsers = batchIds.map(id => usersById.get(id)).filter(Boolean) as any[];
+  const missingRecipients = batchIds.length - batchUsers.length;
   let sent = 0, skipped = 0, failed = 0, deduplicated = 0;
   const channels: Record<string, {sent:number;queued:number;skipped:number;failed:number}> = {};
   for (const user of batchUsers) {
@@ -586,8 +600,8 @@ async function dispatch(row: any) {
       }
     }
   }
-  const nextOffset = offset + batchUsers.length;
-  return { sent, skipped, failed, deduplicated, channels, occurrence, processed: batchUsers.length, totalMatched: matchedUsers.length, nextOffset, hasMore: nextOffset < matchedUsers.length };
+  const nextOffset = offset + batchIds.length;
+  return { sent, skipped, failed, deduplicated, missingRecipients, channels, occurrence, processed: batchIds.length, totalMatched: recipientSnapshot.length, nextOffset, hasMore: nextOffset < recipientSnapshot.length };
 }
 export async function triggerUnifiedEvent(eventKey: string, context: Record<string, any> = {}) {
   const key = clean(eventKey, 120);

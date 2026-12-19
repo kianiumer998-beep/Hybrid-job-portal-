@@ -3163,6 +3163,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       setActiveTab('compose');
     };
     window.addEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+    const pendingAction = window.sessionStorage.getItem('master-expiry-pending-campaign') as 'expiry' | 'renewal' | null;
+    if (pendingAction) {
+      window.sessionStorage.removeItem('master-expiry-pending-campaign');
+      handleMasterExpiryAction(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: pendingAction } }));
+    }
     return () => window.removeEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
   }, [expiryRulesSummary]);
 

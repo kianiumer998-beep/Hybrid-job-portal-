@@ -3,6 +3,7 @@ import path from 'path';
 import { Database } from '../db/database';
 import { AuditRepository, PaymentRepository, PricingRepository, UserRepository, NotificationRepository } from '../db/repositories';
 import { requireAdminPermission, requireAuth, hasAdminPermission, getPermissionsForRole } from '../auth/authManager';
+import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 
 export const userRouter = Router();
 
@@ -497,7 +498,7 @@ userRouter.get('/saved-jobs', requireAuth, (req: any, res) => {
   }
 });
 
-userRouter.post('/saved-jobs/toggle', requireAuth, (req: any, res) => {
+userRouter.post('/saved-jobs/toggle', requireAuth, async (req: any, res) => {
   try {
     const { job } = req.body || {};
     const currentUserId = req.user?.userId || req.user?.id;
@@ -541,6 +542,10 @@ userRouter.post('/saved-jobs/toggle', requireAuth, (req: any, res) => {
     }
 
     const result = Database.toggleSavedJob(currentUserId, safeJob);
+    if (result.saved) {
+      try { await triggerUnifiedEvent('job.saved', { userId: String(currentUserId), jobId: cleanId, jobTitle: String(safeJob.title || ''), jobCompany: String(safeJob.company || ''), jobLocation: String(safeJob.city || safeJob.province || ''), eventId: 'saved:' + String(currentUserId) + ':' + cleanId + ':' + Date.now() }); }
+      catch (eventError: any) { console.warn('[Unified Notification Scheduler] Saved-job event failed:', eventError?.message || eventError); }
+    }
     res.json({ success: true, saved: result.saved, count: result.count });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error toggling saved job' });
@@ -1433,6 +1438,24 @@ userRouter.put('/:id', requireAuth, async (req: any, res) => {
           }, 'System - Account Administration');
         } catch (userUpdateNotifErr) {
           console.error('[User Notification Admin Update Error]:', userUpdateNotifErr);
+        }
+      }
+      const subscriptionLifecycleChanged = ['plan', 'membershipStatus', 'paymentStatus', 'expiryDate', 'activationDate', 'renewalCount']
+        .some(field => Object.prototype.hasOwnProperty.call(finalUpdates, field));
+      const membershipExpiryRaw = Object.prototype.hasOwnProperty.call(finalUpdates, 'expiryDate') ? updated.expiryDate : (updated.subscriptionExpiresAt || updated.expiryDate);
+      const membershipExpiry = Date.parse(String(membershipExpiryRaw || ''));
+      if (subscriptionLifecycleChanged && updated.membershipStatus === 'Active' &&
+          (updated.plan !== 'Free' || updated.paymentStatus === 'Paid') && Number.isFinite(membershipExpiry) && membershipExpiry > Date.now()) {
+        try {
+          await triggerUnifiedEvent('subscription.renewed', {
+            userId: String(updated.id),
+            expiryDate: new Date(membershipExpiry).toISOString().slice(0, 10),
+            daysRemaining: Math.max(0, Math.ceil((membershipExpiry - Date.now()) / 86400000)),
+            featureId: String(updated.plan || ''),
+            eventId: 'admin-membership-update:' + String(updated.id) + ':' + String(updated.updatedAt || Date.now())
+          });
+        } catch (eventError: any) {
+          console.warn('[Unified Notification Scheduler] Admin membership lifecycle event failed:', eventError?.message || eventError);
         }
       }
     }

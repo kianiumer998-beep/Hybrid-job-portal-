@@ -34,6 +34,7 @@ import {
 } from '../../types/adminSuite';
 import { api } from '../../services/api';
 import { AdminBulkNotificationTool } from './AdminBulkNotificationTool';
+import { UnifiedNotificationSchedulerPanel } from './UnifiedNotificationSchedulerPanel';
 
 interface AdminBroadcastCenterProps {
   campaigns?: BroadcastCampaign[];
@@ -2475,6 +2476,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
       {activeTab === 'schedule' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5">
+          <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} />
           <div>
             <h3 className="text-sm font-bold text-white">Campaign Schedule & Queue</h3>
             <p className="text-xs text-slate-400 mt-1">Save a future send time in Pakistan time. The server checks due campaigns every minute and dispatches when the selected provider is ready.</p>

@@ -3,6 +3,7 @@ import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { UserRepository, NotificationRepository, FeatureFlagsRepository } from '../db/repositories';
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
+import { triggerUnifiedEvent } from './unifiedNotificationScheduler';
 
 type ReminderKind = 'profile_incomplete' | 'cv_incomplete';
 const COLLECTION = 'smart_notification_events';
@@ -162,6 +163,10 @@ async function dispatchReminder(event: any) {
       updatedAt: new Date().toISOString()
     }, $unset: { leaseUntil: '' } }
   );
+  if (!failed) {
+    try { await triggerUnifiedEvent(isCv ? 'account.cv.incomplete' : 'account.profile.incomplete', { userId: String(user.id), eventId: String(event.eventId) }); }
+    catch (error: any) { console.warn('[Unified Notification Scheduler] Profile/CV event trigger failed:', error?.message || error); }
+  }
 }
 
 export async function processSmartNotificationEvents(now = new Date()): Promise<number> {

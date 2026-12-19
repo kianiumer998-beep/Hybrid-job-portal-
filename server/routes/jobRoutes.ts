@@ -21,6 +21,7 @@ import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, getEarlyAccessLandingConfig, getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
 import { hasActiveSubscriptionFeature } from '../services/subscriptionEntitlements';
 import { dispatchAllSmsPackageJobAlert, dispatchPremiumInstantJobAlerts } from '../services/premiumJobAlertService';
+import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 import { maybeNotifyEarlyAccessUnlock } from '../services/subscriptionReminderScheduler';
 import { evaluateApplyAccess } from '../services/applyAccessPolicy';
 import { matchesPaidJobCategory, matchesPendingPaymentState } from '../../src/utils/adminPaidJobs';
@@ -50,6 +51,20 @@ const ALLOWED_PAYMENT_STATE_FILTERS = new Set([
 ]);
 
 const activeEscrowJobCreationLocks = new Set<string>();
+
+async function triggerUnifiedJobEvents(job: any): Promise<void> {
+  const events = ['job.approved'];
+  const tier = String(job?.priorityTier || '').toLowerCase();
+  if (job?.featured === true || job?.isFeatured === true || tier.includes('featured')) events.push('job.priority.featured');
+  if (job?.urgent === true || job?.isUrgent === true || tier.includes('urgent')) events.push('job.priority.urgent');
+  if (job?.vipBundle === true || tier.includes('vip')) events.push('job.priority.vip');
+  if (job?.pinned === true || job?.isPinnedTop === true || tier.includes('pinned')) events.push('job.priority.pinned');
+  const eventContext = { jobId: String(job?.id || ''), jobTitle: String(job?.title || ''), jobCompany: String(job?.company || ''), jobLocation: String(job?.city || job?.province || ''), featureId: String(job?.priorityTier || '') };
+  await Promise.all(events.map(async eventKey => {
+    try { await triggerUnifiedEvent(eventKey, { ...eventContext, eventId: String(job?.id || '') + ':' + eventKey }); }
+    catch (error: any) { console.warn('[Unified Notification Scheduler] Job event trigger failed:', eventKey, error?.message || error); }
+  }));
+}
 
 function isMatchingJobPaymentTx(tx: any, jobId: string, submittedByUserId?: string): boolean {
   if (!tx) return false;
@@ -856,6 +871,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     }
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     try { await dispatchAllSmsPackageJobAlert(approved); } catch (alertError: any) { console.error('[All SMS Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
+    await triggerUnifiedJobEvents(approved);
     try { await maybeNotifyEarlyAccessUnlock(approved); } catch (eaErr: any) { console.error('[Early Access Alert] Single approval dispatch failed:', eaErr?.message || eaErr); }
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: (req as any).user?.name || 'Administrator',
@@ -1270,6 +1286,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
       }
       try { await dispatchPremiumInstantJobAlerts(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[Premium Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
       try { await dispatchAllSmsPackageJobAlert(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[All SMS Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
+      await triggerUnifiedJobEvents(result.approvedJobs[idx]);
       try { await maybeNotifyEarlyAccessUnlock(result.approvedJobs[idx]); } catch (eaErr: any) { console.error('[Early Access Alert] Bulk approval dispatch failed:', eaErr?.message || eaErr); }
     }
     const combinedErrors = [...unresolvedErrors, ...result.errors];
@@ -3240,6 +3257,8 @@ jobRouter.post('/', async (req, res) => {
       catch (alertError: any) { console.error('[Premium Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
       try { await dispatchAllSmsPackageJobAlert(savedJob); }
       catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
+      await triggerUnifiedJobEvents(savedJob);
+      try { await maybeNotifyEarlyAccessUnlock(savedJob); } catch (eaErr: any) { console.error('[Early Access Alert] Admin direct-publish event failed:', eaErr?.message || eaErr); }
     }
 
     res.status(201).json({

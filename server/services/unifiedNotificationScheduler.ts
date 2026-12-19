@@ -75,11 +75,11 @@ function matches(user: any, audience: any): boolean {
   return true;
 }
 function render(template: string, user: any): string {
-  const website = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '');
+  const website = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
   return template
-    .replace(/\\{\\{\\s*(candidate_name|user_name)\\s*\\}\\}/gi, clean(user.name || 'User', 120))
-    .replace(/\\{\\{\\s*website_url\\s*\\}\\}/gi, website)
-    .replace(/\\{\\{\\s*user_email\\s*\\}\\}/gi, clean(user.email, 180));
+    .replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi, clean(user.name || 'User', 120))
+    .replace(/\{\{\s*website_url\s*\}\}/gi, website)
+    .replace(/\{\{\s*user_email\s*\}\}/gi, clean(user.email, 180));
 }
 function zonedParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {

@@ -310,6 +310,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
     channels: input.channels || old.channels
   } as SmartScheduleInput);
   if (old.status === 'processing') throw new Error('This schedule is currently processing. Pause or edit it after the active batch finishes.');
+  if (old.activeOccurrenceAt) throw new Error('This occurrence has already started. Let its batches finish, or cancel and duplicate the schedule before changing its content or audience.');
   const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
   const waitingForEvent = Boolean(data.eventKey) &&
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);

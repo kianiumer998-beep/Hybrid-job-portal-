@@ -11,7 +11,7 @@ export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
   channels: SmartScheduleChannel[];
   audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number };
-  scheduledAt: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
+  scheduledAt?: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
 }
 const COLLECTION = 'unified_notification_schedules';
@@ -38,7 +38,7 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   const timezone = clean(input.timezone || TZ_DEFAULT, 80);
   try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date()); }
   catch { throw new Error('timezone must be a valid IANA timezone, for example Asia/Karachi.'); }
-  const scheduledAt = validDate(input.scheduledAt);
+  const scheduledAt = input.scheduledAt ? validDate(input.scheduledAt) : input.eventKey ? new Date().toISOString() : (() => { throw new Error('scheduledAt is required unless an eventKey is selected.'); })();
   const endAt = input.endAt ? validDate(input.endAt, 'endAt') : null;
   if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt)) throw new Error('endAt must be later than scheduledAt.');
   return {

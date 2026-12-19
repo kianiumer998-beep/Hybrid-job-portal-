@@ -367,7 +367,7 @@ broadcastRouter.post('/:campaignId/schedule', requireAdminPermission('settings.m
       return res.status(409).json({ success: false, message: 'Only Draft or Scheduled campaigns can be scheduled.' });
     }
     const [schedule, readiness] = await Promise.all([
-      BroadcastScheduleRepository.schedule(campaign.id, String(req.body?.scheduledAt || ''), String(req.body?.timezone || 'Asia/Karachi')),
+      BroadcastScheduleRepository.schedule(campaign.id, String(req.body?.scheduledAt || ''), String(req.body?.timezone || 'Asia/Karachi'), { purpose: req.body?.purpose, mode: req.body?.mode, recurrence: req.body?.recurrence, intervalMinutes: req.body?.intervalMinutes, eventDelayMinutes: req.body?.eventDelayMinutes }),
       getCommunicationChannelReadiness()
     ]);
     await BroadcastRepository.setCampaignStatus(campaign.id, 'Scheduled', schedule.scheduledAt);
@@ -385,15 +385,36 @@ broadcastRouter.post('/:campaignId/schedule', requireAdminPermission('settings.m
   }
 });
 
+broadcastRouter.patch('/:campaignId/schedule', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
+    const schedule = await BroadcastScheduleRepository.reschedule(campaign.id, String(req.body?.scheduledAt || ''), String(req.body?.timezone || 'Asia/Karachi'));
+    await BroadcastRepository.setCampaignStatus(campaign.id, 'Scheduled', schedule.scheduledAt);
+    return res.json({ success: true, schedule, message: 'Schedule updated successfully.' });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not update schedule.' }); }
+});
+
+broadcastRouter.delete('/:campaignId/schedule', requireAdminPermission('settings.manage'), async (req, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const result = await BroadcastScheduleRepository.remove(String(req.params.campaignId || ''));
+    await BroadcastRepository.setCampaignStatus(String(req.params.campaignId || ''), 'Draft', null);
+    return res.json({ success: true, ...result });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error?.message || 'Could not delete schedule.' }); }
+});
+
 broadcastRouter.patch('/:campaignId/schedule-state', requireAdminPermission('settings.manage'), async (req, res) => {
   if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
   try {
     const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
     const state = req.body?.state;
-    if (!['Paused', 'Cancelled', 'WaitingForProvider'].includes(state)) return res.status(400).json({ success: false, message: 'Invalid schedule state.' });
+    if (!['Paused', 'Cancelled', 'WaitingForProvider', 'Scheduled'].includes(state)) return res.status(400).json({ success: false, message: 'Invalid schedule state.' });
     const result = await BroadcastScheduleRepository.updateState(campaign.id, state);
     if (state === 'Cancelled') await BroadcastRepository.setCampaignStatus(campaign.id, 'Draft', null);
+    if (state === 'Scheduled') await BroadcastRepository.setCampaignStatus(campaign.id, 'Scheduled', null);
     res.json({ success: true, ...result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err?.message || 'Could not update schedule' });

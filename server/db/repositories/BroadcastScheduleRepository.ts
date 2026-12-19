@@ -95,18 +95,19 @@ export const BroadcastScheduleRepository = {
   },
 
 
-  async reserveNextRecurringCampaignId(campaignId: string, nextCampaignId: string): Promise<string> {
+  async reserveNextRecurringCampaign(campaignId: string, nextCampaignId: string, nextScheduledAt: string): Promise<{ campaignId: string; scheduledAt: string }> {
     const id = String(campaignId || '').trim().slice(0, 160);
     const proposed = String(nextCampaignId || '').trim().slice(0, 160);
-    if (!id || !/^[a-zA-Z0-9_-]+$/.test(proposed)) throw new Error('Invalid recurring campaign reservation.');
+    const proposedDate = new Date(nextScheduledAt);
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(proposed) || !Number.isFinite(proposedDate.getTime())) throw new Error('Invalid recurring campaign reservation.');
     const collection = await this.collection();
     await collection.updateOne(
       { campaignId: id, state: 'Dispatching', nextCampaignId: { $exists: false } } as any,
-      { $set: { nextCampaignId: proposed, updatedAt: new Date().toISOString() } }
+      { $set: { nextCampaignId: proposed, nextScheduledAt: proposedDate.toISOString(), updatedAt: new Date().toISOString() } }
     );
     const record = await collection.findOne({ campaignId: id } as any);
-    if (!record?.nextCampaignId) throw new Error('Could not reserve the next recurring campaign.');
-    return String(record.nextCampaignId);
+    if (!record?.nextCampaignId || !record?.nextScheduledAt) throw new Error('Could not reserve the next recurring campaign.');
+    return { campaignId: String(record.nextCampaignId), scheduledAt: String(record.nextScheduledAt) };
   },
 
   async reschedule(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {

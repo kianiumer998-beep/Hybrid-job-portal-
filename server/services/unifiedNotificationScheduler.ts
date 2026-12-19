@@ -135,11 +135,20 @@ export function nextSmartScheduleDate(current: string, frequency: string, interv
 }
 async function collection() {
   if (!isMongoConfigured()) throw new Error('MongoDB is not configured.');
-  const schedules = (await getMongoDb()).collection(COLLECTION);
+  const db = await getMongoDb();
+  const schedules = db.collection(COLLECTION);
+  const deliveries = db.collection(DELIVERY_COLLECTION);
+  await deliveries.createIndex({ idempotencyKey: 1 }, { unique: true });
+  await deliveries.createIndex({ scheduleId: 1, updatedAt: -1 });
   await schedules.createIndex({ id: 1 }, { unique: true });
   await schedules.createIndex({ status: 1, nextRunAt: 1, leaseUntil: 1 });
   await schedules.createIndex({ eventKey: 1, status: 1 });
   return schedules;
+}
+export async function listUnifiedDeliveryLogs(scheduleId: string, limit = 200) {
+  const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
+  return coll.find({ scheduleId }, { projection: { _id: 0 } })
+    .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
 export async function listUnifiedSchedules(limit = 200) {
   return (await collection()).find({}, { projection: { _id: 0 } })
@@ -217,8 +226,6 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
 }
 async function claimScheduledDelivery(key: string, row: any, user: any, channel: SmartScheduleChannel) {
   const coll = (await getMongoDb()).collection(DELIVERY_COLLECTION);
-  await coll.createIndex({ idempotencyKey: 1 }, { unique: true });
-  await coll.createIndex({ scheduleId: 1, createdAt: -1 });
   const now = new Date();
   try {
     await coll.updateOne({ idempotencyKey: key }, {

@@ -74,6 +74,21 @@ export class UserRepository {
     return Database.getUserById(id);
   }
 
+  static async getByIdsAsync(ids: string[]): Promise<any[]> {
+    const cleanIds = [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id || '').trim()).filter(Boolean))].slice(0, 1000);
+    if (!cleanIds.length) return [];
+    if (isTest()) return cleanIds.map(id => inMemoryUsers.get(id)).filter(Boolean);
+    if (isMongoActive()) {
+      const coll = await getUsersCollection();
+      const users = await coll.find({ id: { $in: cleanIds } }).toArray();
+      return (users || []).map(user => {
+        const { _id, ...safe } = user;
+        return safe;
+      });
+    }
+    return cleanIds.map(id => Database.getUserById(id)).filter(Boolean);
+  }
+
   static getByEmail(email: string): any | null {
     if (!email) return null;
     if (isTest()) {

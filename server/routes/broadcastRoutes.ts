@@ -21,12 +21,45 @@ import {
   TRANSACTIONAL_EVENT_DEFINITIONS
 } from '../services/transactionalMessageService';
 import { getSmartNotificationSettings, saveSmartNotificationSettings } from '../services/smartNotificationScheduler';
+import { listUnifiedSchedules, listUnifiedDeliveryLogs, createUnifiedSchedule, updateUnifiedSchedule, controlUnifiedSchedule, triggerUnifiedEvent, type SmartScheduleInput } from '../services/unifiedNotificationScheduler';
+
 import {
   deliverChannelMessageWithDetails,
   getCommunicationChannelReadiness
 } from '../services/communicationDeliveryService';
 
 export const broadcastRouter = express.Router();
+
+/** Unified Smart Notification Scheduler: durable admin-managed schedules. */
+
+broadcastRouter.post('/unified-schedules/trigger/:eventKey', requireAdminPermission('settings.manage'), async (req,res) => {
+  try { const result=await triggerUnifiedEvent(String(req.params.eventKey), req.body?.context || {}); return res.json({success:true,...result}); }
+  catch(error:any) { return res.status(400).json({success:false,message:error?.message || 'Event trigger failed.'}); }
+});
+
+broadcastRouter.get('/unified-schedules', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try { return res.json({ success: true, schedules: await listUnifiedSchedules(Number(_req.query.limit) || 200) }); }
+  catch (error:any) { return res.status(503).json({ success:false, message:error?.message || 'Could not load schedules.' }); }
+});
+broadcastRouter.post('/unified-schedules', requireAdminPermission('settings.manage'), async (req:any,res) => {
+  try { const schedule=await createUnifiedSchedule(req.body as SmartScheduleInput, req.user?.name || req.user?.email || 'Administrator'); return res.status(201).json({success:true,schedule,message:'Notification schedule created.'}); }
+  catch(error:any) { return res.status(400).json({success:false,message:error?.message || 'Could not create schedule.'}); }
+});
+broadcastRouter.put('/unified-schedules/:id', requireAdminPermission('settings.manage'), async (req,res) => {
+  try { const schedule=await updateUnifiedSchedule(String(req.params.id),req.body||{}); if(!schedule)return res.status(404).json({success:false,message:'Schedule not found.'}); return res.json({success:true,schedule}); }
+  catch(error:any) { return res.status(400).json({success:false,message:error?.message || 'Could not update schedule.'}); }
+});
+broadcastRouter.get('/unified-schedules/:id/deliveries', requireAdminPermission('settings.manage'), async (req,res) => {
+  try { return res.json({ success:true, deliveries: await listUnifiedDeliveryLogs(String(req.params.id), Number(req.query.limit) || 200) }); }
+  catch(error:any) { return res.status(503).json({ success:false, message:error?.message || 'Could not load delivery logs.' }); }
+});
+broadcastRouter.post('/unified-schedules/:id/:action', requireAdminPermission('settings.manage'), async (req,res) => {
+  const action=String(req.params.action);
+  if(!['pause','resume','cancel','delete','run','retry-failed'].includes(action)) return res.status(400).json({success:false,message:'Unsupported schedule action.'});
+  try { const result=await controlUnifiedSchedule(String(req.params.id),action as any); if(!result)return res.status(404).json({success:false,message:'Schedule not found.'}); return res.json({success:true,result}); }
+  catch(error:any) { return res.status(500).json({success:false,message:error?.message || 'Schedule action failed.'}); }
+});
+
 
 /** Admin-managed timing controls for automatic profile and CV reminders. */
 broadcastRouter.get('/smart-notification-settings', requireAdminPermission('settings.manage'), async (_req, res) => {

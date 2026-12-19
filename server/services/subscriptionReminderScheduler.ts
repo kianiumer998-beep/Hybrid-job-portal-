@@ -25,6 +25,7 @@ async function sendAdminReminder(user: any, channel: 'email' | 'whatsapp' | 'sms
 }
 
 import { dispatchPremiumJobAlertDigests } from './premiumJobAlertService';
+import { triggerUnifiedEvent } from './unifiedNotificationScheduler';
 import { NotificationRepository } from '../db/repositories/NotificationRepository';
 import { getEarlyAccessReleaseAt, isEarlyAccessJobLocked } from './earlyAccessPolicy';
 import { getRemainingSubscriptionPercent, normalizePercentThresholds } from './subscriptionExpiryReminderPolicy';
@@ -266,6 +267,8 @@ export async function processConsentedAutoRenewals(users: any[], now: Date): Pro
     } catch (deliveryError: any) {
       console.warn('[Subscription Lifecycle] Renewal message delivery failed:', deliveryError?.message || deliveryError);
     }
+    try { await triggerUnifiedEvent('subscription.renewed', { userId: String(user.id), expiryDate: renewedExpiry.slice(0, 10), featureId: String(pkg.id), eventId: String(user.id) + ':renewed:' + renewedExpiry }); }
+    catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription renewal event failed:', eventError?.message || eventError); }
     renewed += 1;
   }
   return renewed;
@@ -454,7 +457,11 @@ async function processPriorityJobTierReminders(pricing: any, users: any[], chann
         channelFlags,
         requireSubscribedAlerts: false
       });
-      if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
+      if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) {
+        notified += 1;
+        try { await triggerUnifiedEvent('job.priority.expiry.reminder', { userId: String(owner.id), jobId: String(job.id), jobTitle: String(job.title || ''), jobCompany: String(job.company || ''), jobLocation: String(job.city || job.province || ''), daysRemaining: daysBefore, expiryDate: expiryIso.slice(0, 10), featureId: tierKey, eventId }); }
+        catch (eventError: any) { console.warn('[Unified Notification Scheduler] Priority job expiry event failed:', eventError?.message || eventError); }
+      }
     } catch (err: any) {
       console.error('[Job Tier Reminder] Delivery error:', job.id, err?.message || err);
     }
@@ -525,7 +532,11 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
           channelFlags,
           requireSubscribedAlerts: false
         });
-        if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) notified += 1;
+        if (sent.inApp + sent.email + sent.whatsapp + sent.sms > 0) {
+          notified += 1;
+          try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), daysRemaining: Math.max(0, Math.ceil((expiryMs - nowMs) / 86400000)), expiryDate: expiryIso.slice(0, 10), eventId }); }
+          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Campaign expiry event failed:', eventError?.message || eventError); }
+        }
       } catch (err: any) {
         console.error('[Ad Placement Reminder] Delivery error:', ad.id, err?.message || err);
       }
@@ -626,7 +637,11 @@ async function processAdPlacementReminders(pricing: any, users: any[], channelFl
         requireSubscribedAlerts: false
       });
       const deliveredCount = sent.inApp + sent.email + sent.whatsapp + sent.sms;
-      if (deliveredCount > 0) notified += 1;
+      if (deliveredCount > 0) {
+        notified += 1;
+        try { await triggerUnifiedEvent('campaign.expiry.reminder', { userId: String(owner.id), featureId: String(ad.id), daysRemaining: Math.max(0, Math.ceil((expiryMs - nowMs) / 86400000)), expiryDate: expiryIso.slice(0, 10), eventId }); }
+        catch (eventError: any) { console.warn('[Unified Notification Scheduler] Campaign expiry event failed:', eventError?.message || eventError); }
+      }
       // For the mini-bar, advance only after a successful delivery or an explicit
       // all-channels-disabled configuration. Transient provider failures remain retryable.
       if (ad?.placement === 'top-header-mini-bar' && (deliveredCount > 0 || !hasAnyEnabledChannel)) {
@@ -778,9 +793,11 @@ export async function maybeNotifyEarlyAccessUnlock(job: any): Promise<void> {
   const pricing = await PricingRepository.get();
   const early = pricing?.earlyAccess || {};
   if (early.enabled !== true) return;
+  if (!isEarlyAccessJobLocked(job, early, Date.now())) return;
+  try { await triggerUnifiedEvent('early_access.available', { jobId: String(job.id), jobTitle: String(job.title || ''), jobCompany: String(job.company || ''), jobLocation: String(job.city || job.province || ''), eventId: String(job.id) + ':early-access' }); }
+  catch (eventError: any) { console.warn('[Unified Notification Scheduler] Early Access event failed:', eventError?.message || eventError); }
   const reminderCfg = early.reminderSettings || {};
   if (reminderCfg.enabled !== true || reminderCfg.notifyOnNewEarlyAccess !== true) return;
-  if (!isEarlyAccessJobLocked(job, early, Date.now())) return;
   await dispatchEarlyAccessReminderNow({ jobIds: [String(job.id)], manualTrigger: true });
 }
 
@@ -813,6 +830,24 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       ['urgent_job_posting', 'featured_job_posting', 'pinned_job_posting', 'vip_job_posting', 'future_job_posting', 'premium_job_posting'].some(featureIsSelected);
     const isAdsMonitored = targetScopes.adCampaignsPlcSic !== false && targetScopes.campaigns !== false && featureIsSelected('campaign_credits');
 
+    // Event-driven expiry automations run independently of the legacy reminder toggles.
+    for (const user of users || []) {
+      if (!user?.id || !user.subscriptionExpiresAt || !['Active', 'Expired'].includes(String(user.membershipStatus || ''))) continue;
+      const expiry = Date.parse(String(user.subscriptionExpiresAt));
+      if (!Number.isFinite(expiry)) continue;
+      const expiryKey = new Date(expiry).toISOString();
+      if (expiry <= now.getTime()) {
+        try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expired:' + expiryKey }); }
+        catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
+      } else if (user.membershipStatus === 'Active') {
+        const daysRemaining = Math.max(0, Math.ceil((expiry - now.getTime()) / 86400000));
+        if (daysRemaining <= 30) {
+          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey + ':days:' + daysRemaining }); }
+          catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
+        }
+      }
+    }
+
     // Per-channel subscription expiry reminders (In-App + Email + WhatsApp + SMS)
     const inAppEnabled = settings.inAppEnabled !== undefined ? settings.inAppEnabled === true : settings.enabled === true;
     const emailEnabled = settings.emailEnabled !== undefined ? settings.emailEnabled === true : settings.enabled === true;
@@ -830,8 +865,9 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       for (const user of users || []) {
         if (!user?.id || user.membershipStatus !== 'Active' || !user.subscriptionExpiresAt) continue;
         const expiry = Date.parse(String(user.subscriptionExpiresAt));
-        if (!Number.isFinite(expiry) || expiry <= nowMs) continue;
+        if (!Number.isFinite(expiry)) continue;
         const expiryKey = new Date(expiry).toISOString();
+        if (expiry <= nowMs) continue;
         const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
         const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {
           package_name: String(user.membershipTier || 'Premium') + ' subscription',
@@ -989,6 +1025,8 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 quotaTokens[tokenKey] = new Date().toISOString();
                 quotaTokensChanged = true;
                 notified += 1;
+                try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent, eventId: eventId }); }
+                catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription usage event failed:', eventError?.message || eventError); }
               }
             }
           }

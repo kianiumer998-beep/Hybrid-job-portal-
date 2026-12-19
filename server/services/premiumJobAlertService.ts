@@ -7,6 +7,7 @@ import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
+import { triggerUnifiedEvent } from './unifiedNotificationScheduler';
 
 
 function normalizeAlertValues(value: unknown): string[] {
@@ -90,6 +91,8 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
     if (!matches.length) continue;
     matchedUsers += 1;
     try {
+      try { await triggerUnifiedEvent('job.alert.instant', { userId: String(user.id), jobId: String(job.id), jobTitle: String(job.title || ''), jobCompany: String(job.company || ''), jobLocation: String(job.city || job.location || ''), featureId: String(job.priorityTier || ''), eventId: 'instant:' + String(job.id) + ':' + String(user.id) }); }
+      catch (eventError: any) { console.warn('[Unified Notification Scheduler] Instant job alert event failed:', eventError?.message || eventError); }
       await NotificationRepository.createAsync({
         userId: String(user.id),
         title: priorityLabel ? priorityLabel + ': New Job Matches Your Alert' : 'New Job Matches Your Alert',
@@ -235,6 +238,8 @@ export async function dispatchPremiumJobAlertDigests(now = new Date()): Promise<
         : 'Your weekly job-alert roundup contains ' + matchedJobs.length + ' new matching job(s):\n' + jobLines.join('\n');
       const eventId = 'job-alert-digest:' + String(user.id) + ':' + frequency + ':' + dateKey;
       try {
+        try { await triggerUnifiedEvent(frequency === 'daily' ? 'job.digest.daily' : 'job.digest.weekly', { userId: String(user.id), featureId: frequency + '_digest', digestContent: message, jobCount: matchedJobs.length, eventId }); }
+        catch (eventError: any) { console.warn('[Unified Notification Scheduler] Job digest event failed:', eventError?.message || eventError); }
         await NotificationRepository.createAsync({
           userId: String(user.id),
           title: frequency === 'daily' ? 'Your Daily Job Alert Digest' : 'Your Weekly Job Round-up',

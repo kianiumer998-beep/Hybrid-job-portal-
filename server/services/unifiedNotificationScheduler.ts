@@ -280,16 +280,20 @@ async function dispatch(row: any) {
       const stats = channels[channel] || (channels[channel] = { sent: 0, queued: 0, skipped: 0, failed: 0 });
       const idempotencyKey = row.id + ':' + occurrence + ':' + user.id + ':' + channel;
       if (channel === 'in-app') {
+        let inAppClaim: any = null;
         try {
+          inAppClaim = await claimScheduledDelivery(idempotencyKey, row, user, channel);
+          if (!inAppClaim) { skipped++; stats.skipped++; continue; }
           await NotificationRepository.createAsync({
             userId: String(user.id), title: subject, message, type: 'info', channel: 'in-app',
             eventId: idempotencyKey, idempotencyKey,
-            metadata: { scheduleId: row.id, category: row.category, occurrence }
+            metadata: { scheduleId: row.id, parentScheduleId: row.parentScheduleId || row.id, category: row.category, occurrence }
           });
+          await finishScheduledDelivery(idempotencyKey, 'sent', { provider: 'in-app', outcome: 'notification_persisted' });
           sent++; stats.sent++;
         } catch (error: any) {
-          if (error?.code === 11000 || /duplicate key/i.test(String(error?.message || ''))) { skipped++; stats.skipped++; }
-          else { failed++; stats.failed++; }
+          if (inAppClaim) await finishScheduledDelivery(idempotencyKey, 'failed', { provider: 'in-app', error: clean(error?.message || error, 300) }).catch(() => undefined);
+          failed++; stats.failed++;
         }
         continue;
       }

@@ -6,6 +6,29 @@ import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastC
 
 type ReminderKind = 'profile_incomplete' | 'cv_incomplete';
 const COLLECTION = 'smart_notification_events';
+const SETTINGS_COLLECTION = 'smart_notification_settings';
+const SETTINGS_ID = 'profile_cv_reminders';
+export interface SmartNotificationSettings { profileDelayHours: number; cvDelayHours: number; updatedAt?: string; }
+const DEFAULT_SETTINGS: SmartNotificationSettings = { profileDelayHours: 24, cvDelayHours: 48 };
+
+export async function getSmartNotificationSettings(): Promise<SmartNotificationSettings> {
+  if (!isMongoConfigured()) return { ...DEFAULT_SETTINGS };
+  const saved = await (await getMongoDb()).collection(SETTINGS_COLLECTION).findOne({ _id: SETTINGS_ID } as any);
+  return {
+    profileDelayHours: Math.max(1, Math.min(720, Number(saved?.profileDelayHours) || Number(process.env.PROFILE_REMINDER_DELAY_HOURS) || 24)),
+    cvDelayHours: Math.max(1, Math.min(720, Number(saved?.cvDelayHours) || Number(process.env.CV_REMINDER_DELAY_HOURS) || 48)),
+    ...(saved?.updatedAt ? { updatedAt: String(saved.updatedAt) } : {})
+  };
+}
+
+export async function saveSmartNotificationSettings(input: Partial<SmartNotificationSettings>): Promise<SmartNotificationSettings> {
+  if (!isMongoConfigured()) throw new Error('MongoDB is not configured.');
+  const profileDelayHours = Math.max(1, Math.min(720, Math.floor(Number(input.profileDelayHours) || 24)));
+  const cvDelayHours = Math.max(1, Math.min(720, Math.floor(Number(input.cvDelayHours) || 48)));
+  const updatedAt = new Date().toISOString();
+  await (await getMongoDb()).collection(SETTINGS_COLLECTION).updateOne({ _id: SETTINGS_ID } as any, { $set: { profileDelayHours, cvDelayHours, updatedAt } }, { upsert: true });
+  return { profileDelayHours, cvDelayHours, updatedAt };
+}
 const TZ = 'Asia/Karachi';
 let task: ReturnType<typeof cron.schedule> | null = null;
 let running = false;
@@ -145,13 +168,14 @@ export async function processSmartNotificationEvents(now = new Date()): Promise<
   let processed = 0;
   try {
     const collection = await ensureIndexes();
+    const settings = await getSmartNotificationSettings();
     const users = await UserRepository.getAllAsync();
     for (const user of users || []) {
       if (!isCandidate(user)) continue;
       const registeredAt = dateMs(user.createdAt || user.registeredAt);
       if (!registeredAt) continue;
-      const profileDelay = Math.max(1, Number(process.env.PROFILE_REMINDER_DELAY_HOURS || 24)) * 60 * 60 * 1000;
-      const cvDelay = Math.max(1, Number(process.env.CV_REMINDER_DELAY_HOURS || 48)) * 60 * 60 * 1000;
+      const profileDelay = settings.profileDelayHours * 60 * 60 * 1000;
+      const cvDelay = settings.cvDelayHours * 60 * 60 * 1000;
       if (!profileComplete(user)) await enqueueReminder(user, 'profile_incomplete', registeredAt + profileDelay);
       if (!cvComplete(user)) await enqueueReminder(user, 'cv_incomplete', registeredAt + cvDelay);
     }

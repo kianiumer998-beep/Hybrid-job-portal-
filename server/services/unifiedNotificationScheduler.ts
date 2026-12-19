@@ -387,6 +387,12 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  if (action === 'pause' && !['scheduled', 'waiting_event', 'paused'].includes(String(row.status))) {
+    throw new Error('Only scheduled or event-waiting schedules can be paused. Completed or failed schedules should be reviewed, retried, cancelled or deleted.');
+  }
+  if (action === 'resume' && row.status === 'paused' && !row.eventKey && !row.activeOccurrenceAt && !row.nextRunAt && Number(row.lastResult?.pending || 0) > 0) {
+    throw new Error('This paused schedule contains an uncertain delivery outcome. Review its delivery logs; automatic replay is blocked.');
+  }
   if (action === 'run' && row.activeOccurrenceAt) {
     throw new Error('This occurrence has already started. Use Resume to continue its remaining batches; Run Now is blocked to prevent duplicate recipients.');
   }

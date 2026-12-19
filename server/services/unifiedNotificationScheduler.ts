@@ -9,7 +9,8 @@ export type SmartScheduleChannel = 'in-app' | 'email' | 'sms' | 'whatsapp';
 export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
-  channels: SmartScheduleChannel[]; audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[] };
+  channels: SmartScheduleChannel[];
+  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[] };
   scheduledAt: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number;
 }
@@ -18,148 +19,272 @@ const TZ_DEFAULT = 'Asia/Karachi';
 let task: ReturnType<typeof cron.schedule> | null = null;
 let running = false;
 
-function clean(v: unknown, max = 1000): string { return String(v ?? '').trim().slice(0, max); }
-function validDate(v: unknown): string {
-  const d = new Date(String(v || ''));
-  if (!Number.isFinite(d.getTime())) throw new Error('scheduledAt must be a valid ISO date.');
-  return d.toISOString();
+function clean(value: unknown, max = 1000): string { return String(value ?? '').trim().slice(0, max); }
+function validDate(value: unknown, field = 'scheduledAt'): string {
+  const date = new Date(String(value || ''));
+  if (!Number.isFinite(date.getTime())) throw new Error(field + ' must be a valid date.');
+  return date.toISOString();
 }
 function normalize(input: SmartScheduleInput) {
-  const channels = Array.isArray(input.channels) ? [...new Set(input.channels)].filter(c => ['in-app','email','sms','whatsapp'].includes(c)) : [];
-  if (!clean(input.title, 120) || !clean(input.message, 5000) || !channels.length) throw new Error('Title, message and at least one valid channel are required.');
+  const channels = Array.isArray(input.channels)
+    ? [...new Set(input.channels)].filter((channel): channel is SmartScheduleChannel => ['in-app', 'email', 'sms', 'whatsapp'].includes(channel))
+    : [];
+  if (!clean(input.title, 120) || !clean(input.message, 5000) || !channels.length) {
+    throw new Error('Title, message and at least one valid channel are required.');
+  }
   const frequency = input.frequency || 'once';
-  if (!['once','daily','weekly','monthly','custom'].includes(frequency)) throw new Error('Invalid recurrence.');
+  if (!['once', 'daily', 'weekly', 'monthly', 'custom'].includes(frequency)) throw new Error('Invalid recurrence.');
+  const timezone = clean(input.timezone || TZ_DEFAULT, 80);
+  try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date()); }
+  catch { throw new Error('timezone must be a valid IANA timezone, for example Asia/Karachi.'); }
+  const scheduledAt = validDate(input.scheduledAt);
+  const endAt = input.endAt ? validDate(input.endAt, 'endAt') : null;
+  if (endAt && Date.parse(endAt) <= Date.parse(scheduledAt)) throw new Error('endAt must be later than scheduledAt.');
   return {
-    title: clean(input.title,120), subject: clean(input.subject || input.title,160), category: clean(input.category || 'custom',60),
-    message: clean(input.message,5000), channels, audience: {
-      roles: Array.isArray(input.audience?.roles) ? input.audience!.roles!.map(x=>clean(x,60)).filter(Boolean) : [],
-      country: clean(input.audience?.country,80), province: clean(input.audience?.province,80), city: clean(input.audience?.city,80),
-      userIds: Array.isArray(input.audience?.userIds) ? input.audience!.userIds!.map(x=>clean(x,120)).filter(Boolean).slice(0,5000) : []
+    title: clean(input.title, 120),
+    subject: clean(input.subject || input.title, 160),
+    category: clean(input.category || 'custom', 60),
+    message: clean(input.message, 5000),
+    channels,
+    audience: {
+      roles: Array.isArray(input.audience?.roles) ? input.audience!.roles!.map(value => clean(value, 60)).filter(Boolean) : [],
+      country: clean(input.audience?.country, 80),
+      province: clean(input.audience?.province, 80),
+      city: clean(input.audience?.city, 80),
+      userIds: Array.isArray(input.audience?.userIds) ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000) : []
     },
-    scheduledAt, timezone,
-    frequency, intervalMinutes: Math.max(15, Math.min(525600, Math.floor(Number(input.intervalMinutes)||1440))),
-    endAt, enabled: input.enabled !== false,
-    eventKey: clean(input.eventKey,120), delayMinutes: Math.max(0,Math.min(43200,Math.floor(Number(input.delayMinutes)||0)))
+    scheduledAt,
+    timezone,
+    frequency,
+    intervalMinutes: Math.max(15, Math.min(525600, Math.floor(Number(input.intervalMinutes) || 1440))),
+    endAt,
+    enabled: input.enabled !== false,
+    eventKey: clean(input.eventKey, 120),
+    delayMinutes: Math.max(0, Math.min(43200, Math.floor(Number(input.delayMinutes) || 0)))
   };
 }
-function matches(user:any, a:any):boolean {
-  if (a.userIds.length && !a.userIds.includes(String(user.id))) return false;
-  if (a.roles.length && !a.roles.includes(String(user.role||'Candidate'))) return false;
-  for (const key of ['country','province','city']) if (a[key] && clean(user[key] || (key==='country'?user.countryName:''),80).toLowerCase() !== a[key].toLowerCase()) return false;
+function matches(user: any, audience: any): boolean {
+  if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
+  if (audience.roles?.length && !audience.roles.includes(String(user.role || 'Candidate'))) return false;
+  for (const key of ['country', 'province', 'city']) {
+    if (audience[key]) {
+      const actual = clean(user[key] || (key === 'country' ? user.countryName : ''), 80);
+      if (actual.toLowerCase() !== audience[key].toLowerCase()) return false;
+    }
+  }
   return true;
 }
-function render(template:string,user:any):string {
-  const website=String(process.env.FRONTEND_URL||'https://hybrid-job-portal.vercel.app').replace(/\/+$/,'');
-  return template.replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi,clean(user.name||'User',120))
-    .replace(/\{\{\s*website_url\s*\}\}/gi,website)
-    .replace(/\{\{\s*user_email\s*\}\}/gi,clean(user.email,180));
+function render(template: string, user: any): string {
+  const website = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\\/+$/, '');
+  return template
+    .replace(/\\{\\{\\s*(candidate_name|user_name)\\s*\\}\\}/gi, clean(user.name || 'User', 120))
+    .replace(/\\{\\{\\s*website_url\\s*\\}\\}/gi, website)
+    .replace(/\\{\\{\\s*user_email\\s*\\}\\}/gi, clean(user.email, 180));
 }
-function zonedParts(date:Date, timezone:string) {
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date);
-  const value=(type:string)=>Number(parts.find(p=>p.type===type)?.value||0);
-  return {year:value('year'),month:value('month'),day:value('day'),hour:value('hour'),minute:value('minute'),second:value('second')};
+function zonedParts(date: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(date);
+  const value = (type: string) => Number(parts.find(part => part.type === type)?.value || 0);
+  return { year: value('year'), month: value('month'), day: value('day'), hour: value('hour'), minute: value('minute'), second: value('second') };
 }
-function zonedLocalToUtc(parts:{year:number;month:number;day:number;hour:number;minute:number;second:number},timezone:string):Date {
-  const target=Date.UTC(parts.year,parts.month-1,parts.day,parts.hour,parts.minute,parts.second);
-  let guess=target;
-  for(let i=0;i<3;i++){
-    const actual=zonedParts(new Date(guess),timezone);
-    const represented=Date.UTC(actual.year,actual.month-1,actual.day,actual.hour,actual.minute,actual.second);
-    const delta=target-represented;
-    if(!delta) break;
-    guess+=delta;
+function zonedLocalToUtc(parts: {year:number;month:number;day:number;hour:number;minute:number;second:number}, timezone: string): Date {
+  const target = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  let guess = target;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const actual = zonedParts(new Date(guess), timezone);
+    const represented = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute, actual.second);
+    const delta = target - represented;
+    if (!delta) break;
+    guess += delta;
   }
   return new Date(guess);
 }
-function nextDate(current:string, frequency:string, interval:number, timezone=TZ_DEFAULT):string|null {
-  if(frequency==='once') return null;
-  const source=new Date(current);
-  if(frequency==='custom') return new Date(source.getTime()+interval*60000).toISOString();
-  const local=zonedParts(source,timezone);
-  const day=new Date(Date.UTC(local.year,local.month-1,local.day));
-  if(frequency==='daily') day.setUTCDate(day.getUTCDate()+1);
-  else if(frequency==='weekly') day.setUTCDate(day.getUTCDate()+7);
-  else if(frequency==='monthly') {
-    const wanted=local.day;
-    day.setUTCDate(1); day.setUTCMonth(day.getUTCMonth()+1);
-    day.setUTCDate(Math.min(wanted,new Date(Date.UTC(day.getUTCFullYear(),day.getUTCMonth()+1,0)).getUTCDate()));
+function nextDate(current: string, frequency: string, interval: number, timezone = TZ_DEFAULT): string | null {
+  if (frequency === 'once') return null;
+  const source = new Date(current);
+  if (frequency === 'custom') return new Date(source.getTime() + interval * 60000).toISOString();
+  const local = zonedParts(source, timezone);
+  const calendarDay = new Date(Date.UTC(local.year, local.month - 1, local.day));
+  if (frequency === 'daily') calendarDay.setUTCDate(calendarDay.getUTCDate() + 1);
+  else if (frequency === 'weekly') calendarDay.setUTCDate(calendarDay.getUTCDate() + 7);
+  else if (frequency === 'monthly') {
+    const wantedDay = local.day;
+    calendarDay.setUTCDate(1);
+    calendarDay.setUTCMonth(calendarDay.getUTCMonth() + 1);
+    calendarDay.setUTCDate(Math.min(wantedDay, new Date(Date.UTC(calendarDay.getUTCFullYear(), calendarDay.getUTCMonth() + 1, 0)).getUTCDate()));
   }
-  return zonedLocalToUtc({year:day.getUTCFullYear(),month:day.getUTCMonth()+1,day:day.getUTCDate(),hour:local.hour,minute:local.minute,second:local.second},timezone).toISOString();
+  return zonedLocalToUtc({
+    year: calendarDay.getUTCFullYear(), month: calendarDay.getUTCMonth() + 1, day: calendarDay.getUTCDate(),
+    hour: local.hour, minute: local.minute, second: local.second
+  }, timezone).toISOString();
 }
-async function collection(){ if(!isMongoConfigured()) throw new Error('MongoDB is not configured.'); const c=(await getMongoDb()).collection(COLLECTION); await c.createIndex({id:1},{unique:true}); await c.createIndex({status:1,nextRunAt:1,leaseUntil:1}); await c.createIndex({eventKey:1,status:1}); return c; }
-
-export async function listUnifiedSchedules(limit=200) {
-  const rows=await (await collection()).find({}, {projection:{_id:0}}).sort({updatedAt:-1}).limit(Math.max(1,Math.min(500,limit))).toArray();
-  return rows;
+async function collection() {
+  if (!isMongoConfigured()) throw new Error('MongoDB is not configured.');
+  const schedules = (await getMongoDb()).collection(COLLECTION);
+  await schedules.createIndex({ id: 1 }, { unique: true });
+  await schedules.createIndex({ status: 1, nextRunAt: 1, leaseUntil: 1 });
+  await schedules.createIndex({ eventKey: 1, status: 1 });
+  return schedules;
 }
-export async function createUnifiedSchedule(input:SmartScheduleInput, actor='Administrator') {
-  const data=normalize(input); const now=new Date().toISOString(); const id='uns-'+randomUUID();
-  const doc={id,...data,status:!data.enabled?'paused':data.eventKey?'waiting_event':'scheduled',nextRunAt:new Date(Date.parse(data.scheduledAt)+data.delayMinutes*60000).toISOString(),runCount:0,createdAt:now,updatedAt:now,createdBy:clean(actor,160),lastRunAt:null,lastResult:null};
-  await (await collection()).insertOne(doc as any); return doc;
+export async function listUnifiedSchedules(limit = 200) {
+  return (await collection()).find({}, { projection: { _id: 0 } })
+    .sort({ updatedAt: -1 }).limit(Math.max(1, Math.min(500, limit))).toArray();
 }
-export async function updateUnifiedSchedule(id:string,input:Partial<SmartScheduleInput>) {
-  const c=await collection(); const old=await c.findOne({id} as any); if(!old) return null;
-  const data=normalize({...old,...input,scheduledAt:input.scheduledAt||old.scheduledAt,channels:input.channels||old.channels} as SmartScheduleInput);
-  const nextRunAt=input.scheduledAt ? data.scheduledAt : old.nextRunAt;
-  await c.updateOne({id} as any,{$set:{...data,nextRunAt,status:data.enabled?(old.status==='paused'?'scheduled':old.status):'paused',updatedAt:new Date().toISOString()}});
-  return c.findOne({id},{projection:{_id:0}});
+export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {
+  const data = normalize(input);
+  const now = new Date().toISOString();
+  const id = 'uns-' + randomUUID();
+  const doc = {
+    id, ...data,
+    status: !data.enabled ? 'paused' : data.eventKey ? 'waiting_event' : 'scheduled',
+    nextRunAt: data.eventKey ? null : new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString(),
+    runCount: 0, createdAt: now, updatedAt: now, createdBy: clean(actor, 160),
+    lastRunAt: null, lastResult: null
+  };
+  await (await collection()).insertOne(doc as any);
+  return doc;
 }
-export async function controlUnifiedSchedule(id:string, action:'pause'|'resume'|'cancel'|'delete'|'run') {
-  const c=await collection(); const row=await c.findOne({id} as any); if(!row) return null;
-  if(action==='delete'){await c.deleteOne({id} as any);return {id,deleted:true};}
-  const status=action==='pause'?'paused':action==='resume'?(row.eventKey&&Number(row.runCount||0)===0?'waiting_event':'scheduled'):action==='cancel'?'cancelled':action==='run'?'scheduled':row.status;
-  await c.updateOne({id} as any,{$set:{status,...(action==='run'?{nextRunAt:new Date().toISOString()}:{}) ,updatedAt:new Date().toISOString()}});
-  return c.findOne({id},{projection:{_id:0}});
+export async function updateUnifiedSchedule(id: string, input: Partial<SmartScheduleInput>) {
+  const schedules = await collection();
+  const old = await schedules.findOne({ id } as any);
+  if (!old) return null;
+  const data = normalize({
+    ...old, ...input,
+    scheduledAt: input.scheduledAt || old.scheduledAt,
+    channels: input.channels || old.channels
+  } as SmartScheduleInput);
+  const nextRunAt = data.eventKey && Number(old.runCount || 0) === 0
+    ? null
+    : input.scheduledAt
+      ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
+      : old.nextRunAt;
+  const status = !data.enabled ? 'paused'
+    : data.eventKey && Number(old.runCount || 0) === 0 && old.status !== 'scheduled' ? 'waiting_event'
+    : old.status === 'paused' || old.status === 'waiting_event' ? (data.eventKey ? 'waiting_event' : 'scheduled')
+    : old.status;
+  await schedules.updateOne({ id } as any, { $set: { ...data, nextRunAt, status, updatedAt: new Date().toISOString() } });
+  return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
-async function dispatch(row:any) {
-  const users=await UserRepository.getAllAsync(); let sent=0,skipped=0,failed=0;
-  for(const user of users||[]) {
-    if(!user?.id||!matches(user,row.audience||{})) continue;
-    const name=clean(user.name||'User',120), subject=render(row.subject||row.title,user), message=render(row.message,user);
-    for(const channel of row.channels as SmartScheduleChannel[]) {
-      if(channel==='in-app') {
-        try { await NotificationRepository.createAsync({userId:String(user.id),title:subject,message,type:'info',channel:'in-app',eventId:row.id+':'+user.id,idempotencyKey:row.id+':'+user.id,metadata:{scheduleId:row.id,category:row.category}}); sent++; } catch(e:any){ if(e?.code===11000) skipped++; else failed++; }
+export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume'|'cancel'|'delete'|'run') {
+  const schedules = await collection();
+  const row = await schedules.findOne({ id } as any);
+  if (!row) return null;
+  if (action === 'delete') { await schedules.deleteOne({ id } as any); return { id, deleted: true }; }
+  const status = action === 'pause' ? 'paused'
+    : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 ? 'waiting_event' : 'scheduled')
+    : action === 'cancel' ? 'cancelled'
+    : action === 'run' ? 'scheduled' : row.status;
+  await schedules.updateOne({ id } as any, {
+    $set: { status, ...(action === 'run' ? { nextRunAt: new Date().toISOString() } : {}), updatedAt: new Date().toISOString() },
+    $unset: action === 'run' ? { leaseUntil: '' } : {}
+  });
+  return schedules.findOne({ id }, { projection: { _id: 0 } });
+}
+async function dispatch(row: any) {
+  const users = await UserRepository.getAllAsync();
+  let sent = 0, skipped = 0, failed = 0;
+  const channels: Record<string, {sent:number;skipped:number;failed:number}> = {};
+  const occurrence = String(row.nextRunAt || row.scheduledAt || row.id);
+  for (const user of users || []) {
+    if (!user?.id || !matches(user, row.audience || {})) continue;
+    const subject = render(row.subject || row.title, user);
+    const message = render(row.message, user);
+    for (const channel of row.channels as SmartScheduleChannel[]) {
+      const stats = channels[channel] || (channels[channel] = { sent: 0, skipped: 0, failed: 0 });
+      const idempotencyKey = row.id + ':' + occurrence + ':' + user.id + ':' + channel;
+      if (channel === 'in-app') {
+        try {
+          await NotificationRepository.createAsync({
+            userId: String(user.id), title: subject, message, type: 'info', channel: 'in-app',
+            eventId: idempotencyKey, idempotencyKey,
+            metadata: { scheduleId: row.id, category: row.category, occurrence }
+          });
+          sent++; stats.sent++;
+        } catch (error: any) {
+          if (error?.code === 11000 || /duplicate key/i.test(String(error?.message || ''))) { skipped++; stats.skipped++; }
+          else { failed++; stats.failed++; }
+        }
         continue;
       }
-      const consent=channel==='email'?hasEmailBroadcastConsent(user):channel==='sms'?hasSmsBroadcastConsent(user):hasWhatsAppBroadcastConsent(user);
-      const contact=channel==='email'?user.email:channel==='sms'? (user.phone||user.phoneNumber):(user.whatsappNumber||user.phone||user.phoneNumber);
-      if(!consent||!contact){skipped++;stats.skipped++;continue;}
+      const consent = channel === 'email' ? hasEmailBroadcastConsent(user)
+        : channel === 'sms' ? hasSmsBroadcastConsent(user) : hasWhatsAppBroadcastConsent(user);
+      const contact = channel === 'email' ? user.email
+        : channel === 'sms' ? (user.phone || user.phoneNumber)
+        : (user.whatsappNumber || user.phone || user.phoneNumber);
+      if (!consent || !contact) { skipped++; stats.skipped++; continue; }
       try {
-        const result=await deliverChannelMessageWithDetails(user,channel,subject,message,row.id+':'+user.id+':'+channel,{sensitiveMessage:false});
-        if(result.ok||result.queued) sent++; else failed++;
-      } catch { failed++; }
+        const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
+        if (result.ok || result.queued) { sent++; stats.sent++; }
+        else { failed++; stats.failed++; }
+      } catch { failed++; stats.failed++; }
     }
   }
-  return {sent,skipped,failed};
+  return { sent, skipped, failed, channels, occurrence };
 }
-export async function triggerUnifiedEvent(eventKey:string) {
-  const key=clean(eventKey,120); if(!key) throw new Error('eventKey is required.');
-  const result=await (await collection()).updateMany({eventKey:key,status:'scheduled'},{$set:{nextRunAt:new Date().toISOString(),updatedAt:new Date().toISOString(),lastResult:{note:'Triggered by matching event.'}}});
-  return {matched:result.matchedCount,queued:result.modifiedCount};
+export async function triggerUnifiedEvent(eventKey: string) {
+  const key = clean(eventKey, 120);
+  if (!key) throw new Error('eventKey is required.');
+  const schedules = await collection();
+  const waiting = await schedules.find({ eventKey: key, status: 'waiting_event' } as any).toArray();
+  const now = Date.now();
+  for (const row of waiting) {
+    await schedules.updateOne({ id: row.id, status: 'waiting_event' } as any, {
+      $set: {
+        status: 'scheduled',
+        nextRunAt: new Date(now + Math.max(0, Number(row.delayMinutes || 0)) * 60000).toISOString(),
+        updatedAt: new Date().toISOString(),
+        lastResult: { note: 'Triggered by matching event.' }
+      }
+    });
+  }
+  return { matched: waiting.length, queued: waiting.length };
 }
-export async function processUnifiedSchedules(now=new Date()):Promise<number> {
-  if(running||!isMongoConfigured()) return 0; running=true; let processed=0;
+export async function processUnifiedSchedules(now = new Date()): Promise<number> {
+  if (running || !isMongoConfigured()) return 0;
+  running = true;
+  let processed = 0;
   try {
-    const c=await collection(); const iso=now.toISOString();
-    for(let i=0;i<5;i++){
-      const raw=await c.findOneAndUpdate({$and:[{nextRunAt:{$lte:iso}},{ $or:[{status:'scheduled'},{status:'processing',leaseUntil:{$lte:iso}}] }]},{$set:{status:'processing',leaseUntil:new Date(now.getTime()+10*60000).toISOString(),updatedAt:iso}},{sort:{nextRunAt:1},returnDocument:'after'});
-      const row=raw&&'value' in (raw as any)?(raw as any).value:raw; if(!row) break;
+    const schedules = await collection();
+    const nowIso = now.toISOString();
+    for (let index = 0; index < 5; index++) {
+      const raw = await schedules.findOneAndUpdate(
+        { $and: [{ nextRunAt: { $lte: nowIso } }, { $or: [{ status: 'scheduled' }, { status: 'processing', leaseUntil: { $lte: nowIso } }] }] },
+        { $set: { status: 'processing', leaseUntil: new Date(now.getTime() + 30 * 60000).toISOString(), updatedAt: nowIso } },
+        { sort: { nextRunAt: 1 }, returnDocument: 'after' }
+      );
+      const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
+      if (!row) break;
       try {
-        const result=await dispatch(row); const next=nextDate(row.nextRunAt,row.frequency,row.intervalMinutes,row.timezone||TZ_DEFAULT);
-        const withinEnd=!row.endAt||!next||Date.parse(next)<=Date.parse(row.endAt);
-        await c.updateOne({id:row.id,status:'processing'},{$set:{status:next&&withinEnd?'scheduled':'completed',nextRunAt:next&&withinEnd?next:null,lastRunAt:iso,lastResult:result,runCount:Number(row.runCount||0)+1,updatedAt:new Date().toISOString()},$unset:{leaseUntil:''}});
-      } catch(error:any) {
-        await c.updateOne({id:row.id,status:'processing'},{$set:{status:'scheduled',nextRunAt:new Date(now.getTime()+5*60000).toISOString(),lastResult:{error:clean(error?.message||error,300)},updatedAt:new Date().toISOString()},$unset:{leaseUntil:''}});
+        const result = await dispatch(row);
+        const next = nextDate(row.nextRunAt, row.frequency, row.intervalMinutes, row.timezone || TZ_DEFAULT);
+        const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
+        await schedules.updateOne({ id: row.id, status: 'processing' }, {
+          $set: {
+            status: next && withinEnd ? 'scheduled' : 'completed',
+            nextRunAt: next && withinEnd ? next : null,
+            lastRunAt: nowIso, lastResult: result,
+            runCount: Number(row.runCount || 0) + 1, updatedAt: new Date().toISOString()
+          },
+          $unset: { leaseUntil: '' }
+        });
+      } catch (error: any) {
+        await schedules.updateOne({ id: row.id, status: 'processing' }, {
+          $set: { status: 'scheduled', nextRunAt: new Date(now.getTime() + 5 * 60000).toISOString(), lastResult: { error: clean(error?.message || error, 300) }, updatedAt: new Date().toISOString() },
+          $unset: { leaseUntil: '' }
+        });
       }
       processed++;
     }
-  } catch(error:any){console.error('[Unified Notification Scheduler] Tick failed:',error?.message||error);}
-  finally{running=false;}
+  } catch (error: any) {
+    console.error('[Unified Notification Scheduler] Tick failed:', error?.message || error);
+  } finally { running = false; }
   return processed;
 }
-export function initUnifiedNotificationScheduler():void {
-  if(task) return;
-  task=cron.schedule('* * * * *',()=>{void processUnifiedSchedules();},{timezone:TZ_DEFAULT});
+export function initUnifiedNotificationScheduler(): void {
+  if (task) return;
+  task = cron.schedule('* * * * *', () => { void processUnifiedSchedules(); }, { timezone: TZ_DEFAULT });
   void processUnifiedSchedules();
   console.log('[Unified Notification Scheduler] Durable schedule worker initialized (minute cadence, Asia/Karachi).');
 }

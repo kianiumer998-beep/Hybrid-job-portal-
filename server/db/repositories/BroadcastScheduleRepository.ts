@@ -13,6 +13,11 @@ export interface BroadcastScheduleRecord {
   updatedAt: string;
   note: string;
   leaseUntil?: string;
+  purpose?: string;
+  mode?: 'manual' | 'automatic' | 'recurring';
+  recurrence?: 'once' | 'daily' | 'weekly' | 'monthly' | 'custom';
+  intervalMinutes?: number;
+  eventDelayMinutes?: number;
 }
 
 const COLLECTION = 'broadcast_campaign_schedules';
@@ -31,7 +36,7 @@ export const BroadcastScheduleRepository = {
     return collection;
   },
 
-  async schedule(campaignId: string, scheduledAt: string, timezone: string) {
+  async schedule(campaignId: string, scheduledAt: string, timezone: string, options: { purpose?: string; mode?: 'manual' | 'automatic' | 'recurring'; recurrence?: 'once' | 'daily' | 'weekly' | 'monthly' | 'custom'; intervalMinutes?: number; eventDelayMinutes?: number } = {}) {
     const id = String(campaignId || '').trim().slice(0, 160);
     const date = new Date(scheduledAt);
     if (!id || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
@@ -53,7 +58,12 @@ export const BroadcastScheduleRepository = {
       state: 'Scheduled',
       createdAt: now,
       updatedAt: now,
-      note: 'Scheduled for automatic dispatch when the configured provider is ready.'
+      note: 'Scheduled for automatic dispatch when the configured provider is ready.',
+      purpose: String(options.purpose || 'campaign').slice(0, 80),
+      mode: options.mode || 'manual',
+      recurrence: options.recurrence || 'once',
+      intervalMinutes: options.recurrence === 'custom' ? Math.max(15, Math.min(525600, Math.floor(Number(options.intervalMinutes) || 1440))) : undefined,
+      eventDelayMinutes: Math.max(0, Math.min(43200, Math.floor(Number(options.eventDelayMinutes) || 0)))
     };
     const { createdAt, ...updateFields } = record;
     await collection.updateOne(
@@ -79,6 +89,28 @@ export const BroadcastScheduleRepository = {
     );
     if (!result.matchedCount) throw new Error('Schedule not found.');
     return { campaignId: id, state };
+  },
+
+
+  async reschedule(campaignId: string, scheduledAt: string, timezone = 'Asia/Karachi') {
+    const id = String(campaignId || '').trim().slice(0, 160);
+    const date = new Date(scheduledAt);
+    if (!id || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error('Choose a valid future schedule date and time.');
+    const safeTimezone = String(timezone || 'Asia/Karachi').trim().slice(0, 80);
+    try { Intl.DateTimeFormat('en-US', { timeZone: safeTimezone }); } catch { throw new Error('Invalid timezone.'); }
+    const result = await (await this.collection()).updateOne(
+      { campaignId: id, state: { $in: ['Scheduled', 'Paused', 'WaitingForProvider'] } },
+      { $set: { scheduledAt: date.toISOString(), timezone: safeTimezone, state: 'Scheduled', updatedAt: new Date().toISOString(), note: 'Schedule updated by administrator.' }, $unset: { leaseUntil: '' } }
+    );
+    if (!result.matchedCount) throw new Error('An active schedule was not found.');
+    return { campaignId: id, scheduledAt: date.toISOString(), timezone: safeTimezone, state: 'Scheduled' };
+  },
+
+  async remove(campaignId: string) {
+    const id = String(campaignId || '').trim().slice(0, 160);
+    const result = await (await this.collection()).deleteOne({ campaignId: id, state: { $ne: 'Dispatching' } } as any);
+    if (!result.deletedCount) throw new Error('Schedule not found or currently dispatching.');
+    return { campaignId: id, deleted: true };
   },
 
   async claimDue(now = new Date()) {

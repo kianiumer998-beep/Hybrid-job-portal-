@@ -273,7 +273,42 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     }).catch(() => {
       if (!cancelled) setScheduleNotice('Could not load schedule list. Please check database connection and admin access.');
     }).finally(() => { if (!cancelled) setScheduleLoading(false); });
-    return () => { cancelled = true; };
+    // Master Expiry & Usage Rule Engine actions prepare drafts here without dispatching.
+  useEffect(() => {
+    const handleMasterExpiryAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: 'expiry' | 'renewal' }>).detail?.action;
+      if (action === 'expiry') {
+        const windows = (['sms', 'whatsapp', 'email'] as const)
+          .filter(key => expiryRulesSummary?.[key]?.enabled)
+          .map(key => Number(expiryRulesSummary[key]?.daysBefore || 0));
+        setTargetAudience('Subscribed Members');
+        setMembershipStatusFilter('expiring soon');
+        setMembershipExpiryWithinDays(String(Math.max(1, ...windows)));
+        setTitle('Subscription Expiry Reminder');
+        setSubject('Your subscription is expiring soon');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.');
+      } else if (action === 'renewal') {
+        setTargetAudience('Unpaid / Expired Users');
+        setMembershipStatusFilter('expired');
+        setMembershipExpiryWithinDays('all');
+        setTitle('Subscription Renewal Reminder');
+        setSubject('Renew your subscription today');
+        setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.');
+      } else {
+        return;
+      }
+      setActiveTab('compose');
+    };
+    window.addEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+    const pendingAction = window.sessionStorage.getItem('master-expiry-pending-campaign') as 'expiry' | 'renewal' | null;
+    if (pendingAction) {
+      window.sessionStorage.removeItem('master-expiry-pending-campaign');
+      handleMasterExpiryAction(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: pendingAction } }));
+    }
+    return () => window.removeEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
+  }, [expiryRulesSummary]);
+
+  return () => { cancelled = true; };
   }, [activeTab]);
 
   useEffect(() => {
@@ -3136,40 +3171,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
             const label = channelKey === 'email' ? 'Email' : 'WhatsApp';
             const policy = communicationRegistrationPolicy[channelKey];
           
-  // Master Expiry & Usage Rule Engine actions prepare drafts here without dispatching.
-  useEffect(() => {
-    const handleMasterExpiryAction = (event: Event) => {
-      const action = (event as CustomEvent<{ action?: 'expiry' | 'renewal' }>).detail?.action;
-      if (action === 'expiry') {
-        const windows = (['sms', 'whatsapp', 'email'] as const)
-          .filter(key => expiryRulesSummary?.[key]?.enabled)
-          .map(key => Number(expiryRulesSummary[key]?.daysBefore || 0));
-        setTargetAudience('Subscribed Members');
-        setMembershipStatusFilter('expiring soon');
-        setMembershipExpiryWithinDays(String(Math.max(1, ...windows)));
-        setTitle('Subscription Expiry Reminder');
-        setSubject('Your subscription is expiring soon');
-        setMessageBody('Hi {{candidate_name}},\n\nYour subscription is approaching its expiry date. Renew now to continue enjoying your active services without interruption.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal\n\nThank you.');
-      } else if (action === 'renewal') {
-        setTargetAudience('Unpaid / Expired Users');
-        setMembershipStatusFilter('expired');
-        setMembershipExpiryWithinDays('all');
-        setTitle('Subscription Renewal Reminder');
-        setSubject('Renew your subscription today');
-        setMessageBody('Hi {{candidate_name}},\n\nYour subscription has expired. Renew today to restore access to your selected services.\n\nOpen your account: {{website_url}} and choose Subscription & Renewal.\n\nThank you.');
-      } else {
-        return;
-      }
-      setActiveTab('compose');
-    };
-    window.addEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
-    const pendingAction = window.sessionStorage.getItem('master-expiry-pending-campaign') as 'expiry' | 'renewal' | null;
-    if (pendingAction) {
-      window.sessionStorage.removeItem('master-expiry-pending-campaign');
-      handleMasterExpiryAction(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: pendingAction } }));
-    }
-    return () => window.removeEventListener('master-expiry-prepare-campaign', handleMasterExpiryAction);
-  }, [expiryRulesSummary]);
+
 
   return (
               <div key={channelKey} className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">

@@ -168,31 +168,50 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
     scheduledAt: input.scheduledAt || old.scheduledAt,
     channels: input.channels || old.channels
   } as SmartScheduleInput);
-  const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 && old.status !== 'scheduled';
-  const nextRunAt = waitingForEvent
-    ? null
-    : input.scheduledAt || (old.status === 'waiting_event' && !data.eventKey)
-      ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
-      : old.nextRunAt;
+  if (old.status === 'processing') throw new Error('This schedule is currently processing. Pause or edit it after the active batch finishes.');
+  const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
+  const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 &&
+    (eventKeyChanged || old.status === 'waiting_event');
+  const scheduleTimeChanged = Boolean(input.scheduledAt);
+  const shouldRequeue = scheduleTimeChanged || old.status === 'waiting_event' && !data.eventKey ||
+    (['completed', 'failed', 'cancelled'].includes(String(old.status)) && scheduleTimeChanged);
+  const nextRunAt = waitingForEvent ? null
+    : shouldRequeue ? new Date(Date.parse(data.scheduledAt) + data.delayMinutes * 60000).toISOString()
+    : old.nextRunAt;
   const status = !data.enabled ? 'paused'
     : waitingForEvent ? 'waiting_event'
-    : old.status === 'paused' || old.status === 'waiting_event' ? 'scheduled'
+    : shouldRequeue || old.status === 'paused' || old.status === 'waiting_event' ? 'scheduled'
     : old.status;
-  await schedules.updateOne({ id } as any, { $set: { ...data, nextRunAt, status, updatedAt: new Date().toISOString() } });
+  await schedules.updateOne({ id } as any, {
+    $set: {
+      ...data, nextRunAt, status,
+      ...(shouldRequeue ? { batchOffset: 0, retryCount: 0, activeOccurrenceAt: null } : {}),
+      updatedAt: new Date().toISOString()
+    }
+  });
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
 export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume'|'cancel'|'delete'|'run') {
   const schedules = await collection();
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
+  if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
   if (action === 'delete') { await schedules.deleteOne({ id } as any); return { id, deleted: true }; }
+  const now = new Date().toISOString();
   const status = action === 'pause' ? 'paused'
     : action === 'resume' ? (row.eventKey && Number(row.runCount || 0) === 0 ? 'waiting_event' : 'scheduled')
     : action === 'cancel' ? 'cancelled'
     : action === 'run' ? 'scheduled' : row.status;
+  const forceRun = action === 'run';
+  const resumeCompleted = action === 'resume' && !row.nextRunAt;
   await schedules.updateOne({ id } as any, {
-    $set: { status, ...(action === 'run' ? { nextRunAt: new Date().toISOString() } : {}), updatedAt: new Date().toISOString() },
-    $unset: action === 'run' ? { leaseUntil: '' } : {}
+    $set: {
+      status,
+      ...(forceRun ? { nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: null } : {}),
+      ...(resumeCompleted ? { nextRunAt: now } : {}),
+      updatedAt: now
+    },
+    $unset: forceRun ? { leaseUntil: '' } : {}
   });
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }

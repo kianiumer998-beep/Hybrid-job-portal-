@@ -74,7 +74,7 @@ export function matchesSmartScheduleAudience(user: any, audience: any): boolean 
   if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
   if (audience.roles?.length && !audience.roles.includes(String(user.role || 'Candidate'))) return false;
   if (audience.membershipStatus && String(user.membershipStatus || '').toLowerCase() !== audience.membershipStatus.toLowerCase()) return false;
-  const tier = String(user.membershipTier || user.membershipTierName || user.membershipPlan || '').toLowerCase();
+  const tier = String(user.membershipTier || user.membershipTierName || user.membershipPlan || user.plan || '').toLowerCase();
   if (audience.membershipTier && tier !== audience.membershipTier.toLowerCase()) return false;
   const wallet = Number(user.walletBalance || 0);
   if (audience.minWalletBalance !== null && audience.minWalletBalance !== undefined && wallet < Number(audience.minWalletBalance)) return false;
@@ -235,13 +235,17 @@ async function claimScheduledDelivery(key: string, row: any, user: any, channel:
   try {
     await coll.updateOne({ idempotencyKey: key }, {
       $setOnInsert: {
-        idempotencyKey: key, scheduleId: row.id, userId: String(user.id), channel,
+        idempotencyKey: key, scheduleId: row.id, parentScheduleId: row.parentScheduleId || row.id, userId: String(user.id), channel,
         status: 'pending', attempts: 0, createdAt: now.toISOString(), updatedAt: now.toISOString()
       }
     }, { upsert: true });
   } catch (error: any) {
     if (error?.code !== 11000) throw error;
   }
+  await coll.updateOne({ idempotencyKey: key, status: 'processing', leaseUntil: { $lte: now.toISOString() } }, {
+    $set: { status: 'unknown', error: 'Delivery outcome is uncertain after worker lease expiry; automatic resend was blocked to prevent duplicates.', updatedAt: now.toISOString() },
+    $unset: { leaseUntil: '' }
+  });
   const raw = await coll.findOneAndUpdate({
     idempotencyKey: key,
     status: { $in: ['pending', 'failed'] },

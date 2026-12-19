@@ -3,8 +3,12 @@ import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
 import { encryptSensitiveSmsPayload } from '../services/phoneOtpSecurity';
+import { normalizeCommunicationProviderSelection } from '../services/communicationDeliveryService';
 
 async function run() {
+  assert.equal(normalizeCommunicationProviderSelection('sms', 'android-sim'), 'disabled', 'Android SIM must route through the paired-device queue adapter');
+  assert.equal(normalizeCommunicationProviderSelection('sms', 'twilio'), 'twilio', 'Twilio SMS selection must remain independent');
+  assert.equal(normalizeCommunicationProviderSelection('whatsapp', 'android-assisted'), 'android-assisted', 'WhatsApp manual mode must remain independent');
   let insertedCampaign: any = null;
   const fakeCampaignCollection: any = {
     createIndex: async () => 'ok',

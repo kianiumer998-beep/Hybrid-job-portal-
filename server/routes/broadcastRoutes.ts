@@ -439,11 +439,11 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;
-    const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : {};
+    const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : (campaign.providers || {});
     const allowedProviders: Record<'email' | 'whatsapp' | 'sms', string[]> = {
       email: ['smtp', 'resend', 'sendgrid'],
       whatsapp: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
-      sms: ['disabled', 'twilio']
+      sms: ['disabled', 'android-sim', 'twilio']
     };
     const providerOverrides: Partial<Record<'email' | 'whatsapp' | 'sms', string>> = {};
     for (const key of ['email', 'whatsapp', 'sms'] as const) {
@@ -459,7 +459,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     const [flags, readiness, allUsers, allSubscribers] = await Promise.all([
       FeatureFlagsRepository.getFlags(),
-      getCommunicationChannelReadiness(),
+      getCommunicationChannelReadiness(providerOverrides),
       UserRepository.getAllAsync(),
       SubscriberRepository.getAllSubscribers()
     ]);
@@ -472,7 +472,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         : campaign.channel === 'SMS'
         ? ['SMS']
         : campaign.channel === 'Multi-Channel'
-        ? (requestedChannels && requestedChannels.length > 0 ? requestedChannels : ['Email', 'WhatsApp', 'SMS'])
+        ? (requestedChannels && requestedChannels.length > 0 ? requestedChannels : (campaign.selectedChannels?.length ? campaign.selectedChannels : ['Email', 'WhatsApp', 'SMS']))
         : [];
 
     if (campaignChannels.length === 0) {

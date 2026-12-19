@@ -84,7 +84,7 @@ export async function updateUnifiedSchedule(id:string,input:Partial<SmartSchedul
 export async function controlUnifiedSchedule(id:string, action:'pause'|'resume'|'cancel'|'delete'|'run') {
   const c=await collection(); const row=await c.findOne({id} as any); if(!row) return null;
   if(action==='delete'){await c.deleteOne({id} as any);return {id,deleted:true};}
-  const status=action==='pause'?'paused':action==='resume'?'scheduled':action==='cancel'?'cancelled':row.status;
+  const status=action==='pause'?'paused':action==='resume'?'scheduled':action==='cancel'?'cancelled':action==='run'?'scheduled':row.status;
   await c.updateOne({id} as any,{$set:{status,...(action==='run'?{nextRunAt:new Date().toISOString()}:{}) ,updatedAt:new Date().toISOString()}});
   return c.findOne({id},{projection:{_id:0}});
 }

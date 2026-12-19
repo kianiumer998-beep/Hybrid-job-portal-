@@ -42,8 +42,9 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date()); }
   catch { throw new Error('timezone must be a valid IANA timezone, for example Asia/Karachi.'); }
   const specificDates = Array.isArray(input.specificDates)
-    ? [...new Set(input.specificDates.map(value => validDate(value, 'specificDates entry')))].sort((a, b) => Date.parse(a) - Date.parse(b)).slice(0, 100)
+    ? [...new Set(input.specificDates.map(value => validDate(value, 'specificDates entry')))].sort((a, b) => Date.parse(a) - Date.parse(b))
     : [];
+  if (specificDates.length > 100) throw new Error('A specific-date schedule supports a maximum of 100 dates.');
   if (frequency === 'specific_dates' && !specificDates.length) throw new Error('At least one specific date/time is required.');
   if (frequency !== 'specific_dates' && specificDates.length) throw new Error('specificDates can only be used with the specific_dates recurrence.');
   if (input.eventKey && frequency === 'specific_dates') throw new Error('Event-triggered schedules cannot use specific dates.');
@@ -348,7 +349,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   const unchangedExceptEndDate = data.title === old.title && data.subject === old.subject && data.category === old.category &&
     data.message === old.message && JSON.stringify(data.channels) === JSON.stringify(old.channels) &&
     JSON.stringify(data.audience) === JSON.stringify(old.audience) && data.timezone === old.timezone &&
-    data.frequency === old.frequency && data.intervalMinutes === old.intervalMinutes && data.batchSize === old.batchSize &&
+    data.frequency === old.frequency && data.intervalMinutes === old.intervalMinutes && JSON.stringify(data.specificDates || []) === JSON.stringify(old.specificDates || []) && data.batchSize === old.batchSize &&
     data.enabled === old.enabled && data.eventKey === old.eventKey && data.delayMinutes === old.delayMinutes &&
     data.sendWindowStart === old.sendWindowStart && data.sendWindowEnd === old.sendWindowEnd &&
     JSON.stringify(data.conditions) === JSON.stringify(old.conditions) && !scheduleTimeChanged;

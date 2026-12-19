@@ -360,7 +360,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   if (children.some((child: any) => child.status === 'processing')) {
     throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');
   }
-  if ((action === 'run' || action === 'resume') && children.some((child: any) => child.status === 'attention_required' || Number(child.lastResult?.pending || 0) > 0)) {
+  if ((action === 'run' || action === 'resume') && children.some((child: any) => child.status === 'attention_required' || (Number(child.lastResult?.pending || 0) > 0 && !child.activeOccurrenceAt))) {
     throw new Error('A triggered event occurrence has an uncertain provider outcome. Review its delivery logs before running or resuming this event template.');
   }
   const now = new Date().toISOString();

@@ -316,6 +316,54 @@ export async function listUnifiedSchedules(limit = 200) {
     ...(failedByParent.has(String(row.id)) ? { failedOccurrence: failedByParent.get(String(row.id)) } : {})
   }));
 }
+export async function previewUnifiedSchedule(input: SmartScheduleInput) {
+  const data = normalizeSmartScheduleInput(input);
+  const flags = await FeatureFlagsRepository.getFlags();
+  const [users, subscribers] = await Promise.all([
+    UserRepository.getAllAsync(),
+    data.audience.includeSubscribers ? SubscriberRepository.getAllSubscribers() : Promise.resolve([])
+  ]);
+  const recipients = [
+    ...(users || []),
+    ...(subscribers || []).map((subscriber: any) => ({
+      ...subscriber, id: 'subscriber:' + String(subscriber.id),
+      sourceId: String(subscriber.id), role: 'Subscriber', isSubscriber: true
+    }))
+  ];
+  const matched = recipients.filter(user => user?.id && matchesSmartScheduleAudience(user, data.audience));
+  if (matched.length > 80000) throw new Error('Audience exceeds the safe 80,000-recipient preview limit. Narrow the filters.');
+  const channels: Record<string, any> = {};
+  for (const channel of data.channels) {
+    const stats = { eligible: 0, consentOff: 0, missingContact: 0, gatewayDisabled: 0, unsupported: 0 };
+    for (const user of matched) {
+      if (channel === 'in-app' && user.isSubscriber) { stats.unsupported++; continue; }
+      const enabled = channel === 'in-app' ? true : channel === 'email' ? flags.enableEmailAlerts === true
+        : channel === 'sms' ? flags.enableSmsAlerts === true : flags.enableWhatsAppAlerts === true;
+      const contact = channel === 'in-app' ? true : channel === 'email' ? Boolean(user.email)
+        : channel === 'sms' ? Boolean(user.phone || user.phoneNumber)
+        : Boolean(user.whatsappNumber || user.phone || user.phoneNumber);
+      const consent = user.isSubscriber
+        ? (channel === 'email' ? user.emailEnabled === true : channel === 'sms' ? user.smsEnabled === true : channel === 'whatsapp' ? user.whatsappEnabled === true : true)
+        : (channel === 'email' ? hasEmailBroadcastConsent(user) : channel === 'sms' ? hasSmsBroadcastConsent(user) : channel === 'whatsapp' ? hasWhatsAppBroadcastConsent(user) : true);
+      const override = data.audience.recipientPolicy === 'all_selected' &&
+        (data.audience.userIds.includes(String(user.id)) || data.audience.userIds.includes(String(user.sourceId || '')));
+      if (!enabled) stats.gatewayDisabled++;
+      else if (!contact) stats.missingContact++;
+      else if (!consent && !override) stats.consentOff++;
+      else stats.eligible++;
+    }
+    channels[channel] = stats;
+  }
+  return {
+    matchedRecipients: matched.length,
+    selectedIdsOnly: data.audience.userIds.length > 0,
+    recipientPolicy: data.audience.recipientPolicy,
+    channels,
+    previewOnly: true,
+    note: 'Preview is read-only. Counts can change before the scheduled dispatch; actual sends re-check channel flags, consent and contact details.'
+  };
+}
+
 export async function createUnifiedSchedule(input: SmartScheduleInput, actor = 'Administrator') {
   const data = normalizeSmartScheduleInput(input);
   const now = new Date().toISOString();

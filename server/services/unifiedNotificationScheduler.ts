@@ -349,7 +349,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const now = new Date().toISOString();
   if (action === 'retry-failed') {
     if (row.eventKey) {
-      const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
+      const failedOccurrence = children.find((child: any) => child.status === 'failed') || null;
       if (!failedOccurrence) throw new Error('No latest failed event occurrence is available to retry.');
       if (Number(failedOccurrence.lastResult?.pending || 0) > 0) throw new Error('This occurrence has uncertain deliveries. Review its logs before retrying.');
       const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
@@ -376,7 +376,7 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     return schedules.findOne({ id }, { projection: { _id: 0 } });
   }
   if (action === 'run' && row.eventKey) {
-    const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
+    const failedOccurrence = children.find((child: any) => child.status === 'failed') || null;
     if (failedOccurrence) {
       const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
       await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({ scheduleId: failedOccurrence.id, status: 'failed' }, {

@@ -171,6 +171,19 @@ function zonedParts(date: Date, timezone: string) {
   const value = (type: string) => Number(parts.find(part => part.type === type)?.value || 0);
   return { year: value('year'), month: value('month'), day: value('day'), hour: value('hour'), minute: value('minute'), second: value('second') };
 }
+function recipientCreatedAtMs(user: any, timezone: string): number | null {
+  const raw = String(user?.createdAt || user?.subscribedAt || '').trim();
+  if (!raw) return null;
+  const local = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (local && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    return zonedLocalToUtc({
+      year: Number(local[1]), month: Number(local[2]), day: Number(local[3]),
+      hour: Number(local[4] || 0), minute: Number(local[5] || 0), second: Number(local[6] || 0)
+    }, timezone).getTime();
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 function zonedLocalToUtc(parts: {year:number;month:number;day:number;hour:number;minute:number;second:number}, timezone: string): Date {
   const target = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
   let guess = target;
@@ -537,7 +550,7 @@ async function dispatch(row: any) {
     ];
     const matchedUsers = allRecipients
       .filter(user => user?.id && (!eventContext.userId || String(user.id) === String(eventContext.userId) || String(user.sourceId || '') === String(eventContext.userId)) &&
-        (!user.createdAt && !user.subscribedAt || !Number.isFinite(Date.parse(String(user.createdAt || user.subscribedAt))) || !Number.isFinite(occurrenceMs) || Date.parse(String(user.createdAt || user.subscribedAt)) <= occurrenceMs) &&
+        (recipientCreatedAtMs(user, row.timezone || TZ_DEFAULT) === null || !Number.isFinite(occurrenceMs) || Number(recipientCreatedAtMs(user, row.timezone || TZ_DEFAULT)) <= occurrenceMs) &&
         matchesSmartScheduleAudience(user, row.audience || {}))
       .sort((a, b) => String(a.createdAt || a.subscribedAt || '').localeCompare(String(b.createdAt || b.subscribedAt || '')) || String(a.id).localeCompare(String(b.id)));
     if (matchedUsers.length > 80000) throw new Error('This audience exceeds the safe 80,000-recipient snapshot limit. Narrow the audience or split it into smaller schedules.');

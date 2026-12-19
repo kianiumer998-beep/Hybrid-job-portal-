@@ -297,7 +297,7 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   } as SmartScheduleInput);
   if (old.status === 'processing') throw new Error('This schedule is currently processing. Pause or edit it after the active batch finishes.');
   const eventKeyChanged = String(data.eventKey || '') !== String(old.eventKey || '');
-  const waitingForEvent = Boolean(data.eventKey) && Number(old.runCount || 0) === 0 &&
+  const waitingForEvent = Boolean(data.eventKey) &&
     (eventKeyChanged || old.status === 'waiting_event' || old.status === 'paused' && !old.lastResult?.note);
   const scheduleTimeChanged = Boolean(input.scheduledAt) && Date.parse(data.scheduledAt) !== Date.parse(String(old.scheduledAt || ''));
   if (scheduleTimeChanged && (Number(old.lastResult?.pending || 0) > 0 || ['failed', 'attention_required'].includes(String(old.status)) &&

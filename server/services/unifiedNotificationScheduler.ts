@@ -225,6 +225,13 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
+  if (action === 'run' && row.eventKey) {
+    await schedules.updateOne({ id } as any, {
+      $set: { status: 'waiting_event', enabled: true, updatedAt: new Date().toISOString() }
+    });
+    const manualEvent = await triggerUnifiedEvent(row.eventKey, { eventId: 'manual-run:' + randomUUID() });
+    return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), manualRun: manualEvent };
+  }
   const children = await schedules.find({ parentScheduleId: id } as any).toArray();
   if (children.some((child: any) => child.status === 'processing')) {
     throw new Error('A triggered event occurrence is currently processing. Try again after its active batch finishes.');

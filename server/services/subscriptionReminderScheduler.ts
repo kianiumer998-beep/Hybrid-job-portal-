@@ -836,7 +836,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
         if (!Number.isFinite(expiry)) continue;
         const expiryKey = new Date(expiry).toISOString();
         if (expiry <= nowMs) {
-          try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10) }); }
+          try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expired:' + expiryKey }); }
           catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
           continue;
         }

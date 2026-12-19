@@ -10,7 +10,7 @@ export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | '
 export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
   channels: SmartScheduleChannel[];
-  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected' };
+  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected'; membershipStatus?: string; membershipTier?: string; minWalletBalance?: number; maxWalletBalance?: number };
   scheduledAt: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number; batchSize?: number;
 }
@@ -52,7 +52,7 @@ function normalize(input: SmartScheduleInput) {
       province: clean(input.audience?.province, 80),
       city: clean(input.audience?.city, 80),
       userIds: Array.isArray(input.audience?.userIds) ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000) : [],
-      recipientPolicy: input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const
+      recipientPolicy: input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const,\n      membershipStatus: clean(input.audience?.membershipStatus, 60),\n      membershipTier: clean(input.audience?.membershipTier, 80),\n      minWalletBalance: Number.isFinite(Number(input.audience?.minWalletBalance)) && input.audience?.minWalletBalance !== undefined ? Math.max(0, Number(input.audience.minWalletBalance)) : null,\n      maxWalletBalance: Number.isFinite(Number(input.audience?.maxWalletBalance)) && input.audience?.maxWalletBalance !== undefined ? Math.max(0, Number(input.audience.maxWalletBalance)) : null
     },
     scheduledAt,
     timezone,
@@ -68,7 +68,7 @@ function normalize(input: SmartScheduleInput) {
 function matches(user: any, audience: any): boolean {
   if (audience.userIds?.length && !audience.userIds.includes(String(user.id))) return false;
   if (audience.roles?.length && !audience.roles.includes(String(user.role || 'Candidate'))) return false;
-  for (const key of ['country', 'province', 'city']) {
+  if (audience.membershipStatus && String(user.membershipStatus || '').toLowerCase() !== audience.membershipStatus.toLowerCase()) return false;\n  const tier = String(user.membershipTier || user.membershipTierName || user.membershipPlan || '').toLowerCase();\n  if (audience.membershipTier && tier !== audience.membershipTier.toLowerCase()) return false;\n  const wallet = Number(user.walletBalance || 0);\n  if (audience.minWalletBalance !== null && audience.minWalletBalance !== undefined && wallet < Number(audience.minWalletBalance)) return false;\n  if (audience.maxWalletBalance !== null && audience.maxWalletBalance !== undefined && wallet > Number(audience.maxWalletBalance)) return false;\n  for (const key of ['country', 'province', 'city']) {
     if (audience[key]) {
       const actual = clean(user[key] || (key === 'country' ? user.countryName : ''), 80);
       if (actual.toLowerCase() !== audience[key].toLowerCase()) return false;

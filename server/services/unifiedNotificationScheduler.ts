@@ -660,7 +660,7 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
         const withinEnd = !row.endAt || !next || Date.parse(next) <= Date.parse(row.endAt);
         const continueBatch = !shouldRetry && result.hasMore;
         const completedOccurrence = !shouldRetry && !result.hasMore;
-        const retryExhausted = completedOccurrence && retryCount >= 5 && Number(combined.failed || 0) > 0;
+        const retryExhausted = completedOccurrence && (Number(combined.failed || 0) > 0 || retryCount >= 5 && result.failed > 0);
         const needsAttention = completedOccurrence && Number(combined.pending || 0) > 0;
         await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
           $set: {

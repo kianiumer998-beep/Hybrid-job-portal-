@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 
-const blank = () => ({ title:'', category:'announcement', subject:'', message:'', channels:['in-app'] as string[], scheduledAt:'', timezone:'Asia/Karachi', frequency:'once', intervalMinutes:1440, endAt:'', delayMinutes:0, eventKey:'', audience:{ roles:[] as string[], country:'', province:'', city:'', userIds:[] as string[], recipientPolicy:'consented_only' } });
+const blank = () => ({ title:'', category:'announcement', subject:'', message:'', channels:['in-app'] as string[], scheduledAt:'', timezone:'Asia/Karachi', frequency:'once', intervalMinutes:1440, batchSize:100, endAt:'', delayMinutes:0, eventKey:'', audience:{ roles:[] as string[], country:'', province:'', city:'', userIds:[] as string[], recipientPolicy:'consented_only' } });
 
 export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:string)=>void }> = ({onNotice}) => {
   const [form,setForm]=useState<any>(blank());
@@ -29,6 +29,7 @@ export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message:s
       <label className="text-xs text-slate-300">Timezone (IANA)<input className={field} value={form.timezone} onChange={e=>patch('timezone',e.target.value)} placeholder="Asia/Karachi"/></label>
       <label className="text-xs text-slate-300">End date/time (optional)<input type="datetime-local" className={field} value={form.endAt} onChange={e=>patch('endAt',e.target.value)}/></label>
       <label className="text-xs text-slate-300">Start delay (minutes)<input type="number" min="0" max="43200" className={field} value={form.delayMinutes} onChange={e=>patch('delayMinutes',Number(e.target.value))}/></label>
+      <label className="text-xs text-slate-300">Recipients per batch (10–1000)<input type="number" min="10" max="1000" className={field} value={form.batchSize||100} onChange={e=>patch('batchSize',Number(e.target.value))}/><span className="mt-1 block text-[10px] text-slate-500">Large audiences are processed in controlled one-minute batches.</span></label>
       <label className="text-xs text-slate-300">Event key (optional)<input className={field} value={form.eventKey} onChange={e=>patch('eventKey',e.target.value)} placeholder="subscription.expiring"/></label>
       {form.frequency==='custom'&&<label className="text-xs text-slate-300">Interval minutes<input type="number" min="15" max="525600" className={field} value={form.intervalMinutes} onChange={e=>patch('intervalMinutes',Number(e.target.value))}/></label>}
       <label className="text-xs text-slate-300">Audience role<select className={field} value={form.audience.roles[0]||''} onChange={e=>patchAudience('roles',e.target.value?[e.target.value]:[])}><option value="">All users</option><option value="Candidate">Candidates</option><option value="Employer">Employers</option></select></label>

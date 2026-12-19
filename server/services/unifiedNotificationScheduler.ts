@@ -609,6 +609,20 @@ export async function processUnifiedSchedules(now = new Date()): Promise<number>
       );
       const row = raw && 'value' in (raw as any) ? (raw as any).value : raw;
       if (!row) break;
+      if (row.endAt && Date.parse(nowIso) > Date.parse(row.endAt)) {
+        const hasUnresolvedDelivery = Number(row.lastResult?.failed || 0) > 0 || Number(row.lastResult?.pending || 0) > 0;
+        await schedules.updateOne({ id: row.id, status: 'processing', leaseToken: row.leaseToken }, {
+          $set: {
+            status: hasUnresolvedDelivery ? 'failed' : 'completed',
+            nextRunAt: null,
+            lastResult: { ...(row.lastResult || {}), cutoffExpired: true, note: 'Schedule end date passed before the next dispatch.' },
+            updatedAt: nowIso
+          },
+          $unset: { leaseUntil: '', leaseToken: '' }
+        });
+        processed++;
+        continue;
+      }
       const allowedAt = nextSmartScheduleWindowDate(
         nowIso, row.timezone || TZ_DEFAULT, row.sendWindowStart, row.sendWindowEnd
       );

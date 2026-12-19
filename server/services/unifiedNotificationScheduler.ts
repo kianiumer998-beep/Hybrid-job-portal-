@@ -322,12 +322,12 @@ export async function updateUnifiedSchedule(id: string, input: Partial<SmartSche
   });
   return schedules.findOne({ id }, { projection: { _id: 0 } });
 }
-export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume'|'cancel'|'delete'|'run') {
+export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume'|'cancel'|'delete'|'run'|'retry-failed') {
   const schedules = await collection();
   const row = await schedules.findOne({ id } as any);
   if (!row) return null;
   if (row.status === 'processing') throw new Error('This schedule is currently processing. Try again after the active batch finishes.');
-  if (action === 'run' && Number(row.lastResult?.pending || 0) > 0) {
+  if ((action === 'run' || action === 'retry-failed') && Number(row.lastResult?.pending || 0) > 0) {
     throw new Error('This schedule has an uncertain delivery outcome. Review delivery logs before running it again to avoid duplicate messages.');
   }
   if (['failed', 'attention_required'].includes(String(row.status)) &&
@@ -342,6 +342,34 @@ export async function controlUnifiedSchedule(id: string, action: 'pause'|'resume
     throw new Error('A triggered event occurrence has an uncertain provider outcome. Review its delivery logs before running or resuming this event template.');
   }
   const now = new Date().toISOString();
+  if (action === 'retry-failed') {
+    if (row.eventKey) {
+      const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
+      if (!failedOccurrence) throw new Error('No latest failed event occurrence is available to retry.');
+      if (Number(failedOccurrence.lastResult?.pending || 0) > 0) throw new Error('This occurrence has uncertain deliveries. Review its logs before retrying.');
+      const occurrenceAt = failedOccurrence.lastResult?.occurrence || failedOccurrence.activeOccurrenceAt || failedOccurrence.scheduledAt;
+      await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({ scheduleId: failedOccurrence.id, occurrence: occurrenceAt, status: 'failed' }, {
+        $set: { attempts: 0, updatedAt: now, error: 'Manual retry requested by administrator.' }
+      });
+      await schedules.updateOne({ id } as any, { $set: { status: 'waiting_event', enabled: true, updatedAt: now } });
+      await schedules.updateOne({ id: failedOccurrence.id, status: 'failed' } as any, {
+        $set: { status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: occurrenceAt, updatedAt: now },
+        $unset: { leaseUntil: '', leaseToken: '' }
+      });
+      return { ...(await schedules.findOne({ id }, { projection: { _id: 0 } })), retriedOccurrence: failedOccurrence.id };
+    }
+    if (!['failed', 'attention_required'].includes(String(row.status)) || !row.lastResult?.occurrence) {
+      throw new Error('This schedule has no failed occurrence to retry.');
+    }
+    await (await getMongoDb()).collection(DELIVERY_COLLECTION).updateMany({
+      scheduleId: id, occurrence: row.lastResult.occurrence, status: 'failed'
+    }, { $set: { attempts: 0, updatedAt: now, error: 'Manual retry requested by administrator.' } });
+    await schedules.updateOne({ id } as any, {
+      $set: { status: 'scheduled', enabled: true, nextRunAt: now, batchOffset: 0, retryCount: 0, activeOccurrenceAt: row.lastResult.occurrence, updatedAt: now },
+      $unset: { leaseUntil: '', leaseToken: '' }
+    });
+    return schedules.findOne({ id }, { projection: { _id: 0 } });
+  }
   if (action === 'run' && row.eventKey) {
     const failedOccurrence = children[0]?.status === 'failed' ? children[0] : null;
     if (failedOccurrence) {

@@ -58,7 +58,7 @@ async function triggerUnifiedJobEvents(job: any): Promise<void> {
   if (job?.featured === true || tier.includes('featured')) events.push('job.priority.featured');
   if (job?.urgent === true || tier === 'urgent') events.push('job.priority.urgent');
   if (job?.vipBundle === true || tier.includes('vip')) events.push('job.priority.vip');
-  if (job?.pinned === true || tier.includes('pinned')) events.push('job.priority.pinned');
+  if (job?.pinned === true || job?.isPinnedTop === true || tier.includes('pinned')) events.push('job.priority.pinned');
   const eventContext = { jobId: String(job?.id || ''), jobTitle: String(job?.title || ''), jobCompany: String(job?.company || ''), jobLocation: String(job?.city || job?.province || ''), eventId: String(job?.id || '') + ':' + eventKey };
   await Promise.all(events.map(async eventKey => {
     try { await triggerUnifiedEvent(eventKey, eventContext); }

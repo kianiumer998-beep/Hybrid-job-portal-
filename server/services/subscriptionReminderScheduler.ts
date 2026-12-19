@@ -842,7 +842,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
       } else if (user.membershipStatus === 'Active') {
         const daysRemaining = Math.max(0, Math.ceil((expiry - now.getTime()) / 86400000));
         if (daysRemaining <= 30) {
-          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey }); }
+          try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey + ':days:' + daysRemaining }); }
           catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiring event failed:', eventError?.message || eventError); }
         }
       }

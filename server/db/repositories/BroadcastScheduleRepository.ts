@@ -7,6 +7,7 @@ export interface BroadcastScheduleRecord {
   id: string;
   campaignId: string;
   scheduledAt: string;
+  dispatchAt?: string;
   timezone: string;
   state: BroadcastScheduleState;
   createdAt: string;
@@ -31,7 +32,7 @@ export const BroadcastScheduleRepository = {
     const collection = db.collection<BroadcastScheduleRecord>(COLLECTION);
     if (!ready.has(collection)) {
       await collection.createIndex({ campaignId: 1 }, { unique: true, name: 'uniq_campaign_schedule' });
-      await collection.createIndex({ state: 1, scheduledAt: 1 }, { name: 'idx_due_broadcast_schedules' });
+      await collection.createIndex({ state: 1, dispatchAt: 1 }, { name: 'idx_due_broadcast_schedules' });
       ready.add(collection);
     }
     return collection;
@@ -55,6 +56,7 @@ export const BroadcastScheduleRepository = {
       id: 'bcs-' + id,
       campaignId: id,
       scheduledAt: date.toISOString(),
+      dispatchAt: new Date(date.getTime() + Math.max(0, Math.min(43200, Math.floor(Number(options.eventDelayMinutes) || 0))) * 60000).toISOString(),
       timezone: safeTimezone,
       state: 'Scheduled',
       createdAt: now,
@@ -113,9 +115,13 @@ export const BroadcastScheduleRepository = {
     if (!id || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error('Choose a valid future schedule date and time.');
     const safeTimezone = String(timezone || 'Asia/Karachi').trim().slice(0, 80);
     try { Intl.DateTimeFormat('en-US', { timeZone: safeTimezone }); } catch { throw new Error('Invalid timezone.'); }
-    const result = await (await this.collection()).updateOne(
+    const collection = await this.collection();
+    const existing = await collection.findOne({ campaignId: id });
+    if (!existing) throw new Error('An active schedule was not found.');
+    const delay = Math.max(0, Math.min(43200, Math.floor(Number(existing.eventDelayMinutes) || 0)));
+    const result = await collection.updateOne(
       { campaignId: id, state: { $in: ['Scheduled', 'Paused', 'WaitingForProvider'] } },
-      { $set: { scheduledAt: date.toISOString(), timezone: safeTimezone, state: 'Scheduled', updatedAt: new Date().toISOString(), note: 'Schedule updated by administrator.' }, $unset: { leaseUntil: '' } }
+      { $set: { scheduledAt: date.toISOString(), dispatchAt: new Date(date.getTime() + delay * 60000).toISOString(), timezone: safeTimezone, state: 'Scheduled', updatedAt: new Date().toISOString(), note: 'Schedule updated by administrator.' }, $unset: { leaseUntil: '' } }
     );
     if (!result.matchedCount) throw new Error('An active schedule was not found.');
     return { campaignId: id, scheduledAt: date.toISOString(), timezone: safeTimezone, state: 'Scheduled' };
@@ -133,7 +139,7 @@ export const BroadcastScheduleRepository = {
     const nowIso = now.toISOString();
     const result = await collection.findOneAndUpdate(
       { $or: [
-        { state: { $in: ['Scheduled', 'WaitingForProvider'] }, scheduledAt: { $lte: nowIso } },
+        { state: { $in: ['Scheduled', 'WaitingForProvider'] }, $or: [{ dispatchAt: { $lte: nowIso } }, { dispatchAt: { $exists: false }, scheduledAt: { $lte: nowIso } }] },
         { state: 'Dispatching', leaseUntil: { $lte: nowIso } }
       ] } as any,
       { $set: { state: 'Dispatching', updatedAt: nowIso, leaseUntil: new Date(now.getTime() + 5 * 60 * 1000).toISOString(), note: 'Claimed by automatic broadcast scheduler.' } },
@@ -150,7 +156,7 @@ export const BroadcastScheduleRepository = {
     const id = String(campaignId || '').trim().slice(0, 160);
     const result = await collection.updateOne(
       { campaignId: id, state: 'Dispatching' } as any,
-      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
+      { $set: { state, updatedAt: new Date().toISOString(), note: String(note || '').slice(0, 500), ...(nextAttemptAt ? { scheduledAt: nextAttemptAt, dispatchAt: nextAttemptAt } : {}) }, $unset: { leaseUntil: '' } }
     );
     return { success: result.modifiedCount > 0, campaignId: id, state };
   }

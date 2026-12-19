@@ -653,8 +653,8 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } }))} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } }))} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'expiry'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
+            <button type="button" onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'renewal'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
           </div>
         </section>
 

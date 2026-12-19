@@ -52,10 +52,10 @@ export function normalizeSmartScheduleInput(input: SmartScheduleInput) {
     throw new Error('Send window requires both start and end times in HH:mm format.');
   }
   const conditions = {
-    minDaysRemaining: input.conditions?.minDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),
-    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),
-    minUsagePercent: input.conditions?.minUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),
-    maxUsagePercent: input.conditions?.maxUsagePercent === undefined ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),
+    minDaysRemaining: input.conditions?.minDaysRemaining === undefined || String(input.conditions.minDaysRemaining).trim() === '' ? null : Math.max(0, Math.floor(Number(input.conditions.minDaysRemaining))),
+    maxDaysRemaining: input.conditions?.maxDaysRemaining === undefined || String(input.conditions.maxDaysRemaining).trim() === '' ? null : Math.max(0, Math.floor(Number(input.conditions.maxDaysRemaining))),
+    minUsagePercent: input.conditions?.minUsagePercent === undefined || String(input.conditions.minUsagePercent).trim() === '' ? null : Math.max(0, Math.min(100, Number(input.conditions.minUsagePercent))),
+    maxUsagePercent: input.conditions?.maxUsagePercent === undefined || String(input.conditions.maxUsagePercent).trim() === '' ? null : Math.max(0, Math.min(100, Number(input.conditions.maxUsagePercent))),
     featureIds: Array.isArray(input.conditions?.featureIds) ? [...new Set(input.conditions!.featureIds!.map(value => clean(value, 80)).filter(Boolean))].slice(0, 50) : []
   };
   if (conditions.minDaysRemaining !== null && conditions.maxDaysRemaining !== null && conditions.minDaysRemaining > conditions.maxDaysRemaining) throw new Error('Minimum days remaining cannot exceed maximum.');

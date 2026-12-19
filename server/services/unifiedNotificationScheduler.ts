@@ -187,7 +187,7 @@ async function dispatch(row: any) {
   const users = await UserRepository.getAllAsync();
   let sent = 0, skipped = 0, failed = 0;
   const channels: Record<string, {sent:number;skipped:number;failed:number}> = {};
-  const occurrence = String(row.lastResult?.occurrence || row.nextRunAt || row.scheduledAt || row.id);
+  const occurrence = String(Number(row.retryCount || 0) > 0 && row.lastResult?.occurrence ? row.lastResult.occurrence : row.nextRunAt || row.scheduledAt || row.id);
   for (const user of users || []) {
     if (!user?.id || !matches(user, row.audience || {})) continue;
     const subject = render(row.subject || row.title, user);

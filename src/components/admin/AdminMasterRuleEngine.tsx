@@ -619,6 +619,29 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}
         </section>
 
+        {/* Usage alerts summary: reflects the same saved milestones and channel switches used by the engine. */}
+        <section aria-label="Usage Alerts Summary" className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-black text-white">Usage Alerts Summary</h4>
+            <span className={engineEnabled ? "text-[9px] font-bold text-emerald-300" : "text-[9px] font-bold text-slate-400"}>{engineEnabled ? "Engine Active" : "Engine Paused"}</span>
+          </div>
+          <p className="text-[10px] text-slate-400">Configured usage milestones and enabled reminder channels. This is a read-only summary; edit thresholds and timing in the steps below.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {percentTriggers.length ? percentTriggers.map(value => <span key={value} className="rounded-md border border-indigo-400/30 bg-slate-950 px-2 py-1 text-[10px] font-bold text-indigo-200">{value}% used</span>) : <span className="text-[10px] text-slate-500">No usage milestones configured.</span>}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { label: "In-App", enabled: inAppEnabled, days: inAppDaysBefore },
+              { label: "SMS", enabled: smsEnabled, days: smsDaysBefore },
+              { label: "WhatsApp", enabled: whatsappEnabled, days: whatsappDaysBefore },
+              { label: "Email", enabled: emailEnabled, days: emailDaysBefore }
+            ].map(channel => <div key={channel.label} className="rounded-lg border border-slate-800 bg-slate-950 p-2">
+              <div className="text-[10px] font-bold text-white">{channel.label}: <span className={channel.enabled ? "text-emerald-300" : "text-slate-500"}>{channel.enabled ? "ON" : "OFF"}</span></div>
+              <div className="mt-0.5 text-[9px] text-slate-500">{channel.enabled ? `Expiry: ${channel.days} day(s) before` : "No expiry reminders"}</div>
+            </div>)}
+          </div>
+        </section>
+
         {/* Save Notifications */}
         {saveSuccess && (
           <div className="mt-3 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-2">

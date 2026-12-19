@@ -137,6 +137,38 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
     : { complete: true, note: `Automatic dispatch finished: ${sent} sent/delivered, ${failed} failed. No queued deliveries remain.` };
 }
 
+
+function nextRecurringAt(current: string, recurrence?: string, intervalMinutes?: number): string | null {
+  const next = new Date(current);
+  if (!Number.isFinite(next.getTime())) return null;
+  if (recurrence === 'daily') next.setDate(next.getDate() + 1);
+  else if (recurrence === 'weekly') next.setDate(next.getDate() + 7);
+  else if (recurrence === 'monthly') { const day = next.getDate(); next.setDate(1); next.setMonth(next.getMonth() + 1); const last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate(); next.setDate(Math.min(day, last)); }
+  else if (recurrence === 'custom') next.setTime(next.getTime() + Math.max(15, Math.min(525600, Number(intervalMinutes) || 1440)) * 60 * 1000);
+  else return null;
+  return next.toISOString();
+}
+
+async function createNextRecurringCampaign(schedule: any): Promise<boolean> {
+  const nextAt = nextRecurringAt(schedule.scheduledAt, schedule.recurrence, schedule.intervalMinutes);
+  if (!nextAt) return false;
+  const previous = await BroadcastRepository.getById(schedule.campaignId);
+  if (!previous) return false;
+  const next = await BroadcastRepository.createCampaign({
+    title: previous.title, channel: previous.channel, targetAudience: previous.targetAudience,
+    categoryFilter: previous.categoryFilter, linkedAdId: previous.linkedAdId,
+    subject: previous.subject, messageBody: previous.messageBody,
+    providers: previous.providers, selectedChannels: previous.selectedChannels,
+    recipientsCount: previous.recipientsCount
+  });
+  await BroadcastScheduleRepository.schedule(next.id, nextAt, schedule.timezone || 'Asia/Karachi', {
+    purpose: schedule.purpose || 'campaign', mode: 'recurring', recurrence: schedule.recurrence,
+    intervalMinutes: schedule.intervalMinutes, eventDelayMinutes: schedule.eventDelayMinutes
+  });
+  await BroadcastRepository.setCampaignStatus(next.id, 'Scheduled', nextAt);
+  return true;
+}
+
 export async function processDueBroadcastSchedules(now = new Date()): Promise<number> {
   if (tickRunning) return 0;
   tickRunning = true;
@@ -150,7 +182,8 @@ export async function processDueBroadcastSchedules(now = new Date()): Promise<nu
       try {
         const outcome = await dispatchScheduledCampaign(schedule.campaignId);
         if (outcome.complete) {
-          await BroadcastScheduleRepository.finish(schedule.campaignId, 'Completed', outcome.note);
+          const repeated = await createNextRecurringCampaign(schedule).catch((error: any) => { console.error('[Broadcast Scheduler] Could not create recurring run:', error?.message || error); return false; });
+          await BroadcastScheduleRepository.finish(schedule.campaignId, 'Completed', repeated ? `${outcome.note} Next recurring campaign has been scheduled.` : outcome.note);
         } else {
           await BroadcastScheduleRepository.finish(
             schedule.campaignId, 'Scheduled', outcome.note,

@@ -820,14 +820,14 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
 
     // Event-driven expiry automations run independently of the legacy reminder toggles.
     for (const user of users || []) {
-      if (!user?.id || !user.subscriptionExpiresAt) continue;
+      if (!user?.id || !user.subscriptionExpiresAt || !['Active', 'Expired'].includes(String(user.membershipStatus || ''))) continue;
       const expiry = Date.parse(String(user.subscriptionExpiresAt));
       if (!Number.isFinite(expiry)) continue;
       const expiryKey = new Date(expiry).toISOString();
       if (expiry <= now.getTime()) {
         try { await triggerUnifiedEvent('subscription.expired', { userId: String(user.id), expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expired:' + expiryKey }); }
         catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription expiry event failed:', eventError?.message || eventError); }
-      } else {
+      } else if (user.membershipStatus === 'Active') {
         const daysRemaining = Math.max(0, Math.ceil((expiry - now.getTime()) / 86400000));
         if (daysRemaining <= 30) {
           try { await triggerUnifiedEvent('subscription.expiring', { userId: String(user.id), daysRemaining, expiryDate: expiryKey.slice(0, 10), eventId: String(user.id) + ':expiring:' + expiryKey }); }

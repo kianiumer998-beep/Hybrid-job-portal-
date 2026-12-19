@@ -10,7 +10,7 @@ export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | '
 export interface SmartScheduleInput {
   title: string; category: string; message: string; subject?: string;
   channels: SmartScheduleChannel[];
-  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[] };
+  audience?: { roles?: string[]; country?: string; province?: string; city?: string; userIds?: string[]; recipientPolicy?: 'consented_only' | 'all_selected' };
   scheduledAt: string; timezone?: string; frequency?: SmartScheduleFrequency; intervalMinutes?: number;
   endAt?: string; enabled?: boolean; eventKey?: string; delayMinutes?: number;
 }
@@ -51,7 +51,7 @@ function normalize(input: SmartScheduleInput) {
       country: clean(input.audience?.country, 80),
       province: clean(input.audience?.province, 80),
       city: clean(input.audience?.city, 80),
-      userIds: Array.isArray(input.audience?.userIds) ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000) : []
+      userIds: Array.isArray(input.audience?.userIds) ? [...new Set(input.audience!.userIds!.map(value => clean(value, 120)).filter(Boolean))].slice(0, 5000) : [],\n      recipientPolicy: input.audience?.recipientPolicy === 'all_selected' ? 'all_selected' as const : 'consented_only' as const
     },
     scheduledAt,
     timezone,
@@ -214,7 +214,7 @@ async function dispatch(row: any) {
       const contact = channel === 'email' ? user.email
         : channel === 'sms' ? (user.phone || user.phoneNumber)
         : (user.whatsappNumber || user.phone || user.phoneNumber);
-      if (!consent || !contact) { skipped++; stats.skipped++; continue; }
+      const explicitAdminOverride = row.audience?.recipientPolicy === 'all_selected' && Array.isArray(row.audience?.userIds) && row.audience.userIds.includes(String(user.id));\n      if ((!consent && !explicitAdminOverride) || !contact) { skipped++; stats.skipped++; continue; }
       try {
         const result = await deliverChannelMessageWithDetails(user, channel, subject, message, idempotencyKey, { sensitiveMessage: false });
         if (result.ok || result.queued) { sent++; stats.sent++; }

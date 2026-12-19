@@ -935,6 +935,7 @@ export const api = {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/smart-notification-events/${encodeURIComponent(eventId)}/retry`, { method: 'POST', headers: getAuthHeader() });
     },
     async triggerUnifiedScheduleEvent(eventKey: string, context: Record<string, any> = {}) { return safeFetchJson<any>(`${API_BASE}/broadcasts/unified-schedules/trigger/${encodeURIComponent(eventKey)}`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ context }) }); },
+    async previewUnifiedSchedule(payload: any) { return safeFetchJson<any>(`${API_BASE}/broadcasts/unified-schedules/preview`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(payload) }); },
     async getUnifiedSchedules() { return safeFetchJson<any>(`${API_BASE}/broadcasts/unified-schedules`, { headers: getAuthHeader() }); },
     async getUnifiedScheduleDeliveries(id: string) { return safeFetchJson<any>(`${API_BASE}/broadcasts/unified-schedules/${encodeURIComponent(id)}/deliveries`, { headers: getAuthHeader() }); },
     async createUnifiedSchedule(payload: any) { return safeFetchJson<any>(`${API_BASE}/broadcasts/unified-schedules`, { method: 'POST', headers: getAuthHeader(), body: JSON.stringify(payload) }); },

@@ -241,7 +241,7 @@ export function resolveWhatsAppRecipientJid(recipient:any):{jid:string;addressin
 export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{
  if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');
  // Normalize both 923... and +923... to the same E.164 digits before asking WhatsApp.
- const digits=String(to||'').trim().replace(/\\D/g,'');
+ const digits=String(to||'').trim().replace(/\D/g,'');
  if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');
  const countryCode=digits.startsWith('92')?'92':digits.startsWith('1')?'1':'other';
  logQrDiagnostic('message_send_start',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,messageLength:String(message||'').length});

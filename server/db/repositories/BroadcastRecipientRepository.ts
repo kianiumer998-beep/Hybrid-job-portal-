@@ -145,7 +145,10 @@ export const BroadcastRecipientRepository = {
         $or: [
           { status: { $in: statuses } },
           { status: 'Dispatching', dispatchLeaseUntil: { $lte: nowIso } },
-          { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } }
+          { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } },
+          // Explicit bulk resend may include queued SMS items that appear delayed.
+          // Do not include queued WhatsApp assisted links: those require manual Send confirmation.
+          ...(includePreviouslySent ? [{ status: 'Queued', channel: 'SMS' }] : [])
         ],
         ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {}),
         ...(operationId ? { lastBulkResendOperationId: { $ne: safeText(operationId, 120) } } : {})
@@ -306,7 +309,7 @@ export const BroadcastRecipientRepository = {
     const nowIso = now.toISOString();
     const attemptId = crypto.randomUUID();
     const allowed = options.allowResend
-      ? ['Sent', 'Delivered', 'Failed', 'WaitingForProvider']
+      ? ['Sent', 'Delivered', 'Failed', 'WaitingForProvider', ...(channel === 'SMS' ? ['Queued'] : [])]
       : ['Failed', 'WaitingForProvider'];
     const result = await collection.updateOne(
       {

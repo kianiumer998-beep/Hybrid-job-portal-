@@ -34,8 +34,8 @@ function dateOf(row: any): string {
   const raw = safeText(candidate, 80);
   if (!raw) return '';
   // Fee Log legacy timestamps may include the literal Pakistan timezone suffix.
-  const parseable = /\\sPKT$/i.test(raw)
-    ? raw.replace(/\\sPKT$/i, '+05:00').replace(' ', 'T')
+  const parseable = /\sPKT$/i.test(raw)
+    ? raw.replace(/\sPKT$/i, '+05:00').replace(' ', 'T')
     : raw;
   const parsed = Date.parse(parseable);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : '';

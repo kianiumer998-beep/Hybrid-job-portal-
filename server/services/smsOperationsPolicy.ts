@@ -19,7 +19,7 @@ export function normalizeSmsCallingCode(value: unknown): string {
   let code = String(value || '').trim().replace(/[^0-9+]/g, '');
   if (code.startsWith('00')) code = '+' + code.slice(2);
   if (!code.startsWith('+')) code = '+' + code;
-  return /^\\+[1-9][0-9]{0,2}$/.test(code) ? code : '';
+  return /^\\+[1-9][0-9]{0,2}$/.test(code) && ALLOCATED_CALLING_CODES.has(code.slice(1)) ? code : '';
 }
 
 const ALLOCATED_CALLING_CODES = new Set([

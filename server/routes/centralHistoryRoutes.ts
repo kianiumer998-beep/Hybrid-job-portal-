@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { requireAdminPermission } from '../auth/authManager';
 import { isSyntheticDemoSubscriber } from '../db/repositories/SubscriberRepository';
+import { FeeLogRepository } from '../db/repositories/FeeLogRepository';
 
 export const centralHistoryRouter = Router();
 
@@ -142,7 +143,21 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       }
       return { $or: [{ [field]: dateCondition }, { [field]: stringCondition }, { [field]: legacyStringCondition }] };
     };
-    const results = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt', buildDateFilter(spec[3] || 'createdAt'))));
+    const results: SourceResult[] = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt', buildDateFilter(spec[3] || 'createdAt'))));
+    // Reuse the authoritative FeeLogRepository so archived entries stay hidden and
+    // transaction-backed fee rows are deduplicated exactly as in the original Fee Log screen.
+    try {
+      const feeLogs = await FeeLogRepository.getAllFeeLogs();
+      const filteredFeeLogs = feeLogs.filter(item => {
+        const timestamp = Date.parse(String(item.dateTime || ''));
+        return (fromTime === null || (Number.isFinite(timestamp) && timestamp >= fromTime)) &&
+          (toTime === null || (Number.isFinite(timestamp) && timestamp <= toTime));
+      });
+      results.push({ name: 'fee_logs', rows: filteredFeeLogs.slice(0, candidateLimit), ok: true, capped: filteredFeeLogs.length > candidateLimit });
+    } catch (feeLogError: any) {
+      console.warn('[CentralHistory] Fee Log source read failed:', feeLogError?.message || feeLogError);
+      results.push({ name: 'fee_logs', rows: [], ok: false, error: 'Fee Log source temporarily unavailable' });
+    }
     // Keep large receipt image payloads out of the history list. Fetch only the IDs
     // that have a stored proof image, then lazy-load the image through /transactions/:id/proof.
     const proofTransactionIds = new Set<string>();
@@ -160,6 +175,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     const add = (items: any[], mapper: (item: any) => HistoryRow) => {
       for (const item of items) rows.push(mapper(item));
     };
+    add(byName.get('fee_logs')?.rows || [], x => row({ id: x.id, source: 'Fee Log', type: 'Job posting fee', title: x.jobTitle || 'Job Posting', channel: 'Payment record', provider: x.paymentMethod, status: x.status, userId: x.userId, recipient: x.userEmail, createdAt: dateOf({ createdAt: x.dateTime }), relatedId: x.id, amount: x.amount, currency: x.currency, details: { userName: x.userName, paymentMethod: x.paymentMethod, authoritativeRecord: true } }));
     add( byName.get('broadcast_campaigns')!.rows, x => row({ id: x.id || x._id, source: 'Broadcast Campaign', type: 'Campaign', title: x.title, channel: x.channel, status: x.status, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.id || x._id, details: { audience: x.audience, totalRecipients: x.totalRecipients, sentCount: x.sentCount, deliveredCount: x.deliveredCount, failedCount: x.failedCount, scheduledAt: x.scheduledAt, completedAt: x.completedAt } }));
     add( byName.get('broadcast_campaign_recipients')!.rows, x => row({ id: x.id || x._id, source: 'Broadcast Recipient', type: 'Recipient delivery', title: x.recipientName || 'Campaign recipient', channel: x.channel, status: x.status, userId: x.subscriberId, recipient: x.contactMask, provider: x.providerMessageId ? 'Provider reference saved' : '—', createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.campaignId, attempts: x.attempts, failureReason: x.failureReason || x.error, details: { deliveryStatus: x.deliveryStatus, providerMessageId: x.providerMessageId, attempts: x.attempts, lastAttemptAt: x.lastAttemptAt, deliveredAt: x.deliveredAt } }));
     add( byName.get('transactional_message_jobs')!.rows, x => row({ id: x.id || x._id, source: 'Transactional Job', type: x.purpose || 'Transactional', title: x.title, channel: Array.isArray(x.channels) ? x.channels.join(', ') : '', status: x.status, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.id || x._id, attempts: Number(x.sentCount || 0) + Number(x.failedCount || 0), details: { audience: x.audience, sentCount: x.sentCount, deliveredCount: x.deliveredCount, failedCount: x.failedCount, scheduledAt: x.scheduledAt, startedAt: x.startedAt, completedAt: x.completedAt } }));
@@ -186,7 +202,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
         (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.recipient, item.relatedId, item.failureReason].join(' ').toLowerCase().includes(query));
     });
     const offset = (page - 1) * limit;
-    const sourceLabels: Record<string, string> = { subscribers: 'Subscription', broadcast_campaigns: 'Broadcast Campaign', broadcast_campaign_recipients: 'Broadcast Recipient', transactional_message_jobs: 'Transactional Job', transactional_message_logs: 'Transactional Delivery', subscription_message_delivery_logs: 'Subscription Delivery', android_sms_queue: 'Android SMS Queue', unified_notification_schedules: 'Scheduler', unified_notification_deliveries: 'Scheduler Delivery', notifications: 'In-App Notification', transactions: 'Payment Transaction', audit_logs: 'Admin Audit' };
+    const sourceLabels: Record<string, string> = { fee_logs: 'Fee Log', subscribers: 'Subscription', broadcast_campaigns: 'Broadcast Campaign', broadcast_campaign_recipients: 'Broadcast Recipient', transactional_message_jobs: 'Transactional Job', transactional_message_logs: 'Transactional Delivery', subscription_message_delivery_logs: 'Subscription Delivery', android_sms_queue: 'Android SMS Queue', unified_notification_schedules: 'Scheduler', unified_notification_deliveries: 'Scheduler Delivery', notifications: 'In-App Notification', transactions: 'Payment Transaction', audit_logs: 'Admin Audit' };
     const sourceHealth = results.map(result => ({ source: sourceLabels[result.name] || result.name, status: result.ok ? (result.capped ? 'limited' : 'ok') : 'error', error: result.error || null, recordsRead: result.rows.length }));
     const limitedSources = sourceHealth.filter(item => item.status === 'limited').map(item => item.source);
     const counts = {

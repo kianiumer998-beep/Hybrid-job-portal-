@@ -9,7 +9,7 @@ type HistoryRow = {
   id: string; source: string; type: string; title: string; channel: string; provider: string;
   status: string; userId?: string; recipient?: string; createdAt: string; updatedAt?: string;
   relatedId?: string; attempts?: number; failureReason?: string; amount?: number; currency?: string;
-  details?: Record<string, string | number>;
+  details?: Record<string, string | number | boolean>;
 };
 type SourceResult = { name: string; rows: any[]; ok: boolean; error?: string; capped?: boolean };
 
@@ -77,7 +77,7 @@ function row(input: Partial<HistoryRow>): HistoryRow {
     ...(input.failureReason ? { failureReason: safeFailure(input.failureReason) } : {}),
     ...(Number.isFinite(Number(input.amount)) ? { amount: Number(input.amount) } : {}),
     ...(input.currency ? { currency: safeText(input.currency, 12) } : {}),
-    ...(input.details ? { details: Object.fromEntries(Object.entries(input.details).filter(([, value]) => value !== undefined && value !== null && value !== '').slice(0, 24).map(([key, value]) => [safeText(key, 60), typeof value === 'number' ? value : safeText(value, 240)])) } : {})
+    ...(input.details ? { details: Object.fromEntries(Object.entries(input.details).filter(([, value]) => value !== undefined && value !== null && value !== '').slice(0, 24).map(([key, value]) => [safeText(key, 60), typeof value === 'number' || typeof value === 'boolean' ? value : safeText(value, 240)])) } : {})
   };
 }
 

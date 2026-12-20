@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, RefreshCw, Search, AlertTriangle, CheckCircle2, Clock3, Send, XCircle } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -22,6 +22,8 @@ export const CentralHistoryAuditPanel: React.FC = () => {
   const [query, setQuery] = useState('');
   const [source, setSource] = useState('ALL');
   const [status, setStatus] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
@@ -29,7 +31,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const result = await api.broadcasts.getCentralHistory({ q: query, source: source === 'ALL' ? '' : source, status: status === 'ALL' ? '' : status, limit: 200 });
+      const result = await api.broadcasts.getCentralHistory({ q: query, source: source === 'ALL' ? '' : source, status: status === 'ALL' ? '' : status, from: fromDate, to: toDate, limit: 200 });
       if (!result?.success) throw new Error(result?.message || 'Central history could not be loaded.');
       setRows(Array.isArray(result.rows) ? result.rows : []);
       setCounts(result.counts || {});
@@ -37,12 +39,22 @@ export const CentralHistoryAuditPanel: React.FC = () => {
     } catch (e: any) {
       setError(e?.message || 'Central history could not be loaded.');
     } finally { setLoading(false); }
-  }, [query, source, status]);
+  }, [query, source, status, fromDate, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const sources = useMemo(() => [...new Set(rows.map(item => item.source))].sort(), [rows]);
-  const statuses = useMemo(() => [...new Set(rows.map(item => item.status).filter(Boolean))].sort(), [rows]);
+  const sources = ['Admin Audit', 'Android SMS Queue', 'Broadcast Campaign', 'Broadcast Recipient', 'In-App Notification', 'Payment Transaction', 'Scheduler Delivery', 'Subscription Delivery', 'Transactional Delivery', 'Transactional Job'];
+  const statuses = ['Created', 'Delivered', 'Dispatching', 'Failed', 'Partially Sent', 'Pending', 'Processing', 'Queued', 'Sent', 'Skipped', 'WaitingForProvider', 'Cancelled'];
+  const exportCsv = () => {
+    const columns = ['id', 'source', 'type', 'title', 'channel', 'provider', 'status', 'userId', 'recipient', 'createdAt', 'relatedId', 'attempts', 'failureReason', 'amount', 'currency'];
+    const escape = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csv = [columns.join(','), ...rows.map(item => columns.map(key => escape((item as any)[key])).join(','))].join('\\r\\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'central-history-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click(); URL.revokeObjectURL(url);
+  };
 
   return (
     <section className="space-y-3 text-white">
@@ -66,6 +78,9 @@ export const CentralHistoryAuditPanel: React.FC = () => {
         <label className="relative flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, user ID, campaign or transaction..." className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-white" /></label>
         <select value={source} onChange={e => setSource(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All sources</option>{sources.map(item => <option key={item}>{item}</option>)}</select>
         <select value={status} onChange={e => setStatus(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All statuses</option>{statuses.map(item => <option key={item}>{item}</option>)}</select>
+        <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} aria-label="From date" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" />
+        <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} aria-label="To date" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" />
+        <button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg border border-emerald-600/50 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200 disabled:opacity-40">Export CSV</button>
       </div>
       {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">

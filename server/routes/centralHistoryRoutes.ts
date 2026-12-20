@@ -69,9 +69,9 @@ function row(input: Partial<HistoryRow>): HistoryRow {
   };
 }
 
-async function readRecent(db: any, name: string, limit: number, projection: Record<string, number>, sortField = 'createdAt'): Promise<SourceResult> {
+async function readRecent(db: any, name: string, limit: number, projection: Record<string, number>, sortField = 'createdAt', dateFilter: Record<string, any> = {}): Promise<SourceResult> {
   try {
-    const rows = await db.collection(name).find({}, { projection, maxTimeMS: 8000 })
+    const rows = await db.collection(name).find(dateFilter, { projection, maxTimeMS: 8000 })
       .sort({ [sortField]: -1, _id: -1 }).limit(limit + 1).toArray();
     return { name, rows: rows.slice(0, limit), ok: true, capped: rows.length > limit };
   } catch (error: any) {
@@ -101,7 +101,19 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       ['Payment Transaction', 'transactions', { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 }],
       ['Admin Audit', 'audit_logs', { _id: 0, id: 1, user: 1, role: 1, action: 1, target: 1, status: 1, timestamp: 1, details: 1 }, 'timestamp']
     ] as Array<[string, string, Record<string, number>, string?]>;
-    const results = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt')));
+    const fromRaw = safeText(req.query.from, 40);
+    const toRaw = safeText(req.query.to, 40);
+    const fromTime = fromRaw && Number.isFinite(Date.parse(fromRaw)) ? Date.parse(fromRaw) : null;
+    const toTime = toRaw && Number.isFinite(Date.parse(toRaw)) ? Date.parse(toRaw) + (toRaw.length === 10 ? 86399999 : 0) : null;
+    const buildDateFilter = (field: string) => {
+      if (fromTime === null && toTime === null) return {};
+      const dateCondition: Record<string, Date> = {};
+      const stringCondition: Record<string, string> = {};
+      if (fromTime !== null) { dateCondition.$gte = new Date(fromTime); stringCondition.$gte = new Date(fromTime).toISOString(); }
+      if (toTime !== null) { dateCondition.$lte = new Date(toTime); stringCondition.$lte = new Date(toTime).toISOString(); }
+      return { $or: [{ [field]: dateCondition }, { [field]: stringCondition }] };
+    };
+    const results = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt', buildDateFilter(spec[3] || 'createdAt'))));
     const byName = new Map(results.map(result => [result.name, result]));
     const rows: HistoryRow[] = [];
     const add = (items: any[], mapper: (item: any) => HistoryRow) => {
@@ -122,10 +134,6 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     const query = safeText(req.query.q, 120).toLowerCase();
     const sourceFilter = safeText(req.query.source, 60).toLowerCase();
     const statusFilter = safeText(req.query.status, 60).toLowerCase();
-    const fromRaw = safeText(req.query.from, 40);
-    const toRaw = safeText(req.query.to, 40);
-    const fromTime = fromRaw && Number.isFinite(Date.parse(fromRaw)) ? Date.parse(fromRaw) : null;
-    const toTime = toRaw && Number.isFinite(Date.parse(toRaw)) ? Date.parse(toRaw) + (toRaw.length === 10 ? 86399999 : 0) : null;
     const filtered = rows.filter(item => {
       const itemTime = Date.parse(item.createdAt || '');
       return (!sourceFilter || item.source.toLowerCase() === sourceFilter) &&

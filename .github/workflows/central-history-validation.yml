@@ -10,6 +10,8 @@ on:
       - 'server/routes/centralHistoryRoutes.ts'
       - 'server/routes/feeLogRoutes.ts'
       - 'server/db/repositories/FeeLogRepository.ts'
+      - 'server/db/repositories/PaymentRepository.ts'
+      - 'server/tests/central_history_api_tests.ts'
       - 'server.ts'
       - 'src/components/admin/CentralHistoryAuditPanel.tsx'
       - 'src/components/admin/UnifiedNotificationSchedulerPanel.tsx'
@@ -55,3 +57,5 @@ jobs:
         run: npm run test:subscription
       - name: Fee Log persistence and archive regression tests
         run: npm run test:fee-logs
+      - name: Central History API security integration tests
+        run: npm run test:central-history-api

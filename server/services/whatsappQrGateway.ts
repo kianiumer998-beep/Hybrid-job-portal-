@@ -129,7 +129,7 @@ async function connectSocket(){
    }
   }
   if(update.connection==='open'){
-   logQrDiagnostic('connection_open',{hasUser:Boolean(wa.user),platform:wa.user?.platform||null});
+   logQrDiagnostic('connection_open',{hasUser:Boolean(wa.user),platform:(wa.user as any)?.platform||null});
    status='connected';
    qrDataUrl=null;
    qrUpdatedAt=null;

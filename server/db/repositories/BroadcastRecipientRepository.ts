@@ -131,14 +131,14 @@ export const BroadcastRecipientRepository = {
     return { items: items.map(({ _id, customContactEncrypted, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
-  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500): Promise<BroadcastRecipientRecord[]> {
+  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed']
       : ['WaitingForProvider', 'Failed'];
     const items = await collection
-      .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })
+      .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses }, ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {}) })
       .sort({ createdAt: 1, _id: 1 })
       .limit(safeLimit)
       .toArray();

@@ -169,6 +169,8 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       total: filtered.length,
       delivered: filtered.filter(x => x.status === 'Delivered').length,
       sent: filtered.filter(x => x.status === 'Sent').length,
+      approved: filtered.filter(x => x.source === 'Payment Transaction' && x.status === 'Success').length,
+      review: filtered.filter(x => x.source === 'Payment Transaction' && ['Verifying', 'VerificationUncertain'].includes(x.status)).length,
       pending: filtered.filter(x => ['Pending', 'Queued', 'Processing', 'Dispatching', 'WaitingForProvider'].includes(x.status)).length,
       failed: filtered.filter(x => x.status === 'Failed').length,
       skipped: filtered.filter(x => x.status === 'Skipped').length

@@ -12,7 +12,8 @@ type SourceHealth = { source: string; status: 'ok' | 'limited' | 'error'; error?
 
 const statusTone = (status: string) => {
   const value = String(status || '').toLowerCase();
-  if (['delivered', 'sent', 'created', 'success', 'completed'].includes(value)) return 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30';
+  if (['delivered', 'sent', 'created', 'success', 'completed', 'paid'].includes(value)) return 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30';
+  if (value === 'refunded') return 'text-amber-300 bg-amber-500/10 border-amber-500/30';
   if (value.includes('fail') || value.includes('error')) return 'text-rose-300 bg-rose-500/10 border-rose-500/30';
   if (['skipped', 'cancelled', 'canceled'].includes(value)) return 'text-amber-300 bg-amber-500/10 border-amber-500/30';
   return 'text-sky-300 bg-sky-500/10 border-sky-500/30';
@@ -322,7 +323,7 @@ export const CentralHistoryAuditPanel: React.FC<{ onOpenSchedulerSchedule?: (sch
       </div>
       <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900 p-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-          <label className="relative sm:col-span-2"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, user ID, campaign or transaction..." className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-white" /></label>
+          <label className="relative sm:col-span-2"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, user ID, campaign, fee or transaction..." className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-white" /></label>
           <select value={source} onChange={e => { setSource(e.target.value); setPage(1); }} aria-label="Filter by source" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All sources</option>{['Admin Audit','Android SMS Queue','Broadcast Campaign','Broadcast Recipient','Fee Log','In-App Notification','Payment Transaction','Scheduler','Scheduler Delivery','Subscription','Subscription Delivery','Transactional Delivery','Transactional Job'].map(item => <option key={item}>{item}</option>)}</select>
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="Filter by status" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All statuses</option>{['Active','Created','Delivered','Dispatching','Expired','Expiring Soon','Failed','Partially Sent','Paid','Pending','Processing','Queued','Refunded','Sent','Success','Verifying','VerificationUncertain','Skipped','WaitingForProvider','Waiting_Event','Cancelled','Completed'].map(item => <option key={item}>{item}</option>)}</select>
           <div className="flex gap-2"><input type="date" value={fromDate} onChange={e => { setFromDate(e.target.value); setPage(1); }} aria-label="From date" className="min-w-0 w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" /><input type="date" value={toDate} onChange={e => { setToDate(e.target.value); setPage(1); }} aria-label="To date" className="min-w-0 w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" /></div>

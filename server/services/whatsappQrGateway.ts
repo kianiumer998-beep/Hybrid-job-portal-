@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import makeWASocket, { BufferJSON, initAuthCreds, makeCacheableSignalKeyStore, DisconnectReason } from '@whiskeysockets/baileys';
+import { makeWASocket, BufferJSON, initAuthCreds, makeCacheableSignalKeyStore, DisconnectReason } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { getMongoDb } from '../db/mongodb';

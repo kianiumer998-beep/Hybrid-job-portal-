@@ -863,14 +863,15 @@ export const api = {
 
   // --- BROADCAST CAMPAIGNS ---
   broadcasts: {
-    async getCentralHistory(filters: { q?: string; source?: string; status?: string; from?: string; to?: string; limit?: number } = {}) {
+    async getCentralHistory(filters: { q?: string; source?: string; status?: string; from?: string; to?: string; limit?: number; page?: number } = {}) {
       const params = new URLSearchParams();
       if (filters.q) params.set('q', filters.q);
       if (filters.source) params.set('source', filters.source);
       if (filters.status) params.set('status', filters.status);
       if (filters.from) params.set('from', filters.from);
       if (filters.to) params.set('to', filters.to);
-      params.set('limit', String(filters.limit || 100));
+      params.set('limit', String(filters.limit || 25));
+      params.set('page', String(filters.page || 1));
       return safeFetchJson<any>(`${API_BASE}/central-history?${params.toString()}`, { headers: getAuthHeader(), cache: 'no-store' });
     },
     async getAll() {

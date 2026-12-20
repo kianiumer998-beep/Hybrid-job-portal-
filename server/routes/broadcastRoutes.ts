@@ -684,8 +684,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     }
 
     // Pull rows eligible for dispatch
-    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly && !resendAll, batchLimit);
-    const channelQueue = queue.filter((row) => activeChannels.includes(row.channel));
+    const channelQueue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly && !resendAll, batchLimit, activeChannels);
 
     let sentCount = 0;
     let failedCount = 0;

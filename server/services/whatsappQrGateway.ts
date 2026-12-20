@@ -73,7 +73,32 @@ async function authState(){
  const keys={get:async(type:string,ids:string[])=>{const rows=await collection.find({kind:'key',type,id:{$in:ids}}).toArray(),result:Record<string,any>={};for(const row of rows)result[row.id]=decode(row.payload);return result;},set:async(data:Record<string,Record<string,any>>)=>{const ops:any[]=[];for(const [type,entries] of Object.entries(data))for(const [id,value] of Object.entries(entries)){if(value==null)ops.push({deleteOne:{filter:{kind:'key',type,id}}});else ops.push({updateOne:{filter:{kind:'key',type,id},update:{$set:{kind:'key',type,id,payload:encode(value),updatedAt:new Date()}},upsert:true}});}if(ops.length)await collection.bulkWrite(ops,{ordered:false});}};
  return {state:{creds,keys:makeCacheableSignalKeyStore(keys as any,pino({level:'silent'}))},saveCreds:async()=>collection.updateOne({kind:'creds'},{$set:{kind:'creds',payload:encode(creds),updatedAt:new Date()}},{upsert:true})};
 }
-async function acquireLease(){const db=await getMongoDb(),control=db.collection(CONTROL_COLLECTION);await control.createIndex({key:1},{unique:true});const now=new Date();try{const result=await control.findOneAndUpdate({key:LEASE_KEY,$or:[{owner:INSTANCE_ID},{expiresAt:{$lt:now}},{expiresAt:{$exists:false}}]},{$set:{key:LEASE_KEY,owner:INSTANCE_ID,expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:now}},{upsert:true,returnDocument:'after'});return (result as any)?.owner===INSTANCE_ID||(result as any)?.value?.owner===INSTANCE_ID;}catch(error:any){logQrDiagnostic('lease_acquire_failed',{error:safeDiagnosticError(error)});return false;}}
+async function acquireLease(){
+ const db=await getMongoDb(),control=db.collection(CONTROL_COLLECTION);
+ await control.createIndex({key:1},{unique:true});
+ const now=new Date();
+ try{
+  // Seed the singleton row separately. Never upsert against an ownership filter:
+  // an existing but currently-owned row would fail the filter and race into E11000.
+  try{
+   await control.updateOne({key:LEASE_KEY},{$setOnInsert:{key:LEASE_KEY,owner:null,expiresAt:new Date(0),createdAt:now,updatedAt:now}},{upsert:true});
+  }catch(seedError:any){
+   if(seedError?.code!==11000)throw seedError;
+  }
+  const result=await control.findOneAndUpdate(
+   {key:LEASE_KEY,$or:[{owner:INSTANCE_ID},{owner:null},{expiresAt:{$lt:now}},{expiresAt:{$exists:false}}]},
+   {$set:{owner:INSTANCE_ID,expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:now}},
+   {returnDocument:'after'}
+  );
+  const owner=(result as any)?.owner||(result as any)?.value?.owner;
+  if(owner===INSTANCE_ID)return true;
+  logQrDiagnostic('lease_owned_by_other_instance');
+  return false;
+ }catch(error:any){
+  logQrDiagnostic('lease_acquire_failed',{error:safeDiagnosticError(error)});
+  return false;
+ }
+}
 async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){logQrDiagnostic('lease_release_failed',{error:safeDiagnosticError(error)});lastError='Could not release WhatsApp session lease.';}}
 async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}

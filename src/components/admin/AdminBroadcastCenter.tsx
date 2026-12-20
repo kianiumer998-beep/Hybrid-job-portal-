@@ -3253,7 +3253,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
             {/* 1. Unified Smart Notification Scheduler */}
             {scheduleSection === 'unified' && (
-              <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} initialScheduleRequest={centralHistoryScheduleRequest} />
+              <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} initialScheduleRequest={centralHistoryScheduleRequest} onScheduleRequestHandled={token => setCentralHistoryScheduleRequest(current => current?.token === token ? null : current)} />
             )}
 
             {/* 2. Automatic Broadcast for New Live Jobs (interlinked toggles -> channels -> providers) */}

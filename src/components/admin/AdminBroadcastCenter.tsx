@@ -37,6 +37,7 @@ import {
 import { api } from '../../services/api';
 import { AdminBulkNotificationTool } from './AdminBulkNotificationTool';
 import { UnifiedNotificationSchedulerPanel } from './UnifiedNotificationSchedulerPanel';
+import { CentralHistoryAuditPanel } from './CentralHistoryAuditPanel';
 
 interface AdminBroadcastCenterProps {
   campaigns?: BroadcastCampaign[];
@@ -53,7 +54,7 @@ interface AdminBroadcastCenterProps {
   onCampaignUpdated?: (campaign: BroadcastCampaign) => void;
   onUpdateCommConfig?: (updated: CommunicationProviderConfig) => void;
   onRefreshCampaigns?: () => void;
-  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional';
+  initialTab?: 'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'central-history';
   lockedChannel?: 'Email' | 'WhatsApp' | 'SMS';
   hideProvidersTab?: boolean;
   embedded?: boolean;
@@ -87,7 +88,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const [campaignList, setCampaignList] = useState<BroadcastCampaign[]>(safeCampaigns);
   const resolvedInitialTab = hideProvidersTab && initialTab === 'providers' ? 'compose' : (initialTab || 'compose');
-  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'central-history' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Dispatching' | 'Queued'>('ALL');
@@ -1821,6 +1822,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           {[
             { id: 'compose', label: 'Compose', icon: Send },
             { id: 'transactional', label: 'Transactional Messages', icon: ShieldCheck },
+            { id: 'central-history', label: 'Central History', icon: Clock },
             { id: 'history', label: `History (${visibleCampaigns.length})`, icon: Clock },
             { id: 'recipients', label: 'Sent / Failed', icon: Users },
             { id: 'schedule', label: 'Schedule', icon: Clock },
@@ -1872,6 +1874,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           </div>
         </div>
       )}
+
+      {activeTab === 'central-history' && <CentralHistoryAuditPanel />}
 
       {activeTab === 'transactional' && (() => {
         const purposeOptions = Array.from(

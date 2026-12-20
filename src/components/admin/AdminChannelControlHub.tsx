@@ -168,6 +168,8 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [simManualPhone, setSimManualPhone] = useState('');
   const [simManualMessage, setSimManualMessage] = useState('');
   const [simQueueNotice, setSimQueueNotice] = useState('');
+  const [smsAllowedCallingCodes, setSmsAllowedCallingCodes] = useState('+92');
+  const [smsCountryCounts, setSmsCountryCounts] = useState({ total: 0, allowed: 0, disallowed: 0, invalid: 0 });
   const [gatewaySection, setGatewaySection] = useState<'config' | 'sim' | 'logs'>('config');
   const [showAllGatewayKeys, setShowAllGatewayKeys] = useState(false);
   const [showSimApkDetails, setShowSimApkDetails] = useState(false);
@@ -185,10 +187,23 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   };
   const refreshSimGateway = async () => {
     setSimGatewayBusy(true); setSimGatewayError('');
-    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); setSimGatewayPaused(result.paused === true); const q = await simGatewayRequest('/queue?limit=100'); if (q?.success) setSimQueueItems(Array.isArray(q.items) ? q.items : []); }
+    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); setSimGatewayPaused(result.paused === true); const q = await simGatewayRequest('/queue?limit=100'); if (q?.success) setSimQueueItems(Array.isArray(q.items) ? q.items : []); const country = await simGatewayRequest('/country-allowlist'); if (country?.success) { setSmsAllowedCallingCodes((country.allowlist?.allowedCallingCodes || ['+92']).join(', ')); setSmsCountryCounts(country.counts || { total: 0, allowed: 0, disallowed: 0, invalid: 0 }); } }
     catch (error: any) { setSimGatewayError(error?.message || 'Gateway request failed.'); }
     finally { setSimGatewayBusy(false); }
   };
+  const saveSmsCountryAllowlist = async () => {
+    setSimGatewayBusy(true); setSimGatewayError(''); setSimQueueNotice('');
+    try {
+      const allowedCallingCodes = smsAllowedCallingCodes.split(',').map(code => code.trim()).filter(Boolean);
+      const result = await simGatewayRequest('/country-allowlist', 'POST', { allowedCallingCodes });
+      if (!result?.success) throw new Error(result?.message || 'Could not save SMS country allowlist.');
+      setSmsAllowedCallingCodes((result.allowlist?.allowedCallingCodes || []).join(', '));
+      setSimQueueNotice('SMS country allowlist saved. New and queued SMS are checked before delivery.');
+      await refreshSimGateway();
+    } catch (error: any) { setSimGatewayError(error?.message || 'Could not save SMS country allowlist.'); }
+    finally { setSimGatewayBusy(false); }
+  };
+
   const createSimPairingCode = async () => {
     setSimGatewayBusy(true); setSimGatewayError(''); setSimPairingCode('');
     try { const result = await simGatewayRequest('/pairing', 'POST', { label: 'Hybrid Portal Android SIM' }); if (!result?.success) throw new Error(result?.message || 'Pairing code failed.'); setSimPairingCode(result.pairingCode); await refreshSimGateway(); }
@@ -2109,6 +2124,25 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
                           ))}
                         </div>
                       )}
+                    </div>
+
+                    {/* SMS country allowlist */}
+                    <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-3.5 space-y-2.5">
+                      <div>
+                        <div className="text-xs font-semibold text-white">SMS Country Allowlist</div>
+                        <p className="mt-1 text-[11px] text-slate-400">Default is Pakistan only (+92). Add other international calling codes separated by commas, for example +92, +1, +44. Numbers outside this list are blocked before the Android SIM sends them.</p>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input value={smsAllowedCallingCodes} onChange={e => setSmsAllowedCallingCodes(e.target.value)} placeholder="+92, +1, +44" aria-label="Allowed SMS country calling codes" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white font-mono" />
+                        <button type="button" onClick={saveSmsCountryAllowlist} disabled={simGatewayBusy || !smsAllowedCallingCodes.trim()} className="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 cursor-pointer">Save country rules</button>
+                      </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400 tabular-nums">
+                        <span>Queue recipients: <strong className="text-white">{smsCountryCounts.total}</strong></span>
+                        <span>Allowed: <strong className="text-emerald-300">{smsCountryCounts.allowed}</strong></span>
+                        <span>Blocked: <strong className="text-amber-300">{smsCountryCounts.disallowed}</strong></span>
+                        <span>Invalid: <strong className="text-rose-300">{smsCountryCounts.invalid}</strong></span>
+                      </div>
+                      <p className="text-[10px] text-slate-500">Changing this rule does not delete old queue records. A blocked item is marked failed with a reason and can be retried after its country is allowed.</p>
                     </div>
 
                     {simPairingCode && (

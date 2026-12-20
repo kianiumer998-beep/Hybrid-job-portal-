@@ -113,7 +113,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     add( byName.get('transactions')!.rows, x => row({ id: x.id || x.transactionId, source: 'Payment Transaction', type: x.type || 'Payment', title: x.itemName || x.packageName || x.description || 'Payment transaction', channel: x.paymentMethod || '—', status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.transactionId || x.id, amount: x.amount, currency: x.currency }));
     add( byName.get('audit_logs')!.rows, x => row({ id: x.id, source: 'Admin Audit', type: x.role || 'Admin action', title: x.action || 'Administrative activity', channel: 'Admin', provider: 'Admin Audit Log', status: x.status, userId: x.user, createdAt: dateOf(x), relatedId: x.target, failureReason: x.details?.description && String(x.status).toLowerCase() !== 'success' ? x.details.description : undefined }));
 
-    rows.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+    rows.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '') || b.id.localeCompare(a.id));
     const query = safeText(req.query.q, 120).toLowerCase();
     const sourceFilter = safeText(req.query.source, 60).toLowerCase();
     const statusFilter = safeText(req.query.status, 60).toLowerCase();

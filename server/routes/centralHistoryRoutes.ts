@@ -100,14 +100,12 @@ async function readRecent(db: any, name: string, limit: number, projection: Reco
 }
 
 centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (req, res) => {
-  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable; central history requires MongoDB.' });
   const limit = Math.min(100, Math.max(10, Math.floor(Number(req.query.limit) || 25)));
   const page = Math.min(10000, Math.max(1, Math.floor(Number(req.query.page) || 1)));
   // Fetch enough recent candidates from every source to construct a globally sorted page.
   // The explicit cap and partial-data metadata prevent the UI from claiming an unlimited archive.
   const candidateLimit = Math.min(5000, Math.max(250, page * limit + limit));
   try {
-    const db = await getMongoDb();
     const specs = [
       ['Broadcast Campaign', 'broadcast_campaigns', { _id: 1, id: 1, title: 1, channel: 1, status: 1, createdAt: 1, updatedAt: 1, audience: 1, totalRecipients: 1, sentCount: 1, deliveredCount: 1, failedCount: 1, scheduledAt: 1, completedAt: 1 }],
       ['Broadcast Recipient', 'broadcast_campaign_recipients', { _id: 1, id: 1, campaignId: 1, subscriberId: 1, recipientName: 1, channel: 1, status: 1, contactMask: 1, providerMessageId: 1, failureReason: 1, attempts: 1, createdAt: 1, updatedAt: 1, lastAttemptAt: 1, deliveredAt: 1, error: 1, deliveryStatus: 1 }],
@@ -132,6 +130,10 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     if (fromTime !== null && toTime !== null && fromTime > toTime) {
       return res.status(400).json({ success: false, message: 'The From date must be earlier than or equal to the To date.' });
     }
+    if (!isMongoConfigured()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable; central history requires MongoDB.' });
+    }
+    const db = await getMongoDb();
     const buildDateFilter = (field: string) => {
       if (fromTime === null && toTime === null) return {};
       const dateCondition: Record<string, Date> = {};

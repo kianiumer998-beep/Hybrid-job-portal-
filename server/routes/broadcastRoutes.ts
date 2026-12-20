@@ -545,10 +545,11 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     const retryFailedOnly = Boolean(req.body?.retryFailedOnly);
     const resendAll = Boolean(req.body?.resendAll);
-    const resendNonce = resendAll ? `:resend:${randomUUID()}` : '';
     const resendOperationId = resendAll
       ? (String(req.body?.resendOperationId || '').trim().slice(0, 120) || randomUUID())
       : undefined;
+    // Keep the provider idempotency key stable across continuation batches/recovery retries.
+    const resendNonce = resendOperationId ? `:resend:${resendOperationId}` : '';
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;

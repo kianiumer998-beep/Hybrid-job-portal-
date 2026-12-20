@@ -4266,7 +4266,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               <td className="p-2.5 text-slate-500 whitespace-nowrap tabular-nums">{item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '—'}</td>
                               <td className="p-2.5 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center justify-end gap-1.5">
-                                  {item.status === 'Failed' && selectedCamp && (
+                                  {(item.status === 'Failed' || (item.status === 'Queued' && item.channel === 'SMS')) && selectedCamp && (
                                     <button
                                       type="button"
                                       disabled={recipientActionBusyId === item.id}
@@ -4275,9 +4275,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                         setRecipientHistoryError('');
                                         setRecipientHistoryNotice('');
                                         try {
+                                          const queuedSmsRetry = item.status === 'Queued' && item.channel === 'SMS';
+                                          if (queuedSmsRetry && !window.confirm('This SMS is still marked Queued. Retrying may create a duplicate if the Android SIM gateway completes the original message later. Continue?')) return;
                                           const res = await api.broadcasts.dispatchSingleRecipient(selectedCamp.id, String(item.subscriberId), {
                                             channel: item.channel,
-                                            resend: false,
+                                            resend: queuedSmsRetry,
                                             providers: composeProviders
                                           });
                                           if (res?.recipient) {
@@ -4298,7 +4300,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                       }}
                                       className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
                                     >
-                                      {recipientActionBusyId === item.id ? 'Sending…' : 'Retry'}
+                                      {recipientActionBusyId === item.id ? 'Sending…' : item.status === 'Queued' ? 'Retry queued SMS' : 'Retry'}
                                     </button>
                                   )}
                                   {(item.status === 'Sent' || item.status === 'Delivered') && selectedCamp && (

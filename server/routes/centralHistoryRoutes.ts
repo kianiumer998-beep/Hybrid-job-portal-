@@ -95,10 +95,11 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       readRecent(db, 'android_sms_queue', limit, { _id: 1, idempotencyKey: 1, to: 1, status: 1, provider: 1, attempts: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, completedAt: 1, error: 1, deliveryStatus: 1, deliveredAt: 1 }, 'createdAt'),
       readRecent(db, 'unified_notification_deliveries', limit, { _id: 0, id: 1, scheduleId: 1, eventId: 1, userId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, updatedAt: 1, error: 1 }, 'createdAt'),
       readRecent(db, 'notifications', limit, { _id: 0, id: 1, userId: 1, title: 1, type: 1, channel: 1, recipient: 1, createdAt: 1, eventId: 1, metadata: 1 }),
-      readRecent(db, 'transactions', limit, { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 })
+      readRecent(db, 'transactions', limit, { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 }),
+      readRecent(db, 'audit_logs', limit, { _id: 0, id: 1, user: 1, role: 1, action: 1, target: 1, status: 1, timestamp: 1, details: 1 }, 'timestamp')
     ]);
 
-    const [campaigns, recipients, txJobs, txLogs, subscriptionLogs, smsQueue, scheduledDeliveries, notifications, payments] = sources;
+    const [campaigns, recipients, txJobs, txLogs, subscriptionLogs, smsQueue, scheduledDeliveries, notifications, payments, auditLogs] = sources;
     const rows: HistoryRow[] = [];
 
     for (const item of campaigns) rows.push(row({ id: item.id, source: 'Broadcast Campaign', type: 'Campaign', title: item.title, channel: item.channel, status: item.status, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.id }));
@@ -110,6 +111,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     for (const item of scheduledDeliveries) rows.push(row({ id: item.id || [item.scheduleId, item.eventId, item.userId, item.channel].join(':'), source: 'Scheduler Delivery', type: 'Scheduled notification', title: 'Scheduled notification delivery', channel: item.channel, provider: item.provider, status: item.status, userId: item.userId, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.scheduleId || item.eventId, attempts: item.attempts, failureReason: item.error }));
     for (const item of notifications) rows.push(row({ id: item.id, source: 'In-App Notification', type: item.type || 'Notification', title: item.title, channel: item.channel || 'in-app', status: 'Created', userId: item.userId, recipient: item.recipient, createdAt: dateOf(item), relatedId: item.eventId }));
     for (const item of payments) rows.push(row({ id: item.id || item.transactionId, source: 'Payment Transaction', type: item.type || 'Payment', title: item.itemName || item.packageName || item.description || 'Payment transaction', channel: item.paymentMethod || '—', status: item.status, userId: item.userId, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.transactionId || item.id, amount: item.amount, currency: item.currency }));
+    for (const item of auditLogs) rows.push(row({ id: item.id, source: 'Admin Audit', type: item.role || 'Admin action', title: item.action || 'Administrative activity', channel: 'Admin', provider: 'Admin Audit Log', status: item.status || 'Unknown', userId: item.user, createdAt: dateOf(item), relatedId: item.target, failureReason: item.details?.description && String(item.status).toLowerCase() !== 'success' ? item.details.description : undefined }));
 
     rows.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
     const query = text(req.query.q, 120).toLowerCase();
@@ -129,7 +131,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       skipped: filtered.filter(item => item.status.toLowerCase() === 'skipped').length
     };
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ success: true, rows: filtered.slice(0, 500), counts, sources: ['Broadcast Campaign', 'Broadcast Recipient', 'Transactional Job', 'Transactional Delivery', 'Subscription Delivery', 'Android SMS Queue', 'Scheduler Delivery', 'In-App Notification', 'Payment Transaction'], sourceReadLimit: limit, readOnly: true });
+    return res.json({ success: true, rows: filtered.slice(0, 500), counts, sources: ['Broadcast Campaign', 'Broadcast Recipient', 'Transactional Job', 'Transactional Delivery', 'Subscription Delivery', 'Android SMS Queue', 'Scheduler Delivery', 'In-App Notification', 'Payment Transaction', 'Admin Audit'], sourceReadLimit: limit, readOnly: true });
   } catch (error: any) {
     console.error('[CentralHistory] Could not load central history:', error?.message || error);
     return res.status(503).json({ success: false, message: 'Central history is temporarily unavailable.' });

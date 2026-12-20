@@ -29,6 +29,7 @@ function text(value: unknown, max = 180): string {
 function maskRecipient(value: unknown): string {
   const raw = text(value, 254);
   if (!raw) return '';
+  if (/^\\*{2,}/.test(raw)) return raw.slice(0, 40);
   if (raw.includes('@')) {
     const [name, domain] = raw.split('@');
     return (name.length <= 2 ? name[0] || '*' : name.slice(0, 2)) + '***@' + domain;
@@ -91,7 +92,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       readRecent(db, 'transactional_message_jobs', limit, { _id: 0, id: 1, title: 1, purpose: 1, channels: 1, status: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, sentCount: 1, deliveredCount: 1, failedCount: 1, pendingCount: 1 }),
       readRecent(db, 'transactional_message_logs', limit, { _id: 0, messageId: 1, userId: 1, channel: 1, purpose: 1, title: 1, status: 1, provider: 1, recipientMasked: 1, error: 1, createdAt: 1, updatedAt: 1, idempotencyKey: 1 }, 'createdAt'),
       readRecent(db, 'subscription_message_delivery_logs', limit, { _id: 0, eventId: 1, userId: 1, featureId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, lastAttemptAt: 1 }, 'lastAttemptAt'),
-      readRecent(db, 'android_sms_queue', limit, { _id: 0, idempotencyKey: 1, to: 1, status: 1, provider: 1, attempts: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, completedAt: 1, error: 1, deliveryStatus: 1, deliveredAt: 1 }, 'createdAt'),
+      readRecent(db, 'android_sms_queue', limit, { _id: 1, idempotencyKey: 1, to: 1, status: 1, provider: 1, attempts: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, completedAt: 1, error: 1, deliveryStatus: 1, deliveredAt: 1 }, 'createdAt'),
       readRecent(db, 'unified_notification_deliveries', limit, { _id: 0, id: 1, scheduleId: 1, eventId: 1, userId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, updatedAt: 1, error: 1 }, 'createdAt'),
       readRecent(db, 'notifications', limit, { _id: 0, id: 1, userId: 1, title: 1, type: 1, channel: 1, recipient: 1, createdAt: 1, eventId: 1, metadata: 1 }),
       readRecent(db, 'transactions', limit, { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 })

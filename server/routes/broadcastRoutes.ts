@@ -849,8 +849,12 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
       if (!isResend) {
         return res.status(409).json({ success: false, message: 'Recipient already received this message. Confirm resend to send again.' });
       }
-    } else if (existingRow.status !== 'Failed' && existingRow.status !== 'WaitingForProvider') {
-      return res.status(409).json({ success: false, message: `Cannot dispatch recipient in status ${existingRow.status}.` });
+    } else if (
+      existingRow.status !== 'Failed' &&
+      existingRow.status !== 'WaitingForProvider' &&
+      !(existingRow.status === 'Queued' && channel === 'SMS' && isResend)
+    ) {
+      return res.status(409).json({ success: false, message: `Cannot dispatch recipient in status ${existingRow.status}. Only an explicit SMS resend can retry a queued SMS item.` });
     }
 
     const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : (campaign.providers || {});

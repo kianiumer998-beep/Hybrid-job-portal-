@@ -108,6 +108,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [resendDialogOpen, setResendDialogOpen] = useState(false);
   const [resendScope, setResendScope] = useState<'all' | 'selected'>('all');
   const [resendSelectedChannels, setResendSelectedChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>([]);
+  const [activeResendOperationId, setActiveResendOperationId] = useState<string | null>(null);
+  const [activeResendChannels, setActiveResendChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>([]);
   const [whatsappOpenMode, setWhatsappOpenMode] = useState<'manual' | 'auto'>('manual');
   const [dispatchBusyId, setDispatchBusyId] = useState<string | null>(null);
   const [channelReadiness, setChannelReadiness] = useState<{
@@ -1397,7 +1399,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const runLiveDispatch = async (
     campId: string,
-    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; resendAll?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
+    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; resendAll?: boolean; resendOperationId?: string; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
   ) => {
     setDispatchBusyId(campId);
     setRecipientHistoryError('');
@@ -1458,11 +1460,13 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     if (!confirmed) return;
     setRecipientRetryBusy(true);
     try {
-      await runLiveDispatch(campaignId, {
+      const result = await runLiveDispatch(campaignId, {
         resendAll: true,
         selectedChannels: channels,
         providers: composeProviders
       });
+      setActiveResendOperationId(result?.hasMoreResendBatches ? String(result.resendOperationId || '') || null : null);
+      setActiveResendChannels(result?.hasMoreResendBatches ? channels : []);
       setResendDialogOpen(false);
     } finally {
       setRecipientRetryBusy(false);
@@ -3923,6 +3927,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   value={recipientCampaignId}
                   onChange={e => {
                     setRecipientCampaignId(e.target.value);
+                    setActiveResendOperationId(null);
+                    setActiveResendChannels([]);
                     setRecipientPage(1);
                     setRecipientChannelFilter('ALL');
                     setRecipientSearch('');
@@ -3945,6 +3951,30 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       >
                         <Eye className="w-3.5 h-3.5 text-amber-400" />
                         <span>Campaign Details</span>
+                      </button>
+                    )}
+                    {activeResendOperationId && selectedCamp && (
+                      <button
+                        type="button"
+                        disabled={recipientRetryBusy || dispatchBusyId === recipientCampaignId}
+                        onClick={async () => {
+                          setRecipientRetryBusy(true);
+                          try {
+                            const result = await runLiveDispatch(recipientCampaignId, {
+                              resendAll: true,
+                              resendOperationId: activeResendOperationId,
+                              selectedChannels: activeResendChannels,
+                              providers: composeProviders
+                            });
+                            setActiveResendOperationId(result?.hasMoreResendBatches ? String(result.resendOperationId || '') || null : null);
+                            if (!result?.hasMoreResendBatches) setActiveResendChannels([]);
+                          } finally {
+                            setRecipientRetryBusy(false);
+                          }
+                        }}
+                        className="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                      >
+                        {recipientRetryBusy ? 'Continuing…' : 'Continue Bulk Resend'}
                       </button>
                     )}
                     <button

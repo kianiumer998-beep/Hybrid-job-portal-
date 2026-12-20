@@ -69,7 +69,8 @@ export async function getSmsCountryAllowlist(): Promise<SmsCountryAllowlist> {
 
 export async function saveSmsCountryAllowlist(input: unknown, updatedBy: string): Promise<SmsCountryAllowlist> {
   const raw = Array.isArray((input as any)?.allowedCallingCodes) ? (input as any).allowedCallingCodes : [];
-  const allowedCallingCodes = [...new Set(raw.map(normalizeSmsCallingCode).filter((code: string) => code && ALLOCATED_CALLING_CODES.has(code.slice(1))))];
+  const normalizedCodes: string[] = raw.map((value: unknown) => normalizeSmsCallingCode(value)).filter((code: string) => Boolean(code) && ALLOCATED_CALLING_CODES.has(code.slice(1)));
+  const allowedCallingCodes: string[] = Array.from(new Set<string>(normalizedCodes));
   if (!allowedCallingCodes.length || allowedCallingCodes.length !== raw.length) {
     throw new Error('Select at least one valid country calling code. Example: +92.');
   }

@@ -29,6 +29,7 @@ export interface BroadcastRecipientRecord {
   lastAttemptAt?: string;
   dispatchLeaseUntil?: string;
   dispatchAttemptId?: string;
+  lastBulkResendOperationId?: string;
 }
 
 const COLLECTION = 'broadcast_campaign_recipients';
@@ -131,7 +132,7 @@ export const BroadcastRecipientRepository = {
     return { items: items.map(({ _id, customContactEncrypted, dispatchAttemptId, dispatchLeaseUntil, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
-  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>, includePreviouslySent = false): Promise<BroadcastRecipientRecord[]> {
+  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>, includePreviouslySent = false, operationId?: string): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
@@ -146,7 +147,8 @@ export const BroadcastRecipientRepository = {
           { status: 'Dispatching', dispatchLeaseUntil: { $lte: nowIso } },
           { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } }
         ],
-        ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {})
+        ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {}),
+        ...(operationId ? { lastBulkResendOperationId: { $ne: safeText(operationId, 120) } } : {})
       })
       .sort({ createdAt: 1, _id: 1 })
       .limit(safeLimit)
@@ -212,6 +214,7 @@ export const BroadcastRecipientRepository = {
     outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped' | 'Queued';
     providerMessageId?: string;
     attemptId?: string;
+    operationId?: string;
     failureReason?: string;
   }) {
     const collection = await this.collection();
@@ -230,7 +233,8 @@ export const BroadcastRecipientRepository = {
         status: input.outcome,
         providerMessageId: safeText(input.providerMessageId, 50000) || undefined,
         updatedAt: now,
-        lastAttemptAt: now
+        lastAttemptAt: now,
+        ...(input.operationId ? { lastBulkResendOperationId: safeText(input.operationId, 120) } : {})
       },
       $inc: { attempts: 1 }
     };

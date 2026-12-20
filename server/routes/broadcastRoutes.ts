@@ -795,8 +795,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       campaign: updatedCampaign,
       message:
         channelQueue.length === 0
-          ? `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by reusing the same campaign.`
-          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.`
+          ? resendAll
+            ? `No eligible recipients are available for resend on the selected channels (${activeChannels.join(', ')}).`
+            : `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by normal dispatch.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}. This request processes up to ${batchLimit} recipients; run Dispatch Pending again for any remaining batch.`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);

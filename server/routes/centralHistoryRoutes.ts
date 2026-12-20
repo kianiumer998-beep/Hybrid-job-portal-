@@ -117,11 +117,18 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     const query = text(req.query.q, 120).toLowerCase();
     const sourceFilter = text(req.query.source, 60).toLowerCase();
     const statusFilter = text(req.query.status, 60).toLowerCase();
-    const filtered = rows.filter(item =>
-      (!sourceFilter || item.source.toLowerCase() === sourceFilter) &&
-      (!statusFilter || item.status.toLowerCase() === statusFilter) &&
-      (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.relatedId].join(' ').toLowerCase().includes(query))
-    );
+    const fromRaw = text(req.query.from, 40);
+    const toRaw = text(req.query.to, 40);
+    const fromTime = fromRaw && Number.isFinite(Date.parse(fromRaw)) ? Date.parse(fromRaw) : null;
+    const toTime = toRaw && Number.isFinite(Date.parse(toRaw)) ? Date.parse(toRaw) + (toRaw.length === 10 ? 86399999 : 0) : null;
+    const filtered = rows.filter(item => {
+      const itemTime = Date.parse(item.createdAt || '');
+      return (!sourceFilter || item.source.toLowerCase() === sourceFilter) &&
+        (!statusFilter || item.status.toLowerCase() === statusFilter) &&
+        (fromTime === null || (Number.isFinite(itemTime) && itemTime >= fromTime)) &&
+        (toTime === null || (Number.isFinite(itemTime) && itemTime <= toTime)) &&
+        (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.relatedId].join(' ').toLowerCase().includes(query));
+    });
     const counts = {
       total: filtered.length,
       delivered: filtered.filter(item => item.status.toLowerCase() === 'delivered').length,

@@ -335,7 +335,7 @@ export const BroadcastRecipientRepository = {
 
   async resetForResend(
     campaignId: string,
-    options: { subscriberId?: string; channel?: 'Email' | 'WhatsApp' | 'SMS'; onlyFailed?: boolean } = {}
+    options: { subscriberId?: string; channel?: 'Email' | 'WhatsApp' | 'SMS'; channels?: Array<'Email' | 'WhatsApp' | 'SMS'>; onlyFailed?: boolean } = {}
   ) {
     const collection = await this.collection();
     const now = new Date().toISOString();
@@ -345,6 +345,7 @@ export const BroadcastRecipientRepository = {
     };
     if (options.subscriberId) filter.subscriberId = safeText(options.subscriberId, 160);
     if (options.channel) filter.channel = options.channel;
+    if (Array.isArray(options.channels)) filter.channel = { $in: Array.from(new Set(options.channels.filter((channel) => ['Email', 'WhatsApp', 'SMS'].includes(channel)))) };
     const result = await collection.updateMany(filter, {
       $set: { status: 'WaitingForProvider', updatedAt: now },
       $unset: { failureReason: '', providerMessageId: '' }

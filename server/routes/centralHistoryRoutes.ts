@@ -31,6 +31,11 @@ function dateOf(row: any): string {
   const raw = safeText(candidate, 80);
   return Number.isFinite(Date.parse(raw)) ? new Date(raw).toISOString() : '';
 }
+function safeFailure(value: unknown): string {
+  return safeText(value, 300)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email masked]')
+    .replace(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g, '[phone masked]');
+}
 function normalizeStatus(value: unknown): string {
   const raw = safeText(value, 60).replace(/[\s-]+/g, '_').toLowerCase();
   const aliases: Record<string, string> = {
@@ -58,7 +63,7 @@ function row(input: Partial<HistoryRow>): HistoryRow {
     ...(input.updatedAt ? { updatedAt: safeText(input.updatedAt, 80) } : {}),
     ...(input.relatedId ? { relatedId: safeText(input.relatedId, 240) } : {}),
     ...(Number.isFinite(Number(input.attempts)) ? { attempts: Number(input.attempts) } : {}),
-    ...(input.failureReason ? { failureReason: safeText(input.failureReason, 300) } : {}),
+    ...(input.failureReason ? { failureReason: safeFailure(input.failureReason) } : {}),
     ...(Number.isFinite(Number(input.amount)) ? { amount: Number(input.amount) } : {}),
     ...(input.currency ? { currency: safeText(input.currency, 12) } : {})
   };

@@ -5,7 +5,7 @@ import { ObjectId } from 'mongodb';
 import { getMongoDb } from '../db/mongodb';
 import { requireAdminPermission } from '../auth/authManager';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
-import { getSmsOperationsPolicy, isSmsNumberOptedOut, normalizeSmsE164, releaseSmsRateSlot, reserveSmsRateSlot } from '../services/smsOperationsPolicy';
+import { getSmsOperationsPolicy, getSmsCountryAllowlist, saveSmsCountryAllowlist, isSmsCountryAllowed, isSmsNumberOptedOut, normalizeSmsE164, releaseSmsRateSlot, reserveSmsRateSlot } from '../services/smsOperationsPolicy';
 
 export const androidSimGatewayRouter = Router();
 const DEVICES = 'android_sms_devices', QUEUE = 'android_sms_queue';
@@ -119,6 +119,21 @@ async function deviceAuth(req:any,res:any) {
 androidSimGatewayRouter.get('/status',requireAdminPermission('settings.manage'),async(_req,res)=>{
  try{const {devices,queue,settings}=await store();const [list,queued,sending,sent,failed,control]=await Promise.all([devices.find({},{projection:{tokenHash:0,pairingCodeHash:0}}).sort({createdAt:-1}).limit(30).toArray(),queue.countDocuments({status:'queued'}),queue.countDocuments({status:'sending'}),queue.countDocuments({status:'sent'}),queue.countDocuments({status:'failed'}),settings.findOne({_id:'control'})]);res.setHeader('Cache-Control','no-store');const now=Date.now();const devicesWithPresence=list.map((device:any)=>{const lastSeen=Date.parse(String(device.lastSeenAt||device.pairedAt||''));const online=device.active===true&&Number.isFinite(lastSeen)&&now-lastSeen<=45000;return {...device,online,connectionState:!device.active?'disconnected':online?'connected':'offline'};});res.json({success:true,paused:control?.paused===true,devices:devicesWithPresence,queue:{queued,sending,sent,failed}});}catch(e:any){res.status(503).json({success:false,message:e.message||'Gateway unavailable.'});}
 });
+androidSimGatewayRouter.get('/country-allowlist',requireAdminPermission('settings.manage'),async(_req,res)=>{
+ try{
+  const {queue}=await store();
+  const allowlist=await getSmsCountryAllowlist();
+  const rows=await queue.find({}).project({to:1}).toArray();
+  let allowed=0,disallowed=0,invalid=0;
+  for(const row of rows){const phone=normalizeSmsE164(row.to);if(!phone){invalid++;continue;}if(isSmsCountryAllowed(phone,allowlist.allowedCallingCodes))allowed++;else disallowed++;}
+  res.setHeader('Cache-Control','private, no-store');
+  res.json({success:true,allowlist,counts:{total:rows.length,allowed,disallowed,invalid}});
+ }catch(e:any){res.status(503).json({success:false,message:e.message||'Could not read SMS country allowlist.'});}
+});
+androidSimGatewayRouter.post('/country-allowlist',requireAdminPermission('settings.manage'),async(req,res)=>{
+ try{const allowlist=await saveSmsCountryAllowlist(req.body,String((req as any).user?.userId||(req as any).user?.id||'admin'));res.setHeader('Cache-Control','no-store');res.json({success:true,allowlist});}
+ catch(e:any){res.status(400).json({success:false,message:e.message||'Invalid SMS country allowlist.'});}
+});
 androidSimGatewayRouter.post('/pairing',requireAdminPermission('settings.manage'),async(req,res)=>{
  try{const code=crypto.randomBytes(4).toString('hex').toUpperCase(),expiresAt=new Date(Date.now()+600000).toISOString(),{devices}=await store();await devices.insertOne({label:String(req.body?.label||'Android SIM').slice(0,60),pairingCodeHash:hash(code),pairingExpiresAt:expiresAt,active:false,createdAt:new Date().toISOString()});res.setHeader('Cache-Control','no-store');res.json({success:true,pairingCode:code,expiresAt});}catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing code creation failed.'});}
 });
@@ -141,7 +156,18 @@ androidSimGatewayRouter.post('/device/pair',async(req,res)=>{
  }catch(e:any){res.status(503).json({success:false,message:e.message||'Pairing failed.'});}
 });
 androidSimGatewayRouter.get('/device/next',async(req,res)=>{
- try{const a=await deviceAuth(req,res);if(!a)return;const control=await a.settings.findOne({_id:'control'});const smsPolicy=await getSmsOperationsPolicy();if(control?.paused===true||!smsPolicy.enabled){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:true,job:null});}const now=new Date().toISOString();const activeForDevice=await a.queue.findOne({status:'sending',deviceId:String(a.device._id),leaseUntil:{$gt:now}},{projection:{_id:1}});if(activeForDevice){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:false,job:null,waitingForSubmission:true});}await a.queue.updateMany({status:'sending',leaseUntil:{$lte:now},attempts:{$gte:3}},{$set:{status:'failed',completedAt:now,error:'Delivery lease expired after maximum attempts.'},$unset:{deviceId:'',leaseUntil:''}});const claimed=await a.queue.findOneAndUpdate({$or:[{status:'queued',scheduledAt:{$lte:now}},{status:'sending',leaseUntil:{$lte:now},attempts:{$lt:3}}]},{$set:{status:'sending',deviceId:String(a.device._id),claimedAt:now,leaseUntil:new Date(Date.now()+120000).toISOString()},$unset:{submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''},$inc:{attempts:1}},{sort:{createdAt:1},returnDocument:'after'});const item=(claimed as any)?.value||claimed;if(item?._id)await recordStage(a.queue,item._id,'devicePolled');res.setHeader('Cache-Control','no-store');res.json({success:true,job:item?{id:String(item._id),to:item.to,message:item.messageEncrypted?decryptSensitiveSmsPayload(item.messageEncrypted,String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'')):item.message}:null});}catch(e:any){res.status(503).json({success:false,message:e.message||'Queue unavailable.'});}
+ try{const a=await deviceAuth(req,res);if(!a)return;const control=await a.settings.findOne({_id:'control'});const smsPolicy=await getSmsOperationsPolicy();if(control?.paused===true||!smsPolicy.enabled){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:true,job:null});}const now=new Date().toISOString();const activeForDevice=await a.queue.findOne({status:'sending',deviceId:String(a.device._id),leaseUntil:{$gt:now}},{projection:{_id:1}});if(activeForDevice){res.setHeader('Cache-Control','no-store');return res.json({success:true,paused:false,job:null,waitingForSubmission:true});}await a.queue.updateMany({status:'sending',leaseUntil:{$lte:now},attempts:{$gte:3}},{$set:{status:'failed',completedAt:now,error:'Delivery lease expired after maximum attempts.'},$unset:{deviceId:'',leaseUntil:''}});const claimed=await a.queue.findOneAndUpdate({$or:[{status:'queued',scheduledAt:{$lte:now}},{status:'sending',leaseUntil:{$lte:now},attempts:{$lt:3}}]},{$set:{status:'sending',deviceId:String(a.device._id),claimedAt:now,leaseUntil:new Date(Date.now()+120000).toISOString()},$unset:{submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''},$inc:{attempts:1}},{sort:{createdAt:1},returnDocument:'after'});const item=(claimed as any)?.value||claimed;if(item?._id)await recordStage(a.queue,item._id,'devicePolled');let deliverable:any=item;
+if(item?._id){
+ const allowlist=await getSmsCountryAllowlist();
+ if(!isSmsCountryAllowed(item.to,allowlist.allowedCallingCodes)){
+  const reason='Recipient country is blocked by the SMS country allowlist.';
+  await a.queue.updateOne({_id:item._id,status:'sending',deviceId:String(a.device._id)},{$set:{status:'failed',completedAt:new Date().toISOString(),error:reason},$unset:{deviceId:'',leaseUntil:''}});
+  await recordStage(a.queue,item._id,'countryAllowlistBlocked',{countryAllowlistBlocked:true});
+  await reconcileBroadcastOutcome(item.broadcastDelivery,'Failed',undefined,reason);
+  deliverable=null;
+ }
+}
+res.setHeader('Cache-Control','no-store');res.json({success:true,job:deliverable?{id:String(deliverable._id),to:deliverable.to,message:deliverable.messageEncrypted?decryptSensitiveSmsPayload(deliverable.messageEncrypted,String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'')):deliverable.message}:null,countryAllowlistBlocked:Boolean(item&&!deliverable)});}catch(e:any){res.status(503).json({success:false,message:e.message||'Queue unavailable.'});}
 });
 androidSimGatewayRouter.post('/device/received',async(req,res)=>{
  try{const a=await deviceAuth(req,res);if(!a)return;const id=String(req.body?.jobId||'');if(!ObjectId.isValid(id))return res.status(400).json({success:false,message:'Invalid job id.'});const filter={_id:new ObjectId(id),status:'sending',deviceId:String(a.device._id)};const row=await a.queue.findOne(filter);if(!row)return res.status(409).json({success:false,message:'Job is not assigned to this device.'});if(!row.deviceReceivedAt)await recordStage(a.queue,new ObjectId(id),'deviceReceived',{deviceAppVersion:String(req.body?.appVersion||'').slice(0,30)});return res.json({success:true,stage:'device_received'});}catch(e:any){return res.status(503).json({success:false,message:e.message||'Could not acknowledge received SMS job.'});}
@@ -285,6 +311,8 @@ androidSimGatewayRouter.post('/queue/:id/retry',requireAdminPermission('settings
   if(!item)return res.status(409).json({success:false,message:'Only failed SMS can be retried.'});
   const phone=normalizeSmsE164(item.to);
   if(!phone)return res.status(400).json({success:false,message:'The saved recipient number is invalid; edit or recreate this SMS.'});
+  const allowlist=await getSmsCountryAllowlist();
+  if(!isSmsCountryAllowed(phone,allowlist.allowedCallingCodes))return res.status(403).json({success:false,message:'This recipient country is not enabled in the SMS country allowlist.'});
   if(await isSmsNumberOptedOut(phone))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot be retried.'});
   const rate=await reserveSmsRateSlot();
   if(rate.ok === false)return res.status(429).json({success:false,message:rate.reason});
@@ -306,6 +334,8 @@ androidSimGatewayRouter.post('/queue',requireAdminPermission('settings.manage'),
   if(!to)return res.status(400).json({success:false,message:'Use a valid international phone number, e.g. +923001234567.'});
   if(!message||message.length>1200)return res.status(400).json({success:false,message:'Message must be 1–1200 characters.'});
   if(Number.isNaN(scheduledDate.getTime()))return res.status(400).json({success:false,message:'Scheduled date is invalid.'});
+  const allowlist=await getSmsCountryAllowlist();
+  if(!isSmsCountryAllowed(to,allowlist.allowedCallingCodes))return res.status(403).json({success:false,message:'This recipient country is not enabled in the SMS country allowlist.'});
   if(await isSmsNumberOptedOut(to))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot receive messages.'});
   const {queue}=await store(),existing=await queue.findOne({idempotencyKey:key});
   if(existing)return res.json({success:true,duplicate:true,jobId:String(existing._id),status:existing.status});

@@ -546,6 +546,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     const retryFailedOnly = Boolean(req.body?.retryFailedOnly);
     const resendAll = Boolean(req.body?.resendAll);
     const resendNonce = resendAll ? `:resend:${randomUUID()}` : '';
+    const resendOperationId = resendAll
+      ? (String(req.body?.resendOperationId || '').trim().slice(0, 120) || randomUUID())
+      : undefined;
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;
@@ -680,13 +683,16 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     // Resend mode reads prior Sent/Delivered rows directly and atomically claims them;
     // it never bulk-resets rows, so a concurrent resend cannot reset an in-flight attempt.
-    const channelQueue = await BroadcastRecipientRepository.listForDispatch(
+    const resendQueue = await BroadcastRecipientRepository.listForDispatch(
       campaign.id,
       retryFailedOnly && !resendAll,
-      batchLimit,
+      Math.min(1000, batchLimit + (resendAll ? 1 : 0)),
       activeChannels,
-      resendAll
+      resendAll,
+      resendOperationId
     );
+    const hasMoreResendBatches = resendAll && resendQueue.length > batchLimit;
+    const channelQueue = resendAll ? resendQueue.slice(0, batchLimit) : resendQueue;
 
     let sentCount = 0;
     let failedCount = 0;
@@ -755,7 +761,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         outcome: result.queued ? 'Queued' : result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
         providerMessageId: result.messageId,
         failureReason: result.error,
-        attemptId: claim.attemptId
+        attemptId: claim.attemptId,
+        ...(resendOperationId ? { operationId: resendOperationId } : {})
       });
 
       if (result.queued) queuedCount++;
@@ -782,6 +789,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     res.json({
       success: true,
       processedCount,
+      resendOperationId: hasMoreResendBatches ? resendOperationId : null,
+      hasMoreResendBatches,
       sentCount,
       failedCount,
       skippedCount,
@@ -798,7 +807,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           ? resendAll
             ? `No eligible recipients are available for resend on the selected channels (${activeChannels.join(', ')}).`
             : `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by normal dispatch.`
-          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}. This request processes up to ${batchLimit} recipients; run Dispatch Pending again for any remaining batch.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.${hasMoreResendBatches ? ' More recipients remain; continue this same resend operation to process the next batch without repeating completed recipients.' : ''}`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);

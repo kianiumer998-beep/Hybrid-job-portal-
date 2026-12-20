@@ -6,7 +6,7 @@ import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload, decryptSensitiveSmsPayload } from './phoneOtpSecurity';
 const AUTH_COLLECTION='whatsapp_qr_auth', CONTROL_COLLECTION='whatsapp_qr_gateway_control', LEASE_KEY='primary', INSTANCE_ID=crypto.randomUUID(), LEASE_MS=45_000;
 type GatewayStatus='disconnected'|'connecting'|'qr_pending'|'connected'|'error';
-let socket:any=null, status:GatewayStatus='disconnected', qrDataUrl:string|null=null, connectedNumber:string|null=null, lastError:string|null=null, qrUpdatedAt:string|null=null, lastConnectedAt:string|null=null, leaseTimer:ReturnType<typeof setInterval>|null=null, starting:Promise<void>|null=null, restartTimer:ReturnType<typeof setTimeout>|null=null, manualDisconnect=false, restartCount=0;
+let socket:any=null, status:GatewayStatus='disconnected', qrDataUrl:string|null=null, connectedNumber:string|null=null, lastError:string|null=null, qrUpdatedAt:string|null=null, lastConnectedAt:string|null=null, leaseTimer:ReturnType<typeof setInterval>|null=null, starting:Promise<void>|null=null, restartTimer:ReturnType<typeof setTimeout>|null=null, manualDisconnect=false, restartCount=0, reauthRequired=false, socketConnectPromise:Promise<void>|null=null;
 
 // Detailed diagnostics go to Render logs only. Never log QR payloads, auth credentials, message bodies, or full phone numbers.
 function safeDiagnosticError(error:any){
@@ -102,12 +102,14 @@ async function acquireLease(){
 async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){logQrDiagnostic('lease_release_failed',{error:safeDiagnosticError(error)});lastError='Could not release WhatsApp session lease.';}}
 async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
+export function shouldAutoStartWhatsAppQrGateway(preference:any):boolean{return preference?.enabled!==false&&preference?.reauthRequired!==true;}
 export async function isWhatsAppQrGatewayAutoStartAllowed():Promise<boolean>{
  const db=await getMongoDb();
  const preference=await db.collection(CONTROL_COLLECTION).findOne({_id:'admin-preference'} as any);
- return preference?.enabled!==false;
+ reauthRequired=preference?.reauthRequired===true;
+ return shouldAutoStartWhatsAppQrGateway(preference);
 }
-async function connectSocket(){
+async function connectSocketInternal(){
  logQrDiagnostic('socket_connect_start',{restartCount,versionRetryUsed});
  const version=await resolveWhatsAppWebVersion();
  activeWaWebVersion=version||activeWaWebVersion;
@@ -188,6 +190,11 @@ async function connectSocket(){
     },1000);
     return;
    }
+   if(code===DisconnectReason.loggedOut){
+    reauthRequired=true;
+    try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:false,reauthRequired:true,updatedAt:new Date().toISOString()}},{upsert:true});}
+    catch(prefError:any){logQrDiagnostic('reauth_state_persist_failed',{error:safeDiagnosticError(prefError)});}
+   }
    status=code===DisconnectReason.loggedOut?'disconnected':'error';
    qrDataUrl=null;
    qrUpdatedAt=null;
@@ -201,17 +208,26 @@ async function connectSocket(){
   }
  });
 }
+async function connectSocket():Promise<void>{
+ if(socket)return;
+ if(socketConnectPromise)return socketConnectPromise;
+ const attempt=connectSocketInternal();
+ socketConnectPromise=attempt;
+ try{await attempt;}finally{if(socketConnectPromise===attempt)socketConnectPromise=null;}
+}
 export async function startWhatsAppQrGateway():Promise<void>{
- if(status==='connected'||status==='connecting'||status==='qr_pending')return;
  if(starting)return starting;
- clearRestartTimer();
- manualDisconnect=false;
- const db=await getMongoDb();
- await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:true,updatedAt:new Date().toISOString()}},{upsert:true});
- restartCount=0;
- versionRetryUsed=false;
- activeWaWebVersion=null;
+ if(status==='connected'||status==='connecting'||status==='qr_pending')return;
  starting=(async()=>{
+  const db=await getMongoDb();
+  const preference=await db.collection(CONTROL_COLLECTION).findOne({_id:'admin-preference'} as any);
+  if(preference?.reauthRequired===true||reauthRequired){reauthRequired=true;throw new Error('WhatsApp session was logged out. Select Clear Saved Session, then start the gateway and scan a fresh QR code.');}
+  await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:true,updatedAt:new Date().toISOString()}},{upsert:true});
+  clearRestartTimer();
+  manualDisconnect=false;
+  restartCount=0;
+  versionRetryUsed=false;
+  activeWaWebVersion=null;
   encryptionSecret();
   if(!(await acquireLease()))throw new Error('Another application instance currently owns the WhatsApp QR session. Try again shortly.');
   if(leaseTimer)clearInterval(leaseTimer);
@@ -284,6 +300,6 @@ export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<vo
  connectedNumber=null;
  if(current){try{if(clearSession)await current.logout();else current.end(undefined);}catch(error:any){logQrDiagnostic('disconnect_failed',{clearSession,error:safeDiagnosticError(error)});}}
  await releaseLease();
- if(clearSession){const db=await getMongoDb();await db.collection(AUTH_COLLECTION).deleteMany({});lastConnectedAt=null;}
+ if(clearSession){const db=await getMongoDb();await db.collection(AUTH_COLLECTION).deleteMany({});lastConnectedAt=null;reauthRequired=false;await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:false,reauthRequired:false,updatedAt:new Date().toISOString()}},{upsert:true});}
  lastError=null;
 }

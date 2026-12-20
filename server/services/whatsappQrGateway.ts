@@ -18,7 +18,9 @@ function safeDiagnosticError(error:any){
   .slice(0,1000);
  const rawStack=typeof error?.stack==='string'?error.stack:'';
  const stack=rawStack.split('\n').slice(0,8).map((line:string)=>line.replace(/\b\d{8,15}\b/g,'[number-redacted]').slice(0,300));
- return {name:String(error?.name||'Error').slice(0,100),message, ...(stack.length?{stack}:{})};
+ const providerErrorCode=typeof error?.data==='number'&&Number.isFinite(error.data)?error.data:undefined;
+ const statusCode=Number(error?.output?.statusCode||error?.statusCode)||undefined;
+ return {name:String(error?.name||'Error').slice(0,100),message,...(providerErrorCode!==undefined?{providerErrorCode}:{}),...(statusCode?{statusCode}:{}),...(stack.length?{stack}:{})};
 }
 function logQrDiagnostic(event:string,details:Record<string,unknown>={}){
  console.error('[WhatsApp QR Gateway]',JSON.stringify({event,at:new Date().toISOString(),instanceId:INSTANCE_ID,...details}));
@@ -202,7 +204,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
  }).finally(()=>{starting=null;});
  return starting;
 }
-export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');const digits=String(to||'').replace(/\D/g,'');if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');try{const result=await socket.sendMessage(digits+'@s.whatsapp.net',{text:String(message||'').slice(0,4000)});return {messageId:String(result?.key?.id||'')};}catch(error:any){logQrDiagnostic('message_send_failed',{error:safeDiagnosticError(error)});throw error;}}
+export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');const digits=String(to||'').replace(/\D/g,'');if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');const jid=digits+'@s.whatsapp.net';logQrDiagnostic('message_send_start',{recipientDigitsLength:digits.length,recipientCountryCode:digits.startsWith('92')?'92':digits.startsWith('1')?'1':'other',messageLength:String(message||'').length,jidDomain:'s.whatsapp.net'});try{const result=await socket.sendMessage(jid,{text:String(message||'').slice(0,4000)});logQrDiagnostic('message_send_accepted',{hasMessageId:Boolean(result?.key?.id)});return {messageId:String(result?.key?.id||'')};}catch(error:any){logQrDiagnostic('message_send_failed',{error:safeDiagnosticError(error),recipientDigitsLength:digits.length,recipientCountryCode:digits.startsWith('92')?'92':digits.startsWith('1')?'1':'other'});throw error;}}
 export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<void>{
  manualDisconnect=true;
  restartCount=0;

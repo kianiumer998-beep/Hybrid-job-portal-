@@ -137,8 +137,17 @@ export const BroadcastRecipientRepository = {
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed']
       : ['WaitingForProvider', 'Failed'];
+    const nowIso = new Date().toISOString();
     const items = await collection
-      .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses }, ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {}) })
+      .find({
+        campaignId: safeText(campaignId, 160),
+        $or: [
+          { status: { $in: statuses } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $lte: nowIso } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } }
+        ],
+        ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {})
+      })
       .sort({ createdAt: 1, _id: 1 })
       .limit(safeLimit)
       .toArray();

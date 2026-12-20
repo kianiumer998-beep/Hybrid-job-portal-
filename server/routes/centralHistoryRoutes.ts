@@ -214,6 +214,10 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       activeSubscriptions: filtered.filter(x => x.source === 'Subscription' && x.status === 'Active').length,
       expiringSubscriptions: filtered.filter(x => x.source === 'Subscription' && x.status === 'Expiring Soon').length,
       expiredSubscriptions: filtered.filter(x => x.source === 'Subscription' && x.status === 'Expired').length,
+      feeLogs: filtered.filter(x => x.source === 'Fee Log').length,
+      paidFees: filtered.filter(x => x.source === 'Fee Log' && x.status === 'Paid').length,
+      pendingFees: filtered.filter(x => x.source === 'Fee Log' && x.status === 'Pending').length,
+      failedFees: filtered.filter(x => x.source === 'Fee Log' && x.status === 'Failed').length,
       pending: filtered.filter(x => ['Pending', 'Queued', 'Processing', 'Dispatching', 'WaitingForProvider'].includes(x.status)).length,
       failed: filtered.filter(x => x.status === 'Failed').length,
       skipped: filtered.filter(x => x.status === 'Skipped').length

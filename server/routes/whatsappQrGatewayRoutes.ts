@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAdminPermission } from '../auth/authManager';
-import { disconnectWhatsAppQrGateway, getWhatsAppQrGatewayStatus, startWhatsAppQrGateway } from '../services/whatsappQrGateway';
+import { disconnectWhatsAppQrGateway, getWhatsAppQrGatewayStatus, isWhatsAppQrGatewayAutoStartAllowed, startWhatsAppQrGateway } from '../services/whatsappQrGateway';
 
 export const whatsappQrGatewayRouter=Router();
 
@@ -10,7 +10,7 @@ whatsappQrGatewayRouter.get('/status',requireAdminPermission('settings.manage'),
  res.setHeader('Cache-Control','no-store');
  let startupError:string|undefined;
  const current=getWhatsAppQrGatewayStatus();
- if(current.status==='disconnected'){
+ if(current.status==='disconnected' && await isWhatsAppQrGatewayAutoStartAllowed()){
   try{await startWhatsAppQrGateway();}
   catch(error:any){startupError=error?.message||'Could not restore WhatsApp QR gateway.';}
  }

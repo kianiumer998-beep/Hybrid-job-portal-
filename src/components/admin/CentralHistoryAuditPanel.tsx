@@ -311,6 +311,10 @@ export const CentralHistoryAuditPanel: React.FC<{ onOpenSchedulerSchedule?: (sch
           ['Active Subs', counts.activeSubscriptions ?? 0, CheckCircle2],
           ['Expiring Subs', counts.expiringSubscriptions ?? 0, Clock3],
           ['Expired Subs', counts.expiredSubscriptions ?? 0, AlertTriangle],
+          ['Fee Logs', counts.feeLogs ?? 0, Activity],
+          ['Paid Fees', counts.paidFees ?? 0, CheckCircle2],
+          ['Pending Fees', counts.pendingFees ?? 0, Clock3],
+          ['Failed Fees', counts.failedFees ?? 0, AlertTriangle],
           ['Pending', counts.pending ?? 0, Clock3],
           ['Failed', counts.failed ?? 0, AlertTriangle],
           ['Skipped', counts.skipped ?? 0, XCircle]

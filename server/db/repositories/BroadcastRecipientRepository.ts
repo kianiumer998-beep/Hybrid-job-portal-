@@ -5,6 +5,7 @@ import { getMongoDb, isMongoConfigured } from '../mongodb';
 
 export type BroadcastRecipientStatus =
   | 'WaitingForProvider'
+  | 'Dispatching'
   | 'Queued'
   | 'Sent'
   | 'Delivered'
@@ -26,6 +27,9 @@ export interface BroadcastRecipientRecord {
   createdAt: string;
   updatedAt: string;
   lastAttemptAt?: string;
+  dispatchLeaseUntil?: string;
+  dispatchAttemptId?: string;
+  lastBulkResendOperationId?: string;
 }
 
 const COLLECTION = 'broadcast_campaign_recipients';
@@ -125,17 +129,30 @@ export const BroadcastRecipientRepository = {
       collection.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((safePage - 1) * safeSize).limit(safeSize).toArray(),
       collection.countDocuments(filter)
     ]);
-    return { items: items.map(({ _id, customContactEncrypted, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
+    return { items: items.map(({ _id, customContactEncrypted, dispatchAttemptId, dispatchLeaseUntil, lastBulkResendOperationId, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
-  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500): Promise<BroadcastRecipientRecord[]> {
+  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>, includePreviouslySent = false, operationId?: string): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed']
-      : ['WaitingForProvider', 'Failed'];
+      : ['WaitingForProvider', 'Failed', ...(includePreviouslySent ? ['Sent', 'Delivered'] as BroadcastRecipientStatus[] : [])];
+    const nowIso = new Date().toISOString();
     const items = await collection
-      .find({ campaignId: safeText(campaignId, 160), status: { $in: statuses } })
+      .find({
+        campaignId: safeText(campaignId, 160),
+        $or: [
+          { status: { $in: statuses } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $lte: nowIso } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } },
+          // Explicit bulk resend may include queued SMS items that appear delayed.
+          // Do not include queued WhatsApp assisted links: those require manual Send confirmation.
+          ...(includePreviouslySent ? [{ status: 'Queued', channel: 'SMS' }] : [])
+        ],
+        ...(Array.isArray(channels) ? { channel: { $in: Array.from(new Set(channels)) } } : {}),
+        ...(operationId ? { lastBulkResendOperationId: { $ne: safeText(operationId, 120) } } : {})
+      })
       .sort({ createdAt: 1, _id: 1 })
       .limit(safeLimit)
       .toArray();
@@ -187,7 +204,7 @@ export const BroadcastRecipientRepository = {
       { $match: { campaignId: safeText(campaignId, 160) } },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]).toArray();
-    const counts: Record<string, number> = { WaitingForProvider: 0, Queued: 0, Sent: 0, Delivered: 0, Failed: 0, Skipped: 0 };
+    const counts: Record<string, number> = { WaitingForProvider: 0, Dispatching: 0, Queued: 0, Sent: 0, Delivered: 0, Failed: 0, Skipped: 0 };
     for (const row of rows) if (typeof row._id === 'string' && row._id in counts) counts[row._id] = Number(row.count) || 0;
     return { campaignId: safeText(campaignId, 160), counts, total: Object.values(counts).reduce((a, b) => a + b, 0), deliveryEnabled: true };
   },
@@ -199,6 +216,8 @@ export const BroadcastRecipientRepository = {
     channel: 'Email' | 'WhatsApp' | 'SMS';
     outcome: 'Sent' | 'Delivered' | 'Failed' | 'Skipped' | 'Queued';
     providerMessageId?: string;
+    attemptId?: string;
+    operationId?: string;
     failureReason?: string;
   }) {
     const collection = await this.collection();
@@ -217,7 +236,8 @@ export const BroadcastRecipientRepository = {
         status: input.outcome,
         providerMessageId: safeText(input.providerMessageId, 50000) || undefined,
         updatedAt: now,
-        lastAttemptAt: now
+        lastAttemptAt: now,
+        ...(input.operationId ? { lastBulkResendOperationId: safeText(input.operationId, 120) } : {})
       },
       $inc: { attempts: 1 }
     };
@@ -229,16 +249,18 @@ export const BroadcastRecipientRepository = {
     // Keep delivery states monotonic: a late "Sent" callback must never downgrade
     // a carrier-confirmed Delivered record, and later callbacks must not revive Skipped.
     const eligibleStatuses =
-      input.outcome === 'Delivered'
-        ? ['WaitingForProvider', 'Queued', 'Sent', 'Failed', 'Delivered']
-        : input.outcome === 'Sent'
-          ? ['WaitingForProvider', 'Queued', 'Failed', 'Sent']
-          : input.outcome === 'Queued'
-            ? ['WaitingForProvider', 'Queued', 'Failed']
-            : ['WaitingForProvider', 'Queued', 'Sent', 'Failed'];
+      input.attemptId
+        ? ['Dispatching']
+        : input.outcome === 'Delivered'
+          ? ['WaitingForProvider', 'Queued', 'Sent', 'Failed', 'Delivered']
+          : input.outcome === 'Sent'
+            ? ['WaitingForProvider', 'Queued', 'Failed', 'Sent']
+            : input.outcome === 'Queued'
+              ? ['WaitingForProvider', 'Queued', 'Failed']
+              : ['WaitingForProvider', 'Queued', 'Sent', 'Failed'];
     const result = await collection.updateOne(
-      { id, status: { $in: eligibleStatuses } },
-      updateOp
+      { id, status: { $in: eligibleStatuses }, ...(input.attemptId ? { dispatchAttemptId: input.attemptId } : {}) },
+      { ...updateOp, $unset: { ...(updateOp.$unset || {}), dispatchLeaseUntil: '', dispatchAttemptId: '' } }
     );
     if (result.matchedCount === 0) {
       const existing = await collection.findOne({ id });
@@ -274,6 +296,50 @@ export const BroadcastRecipientRepository = {
     return { retried: result.modifiedCount, deliveryEnabled: true };
   },
 
+  /** Atomically reserve a recipient row so concurrent admin requests cannot send it twice. */
+  async claimForDispatch(
+    campaignId: string,
+    subscriberId: string,
+    channel: 'Email' | 'WhatsApp' | 'SMS',
+    options: { allowResend?: boolean; leaseMs?: number } = {}
+  ): Promise<{ attemptId: string; row: BroadcastRecipientRecord } | null> {
+    const collection = await this.collection();
+    const id = 'bcr-' + crypto.createHash('sha256').update(safeText(campaignId, 160) + '|' + safeText(subscriberId, 160) + '|' + channel).digest('hex');
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const attemptId = crypto.randomUUID();
+    const allowed = options.allowResend
+      ? ['Sent', 'Delivered', 'Failed', 'WaitingForProvider', ...(channel === 'SMS' ? ['Queued'] : [])]
+      : ['Failed', 'WaitingForProvider'];
+    const result = await collection.updateOne(
+      {
+        id,
+        campaignId: safeText(campaignId, 160),
+        subscriberId: safeText(subscriberId, 160),
+        channel,
+        $or: [
+          { status: { $in: allowed } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $lte: nowIso } },
+          { status: 'Dispatching', dispatchLeaseUntil: { $exists: false } }
+        ]
+      },
+      {
+        $set: {
+          status: 'Dispatching',
+          dispatchAttemptId: attemptId,
+          dispatchLeaseUntil: new Date(now.getTime() + Math.max(30000, Math.min(10 * 60 * 1000, Number(options.leaseMs) || 600000))).toISOString(),
+          updatedAt: nowIso
+        },
+        $unset: { failureReason: '', providerMessageId: '' }
+      }
+    );
+    if (!result.modifiedCount) return null;
+    const doc = await collection.findOne({ id, dispatchAttemptId: attemptId });
+    if (!doc) return null;
+    const { _id, ...row } = doc as any;
+    return { attemptId, row: row as BroadcastRecipientRecord };
+  },
+
   async getOne(campaignId: string, subscriberId: string, channel: 'Email' | 'WhatsApp' | 'SMS'): Promise<BroadcastRecipientRecord | null> {
     const collection = await this.collection();
     const id = 'bcr-' + crypto.createHash('sha256').update(safeText(campaignId, 160) + '|' + safeText(subscriberId, 160) + '|' + channel).digest('hex');
@@ -285,7 +351,7 @@ export const BroadcastRecipientRepository = {
 
   async resetForResend(
     campaignId: string,
-    options: { subscriberId?: string; channel?: 'Email' | 'WhatsApp' | 'SMS'; onlyFailed?: boolean } = {}
+    options: { subscriberId?: string; channel?: 'Email' | 'WhatsApp' | 'SMS'; channels?: Array<'Email' | 'WhatsApp' | 'SMS'>; onlyFailed?: boolean } = {}
   ) {
     const collection = await this.collection();
     const now = new Date().toISOString();
@@ -295,6 +361,7 @@ export const BroadcastRecipientRepository = {
     };
     if (options.subscriberId) filter.subscriberId = safeText(options.subscriberId, 160);
     if (options.channel) filter.channel = options.channel;
+    if (Array.isArray(options.channels)) filter.channel = { $in: Array.from(new Set(options.channels.filter((channel) => ['Email', 'WhatsApp', 'SMS'].includes(channel)))) };
     const result = await collection.updateMany(filter, {
       $set: { status: 'WaitingForProvider', updatedAt: now },
       $unset: { failureReason: '', providerMessageId: '' }

@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'crypto';
 import { BroadcastRepository, FeatureFlagsRepository, UserRepository, AuditRepository } from '../db/repositories';
 import { BroadcastAudienceGroupRepository } from '../db/repositories/BroadcastAudienceGroupRepository';
 import { BroadcastTemplateRepository } from '../db/repositories/BroadcastTemplateRepository';
@@ -544,7 +545,11 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     const retryFailedOnly = Boolean(req.body?.retryFailedOnly);
     const resendAll = Boolean(req.body?.resendAll);
-    const resendNonce = resendAll ? `:resend:${Date.now()}` : '';
+    const resendOperationId = resendAll
+      ? (String(req.body?.resendOperationId || '').trim().slice(0, 120) || randomUUID())
+      : undefined;
+    // Keep the provider idempotency key stable across continuation batches/recovery retries.
+    const resendNonce = resendOperationId ? `:resend:${resendOperationId}` : '';
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;
@@ -677,20 +682,30 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       await BroadcastRecipientRepository.prepare(campaign.id, preparedRows.slice(0, 10000));
     }
 
-    if (resendAll) {
-      await BroadcastRecipientRepository.resetForResend(campaign.id);
-    }
-
-    // Pull rows eligible for dispatch
-    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly && !resendAll, batchLimit);
-    const channelQueue = queue.filter((row) => activeChannels.includes(row.channel));
+    // Resend mode reads prior Sent/Delivered rows directly and atomically claims them;
+    // it never bulk-resets rows, so a concurrent resend cannot reset an in-flight attempt.
+    const resendQueue = await BroadcastRecipientRepository.listForDispatch(
+      campaign.id,
+      retryFailedOnly && !resendAll,
+      Math.min(1000, batchLimit + (resendAll ? 1 : 0)),
+      activeChannels,
+      resendAll,
+      resendOperationId
+    );
+    const hasMoreResendBatches = resendAll && resendQueue.length > batchLimit;
+    const channelQueue = resendAll ? resendQueue.slice(0, batchLimit) : resendQueue;
 
     let sentCount = 0;
     let failedCount = 0;
     let skippedCount = 0;
     let queuedCount = 0;
+    let processedCount = 0;
 
-    for (const row of channelQueue) {
+    for (const candidateRow of channelQueue) {
+      const claim = await BroadcastRecipientRepository.claimForDispatch(campaign.id, candidateRow.subscriberId, candidateRow.channel, { allowResend: resendAll });
+      if (!claim) continue; // Another worker/admin request already owns this recipient.
+      const row = claim.row;
+      processedCount++;
       const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
       const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
@@ -746,7 +761,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
         channel: row.channel,
         outcome: result.queued ? 'Queued' : result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed',
         providerMessageId: result.messageId,
-        failureReason: result.error
+        failureReason: result.error,
+        attemptId: claim.attemptId,
+        ...(resendOperationId ? { operationId: resendOperationId } : {})
       });
 
       if (result.queued) queuedCount++;
@@ -772,7 +789,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
 
     res.json({
       success: true,
-      processedCount: channelQueue.length,
+      processedCount,
+      resendOperationId: hasMoreResendBatches ? resendOperationId : null,
+      hasMoreResendBatches,
       sentCount,
       failedCount,
       skippedCount,
@@ -786,8 +805,10 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       campaign: updatedCampaign,
       message:
         channelQueue.length === 0
-          ? `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by reusing the same campaign.`
-          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.`
+          ? resendAll
+            ? `No eligible recipients are available for resend on the selected channels (${activeChannels.join(', ')}).`
+            : `No pending/failed recipients to dispatch. Audience matches: ${audienceDiagnostics.audienceMatched}; missing phone: ${audienceDiagnostics.missingPhone}; SMS consent not enabled: ${audienceDiagnostics.smsConsentExcluded}. Already processed recipients are not resent by normal dispatch.`
+          : `Dispatch finished: ${sentCount} sent, ${queuedCount} queued for manual/provider follow-up, ${failedCount} failed across ${activeChannels.join(', ')}.${hasMoreResendBatches ? ' More recipients remain; continue this same resend operation to process the next batch without repeating completed recipients.' : ''}`
     });
   } catch (err: any) {
     console.error('[BroadcastRoutes] Dispatch failed:', err);
@@ -828,8 +849,12 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
       if (!isResend) {
         return res.status(409).json({ success: false, message: 'Recipient already received this message. Confirm resend to send again.' });
       }
-    } else if (existingRow.status !== 'Failed' && existingRow.status !== 'WaitingForProvider') {
-      return res.status(409).json({ success: false, message: `Cannot dispatch recipient in status ${existingRow.status}.` });
+    } else if (
+      existingRow.status !== 'Failed' &&
+      existingRow.status !== 'WaitingForProvider' &&
+      !(existingRow.status === 'Queued' && channel === 'SMS' && isResend)
+    ) {
+      return res.status(409).json({ success: false, message: `Cannot dispatch recipient in status ${existingRow.status}. Only an explicit SMS resend can retry a queued SMS item.` });
     }
 
     const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : (campaign.providers || {});
@@ -861,19 +886,21 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
       return res.status(403).json({ success: false, message: `${channel} alerts are currently disabled in Global Feature Switches.` });
     }
 
-    if (isResend && (existingRow.status === 'Sent' || existingRow.status === 'Delivered')) {
-      await BroadcastRecipientRepository.resetForResend(campaign.id, { subscriberId, channel });
+    const claim = await BroadcastRecipientRepository.claimForDispatch(campaign.id, subscriberId, channel, { allowResend: isResend });
+    if (!claim) {
+      return res.status(409).json({ success: false, message: 'This recipient is already being dispatched or its status changed. Refresh the recipient history before trying again.' });
     }
+    const claimedRow = claim.row;
 
     const fallbackPerson =
       allUsers.find((u: any) => String(u?.id || '') === subscriberId) ||
       allSubscribers.find((s: any) => String(s?.id || '') === subscriberId) ||
       null;
-    const person = await BroadcastRecipientRepository.resolveRecipientPerson(existingRow, fallbackPerson);
+    const person = await BroadcastRecipientRepository.resolveRecipientPerson(claimedRow, fallbackPerson);
     const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
     const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, channel, subscriberId);
 
-    const displayName = String(person?.name || existingRow.recipientName || 'Candidate').trim();
+    const displayName = String(person?.name || claimedRow.recipientName || 'Candidate').trim();
     const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
       .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
     const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
@@ -892,9 +919,7 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
     } else if (channel === 'WhatsApp' && !consentOverrideAllowed && !hasWhatsAppBroadcastConsent(person)) {
       result = { ok: false, provider: 'consent', error: 'WhatsApp skipped: recipient has not opted in to WhatsApp alerts.' };
     } else {
-      const idempotencyKey = isResend
-        ? `broadcast:${campaign.id}:${subscriberId}:${chLower}:resend:${Date.now()}`
-        : `broadcast:${campaign.id}:${subscriberId}:${chLower}:retry:${Date.now()}`;
+      const idempotencyKey = `broadcast:${campaign.id}:${subscriberId}:${chLower}:${isResend ? 'resend' : 'retry'}:${claim.attemptId}`;
       result = await deliverChannelMessageWithDetails(
         person,
         chLower,
@@ -916,7 +941,8 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
       channel,
       outcome,
       providerMessageId: result.messageId,
-      failureReason: result.error
+      failureReason: result.error,
+      attemptId: claim.attemptId
     });
 
     const [updatedRow, summary] = await Promise.all([

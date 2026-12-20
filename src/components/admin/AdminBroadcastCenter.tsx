@@ -90,7 +90,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Dispatching' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [manualWhatsAppSessionRows, setManualWhatsAppSessionRows] = useState<any[]>([]);
   const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
@@ -105,6 +105,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [recipientHistoryNotice, setRecipientHistoryNotice] = useState('');
   const [recipientRetryBusy, setRecipientRetryBusy] = useState(false);
   const [recipientPrepareBusy, setRecipientPrepareBusy] = useState(false);
+  const [resendDialogOpen, setResendDialogOpen] = useState(false);
+  const [resendScope, setResendScope] = useState<'all' | 'selected'>('all');
+  const [resendSelectedChannels, setResendSelectedChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>([]);
+  const [activeResendOperationId, setActiveResendOperationId] = useState<string | null>(null);
+  const [activeResendChannels, setActiveResendChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>([]);
   const [whatsappOpenMode, setWhatsappOpenMode] = useState<'manual' | 'auto'>('manual');
   const [dispatchBusyId, setDispatchBusyId] = useState<string | null>(null);
   const [channelReadiness, setChannelReadiness] = useState<{
@@ -1394,7 +1399,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const runLiveDispatch = async (
     campId: string,
-    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; resendAll?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
+    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; resendAll?: boolean; resendOperationId?: string; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
   ) => {
     setDispatchBusyId(campId);
     setRecipientHistoryError('');
@@ -1439,6 +1444,32 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       throw err;
     } finally {
       setDispatchBusyId(null);
+    }
+  };
+
+  const handleConfirmBulkResend = async (campaignId: string, campaignChannels: Array<'Email' | 'WhatsApp' | 'SMS'>) => {
+    const channels = resendScope === 'all' ? campaignChannels : resendSelectedChannels.filter((channel) => campaignChannels.includes(channel));
+    if (!channels.length) {
+      setRecipientHistoryError('Select at least one campaign channel to resend.');
+      return;
+    }
+    const channelLabel = channels.join(', ');
+    const confirmed = window.confirm(
+      `You are about to resend this campaign to eligible recipients on: ${channelLabel}. Recipients may receive duplicate messages. Continue?`
+    );
+    if (!confirmed) return;
+    setRecipientRetryBusy(true);
+    try {
+      const result = await runLiveDispatch(campaignId, {
+        resendAll: true,
+        selectedChannels: channels,
+        providers: composeProviders
+      });
+      setActiveResendOperationId(result?.hasMoreResendBatches ? String(result.resendOperationId || '') || null : null);
+      setActiveResendChannels(result?.hasMoreResendBatches ? channels : []);
+      setResendDialogOpen(false);
+    } finally {
+      setRecipientRetryBusy(false);
     }
   };
 
@@ -3821,6 +3852,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
       {activeTab === 'recipients' && (() => {
         const selectedCamp = campaignList.find(c => c.id === recipientCampaignId);
+        const campaignChannels: Array<'Email' | 'WhatsApp' | 'SMS'> = !selectedCamp ? [] : selectedCamp.channel === 'Multi-Channel'
+          ? (Array.isArray(selectedCamp.selectedChannels) && selectedCamp.selectedChannels.length ? selectedCamp.selectedChannels : ['Email', 'WhatsApp', 'SMS'])
+          : (['Email', 'WhatsApp', 'SMS'].includes(String(selectedCamp.channel)) ? [selectedCamp.channel as 'Email' | 'WhatsApp' | 'SMS'] : []);
         const pageChannels = Array.from(new Set(recipientHistory.map((item: any) => String(item.channel || '')).filter(Boolean)));
         const hasWhatsAppQueue =
           manualWhatsAppQueuedRows.length > 0 ||
@@ -3841,6 +3875,47 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
         return (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            {resendDialogOpen && selectedCamp && (
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+                <div>
+                  <h4 className="text-sm font-bold text-sky-100">Bulk Resend Scope</h4>
+                  <p className="text-xs text-slate-300 mt-1">Choose whether to resend every channel in this campaign or only the channels you select. Other channel histories will remain unchanged.</p>
+                </div>
+                <label className="flex items-start gap-2 text-xs text-slate-200">
+                  <input type="radio" name="bulk-resend-scope" checked={resendScope === 'all'} onChange={() => setResendScope('all')} className="mt-0.5" />
+                  <span><strong>All campaign channels</strong><span className="block text-slate-400">{campaignChannels.join(', ') || 'No channels available'}</span></span>
+                </label>
+                <label className="flex items-start gap-2 text-xs text-slate-200">
+                  <input type="radio" name="bulk-resend-scope" checked={resendScope === 'selected'} onChange={() => setResendScope('selected')} className="mt-0.5" />
+                  <span><strong>Only selected channels</strong><span className="block text-slate-400">For example, resend SMS only and leave Email/WhatsApp untouched.</span></span>
+                </label>
+                {resendScope === 'selected' && (
+                  <div className="flex flex-wrap gap-3 pl-6">
+                    {campaignChannels.map((channel) => (
+                      <label key={channel} className="inline-flex items-center gap-2 text-xs text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={resendSelectedChannels.includes(channel)}
+                          onChange={() => setResendSelectedChannels((current) => current.includes(channel) ? current.filter((item) => item !== channel) : [...current, channel])}
+                        />
+                        {channel}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button type="button" disabled={recipientRetryBusy} onClick={() => setResendDialogOpen(false)} className="px-3 py-2 rounded-lg border border-slate-700 text-slate-300 text-xs">Cancel</button>
+                  <button
+                    type="button"
+                    disabled={recipientRetryBusy || campaignChannels.length === 0 || (resendScope === 'selected' && resendSelectedChannels.length === 0)}
+                    onClick={() => void handleConfirmBulkResend(selectedCamp.id, campaignChannels)}
+                    className="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold disabled:opacity-40"
+                  >
+                    {recipientRetryBusy ? 'Resending…' : 'Confirm Bulk Resend'}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Sent vs Failed Delivery Report</h3>
@@ -3852,6 +3927,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   value={recipientCampaignId}
                   onChange={e => {
                     setRecipientCampaignId(e.target.value);
+                    setActiveResendOperationId(null);
+                    setActiveResendChannels([]);
                     setRecipientPage(1);
                     setRecipientChannelFilter('ALL');
                     setRecipientSearch('');
@@ -3876,6 +3953,44 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                         <span>Campaign Details</span>
                       </button>
                     )}
+                    {activeResendOperationId && selectedCamp && (
+                      <button
+                        type="button"
+                        disabled={recipientRetryBusy || dispatchBusyId === recipientCampaignId}
+                        onClick={async () => {
+                          setRecipientRetryBusy(true);
+                          try {
+                            const result = await runLiveDispatch(recipientCampaignId, {
+                              resendAll: true,
+                              resendOperationId: activeResendOperationId,
+                              selectedChannels: activeResendChannels,
+                              providers: composeProviders
+                            });
+                            setActiveResendOperationId(result?.hasMoreResendBatches ? String(result.resendOperationId || '') || null : null);
+                            if (!result?.hasMoreResendBatches) setActiveResendChannels([]);
+                          } finally {
+                            setRecipientRetryBusy(false);
+                          }
+                        }}
+                        className="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                      >
+                        {recipientRetryBusy ? 'Continuing…' : 'Continue Bulk Resend'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={recipientPrepareBusy || !selectedCamp || campaignChannels.length === 0}
+                      onClick={() => {
+                        setResendScope('all');
+                        setResendSelectedChannels(campaignChannels);
+                        setResendDialogOpen(true);
+                        setRecipientHistoryError('');
+                        setRecipientHistoryNotice('');
+                      }}
+                      className="px-3 py-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 border border-sky-500/30 text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      Bulk Resend
+                    </button>
                     <button
                       type="button"
                       disabled={recipientPrepareBusy}
@@ -4005,7 +4120,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div className="space-y-3">
                   {recipientSummary?.counts && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
-                      {(['Sent', 'Delivered', 'WaitingForProvider', 'Queued', 'Failed'] as const).map((status, idx) => (
+                      {(['Sent', 'Delivered', 'Dispatching', 'WaitingForProvider', 'Queued', 'Failed'] as const).map((status, idx) => (
                         <React.Fragment key={status}>
                           {idx > 0 && <span aria-hidden="true">·</span>}
                           <span>
@@ -4051,7 +4166,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[11px]">
-                      {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
+                      {(['ALL', 'Sent', 'Failed', 'Dispatching', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
                         <button
                           key={st}
                           type="button"
@@ -4065,7 +4180,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               : 'text-slate-400 hover:text-white'
                           }`}
                         >
-                          {st === 'WaitingForProvider' ? 'Pending' : st}
+                          {st === 'WaitingForProvider' ? 'Pending' : st === 'Dispatching' ? 'In Progress' : st}
                         </button>
                       ))}
                     </div>
@@ -4151,7 +4266,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               <td className="p-2.5 text-slate-500 whitespace-nowrap tabular-nums">{item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '—'}</td>
                               <td className="p-2.5 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center justify-end gap-1.5">
-                                  {item.status === 'Failed' && selectedCamp && (
+                                  {(item.status === 'Failed' || (item.status === 'Queued' && item.channel === 'SMS')) && selectedCamp && (
                                     <button
                                       type="button"
                                       disabled={recipientActionBusyId === item.id}
@@ -4160,9 +4275,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                         setRecipientHistoryError('');
                                         setRecipientHistoryNotice('');
                                         try {
+                                          const queuedSmsRetry = item.status === 'Queued' && item.channel === 'SMS';
+                                          if (queuedSmsRetry && !window.confirm('This SMS is still marked Queued. Retrying may create a duplicate if the Android SIM gateway completes the original message later. Continue?')) return;
                                           const res = await api.broadcasts.dispatchSingleRecipient(selectedCamp.id, String(item.subscriberId), {
                                             channel: item.channel,
-                                            resend: false,
+                                            resend: queuedSmsRetry,
                                             providers: composeProviders
                                           });
                                           if (res?.recipient) {
@@ -4183,7 +4300,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                                       }}
                                       className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
                                     >
-                                      {recipientActionBusyId === item.id ? 'Sending…' : 'Retry'}
+                                      {recipientActionBusyId === item.id ? 'Sending…' : item.status === 'Queued' ? 'Retry queued SMS' : 'Retry'}
                                     </button>
                                   )}
                                   {(item.status === 'Sent' || item.status === 'Delivered') && selectedCamp && (

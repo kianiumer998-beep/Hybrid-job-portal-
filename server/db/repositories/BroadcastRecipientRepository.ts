@@ -304,7 +304,6 @@ export const BroadcastRecipientRepository = {
     const allowed = options.allowResend
       ? ['Sent', 'Delivered', 'Failed', 'WaitingForProvider']
       : ['Failed', 'WaitingForProvider'];
-    const leaseExpired = new Date(now.getTime() - Math.max(30000, Math.min(10 * 60 * 1000, Number(options.leaseMs) || 120000))).toISOString();
     const result = await collection.updateOne(
       {
         id,
@@ -321,7 +320,7 @@ export const BroadcastRecipientRepository = {
         $set: {
           status: 'Dispatching',
           dispatchAttemptId: attemptId,
-          dispatchLeaseUntil: new Date(now.getTime() + Math.max(30000, Math.min(10 * 60 * 1000, Number(options.leaseMs) || 120000))).toISOString(),
+          dispatchLeaseUntil: new Date(now.getTime() + Math.max(30000, Math.min(10 * 60 * 1000, Number(options.leaseMs) || 600000))).toISOString(),
           updatedAt: nowIso
         },
         $unset: { failureReason: '', providerMessageId: '' }

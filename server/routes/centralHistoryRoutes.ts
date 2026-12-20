@@ -34,8 +34,8 @@ function dateOf(row: any): string {
 }
 function safeFailure(value: unknown): string {
   return safeText(value, 300)
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email masked]')
-    .replace(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g, '[phone masked]');
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email masked]')
+    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, '[phone masked]');
 }
 function normalizeStatus(value: unknown): string {
   const raw = safeText(value, 60).replace(/[\s-]+/g, '_').toLowerCase();
@@ -49,6 +49,15 @@ function normalizeStatus(value: unknown): string {
   };
   return aliases[raw] || (raw ? raw.replace(/\b\w/g, c => c.toUpperCase()).replace(/_/g, ' ') : 'Unknown');
 }
+function normalizePaymentStatus(value: unknown): string {
+  const raw = safeText(value, 60).replace(/[\s-]+/g, '_').toLowerCase();
+  const aliases: Record<string, string> = {
+    success: 'Success', approved: 'Success', pending: 'Pending', failed: 'Failed', rejected: 'Failed',
+    verifying: 'Verifying', verification_uncertain: 'VerificationUncertain', cancelled: 'Cancelled', canceled: 'Cancelled'
+  };
+  return aliases[raw] || (raw ? raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Unknown');
+}
+
 function row(input: Partial<HistoryRow>): HistoryRow {
   return {
     id: safeText(input.id, 240) || 'unknown',
@@ -57,7 +66,7 @@ function row(input: Partial<HistoryRow>): HistoryRow {
     title: safeText(input.title, 200) || 'Activity record',
     channel: safeText(input.channel, 60) || '—',
     provider: safeText(input.provider, 80) || '—',
-    status: normalizeStatus(input.status),
+    status: input.source === 'Payment Transaction' ? normalizePaymentStatus(input.status) : normalizeStatus(input.status),
     ...(input.userId ? { userId: safeText(input.userId, 120) } : {}),
     ...(input.recipient ? { recipient: maskRecipient(input.recipient) } : {}),
     createdAt: safeText(input.createdAt, 80),
@@ -101,7 +110,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       ['Scheduler', 'unified_notification_schedules', { _id: 1, id: 1, title: 1, category: 1, channels: 1, status: 1, enabled: 1, eventKey: 1, scheduledAt: 1, nextRunAt: 1, timezone: 1, frequency: 1, runCount: 1, retryCount: 1, lastRunAt: 1, updatedAt: 1, createdAt: 1, lastResult: 1, parentScheduleId: 1 }],
       ['Scheduler Delivery', 'unified_notification_deliveries', { _id: 1, id: 1, scheduleId: 1, eventId: 1, userId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, updatedAt: 1, error: 1, deliveredAt: 1, scheduledAt: 1, purpose: 1 }],
       ['In-App Notification', 'notifications', { _id: 1, id: 1, userId: 1, title: 1, type: 1, channel: 1, recipient: 1, createdAt: 1, eventId: 1, message: 1, body: 1, readAt: 1 }],
-      ['Payment Transaction', 'transactions', { _id: 1, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1, gateway: 1, gatewayTransactionId: 1, paymentReference: 1, failureReason: 1 }],
+      ['Payment Transaction', 'transactions', { _id: 1, id: 1, transactionId: 1, userId: 1, userName: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, senderName: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1, gateway: 1, gatewayTransactionId: 1, paymentReference: 1, failureReason: 1, hasProofScreenshot: 1, paymentResubmissionAllowed: 1, rejectionReason: 1, verifiedAt: 1, walletMutationState: 1 }],
       ['Admin Audit', 'audit_logs', { _id: 1, id: 1, user: 1, role: 1, action: 1, target: 1, status: 1, timestamp: 1, details: 1, ip: 1, ipAddress: 1 }, 'timestamp']
     ] as Array<[string, string, Record<string, number>, string?]>;
     const fromRaw = safeText(req.query.from, 40);
@@ -131,7 +140,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     add( byName.get('unified_notification_schedules')!.rows.filter(x => !x.parentScheduleId), x => row({ id: x.id || x._id, source: 'Scheduler', type: x.eventKey ? 'Event-triggered schedule' : 'Scheduled notification', title: x.title || x.category || 'Notification schedule', channel: Array.isArray(x.channels) ? x.channels.join(', ') : '', status: x.status, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.id || x._id, attempts: x.retryCount, details: { scheduleId: x.id || x._id, category: x.category, enabled: x.enabled, eventKey: x.eventKey, scheduledAt: x.scheduledAt, nextRunAt: x.nextRunAt, timezone: x.timezone, frequency: x.frequency, runCount: x.runCount, retryCount: x.retryCount, lastRunAt: x.lastRunAt, lastResult: x.lastResult } }));
     add( byName.get('unified_notification_deliveries')!.rows, x => row({ id: x.id || [x.scheduleId, x.eventId, x.userId, x.channel].join(':'), source: 'Scheduler Delivery', type: 'Scheduled notification', title: 'Scheduled notification delivery', channel: x.channel, provider: x.provider, status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.scheduleId || x.eventId, attempts: x.attempts, failureReason: x.error, details: { scheduleId: x.scheduleId, eventId: x.eventId, purpose: x.purpose, deliveredAt: x.deliveredAt, scheduledAt: x.scheduledAt } }));
     add( byName.get('notifications')!.rows, x => row({ id: x.id || x._id, source: 'In-App Notification', type: x.type || 'Notification', title: x.title, channel: x.channel || 'in-app', status: 'Created', userId: x.userId, recipient: x.recipient, createdAt: dateOf(x), relatedId: x.eventId, details: { eventId: x.eventId, readAt: x.readAt } }));
-    add( byName.get('transactions')!.rows, x => row({ id: x.id || x.transactionId || x._id, source: 'Payment Transaction', type: x.type || 'Payment', title: x.itemName || x.packageName || x.description || 'Payment transaction', channel: x.paymentMethod || '—', status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.transactionId || x.id, amount: x.amount, currency: x.currency, failureReason: x.failureReason, details: { transactionId: x.transactionId, subscriptionId: x.subscriptionId, packageName: x.packageName, gateway: x.gateway, gatewayTransactionId: x.gatewayTransactionId, paymentReference: x.paymentReference } }));
+    add( byName.get('transactions')!.rows, x => row({ id: x.id || x.transactionId || x._id, source: 'Payment Transaction', type: x.type || 'Payment', title: x.itemName || x.packageName || x.description || 'Payment transaction', channel: x.paymentMethod || '—', status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.transactionId || x.id, amount: x.amount, currency: x.currency, failureReason: x.failureReason, details: { transactionId: x.transactionId, transactionType: x.type, userName: x.userName, paymentMethod: x.paymentMethod, senderName: x.senderName, hasProofScreenshot: x.hasProofScreenshot === true, paymentResubmissionAllowed: x.paymentResubmissionAllowed === true, rejectionReason: x.rejectionReason, verifiedAt: x.verifiedAt, walletMutationState: x.walletMutationState, subscriptionId: x.subscriptionId, packageName: x.packageName, gateway: x.gateway, gatewayTransactionId: x.gatewayTransactionId, paymentReference: x.paymentReference } }));
     add( byName.get('audit_logs')!.rows, x => row({ id: x.id || x._id, source: 'Admin Audit', type: x.role || 'Admin action', title: x.action || 'Administrative activity', channel: 'Admin', provider: 'Admin Audit Log', status: x.status, userId: x.user, createdAt: dateOf(x), relatedId: x.target, failureReason: x.details?.description && String(x.status).toLowerCase() !== 'success' ? x.details.description : undefined, details: { actor: x.user, role: x.role, target: x.target, description: x.details?.description, category: x.details?.category, severity: x.details?.severity, source: x.details?.source } }));
 
     rows.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '') || b.id.localeCompare(a.id));

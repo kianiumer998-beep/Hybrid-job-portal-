@@ -375,6 +375,8 @@ androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('s
   if(isResend&&req.body?.confirmPossibleDuplicate!==true)return res.status(409).json({success:false,confirmationRequired:true,message:'This SMS was already sent. Confirm possible duplicate delivery before resending.'});
   const phone=normalizeSmsE164(item.to);
   if(!phone)return res.status(400).json({success:false,message:'The saved recipient number is invalid; recreate this SMS.'});
+  const allowlist=await getSmsCountryAllowlist();
+  if(!isSmsCountryAllowed(phone,allowlist.allowedCallingCodes))return res.status(403).json({success:false,message:'This recipient country is not enabled in the SMS country allowlist.'});
   if(await isSmsNumberOptedOut(phone))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot be retried.'});
   const rate=await reserveSmsRateSlot();
   if(rate.ok===false)return res.status(429).json({success:false,message:rate.reason});

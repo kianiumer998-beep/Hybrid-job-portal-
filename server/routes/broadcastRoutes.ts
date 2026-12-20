@@ -543,6 +543,8 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
     const retryFailedOnly = Boolean(req.body?.retryFailedOnly);
+    const resendAll = Boolean(req.body?.resendAll);
+    const resendNonce = resendAll ? `:resend:${Date.now()}` : '';
     const requestedChannels: ChannelName[] | null = Array.isArray(req.body?.selectedChannels)
       ? req.body.selectedChannels.filter((c: any): c is ChannelName => ['Email', 'WhatsApp', 'SMS'].includes(c))
       : null;
@@ -675,8 +677,12 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       await BroadcastRecipientRepository.prepare(campaign.id, preparedRows.slice(0, 10000));
     }
 
+    if (resendAll) {
+      await BroadcastRecipientRepository.resetForResend(campaign.id);
+    }
+
     // Pull rows eligible for dispatch
-    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly, batchLimit);
+    const queue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly && !resendAll, batchLimit);
     const channelQueue = queue.filter((row) => activeChannels.includes(row.channel));
 
     let sentCount = 0;
@@ -723,7 +729,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
           chLower,
           personalizedSubject,
           renderedMessage.text,
-          `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}`,
+          `broadcast:${campaign.id}:${row.subscriberId}:${row.channel.toLowerCase()}${resendNonce}`,
           {
             ...(row.channel === 'SMS'
               ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: row.subscriberId, broadcastChannel: 'SMS' as const }
@@ -799,6 +805,149 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/whatsapp-assisted-co
     return res.json({ success: true, ...result });
   } catch (error: any) {
     return res.status(400).json({ success: false, message: error?.message || 'Could not confirm manual WhatsApp Send.' });
+  }
+});
+
+// Retry a single failed recipient OR explicitly resend to a single sent/delivered recipient.
+broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAdminPermission('settings.manage'), async (req: any, res) => {
+  if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable' });
+  try {
+    const campaign = await BroadcastRepository.getById(String(req.params.campaignId || ''));
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+    const subscriberId = String(req.params.subscriberId || '').trim();
+    const channel = String(req.body?.channel || '').trim() as ChannelName;
+    const isResend = Boolean(req.body?.resend);
+    if (!subscriberId || !['Email', 'WhatsApp', 'SMS'].includes(channel)) {
+      return res.status(400).json({ success: false, message: 'Valid subscriberId and channel (Email, WhatsApp, SMS) are required.' });
+    }
+    const existingRow = await BroadcastRecipientRepository.getOne(campaign.id, subscriberId, channel);
+    if (!existingRow) {
+      return res.status(404).json({ success: false, message: 'Recipient record not found.' });
+    }
+    if (existingRow.status === 'Sent' || existingRow.status === 'Delivered') {
+      if (!isResend) {
+        return res.status(409).json({ success: false, message: 'Recipient already received this message. Confirm resend to send again.' });
+      }
+    } else if (existingRow.status !== 'Failed' && existingRow.status !== 'WaitingForProvider') {
+      return res.status(409).json({ success: false, message: `Cannot dispatch recipient in status ${existingRow.status}.` });
+    }
+
+    const requestedProviders = req.body?.providers && typeof req.body.providers === 'object' ? req.body.providers : (campaign.providers || {});
+    const allowedProviders: Record<'email' | 'whatsapp' | 'sms', string[]> = {
+      email: ['smtp', 'resend', 'sendgrid'],
+      whatsapp: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
+      sms: ['disabled', 'android-sim', 'twilio']
+    };
+    const chLower = channel.toLowerCase() as 'email' | 'whatsapp' | 'sms';
+    const providerOverrides: Partial<Record<'email' | 'whatsapp' | 'sms', string>> = {};
+    if (requestedProviders[chLower] !== undefined && !['configured', 'system'].includes(String(requestedProviders[chLower]))) {
+      const provider = String(requestedProviders[chLower]);
+      if (!allowedProviders[chLower].includes(provider)) {
+        return res.status(400).json({ success: false, message: `Unsupported ${channel} provider selection.` });
+      }
+      providerOverrides[chLower] = provider;
+    }
+
+    const [flags, allUsers, allSubscribers] = await Promise.all([
+      FeatureFlagsRepository.getFlags(),
+      UserRepository.getAllAsync(),
+      SubscriberRepository.getAllSubscribers()
+    ]);
+    const channelEnabled =
+      channel === 'Email' ? flags.enableEmailAlerts === true
+      : channel === 'WhatsApp' ? flags.enableWhatsAppAlerts === true
+      : flags.enableSmsAlerts === true;
+    if (!channelEnabled) {
+      return res.status(403).json({ success: false, message: `${channel} alerts are currently disabled in Global Feature Switches.` });
+    }
+
+    if (isResend && (existingRow.status === 'Sent' || existingRow.status === 'Delivered')) {
+      await BroadcastRecipientRepository.resetForResend(campaign.id, { subscriberId, channel });
+    }
+
+    const fallbackPerson =
+      allUsers.find((u: any) => String(u?.id || '') === subscriberId) ||
+      allSubscribers.find((s: any) => String(s?.id || '') === subscriberId) ||
+      null;
+    const person = await BroadcastRecipientRepository.resolveRecipientPerson(existingRow, fallbackPerson);
+    const audienceFilters = parseBroadcastAudienceFilters(campaign.categoryFilter);
+    const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, channel, subscriberId);
+
+    const displayName = String(person?.name || existingRow.recipientName || 'Candidate').trim();
+    const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
+      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+    const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+    const personalizedBody = String(campaign.messageBody || '')
+      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
+      .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
+    const renderedMessage = renderBroadcastMessage(chLower, personalizedBody, displayName, websiteUrl);
+
+    let result: any;
+    if (!person) {
+      result = { ok: false, provider: 'directory', error: 'Matching user/subscriber contact record no longer exists or lacks contact info.' };
+    } else if (channel === 'SMS' && !consentOverrideAllowed && !hasSmsBroadcastConsent(person)) {
+      result = { ok: false, provider: 'consent', error: 'SMS skipped: recipient has not opted in to SMS alerts.' };
+    } else if (channel === 'Email' && !consentOverrideAllowed && !hasEmailBroadcastConsent(person)) {
+      result = { ok: false, provider: 'consent', error: 'Email skipped: recipient has not opted in to Email alerts.' };
+    } else if (channel === 'WhatsApp' && !consentOverrideAllowed && !hasWhatsAppBroadcastConsent(person)) {
+      result = { ok: false, provider: 'consent', error: 'WhatsApp skipped: recipient has not opted in to WhatsApp alerts.' };
+    } else {
+      const idempotencyKey = isResend
+        ? `broadcast:${campaign.id}:${subscriberId}:${chLower}:resend:${Date.now()}`
+        : `broadcast:${campaign.id}:${subscriberId}:${chLower}:retry:${Date.now()}`;
+      result = await deliverChannelMessageWithDetails(
+        person,
+        chLower,
+        personalizedSubject,
+        renderedMessage.text,
+        idempotencyKey,
+        {
+          ...(channel === 'SMS' ? { broadcastCampaignId: campaign.id, broadcastSubscriberId: subscriberId, broadcastChannel: 'SMS' as const } : {}),
+          ...(renderedMessage.html ? { emailHtml: renderedMessage.html } : {}),
+          ...(providerOverrides[chLower] ? { providerOverride: providerOverrides[chLower] } : {})
+        }
+      );
+    }
+
+    const outcome = result.queued ? 'Queued' : result.ok ? 'Sent' : result.provider === 'consent' ? 'Skipped' : 'Failed';
+    await BroadcastRecipientRepository.recordProviderOutcome({
+      campaignId: campaign.id,
+      subscriberId,
+      channel,
+      outcome,
+      providerMessageId: result.messageId,
+      failureReason: result.error
+    });
+
+    const [updatedRow, summary] = await Promise.all([
+      BroadcastRecipientRepository.getOne(campaign.id, subscriberId, channel),
+      BroadcastRecipientRepository.summary(campaign.id)
+    ]);
+    const totalSent = Number(summary.counts.Sent || 0) + Number(summary.counts.Delivered || 0);
+    const totalFailed = Number(summary.counts.Failed || 0);
+    const updatedCampaign = await BroadcastRepository.markCampaignDeliveryResult(campaign.id, {
+      status: totalSent > 0 ? 'Sent' : totalFailed > 0 ? 'Failed' : campaign.status,
+      sentAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      recipientsCount: summary.total,
+      sentCount: totalSent,
+      failedCount: totalFailed
+    });
+
+    return res.json({
+      success: result.ok || result.queued,
+      outcome,
+      recipient: updatedRow,
+      summary,
+      campaign: updatedCampaign,
+      message: result.queued
+        ? `${channel} ${isResend ? 'resend' : 'retry'} queued for delivery.`
+        : result.ok
+        ? `${channel} ${isResend ? 'resend' : 'retry'} accepted by gateway.`
+        : result.error || `${channel} ${isResend ? 'resend' : 'retry'} failed.`
+    });
+  } catch (err: any) {
+    console.error('[BroadcastRoutes] Single recipient dispatch failed:', err);
+    return res.status(500).json({ success: false, message: err?.message || 'Single recipient dispatch failed.' });
   }
 });
 

@@ -5,6 +5,7 @@ import {
   Bell,
   CheckCircle2,
   Clock,
+  Eye,
   Layers,
   Lock,
   Mail,
@@ -14,12 +15,14 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   Send,
   ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react';
 import { api, safeFetchJson, getResolvedApiBase } from '../../services/api';
 import { AdminFeatureFlags, Job, Subscriber, UserAccount } from '../../types/job';
@@ -165,6 +168,14 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [simManualPhone, setSimManualPhone] = useState('');
   const [simManualMessage, setSimManualMessage] = useState('');
   const [simQueueNotice, setSimQueueNotice] = useState('');
+  const [gatewaySection, setGatewaySection] = useState<'config' | 'sim' | 'logs'>('config');
+  const [showAllGatewayKeys, setShowAllGatewayKeys] = useState(false);
+  const [showSimApkDetails, setShowSimApkDetails] = useState(false);
+  const [simQueueStatusFilter, setSimQueueStatusFilter] = useState('ALL');
+  const [simQueueSearch, setSimQueueSearch] = useState('');
+  const [simQueuePage, setSimQueuePage] = useState(1);
+  const [simQueuePageSize, setSimQueuePageSize] = useState(10);
+  const [detailSimQueueItem, setDetailSimQueueItem] = useState<any | null>(null);
   const simGatewayRequest = async (path: string, method = 'GET', body?: any) => {
     const token = localStorage.getItem('hybrid_auth_token') || '';
     return safeFetchJson<any>(getResolvedApiBase() + '/android-sim-gateway' + path, {
@@ -174,7 +185,7 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   };
   const refreshSimGateway = async () => {
     setSimGatewayBusy(true); setSimGatewayError('');
-    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); setSimGatewayPaused(result.paused === true); const q = await simGatewayRequest('/queue?limit=30'); if (q?.success) setSimQueueItems(Array.isArray(q.items) ? q.items : []); }
+    try { const result = await simGatewayRequest('/status'); if (!result?.success) throw new Error(result?.message || 'Gateway status unavailable.'); setSimGatewayStatus(result); setSimGatewayPaused(result.paused === true); const q = await simGatewayRequest('/queue?limit=100'); if (q?.success) setSimQueueItems(Array.isArray(q.items) ? q.items : []); }
     catch (error: any) { setSimGatewayError(error?.message || 'Gateway request failed.'); }
     finally { setSimGatewayBusy(false); }
   };
@@ -191,9 +202,24 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
     catch (error: any) { setSimGatewayError(error?.message || 'Gateway control update failed.'); }
     finally { setSimGatewayBusy(false); }
   };
-  const updateSimQueueItem = async (id: string, action: 'retry' | 'cancel') => {
+  const updateSimQueueItem = async (id: string, action: 'retry' | 'resend' | 'cancel') => {
+    if (action === 'resend' && !window.confirm('This SMS was already sent. Resending may deliver a duplicate message. Continue?')) return;
     setSimGatewayBusy(true); setSimGatewayError(''); setSimQueueNotice('');
-    try { const result = await simGatewayRequest('/queue/' + encodeURIComponent(id) + '/' + action, 'POST', {}); if (!result?.success) throw new Error(result?.message || 'Queue action failed.'); setSimQueueNotice(result.message || 'Queue updated.'); await refreshSimGateway(); }
+    try {
+      const endpoint = action === 'cancel'
+        ? '/queue/' + encodeURIComponent(id) + '/cancel'
+        : '/queue/' + encodeURIComponent(id) + '/retry-manual';
+      const payload = action === 'resend'
+        ? { confirmPossibleDuplicate: true }
+        : action === 'retry'
+        ? { confirmPossibleDuplicate: false }
+        : {};
+      const result = await simGatewayRequest(endpoint, 'POST', payload);
+      if (!result?.success) throw new Error(result?.message || 'Queue action failed.');
+      setSimQueueNotice(result.message || 'Queue updated.');
+      setDetailSimQueueItem(null);
+      await refreshSimGateway();
+    }
     catch (error: any) { setSimGatewayError(error?.message || 'Queue action failed.'); }
     finally { setSimGatewayBusy(false); }
   };
@@ -606,6 +632,17 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpSenderEmail, setSmtpSenderEmail] = useState('');
   const [whatsappProvider, setWhatsappProvider] = useState<WhatsAppProviderType>('meta-cloud');
+  const [qrGatewayStatus, setQrGatewayStatus] = useState<{
+    status: 'disconnected' | 'connecting' | 'qr_pending' | 'connected' | 'error';
+    qrDataUrl?: string | null;
+    connectedNumber?: string | null;
+    lastError?: string | null;
+    qrUpdatedAt?: string | null;
+    lastConnectedAt?: string | null;
+  }>({ status: 'disconnected', qrDataUrl: null, connectedNumber: null, lastError: null, qrUpdatedAt: null, lastConnectedAt: null });
+  const [qrGatewayBusy, setQrGatewayBusy] = useState(false);
+  const [qrGatewayNotice, setQrGatewayNotice] = useState('');
+  const [qrGatewayError, setQrGatewayError] = useState('');
   const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
   const [smsFromNumber, setSmsFromNumber] = useState('');
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState('');
@@ -674,6 +711,79 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
       loadProviderConfig();
     }
   }, [canManageSettings]);
+
+  const refreshQrGatewayStatus = async (silent = false) => {
+    if (!canManageSettings) return;
+    if (!silent) setQrGatewayError('');
+    try {
+      const data = await api.communicationProviders.getWhatsAppQrStatus();
+      if (data?.success) {
+        setQrGatewayStatus({
+          status: data.status || 'disconnected',
+          qrDataUrl: data.qrDataUrl || null,
+          connectedNumber: data.connectedNumber || null,
+          lastError: data.lastError || null,
+          qrUpdatedAt: data.qrUpdatedAt || null,
+          lastConnectedAt: data.lastConnectedAt || null
+        });
+      } else if (!silent && data?.message) {
+        setQrGatewayError(data.message);
+      }
+    } catch (error: any) {
+      if (!silent) setQrGatewayError(error?.message || 'Unable to check WhatsApp QR gateway status.');
+    }
+  };
+
+  const runQrGatewayAction = async (action: 'start' | 'disconnect', clearSession = false) => {
+    if (!canManageSettings) return;
+    setQrGatewayBusy(true);
+    setQrGatewayNotice('');
+    setQrGatewayError('');
+    try {
+      const data = action === 'start'
+        ? await api.communicationProviders.startWhatsAppQr()
+        : await api.communicationProviders.disconnectWhatsAppQr(clearSession);
+      if (!data?.success) {
+        throw new Error(data?.message || 'WhatsApp QR gateway action failed.');
+      }
+      setQrGatewayStatus({
+        status: data.status || (action === 'start' ? 'connecting' : 'disconnected'),
+        qrDataUrl: data.qrDataUrl || null,
+        connectedNumber: data.connectedNumber || null,
+        lastError: data.lastError || null,
+        qrUpdatedAt: data.qrUpdatedAt || null,
+        lastConnectedAt: data.lastConnectedAt || null
+      });
+      setQrGatewayNotice(
+        action === 'start'
+          ? (data.qrDataUrl
+              ? 'QR code ready. Scan it with WhatsApp → Linked devices → Link a device.'
+              : data.status === 'connected'
+              ? 'WhatsApp QR gateway is already connected.'
+              : 'Gateway starting. QR code will appear here in a few seconds.')
+          : clearSession
+          ? 'WhatsApp session logged out and saved pairing credentials cleared.'
+          : 'WhatsApp QR gateway disconnected.'
+      );
+      if (action === 'start') {
+        window.setTimeout(() => { void refreshQrGatewayStatus(true); }, 1800);
+      }
+    } catch (error: any) {
+      setQrGatewayError(error?.message || 'Could not update WhatsApp QR gateway.');
+      await refreshQrGatewayStatus(true);
+    } finally {
+      setQrGatewayBusy(false);
+    }
+  };
+
+  const isQrPanelVisible = subTab === 'gateway' && canManageSettings && (activeChannel === 'combined' ? gatewayChannelChoice : singleChannelKey) === 'whatsapp' && whatsappProvider === 'qr-gateway';
+  useEffect(() => {
+    if (!isQrPanelVisible) return;
+    void refreshQrGatewayStatus(true);
+    const intervalMs = qrGatewayStatus.status === 'connecting' || qrGatewayStatus.status === 'qr_pending' ? 2500 : 6000;
+    const timer = window.setInterval(() => { void refreshQrGatewayStatus(true); }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isQrPanelVisible, qrGatewayStatus.status]);
 
   const handleToggleClearSecret = (
     key: 'smtpPassword' | 'sendgridApiKey' | 'resendApiKey' | 'whatsappCloudApiToken' | 'twilioAuthToken'
@@ -1860,548 +1970,991 @@ export const AdminChannelControlHub: React.FC<AdminChannelControlHubProps> = ({
       )}
 
       {/* SUB-TAB 3: GATEWAY API, TEST CONNECTION & DELIVERY LOGS */}
-      {subTab === 'gateway' && (
-        <div className="space-y-4">
-          {!canManageSettings ? (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs text-slate-400">
-              Settings management permission is required to view or modify encrypted provider credentials.
-            </div>
-          ) : (
-            <>
-              {(activeChannel === 'sms' || activeChannel === 'combined') && (
-                <section className="rounded-2xl border border-indigo-500/30 bg-slate-950 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div><h4 className="text-sm font-black text-white flex items-center gap-2"><Smartphone className="w-4 h-4 text-indigo-300"/> Android SIM Gateway</h4><p className="text-[11px] text-slate-400">Pair an Android phone to send queued SMS through its SIM.</p></div>
-                    <button type="button" onClick={refreshSimGateway} disabled={simGatewayBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white disabled:opacity-50"><RefreshCw className="inline w-3 h-3 mr-1"/>Refresh</button>
-                  </div>
-                  <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1">
-                    <div className="text-xs font-bold text-white">Android SMS Gateway App</div>
-                    <p className="text-[10px] text-slate-400">Download the latest Android SIM Gateway test APK directly. The APK is published automatically after a successful build on main.</p>
-                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/releases/download/android-sms-gateway-latest/hybrid-sms-gateway-debug.apk" className="inline-flex rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-400">Download Latest APK</a>
-                    <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800">View Build Status</a>
-                    <p className="text-[10px] text-amber-300">Test/debug build only. Keep your existing working app installed until this separate test build is confirmed on your phone.</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate one-time pairing code</button>
-                    <button type="button" onClick={() => setSimGatewayControl(!simGatewayPaused)} disabled={simGatewayBusy} className={`rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50 ${simGatewayPaused ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}`}>{simGatewayPaused ? 'Resume SMS queue' : 'Pause SMS queue'}</button>
-                    <span className={`text-[11px] font-bold ${simGatewayPaused ? 'text-amber-300' : 'text-emerald-300'}`}>{simGatewayPaused ? 'Queue paused' : 'Queue active'}</span>
-                  </div>
-                  {simPairingCode && <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><div className="text-[10px] uppercase text-emerald-300">Enter this code in Android app</div><div className="font-mono text-2xl font-black tracking-widest text-white">{simPairingCode}</div></div>}
-                  {simGatewayError && <p role="alert" className="text-xs text-rose-300">{simGatewayError}</p>}
-                  {simQueueNotice && <p role="status" className="text-xs text-emerald-300">{simQueueNotice}</p>}
-                  {simGatewayStatus && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">{Object.entries(simGatewayStatus.queue || {}).map(([key,value]) => <div key={key} className="rounded-lg bg-slate-900 p-2"><div className="text-lg font-black text-white">{String(value)}</div><div className="text-[10px] uppercase text-slate-400">{key}</div></div>)}</div>}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-                    <div className="text-xs font-bold text-white">Manual SMS queue</div>
-                    <input value={simManualPhone} onChange={e => setSimManualPhone(e.target.value)} placeholder="+923001234567" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
-                    <textarea value={simManualMessage} onChange={e => setSimManualMessage(e.target.value)} maxLength={1200} rows={3} placeholder="SMS message (max 1200 characters)" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
-                    <div className="flex items-center justify-between gap-2"><span className="text-[10px] text-slate-500">{simManualMessage.length}/1200 · International phone format</span><button type="button" onClick={enqueueManualSimSms} disabled={simGatewayBusy || !simManualPhone.trim() || !simManualMessage.trim()} className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Queue SMS</button></div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold text-white">Recent SMS queue (latest 30)</div>
-                    {simQueueItems.length === 0 ? <p className="text-[11px] text-slate-500">No queue items yet.</p> : simQueueItems.map((item: any) => <div key={String(item._id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900 p-2 text-[11px]">
-                      <div className="min-w-0 flex-1"><div className="font-bold text-white">{item.to} · <span className="uppercase text-indigo-300">{item.status}</span></div><div className="truncate text-slate-400">{item.message}</div>{item.error && <div className="text-rose-300">{item.error}</div>}</div>
-                      <div className="flex gap-1">{item.status === 'failed' && <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'retry')} disabled={simGatewayBusy} className="rounded bg-emerald-700 px-2 py-1 text-white">Retry</button>}{item.status === 'queued' && <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'cancel')} disabled={simGatewayBusy} className="rounded bg-rose-800 px-2 py-1 text-white">Cancel</button>}</div>
-                    </div>)}
-                  </div>
-                  <div className="space-y-1">{(simGatewayStatus?.devices || []).map((device: any) => <div key={String(device._id)} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-2 text-[11px] text-white"><span>{device.deviceName || device.label || 'Android SIM'} · {device.active ? 'Active' : 'Revoked'} · {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'Not connected'}</span>{device.active && <button type="button" onClick={async()=>{const result=await simGatewayRequest('/devices/'+encodeURIComponent(String(device._id))+'/revoke','POST',{});if(result?.success)await refreshSimGateway();}} className="rounded bg-rose-800 px-2 py-1 text-white">Revoke</button>}</div>)}</div>
-                  <p className="text-[10px] text-slate-500">SMS send success confirms Android accepted the request, not carrier delivery. Use an approved A2P provider for high-volume traffic.</p>
-                </section>
-              )}
+      {subTab === 'gateway' && (() => {
+        const showSimSection = activeChannel === 'sms' || activeChannel === 'combined';
+        const effectiveGatewaySection = !showSimSection && gatewaySection === 'sim' ? 'config' : gatewaySection;
 
-              {/* Channel Selector when inside Broadcast & Notifications Gateway Tab */}
-              {activeChannel === 'combined' && (
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-amber-400" />
-                    <span>Select Gateway Configuration Target:</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setGatewayChannelChoice('whatsapp')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        currentGatewayChannel === 'whatsapp'
-                          ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
-                          : 'bg-slate-900 text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      💬 WhatsApp Gateway
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGatewayChannelChoice('email')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        currentGatewayChannel === 'email'
-                          ? 'bg-sky-400 text-slate-950 font-black shadow-sm'
-                          : 'bg-slate-900 text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      ✉️ Email Gateway
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGatewayChannelChoice('sms')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        currentGatewayChannel === 'sms'
-                          ? 'bg-indigo-400 text-slate-950 font-black shadow-sm'
-                          : 'bg-slate-900 text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      📱 SMS Gateway
-                    </button>
-                  </div>
-                </div>
-              )}
+        const filteredSimQueue = simQueueItems.filter((item: any) => {
+          const st = String(item.status || '').toLowerCase();
+          if (simQueueStatusFilter !== 'ALL' && st !== simQueueStatusFilter) return false;
+          const q = simQueueSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(item.to || '').toLowerCase().includes(q) ||
+            String(item.message || '').toLowerCase().includes(q) ||
+            String(item.error || '').toLowerCase().includes(q)
+          );
+        });
+        const simQueueTotalPages = Math.max(1, Math.ceil(filteredSimQueue.length / simQueuePageSize));
+        const safeSimQueuePage = Math.min(simQueuePage, simQueueTotalPages);
+        const paginatedSimQueue = filteredSimQueue.slice(
+          (safeSimQueuePage - 1) * simQueuePageSize,
+          safeSimQueuePage * simQueuePageSize
+        );
 
-              {/* Live Channel Gateway Test Box */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-black text-white">
-                      Test Live {currentGatewayChannel.toUpperCase()} Gateway
-                    </h4>
-                    <p className="text-[11px] text-slate-400">
-                      Send a real test dispatch through the saved encrypted provider credentials (rate-limited to 1 per 30s).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={loadProviderConfig}
-                    disabled={isLoadingProviders}
-                    className="min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer flex items-center gap-1 shrink-0"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isLoadingProviders ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                  </button>
-                </div>
+        const showEmailSmtp = showAllGatewayKeys || emailProvider === 'smtp';
+        const showEmailSendgrid = showAllGatewayKeys || emailProvider === 'sendgrid';
+        const showEmailResend = showAllGatewayKeys || emailProvider === 'resend';
+        const showWaMeta = showAllGatewayKeys || whatsappProvider === 'meta-cloud';
+        const showWaTwilio = showAllGatewayKeys || whatsappProvider === 'twilio';
+        const showSmsTwilio = showAllGatewayKeys || smsProvider === 'twilio';
 
-                <div className="flex flex-col sm:flex-row gap-2 text-xs">
-                  <input
-                    type={currentGatewayChannel === 'email' ? 'email' : 'text'}
-                    value={testRecipient}
-                    onChange={(e) => setTestRecipient(e.target.value)}
-                    placeholder={currentGatewayChannel === 'email' ? 'alerts-test@yourdomain.com' : '+923001234567'}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleTestChannelConnection}
-                    disabled={isProviderTesting}
-                    className="min-h-[38px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{isProviderTesting ? 'Sending Test...' : `Send Test ${currentGatewayChannel.toUpperCase()}`}</span>
-                  </button>
-                </div>
+        const gatewaySections: Array<{ id: 'config' | 'sim' | 'logs'; label: string; hint: string }> = [
+          { id: 'config', label: 'Gateway API & Test', hint: 'Credentials & live test' },
+          ...(showSimSection ? [{ id: 'sim' as const, label: 'Android SIM Queue', hint: `${simQueueItems.length} recent SMS` }] : []),
+          { id: 'logs', label: 'Delivery Logs', hint: `${filteredChannelLogs.length} entries` }
+        ];
 
-                {providerTestMessage && (
-                  <p role="status" className="text-[11px] text-emerald-300 font-semibold">
-                    {providerTestMessage}
-                  </p>
-                )}
-                {providerTestError && (
-                  <p role="alert" className="text-[11px] text-rose-300 font-semibold">
-                    {providerTestError}
-                  </p>
-                )}
-                {currentGatewayChannel === 'email' && emailProvider === 'smtp' && (
-                  <p className="text-[10px] text-amber-300">
-                    Note: SMTP live test dispatch requires Resend or SendGrid API adapter selected.
-                  </p>
-                )}
+        return (
+          <div className="space-y-4">
+            {!canManageSettings ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs text-slate-400">
+                Settings management permission is required to view or modify encrypted provider credentials.
               </div>
-
-              {/* Channel-Specific Encrypted Provider Form */}
-              <form
-                onSubmit={handleSaveProviders}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs"
-              >
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className={`w-4 h-4 ${channelMeta.accentClass}`} />
-                    <span className="font-black text-white uppercase text-[11px] tracking-wider">
-                      {currentGatewayChannel === 'whatsapp'
-                        ? 'WhatsApp Encrypted Gateway API'
-                        : currentGatewayChannel === 'email'
-                        ? 'Email Encrypted Gateway API'
-                        : 'SMS Encrypted Gateway API'}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">AES-256-GCM</span>
-                </div>
-
-                {providerSaveError && (
-                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{providerSaveError}</span>
-                  </div>
-                )}
-                {providerSaveSuccess && (
-                  <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Encrypted gateway credentials saved securely.</span>
-                  </div>
-                )}
-
-                {currentGatewayChannel === 'email' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Email Adapter</label>
-                      <select
-                        value={emailProvider}
-                        onChange={(e) => setEmailProvider(e.target.value as EmailProviderType)}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold"
+            ) : (
+              <>
+                {/* Purpose-based section switcher */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {gatewaySections.map((sec) => {
+                    const isActive = effectiveGatewaySection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setGatewaySection(sec.id)}
+                        className={`text-left rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-indigo-400/70 bg-indigo-500/15 text-white'
+                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        }`}
                       >
-                        <option value="smtp">Custom SMTP Server</option>
-                        <option value="sendgrid">SendGrid Web API</option>
-                        <option value="resend">Resend API</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Sender Email Address</label>
-                      <input
-                        type="email"
-                        value={smtpSenderEmail}
-                        onChange={(e) => setSmtpSenderEmail(e.target.value)}
-                        placeholder="alerts@yourdomain.com"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">SMTP Host</label>
-                      <input
-                        type="text"
-                        value={smtpHost}
-                        onChange={(e) => setSmtpHost(e.target.value)}
-                        placeholder="smtp.sendgrid.net"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">SMTP Port</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={smtpPort}
-                        onChange={(e) => setSmtpPort(Number(e.target.value) || 587)}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">SMTP Username</label>
-                      <input
-                        type="text"
-                        value={smtpUser}
-                        onChange={(e) => setSmtpUser(e.target.value)}
-                        placeholder="apikey"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">SMTP Password</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.smtpPasswordConfigured ? 'Configured' : 'Empty'}
+                        <span className="block text-xs font-semibold">{sec.label}</span>
+                        <span className={`block text-[11px] mt-0.5 tabular-nums ${isActive ? 'text-indigo-200' : 'text-slate-500'}`}>
+                          {sec.hint}
                         </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={smtpPasswordInput}
-                        onChange={(e) => setSmtpPasswordInput(e.target.value)}
-                        placeholder={safeProviderConfig.smtpPasswordConfigured ? '(Keep existing)' : 'Enter password'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                      {safeProviderConfig.smtpPasswordConfigured && (
-                        <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={clearSecrets.includes('smtpPassword')}
-                            onChange={() => handleToggleClearSecret('smtpPassword')}
-                          />
-                          <span>Clear saved password</span>
-                        </label>
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">SendGrid API Key</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.sendgridApiKeyConfigured ? 'Configured' : 'Empty'}
-                        </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={sendgridApiKeyInput}
-                        onChange={(e) => setSendgridApiKeyInput(e.target.value)}
-                        placeholder={safeProviderConfig.sendgridApiKeyConfigured ? '(Keep existing)' : 'SG....'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                      {safeProviderConfig.sendgridApiKeyConfigured && (
-                        <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={clearSecrets.includes('sendgridApiKey')}
-                            onChange={() => handleToggleClearSecret('sendgridApiKey')}
-                          />
-                          <span>Clear SendGrid key</span>
-                        </label>
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">Resend API Key</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.resendApiKeyConfigured ? 'Configured' : 'Empty'}
-                        </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={resendApiKeyInput}
-                        onChange={(e) => setResendApiKeyInput(e.target.value)}
-                        placeholder={safeProviderConfig.resendApiKeyConfigured ? '(Keep existing)' : 're_...'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                      {safeProviderConfig.resendApiKeyConfigured && (
-                        <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={clearSecrets.includes('resendApiKey')}
-                            onChange={() => handleToggleClearSecret('resendApiKey')}
-                          />
-                          <span>Clear Resend key</span>
-                        </label>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {currentGatewayChannel === 'whatsapp' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">WhatsApp Adapter</label>
-                      <select
-                        value={whatsappProvider}
-                        onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold"
-                      >
-                        <option value="meta-cloud">Meta WhatsApp Cloud API</option>
-                        <option value="twilio">Twilio WhatsApp</option>
-                        <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
-                        <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">WhatsApp Phone Number ID</label>
-                      <input
-                        type="text"
-                        value={whatsappPhoneNumberId}
-                        onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
-                        placeholder="e.g. 10928374619"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Business Account ID (WABA)</label>
-                      <input
-                        type="text"
-                        value={whatsappBusinessAccountId}
-                        onChange={(e) => setWhatsappBusinessAccountId(e.target.value)}
-                        placeholder="e.g. 99283746102"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">Meta Cloud Access Token</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.whatsappCloudApiTokenConfigured ? 'Configured' : 'Empty'}
-                        </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={whatsappCloudApiTokenInput}
-                        onChange={(e) => setWhatsappCloudApiTokenInput(e.target.value)}
-                        placeholder={safeProviderConfig.whatsappCloudApiTokenConfigured ? '(Keep existing)' : 'EAAQ...'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                      {safeProviderConfig.whatsappCloudApiTokenConfigured && (
-                        <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={clearSecrets.includes('whatsappCloudApiToken')}
-                            onChange={() => handleToggleClearSecret('whatsappCloudApiToken')}
-                          />
-                          <span>Clear Meta token</span>
-                        </label>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Twilio WhatsApp Sender</label>
-                      <input
-                        type="text"
-                        value={twilioPhoneNumber}
-                        onChange={(e) => setTwilioPhoneNumber(e.target.value)}
-                        placeholder="+14155238886"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Twilio Account SID (if Twilio)</label>
-                      <input
-                        type="text"
-                        value={twilioAccountSid}
-                        onChange={(e) => setTwilioAccountSid(e.target.value)}
-                        placeholder="AC..."
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">Twilio Auth Token (if Twilio)</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.twilioAuthTokenConfigured ? 'Configured' : 'Empty'}
-                        </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={twilioAuthTokenInput}
-                        onChange={(e) => setTwilioAuthTokenInput(e.target.value)}
-                        placeholder={safeProviderConfig.twilioAuthTokenConfigured ? '(Keep existing)' : 'Auth token'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {currentGatewayChannel === 'sms' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">SMS Provider Adapter</label>
-                      <select
-                        value={smsProvider}
-                        onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-bold"
-                      >
-                        <option value="disabled">Disabled</option>
-                        <option value="twilio">Twilio SMS</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">SMS Sender Number</label>
-                      <input
-                        type="text"
-                        value={smsFromNumber}
-                        onChange={(e) => setSmsFromNumber(e.target.value)}
-                        placeholder="+923001234567"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-300 mb-1">Twilio Account SID</label>
-                      <input
-                        type="text"
-                        value={twilioAccountSid}
-                        onChange={(e) => setTwilioAccountSid(e.target.value)}
-                        placeholder="AC..."
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="font-bold text-slate-300">Twilio Auth Token</label>
-                        <span className="text-[10px] text-slate-400">
-                          {safeProviderConfig.twilioAuthTokenConfigured ? 'Configured' : 'Empty'}
-                        </span>
-                      </div>
-                      <input
-                        type="password"
-                        value={twilioAuthTokenInput}
-                        onChange={(e) => setTwilioAuthTokenInput(e.target.value)}
-                        placeholder={safeProviderConfig.twilioAuthTokenConfigured ? '(Keep existing)' : 'Auth token'}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                      />
-                      {safeProviderConfig.twilioAuthTokenConfigured && (
-                        <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={clearSecrets.includes('twilioAuthToken')}
-                            onChange={() => handleToggleClearSecret('twilioAuthToken')}
-                          />
-                          <span>Clear Twilio token</span>
-                        </label>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    disabled={isProviderSaving}
-                    className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{isProviderSaving ? 'Encrypting & Saving...' : `Save ${currentGatewayChannel.toUpperCase()} Gateway`}</span>
-                  </button>
+                      </button>
+                    );
+                  })}
                 </div>
-              </form>
 
-              {/* Channel Delivery Logs */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-xs font-black text-white">
-                    {currentGatewayChannel.toUpperCase()} Network & Delivery Logs ({filteredChannelLogs.length})
-                  </h4>
-                  <span className="text-[10px] text-slate-500">Recent 50 loaded · 90-day retention</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-[10px] text-slate-400">Status
-                    <select value={deliveryLogStatusFilter} onChange={e => { setDeliveryLogStatusFilter(e.target.value); setDeliveryLogPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white">
-                      <option value="ALL">All statuses</option><option value="SENT">Sent</option><option value="FAILED">Failed</option><option value="QUEUED">Queued</option><option value="SENDING">Sending</option><option value="DELIVERED">Delivered</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">Rows/page
-                    <select value={deliveryLogPageSize} onChange={e => { setDeliveryLogPageSize(Number(e.target.value)); setDeliveryLogPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option></select>
-                  </label>
-                </div>
-                {filteredChannelLogs.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">
-                    No {currentGatewayChannel} delivery logs recorded yet.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="text-slate-500 border-b border-slate-800">
-                        <tr>
-                          <th className="py-1.5 px-2">Provider</th>
-                          <th className="py-1.5 px-2">Status</th>
-                          <th className="py-1.5 px-2">Attempts</th>
-                          <th className="py-1.5 px-2">Last Attempt</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/70">
-                        {paginatedChannelLogs.map((log: any, idx: number) => (
-                          <tr key={`${log.eventId || idx}-${log.channel}`} className="text-slate-300">
-                            <td className="py-1.5 px-2 font-mono">{log.provider || '—'}</td>
-                            <td className={`py-1.5 px-2 font-bold ${log.status === 'SENT' ? 'text-emerald-300' : 'text-rose-300'}`}>
-                              {log.status || 'UNKNOWN'}
-                            </td>
-                            <td className="py-1.5 px-2 font-mono tabular-nums">{log.attempts ?? 1}</td>
-                            <td className="py-1.5 px-2 text-slate-400">
-                              {log.lastAttemptAt ? new Date(log.lastAttemptAt).toLocaleString() : '—'}
-                            </td>
-                          </tr>
+                {/* SECTION 1: ANDROID SIM GATEWAY & PAGINATED QUEUE */}
+                {showSimSection && effectiveGatewaySection === 'sim' && (
+                  <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
+                      <div>
+                        <h4 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                          <Smartphone className="w-4 h-4 text-indigo-300" />
+                          <span>Android SIM Gateway &amp; Queue</span>
+                        </h4>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Pair an Android handset to send queued SMS via SIM, pause/resume the queue, and inspect paginated history.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowSimApkDetails(v => !v)}
+                          className="rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 cursor-pointer"
+                        >
+                          {showSimApkDetails ? 'Hide APK Download' : 'APK Download'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={refreshSimGateway}
+                          disabled={simGatewayBusy}
+                          className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${simGatewayBusy ? 'animate-spin' : ''}`} />
+                          <span>Refresh</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {showSimApkDetails && (
+                      <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3.5 space-y-2">
+                        <div className="text-xs font-semibold text-white">Android SMS Gateway App</div>
+                        <p className="text-[11px] text-slate-400">
+                          Download the latest Android SIM Gateway test APK directly. Published automatically after a successful build on main.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/releases/download/android-sms-gateway-latest/hybrid-sms-gateway-debug.apk" className="inline-flex rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-400">Download Latest APK</a>
+                          <a href="https://github.com/kianiumer998-beep/Hybrid-job-portal-/actions/workflows/android-sms-gateway-apk.yml" target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800">View Build Status</a>
+                        </div>
+                        <p className="text-[11px] text-amber-300">Test/debug build only. Keep your existing working app installed until this separate test build is confirmed on your phone.</p>
+                      </div>
+                    )}
+
+                    {/* Controls + Queue Counters */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={createSimPairingCode} disabled={simGatewayBusy} className="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-3 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer">
+                          Generate one-time pairing code
+                        </button>
+                        <button type="button" onClick={() => setSimGatewayControl(!simGatewayPaused)} disabled={simGatewayBusy} className={`rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50 cursor-pointer ${simGatewayPaused ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'}`}>
+                          {simGatewayPaused ? 'Resume SMS queue' : 'Pause SMS queue'}
+                        </button>
+                        <span className={`text-xs font-semibold ${simGatewayPaused ? 'text-amber-300' : 'text-emerald-300'}`}>
+                          {simGatewayPaused ? 'Queue paused' : 'Queue active'}
+                        </span>
+                      </div>
+                      {simGatewayStatus && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+                          {Object.entries(simGatewayStatus.queue || {}).map(([key, value], idx) => (
+                            <React.Fragment key={key}>
+                              {idx > 0 && <span aria-hidden="true">·</span>}
+                              <span className="capitalize">
+                                {key}: <strong className="text-white">{String(value)}</strong>
+                              </span>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {simPairingCode && (
+                      <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3">
+                        <div className="text-[11px] uppercase text-emerald-300">Enter this code in Android app</div>
+                        <div className="font-mono text-2xl font-black tracking-widest text-white">{simPairingCode}</div>
+                      </div>
+                    )}
+                    {simGatewayError && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{simGatewayError}</p>}
+                    {simQueueNotice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">{simQueueNotice}</p>}
+
+                    {/* Manual SMS Queue Composer */}
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+                      <div className="text-xs font-semibold text-white">Manual SMS Queue Composer</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2">
+                        <input
+                          value={simManualPhone}
+                          onChange={e => setSimManualPhone(e.target.value)}
+                          placeholder="+923001234567"
+                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white font-mono focus:border-indigo-400 focus:outline-none"
+                        />
+                        <textarea
+                          value={simManualMessage}
+                          onChange={e => setSimManualMessage(e.target.value)}
+                          maxLength={1200}
+                          rows={2}
+                          placeholder="SMS message (max 1200 characters)"
+                          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-indigo-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500 tabular-nums">{simManualMessage.length}/1200 · International phone format</span>
+                        <button type="button" onClick={enqueueManualSimSms} disabled={simGatewayBusy || !simManualPhone.trim() || !simManualMessage.trim()} className="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40 cursor-pointer">
+                          Queue SMS
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Paginated Recent SMS Queue History */}
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-semibold text-white">Recent SMS Queue History ({filteredSimQueue.length})</div>
+                          <div className="text-[11px] text-slate-500">Latest 100 items loaded · paginated with Retry, Resend, Cancel &amp; Details</div>
+                        </div>
+                        <select
+                          aria-label="SMS queue rows per page"
+                          value={simQueuePageSize}
+                          onChange={e => { setSimQueuePageSize(Number(e.target.value)); setSimQueuePage(1); }}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value={5}>5 / page</option>
+                          <option value={10}>10 / page</option>
+                          <option value={20}>20 / page</option>
+                          <option value={30}>30 / page</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                        <div className="relative flex-1 min-w-[200px] max-w-sm">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                          <input
+                            type="search"
+                            value={simQueueSearch}
+                            onChange={e => { setSimQueueSearch(e.target.value); setSimQueuePage(1); }}
+                            placeholder="Search phone, message, or error…"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-900 p-1 text-[11px]">
+                          {(['ALL', 'queued', 'sending', 'sent', 'failed', 'cancelled'] as const).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => { setSimQueueStatusFilter(st); setSimQueuePage(1); }}
+                              className={`px-2.5 py-1 rounded-md font-medium capitalize cursor-pointer whitespace-nowrap ${
+                                simQueueStatusFilter === st
+                                  ? 'bg-amber-500 text-slate-950 font-semibold'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {st === 'ALL' ? 'All' : st}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {filteredSimQueue.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-slate-500">
+                          {simQueueItems.length === 0 ? 'No queue items yet.' : 'No queue items match the active search or status filter.'}
+                        </p>
+                      ) : (
+                        <>
+                          <div className="overflow-x-auto rounded-lg border border-slate-800">
+                            <table className="w-full min-w-[660px] text-left text-xs">
+                              <thead className="text-slate-400 border-b border-slate-800 bg-slate-900/70">
+                                <tr>
+                                  <th className="p-2.5">Recipient</th>
+                                  <th className="p-2.5">Message</th>
+                                  <th className="p-2.5">Status</th>
+                                  <th className="p-2.5 text-right">Try</th>
+                                  <th className="p-2.5">Created</th>
+                                  <th className="p-2.5 text-right">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-800/70">
+                                {paginatedSimQueue.map((item: any) => {
+                                  const st = String(item.status || '').toLowerCase();
+                                  return (
+                                    <tr key={String(item._id)} className="hover:bg-slate-800/30 align-top">
+                                      <td className="p-2.5 font-mono text-[11px] text-slate-200 whitespace-nowrap">{item.to}</td>
+                                      <td className="p-2.5 max-w-[260px]">
+                                        <div className="text-slate-300 line-clamp-2 break-words">{item.message || '—'}</div>
+                                        {item.error && <div className="mt-0.5 text-[11px] text-rose-300 line-clamp-1">{item.error}</div>}
+                                      </td>
+                                      <td className="p-2.5 whitespace-nowrap">
+                                        <span className={`text-[11px] font-semibold uppercase ${
+                                          st === 'sent' ? 'text-emerald-300' : st === 'failed' ? 'text-rose-300' : 'text-amber-300'
+                                        }`}>
+                                          {st || 'unknown'}
+                                        </span>
+                                      </td>
+                                      <td className="p-2.5 text-right font-mono tabular-nums text-slate-300">{item.attempts ?? 0}</td>
+                                      <td className="p-2.5 text-[11px] text-slate-400 whitespace-nowrap tabular-nums">
+                                        {item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}
+                                      </td>
+                                      <td className="p-2.5 text-right whitespace-nowrap">
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                          {st === 'failed' && (
+                                            <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'retry')} disabled={simGatewayBusy} className="rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-[11px] font-semibold text-amber-200 disabled:opacity-40 cursor-pointer">
+                                              Retry
+                                            </button>
+                                          )}
+                                          {st === 'sent' && (
+                                            <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'resend')} disabled={simGatewayBusy} className="rounded-md border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 disabled:opacity-40 cursor-pointer">
+                                              Resend
+                                            </button>
+                                          )}
+                                          {st === 'queued' && (
+                                            <button type="button" onClick={() => updateSimQueueItem(String(item._id), 'cancel')} disabled={simGatewayBusy} className="rounded-md border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 disabled:opacity-40 cursor-pointer">
+                                              Cancel
+                                            </button>
+                                          )}
+                                          <button type="button" onClick={() => setDetailSimQueueItem(item)} className="rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 cursor-pointer inline-flex items-center gap-1">
+                                            <Eye className="w-3 h-3 text-amber-400" />
+                                            <span>Details</span>
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                            <span>
+                              Showing {filteredSimQueue.length ? (safeSimQueuePage - 1) * simQueuePageSize + 1 : 0}–
+                              {Math.min(safeSimQueuePage * simQueuePageSize, filteredSimQueue.length)} of {filteredSimQueue.length} · Page {safeSimQueuePage} / {simQueueTotalPages}
+                            </span>
+                            <div className="flex gap-1.5">
+                              <button type="button" disabled={safeSimQueuePage <= 1} onClick={() => setSimQueuePage(p => Math.max(1, p - 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer">
+                                Prev
+                              </button>
+                              <button type="button" disabled={safeSimQueuePage >= simQueueTotalPages} onClick={() => setSimQueuePage(p => Math.min(simQueueTotalPages, p + 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer">
+                                Next
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Paired Devices */}
+                    {(simGatewayStatus?.devices || []).length > 0 && (
+                      <div className="space-y-1.5 border-t border-slate-800 pt-3">
+                        <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Paired Android Devices</div>
+                        {(simGatewayStatus?.devices || []).map((device: any) => (
+                          <div key={String(device._id)} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-xs text-white">
+                            <span className="truncate">
+                              {device.deviceName || device.label || 'Android SIM'} ·{' '}
+                              <strong className={device.active ? 'text-emerald-300' : 'text-rose-300'}>{device.active ? 'Active' : 'Revoked'}</strong> ·{' '}
+                              <span className="text-slate-400">{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'Not connected'}</span>
+                            </span>
+                            {device.active && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const result = await simGatewayRequest('/devices/' + encodeURIComponent(String(device._id)) + '/revoke', 'POST', {});
+                                  if (result?.success) await refreshSimGateway();
+                                }}
+                                className="rounded-md bg-rose-800/80 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer shrink-0"
+                              >
+                                Revoke
+                              </button>
+                            )}
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-slate-500">SMS send success confirms Android accepted the request, not carrier delivery. Use an approved A2P provider for high-volume traffic.</p>
+                  </section>
+                )}
+
+                {/* SECTION 2: GATEWAY API CREDENTIALS & LIVE TEST */}
+                {effectiveGatewaySection === 'config' && (
+                  <div className="space-y-4">
+                    {/* Channel Selector when inside Broadcast & Notifications Gateway Tab */}
+                    {activeChannel === 'combined' && (
+                      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-amber-400" />
+                          <span>Gateway Channel:</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setGatewayChannelChoice('whatsapp')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              currentGatewayChannel === 'whatsapp'
+                                ? 'bg-emerald-500 text-slate-950 font-bold'
+                                : 'bg-slate-950 text-slate-300 border border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            WhatsApp Gateway
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGatewayChannelChoice('email')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              currentGatewayChannel === 'email'
+                                ? 'bg-sky-400 text-slate-950 font-bold'
+                                : 'bg-slate-950 text-slate-300 border border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            Email Gateway
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGatewayChannelChoice('sms')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              currentGatewayChannel === 'sms'
+                                ? 'bg-indigo-400 text-slate-950 font-bold'
+                                : 'bg-slate-950 text-slate-300 border border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            SMS Gateway
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Channel-Specific Encrypted Provider Form (interlinked to active adapter) */}
+                    <form
+                      onSubmit={handleSaveProviders}
+                      className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck className={`w-4 h-4 ${channelMeta.accentClass}`} />
+                          <span className="font-bold text-white uppercase text-xs tracking-wide">
+                            {currentGatewayChannel === 'whatsapp'
+                              ? 'WhatsApp Encrypted Gateway API'
+                              : currentGatewayChannel === 'email'
+                              ? 'Email Encrypted Gateway API'
+                              : 'SMS Encrypted Gateway API'}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-500">AES-256-GCM</span>
+                        </div>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={showAllGatewayKeys}
+                            onChange={e => setShowAllGatewayKeys(e.target.checked)}
+                            className="accent-indigo-400"
+                          />
+                          <span>Show all adapter fields</span>
+                        </label>
+                      </div>
+
+                      {providerSaveError && (
+                        <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          <span>{providerSaveError}</span>
+                        </div>
+                      )}
+                      {providerSaveSuccess && (
+                        <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-[11px] font-bold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>Encrypted gateway credentials saved securely.</span>
+                        </div>
+                      )}
+
+                      {currentGatewayChannel === 'email' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block font-semibold text-slate-300 mb-1">Email Adapter</label>
+                            <select
+                              value={emailProvider}
+                              onChange={(e) => setEmailProvider(e.target.value as EmailProviderType)}
+                              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-semibold"
+                            >
+                              <option value="smtp">Custom SMTP Server</option>
+                              <option value="sendgrid">SendGrid Web API</option>
+                              <option value="resend">Resend API</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-300 mb-1">Sender Email Address</label>
+                            <input
+                              type="email"
+                              value={smtpSenderEmail}
+                              onChange={(e) => setSmtpSenderEmail(e.target.value)}
+                              placeholder="alerts@yourdomain.com"
+                              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono"
+                            />
+                          </div>
+                          {showEmailSmtp && (
+                            <>
+                              <div>
+                                <label className="block font-semibold text-slate-300 mb-1">SMTP Host</label>
+                                <input type="text" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.sendgrid.net" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-slate-300 mb-1">SMTP Port</label>
+                                <input type="number" min={1} max={65535} value={smtpPort} onChange={(e) => setSmtpPort(Number(e.target.value) || 587)} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono tabular-nums" />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-slate-300 mb-1">SMTP Username</label>
+                                <input type="text" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} placeholder="apikey" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                              </div>
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="font-semibold text-slate-300">SMTP Password</label>
+                                  <span className="text-[10px] text-slate-400">{safeProviderConfig.smtpPasswordConfigured ? 'Configured' : 'Empty'}</span>
+                                </div>
+                                <input type="password" value={smtpPasswordInput} onChange={(e) => setSmtpPasswordInput(e.target.value)} placeholder={safeProviderConfig.smtpPasswordConfigured ? '(Keep existing)' : 'Enter password'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                {safeProviderConfig.smtpPasswordConfigured && (
+                                  <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
+                                    <input type="checkbox" checked={clearSecrets.includes('smtpPassword')} onChange={() => handleToggleClearSecret('smtpPassword')} />
+                                    <span>Clear saved password</span>
+                                  </label>
+                                )}
+                              </div>
+                            </>
+                          )}
+                          {showEmailSendgrid && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="font-semibold text-slate-300">SendGrid API Key</label>
+                                <span className="text-[10px] text-slate-400">{safeProviderConfig.sendgridApiKeyConfigured ? 'Configured' : 'Empty'}</span>
+                              </div>
+                              <input type="password" value={sendgridApiKeyInput} onChange={(e) => setSendgridApiKeyInput(e.target.value)} placeholder={safeProviderConfig.sendgridApiKeyConfigured ? '(Keep existing)' : 'SG....'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                              {safeProviderConfig.sendgridApiKeyConfigured && (
+                                <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
+                                  <input type="checkbox" checked={clearSecrets.includes('sendgridApiKey')} onChange={() => handleToggleClearSecret('sendgridApiKey')} />
+                                  <span>Clear SendGrid key</span>
+                                </label>
+                              )}
+                            </div>
+                          )}
+                          {showEmailResend && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="font-semibold text-slate-300">Resend API Key</label>
+                                <span className="text-[10px] text-slate-400">{safeProviderConfig.resendApiKeyConfigured ? 'Configured' : 'Empty'}</span>
+                              </div>
+                              <input type="password" value={resendApiKeyInput} onChange={(e) => setResendApiKeyInput(e.target.value)} placeholder={safeProviderConfig.resendApiKeyConfigured ? '(Keep existing)' : 're_...'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                              {safeProviderConfig.resendApiKeyConfigured && (
+                                <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
+                                  <input type="checkbox" checked={clearSecrets.includes('resendApiKey')} onChange={() => handleToggleClearSecret('resendApiKey')} />
+                                  <span>Clear Resend key</span>
+                                </label>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {currentGatewayChannel === 'whatsapp' && (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block font-semibold text-slate-300 mb-1">WhatsApp Adapter</label>
+                              <select
+                                value={whatsappProvider}
+                                onChange={(e) => setWhatsappProvider(e.target.value as WhatsAppProviderType)}
+                                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-semibold"
+                              >
+                                <option value="meta-cloud">Meta WhatsApp Cloud API</option>
+                                <option value="twilio">Twilio WhatsApp</option>
+                                <option value="qr-gateway">QR-Based WhatsApp Gateway (Unofficial)</option>
+                                <option value="android-assisted">Android Assisted Mode (Manual Send)</option>
+                              </select>
+                            </div>
+                            {showWaMeta && (
+                              <>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">WhatsApp Phone Number ID</label>
+                                  <input type="text" value={whatsappPhoneNumberId} onChange={(e) => setWhatsappPhoneNumberId(e.target.value)} placeholder="e.g. 10928374619" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">Business Account ID (WABA)</label>
+                                  <input type="text" value={whatsappBusinessAccountId} onChange={(e) => setWhatsappBusinessAccountId(e.target.value)} placeholder="e.g. 99283746102" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center justify-between mb-1">
+                                    <label className="font-semibold text-slate-300">Meta Cloud Access Token</label>
+                                    <span className="text-[10px] text-slate-400">{safeProviderConfig.whatsappCloudApiTokenConfigured ? 'Configured' : 'Empty'}</span>
+                                  </div>
+                                  <input type="password" value={whatsappCloudApiTokenInput} onChange={(e) => setWhatsappCloudApiTokenInput(e.target.value)} placeholder={safeProviderConfig.whatsappCloudApiTokenConfigured ? '(Keep existing)' : 'EAAQ...'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                  {safeProviderConfig.whatsappCloudApiTokenConfigured && (
+                                    <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
+                                      <input type="checkbox" checked={clearSecrets.includes('whatsappCloudApiToken')} onChange={() => handleToggleClearSecret('whatsappCloudApiToken')} />
+                                      <span>Clear Meta token</span>
+                                    </label>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                            {showWaTwilio && (
+                              <>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">Twilio WhatsApp Sender</label>
+                                  <input type="text" value={twilioPhoneNumber} onChange={(e) => setTwilioPhoneNumber(e.target.value)} placeholder="+14155238886" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">Twilio Account SID</label>
+                                  <input type="text" value={twilioAccountSid} onChange={(e) => setTwilioAccountSid(e.target.value)} placeholder="AC..." className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center justify-between mb-1">
+                                    <label className="font-semibold text-slate-300">Twilio Auth Token</label>
+                                    <span className="text-[10px] text-slate-400">{safeProviderConfig.twilioAuthTokenConfigured ? 'Configured' : 'Empty'}</span>
+                                  </div>
+                                  <input type="password" value={twilioAuthTokenInput} onChange={(e) => setTwilioAuthTokenInput(e.target.value)} placeholder={safeProviderConfig.twilioAuthTokenConfigured ? '(Keep existing)' : 'Auth token'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                          {whatsappProvider === 'qr-gateway' && (
+                            <div className="rounded-xl border border-amber-500/30 bg-slate-950/70 p-4 space-y-4">
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-3">
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <MessageCircle className="w-4 h-4 text-emerald-400" />
+                                    <span className="font-bold text-white text-xs sm:text-sm">QR-Based WhatsApp Session & Pairing</span>
+                                    <span
+                                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border tabular-nums ${
+                                        qrGatewayStatus.status === 'connected'
+                                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                          : qrGatewayStatus.status === 'qr_pending'
+                                          ? 'bg-amber-500/15 text-amber-200 border-amber-500/30'
+                                          : qrGatewayStatus.status === 'connecting'
+                                          ? 'bg-sky-500/15 text-sky-200 border-sky-500/30'
+                                          : qrGatewayStatus.status === 'error'
+                                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                          : 'bg-slate-800 text-slate-300 border-slate-700'
+                                      }`}
+                                    >
+                                      {String(qrGatewayStatus.status || 'disconnected').replace('_', ' ')}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-400 tabular-nums">
+                                    {qrGatewayStatus.connectedNumber
+                                      ? `Linked number: +${qrGatewayStatus.connectedNumber}`
+                                      : 'No WhatsApp account linked yet'}
+                                    {qrGatewayStatus.qrUpdatedAt ? ` · QR updated ${new Date(qrGatewayStatus.qrUpdatedAt).toLocaleTimeString()}` : ''}
+                                    {qrGatewayStatus.lastConnectedAt ? ` · Connected ${new Date(qrGatewayStatus.lastConnectedAt).toLocaleString()}` : ''}
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={qrGatewayBusy}
+                                    onClick={() => { void runQrGatewayAction('start'); }}
+                                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+                                  >
+                                    {qrGatewayBusy
+                                      ? 'Please wait...'
+                                      : qrGatewayStatus.status === 'connected'
+                                      ? 'Session Active'
+                                      : qrGatewayStatus.status === 'error'
+                                      ? 'Reconnect / Get QR'
+                                      : 'Start / Get QR'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={qrGatewayBusy}
+                                    onClick={() => { void refreshQrGatewayStatus(false); }}
+                                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-500 text-slate-200 font-semibold text-xs flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <RefreshCw className={`w-3.5 h-3.5 ${qrGatewayBusy ? 'animate-spin' : ''}`} />
+                                    <span>Refresh</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={qrGatewayBusy || qrGatewayStatus.status === 'disconnected'}
+                                    onClick={() => { void runQrGatewayAction('disconnect', false); }}
+                                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs cursor-pointer disabled:opacity-40"
+                                  >
+                                    Disconnect
+                                  </button>
+                                </div>
+                              </div>
+
+                              {safeProviderConfig.whatsappProvider !== 'qr-gateway' && (
+                                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2">
+                                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                                  <span>
+                                    You selected QR-Based WhatsApp Gateway, but it is not saved yet. You can generate and scan the QR code now, then click <strong>Save WHATSAPP Gateway</strong> below to activate it for sending.
+                                  </span>
+                                </div>
+                              )}
+
+                              {qrGatewayStatus.qrDataUrl && (
+                                <div className="flex flex-col md:flex-row items-center gap-5 p-4 rounded-xl bg-slate-900 border border-slate-800">
+                                  <div className="bg-white p-3 rounded-xl shadow-lg shrink-0">
+                                    <img
+                                      src={qrGatewayStatus.qrDataUrl}
+                                      alt="WhatsApp QR pairing code"
+                                      className="w-52 h-52 sm:w-56 sm:h-56 object-contain"
+                                    />
+                                  </div>
+                                  <div className="space-y-2 text-xs text-slate-300">
+                                    <div className="font-bold text-white text-sm">Scan this QR code from your phone</div>
+                                    <ol className="list-decimal list-inside space-y-1.5 text-[11px] leading-relaxed text-slate-300">
+                                      <li>Open <strong>WhatsApp</strong> on the dedicated phone number you want to link.</li>
+                                      <li>Tap <strong>Settings</strong> (or <strong>⋮ Menu</strong> on Android) → <strong>Linked devices</strong>.</li>
+                                      <li>Tap <strong>Link a device</strong> and point your camera at this QR code.</li>
+                                      <li>Wait a few seconds — the status above will switch to <strong>CONNECTED</strong> automatically.</li>
+                                    </ol>
+                                    <p className="text-[11px] text-amber-200/90 pt-1">
+                                      QR codes expire quickly and refresh automatically while this screen stays open.
+                                    </p>
+                                  </div>
+                                </div>
+                              )}
+
+                              {!qrGatewayStatus.qrDataUrl && qrGatewayStatus.status === 'connecting' && (
+                                <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200 flex items-center gap-2.5">
+                                  <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+                                  <span>Connecting to WhatsApp Web and preparing your QR code... This usually takes 3–8 seconds.</span>
+                                </div>
+                              )}
+
+                              {qrGatewayStatus.status === 'connected' && (
+                                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-start gap-2.5">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                                  <span>
+                                    WhatsApp Web session is <strong>CONNECTED</strong>{qrGatewayStatus.connectedNumber ? ` (+${qrGatewayStatus.connectedNumber})` : ''}. Save the gateway if needed, then send a test message below to verify delivery.
+                                  </span>
+                                </div>
+                              )}
+
+                              {!qrGatewayStatus.qrDataUrl && qrGatewayStatus.status === 'disconnected' && (
+                                <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300">
+                                  Click <strong>Start / Get QR</strong> above to generate a live pairing QR code. No API keys or Meta tokens are required for QR mode.
+                                </div>
+                              )}
+
+                              {qrGatewayNotice && (
+                                <p role="status" className="text-xs text-emerald-300 font-medium">{qrGatewayNotice}</p>
+                              )}
+                              {(qrGatewayError || qrGatewayStatus.lastError) && (
+                                <div role="alert" className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2">
+                                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                                  <span>{qrGatewayError || qrGatewayStatus.lastError}</span>
+                                </div>
+                              )}
+
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1 border-t border-slate-800/80">
+                                <p className="text-[11px] leading-relaxed text-amber-200/85">
+                                  Risk notice: QR mode uses an unofficial WhatsApp Web session (not Meta Business API). Use a dedicated number, keep broadcasts consent-based, and keep the backend server running. Session encryption requires a 32+ character JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY.
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={qrGatewayBusy}
+                                  onClick={() => {
+                                    if (window.confirm('This will log out the linked WhatsApp account and permanently clear its saved pairing session. Continue?')) {
+                                      void runQrGatewayAction('disconnect', true);
+                                    }
+                                  }}
+                                  className="text-xs text-rose-300 hover:text-rose-200 underline whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+                                >
+                                  Clear saved pairing session
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {whatsappProvider === 'android-assisted' && !showAllGatewayKeys && (
+                            <div className="rounded-xl border border-sky-700/40 bg-sky-950/20 p-3.5 text-[11px] text-sky-200/90 space-y-1">
+                              <div className="font-bold text-sky-200">Android Assisted Mode (Manual Send)</div>
+                              <p>Broadcast dispatch creates pre-filled WhatsApp compose links for each recipient so an admin can review and press Send manually on an Android phone. No API keys are required.</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {currentGatewayChannel === 'sms' && (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div>
+                              <label className="block font-semibold text-slate-300 mb-1">SMS Provider Adapter</label>
+                              <select
+                                value={smsProvider}
+                                onChange={(e) => setSmsProvider(e.target.value as 'disabled' | 'twilio')}
+                                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-semibold"
+                              >
+                                <option value="disabled">Disabled</option>
+                                <option value="twilio">Twilio SMS</option>
+                              </select>
+                            </div>
+                            {showSmsTwilio && (
+                              <>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">SMS Sender Number</label>
+                                  <input type="text" value={smsFromNumber} onChange={(e) => setSmsFromNumber(e.target.value)} placeholder="+923001234567" className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-slate-300 mb-1">Twilio Account SID</label>
+                                  <input type="text" value={twilioAccountSid} onChange={(e) => setTwilioAccountSid(e.target.value)} placeholder="AC..." className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center justify-between mb-1">
+                                    <label className="font-semibold text-slate-300">Twilio Auth Token</label>
+                                    <span className="text-[10px] text-slate-400">{safeProviderConfig.twilioAuthTokenConfigured ? 'Configured' : 'Empty'}</span>
+                                  </div>
+                                  <input type="password" value={twilioAuthTokenInput} onChange={(e) => setTwilioAuthTokenInput(e.target.value)} placeholder={safeProviderConfig.twilioAuthTokenConfigured ? '(Keep existing)' : 'Auth token'} className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono" />
+                                  {safeProviderConfig.twilioAuthTokenConfigured && (
+                                    <label className="mt-1 flex items-center gap-1.5 text-[10px] text-rose-300 cursor-pointer">
+                                      <input type="checkbox" checked={clearSecrets.includes('twilioAuthToken')} onChange={() => handleToggleClearSecret('twilioAuthToken')} />
+                                      <span>Clear Twilio token</span>
+                                    </label>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                          {smsProvider === 'disabled' && !showAllGatewayKeys && (
+                            <p className="text-[11px] text-slate-400">
+                              Global Twilio SMS is disabled. Use the <strong>Android SIM Queue</strong> section above/beside to manage handset SIM SMS delivery.
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="submit"
+                          disabled={isProviderSaving}
+                          className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>{isProviderSaving ? 'Encrypting & Saving...' : `Save ${currentGatewayChannel.toUpperCase()} Gateway`}</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Live Channel Gateway Test Box */}
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs sm:text-sm font-bold text-white">
+                            Test Live {currentGatewayChannel.toUpperCase()} Gateway
+                          </h4>
+                          <p className="text-[11px] text-slate-400">
+                            Send a real test dispatch through saved encrypted provider credentials (rate-limited to 1 per 30s).
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={loadProviderConfig}
+                          disabled={isLoadingProviders}
+                          className="min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer flex items-center gap-1 shrink-0"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isLoadingProviders ? 'animate-spin' : ''}`} />
+                          <span>Refresh</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2 text-xs">
+                        <input
+                          type={currentGatewayChannel === 'email' ? 'email' : 'text'}
+                          value={testRecipient}
+                          onChange={(e) => setTestRecipient(e.target.value)}
+                          placeholder={currentGatewayChannel === 'email' ? 'alerts-test@yourdomain.com' : '+923001234567'}
+                          className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleTestChannelConnection}
+                          disabled={isProviderTesting}
+                          className="min-h-[38px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>{isProviderTesting ? 'Sending Test...' : `Send Test ${currentGatewayChannel.toUpperCase()}`}</span>
+                        </button>
+                      </div>
+
+                      {providerTestMessage && <p role="status" className="text-[11px] text-emerald-300 font-semibold">{providerTestMessage}</p>}
+                      {providerTestError && <p role="alert" className="text-[11px] text-rose-300 font-semibold">{providerTestError}</p>}
+                      {currentGatewayChannel === 'email' && emailProvider === 'smtp' && (
+                        <p className="text-[11px] text-amber-300">Note: SMTP live test dispatch requires Resend or SendGrid API adapter selected.</p>
+                      )}
+                    </div>
                   </div>
                 )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
+
+                {/* SECTION 3: NETWORK & DELIVERY LOGS (with pagination controls) */}
+                {effectiveGatewaySection === 'logs' && (
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-white">
+                          {currentGatewayChannel.toUpperCase()} Network &amp; Delivery Logs ({filteredChannelLogs.length})
+                        </h4>
+                        <p className="text-[11px] text-slate-400">Recent 50 loaded · 90-day retention</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="text-[11px] text-slate-400">Status
+                          <select value={deliveryLogStatusFilter} onChange={e => { setDeliveryLogStatusFilter(e.target.value); setDeliveryLogPage(1); }} className="ml-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white">
+                            <option value="ALL">All statuses</option><option value="SENT">Sent</option><option value="FAILED">Failed</option><option value="QUEUED">Queued</option><option value="SENDING">Sending</option><option value="DELIVERED">Delivered</option>
+                          </select>
+                        </label>
+                        <label className="text-[11px] text-slate-400">Rows/page
+                          <select value={deliveryLogPageSize} onChange={e => { setDeliveryLogPageSize(Number(e.target.value)); setDeliveryLogPage(1); }} className="ml-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option></select>
+                        </label>
+                      </div>
+                    </div>
+
+                    {filteredChannelLogs.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-slate-500">
+                        No {currentGatewayChannel} delivery logs recorded yet.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="overflow-x-auto rounded-xl border border-slate-800">
+                          <table className="w-full text-left text-xs">
+                            <thead className="text-slate-400 border-b border-slate-800 bg-slate-950/70">
+                              <tr>
+                                <th className="py-2 px-3">Provider</th>
+                                <th className="py-2 px-3">Status</th>
+                                <th className="py-2 px-3 text-right">Attempts</th>
+                                <th className="py-2 px-3">Last Attempt</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/70">
+                              {paginatedChannelLogs.map((log: any, idx: number) => (
+                                <tr key={`${log.eventId || idx}-${log.channel}`} className="text-slate-300 hover:bg-slate-800/30">
+                                  <td className="py-2 px-3 font-mono text-[11px]">{log.provider || '—'}</td>
+                                  <td className={`py-2 px-3 font-semibold ${log.status === 'SENT' ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                    {log.status || 'UNKNOWN'}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono tabular-nums text-right">{log.attempts ?? 1}</td>
+                                  <td className="py-2 px-3 text-slate-400 tabular-nums text-[11px]">
+                                    {log.lastAttemptAt ? new Date(log.lastAttemptAt).toLocaleString() : '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                          <span>Page {deliveryLogPage} / {deliveryLogTotalPages}</span>
+                          <div className="flex gap-1.5">
+                            <button type="button" disabled={deliveryLogPage <= 1} onClick={() => setDeliveryLogPage(p => Math.max(1, p - 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer">Previous</button>
+                            <button type="button" disabled={deliveryLogPage >= deliveryLogTotalPages} onClick={() => setDeliveryLogPage(p => Math.min(deliveryLogTotalPages, p + 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer">Next</button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* SMS Queue Item Details Modal */}
+                {detailSimQueueItem && (() => {
+                  const qItem = detailSimQueueItem;
+                  const st = String(qItem.status || '').toLowerCase();
+                  return (
+                    <div
+                      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+                      onClick={() => setDetailSimQueueItem(null)}
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="SMS Queue Details"
+                    >
+                      <div
+                        className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-4 shadow-2xl"
+                        onClick={e => e.stopPropagation()}
+                      >
+                        <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                          <div>
+                            <h4 className="text-sm font-bold text-white">SMS Queue Item Details</h4>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 tabular-nums">
+                              <span className="font-mono text-slate-200">{qItem.to}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className={st === 'sent' ? 'text-emerald-300 font-semibold uppercase' : st === 'failed' ? 'text-rose-300 font-semibold uppercase' : 'text-amber-300 font-semibold uppercase'}>
+                                {st || 'unknown'}
+                              </span>
+                            </div>
+                          </div>
+                          <button type="button" onClick={() => setDetailSimQueueItem(null)} className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white cursor-pointer" aria-label="Close SMS queue details">
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs tabular-nums">
+                          <div><span className="block text-[11px] text-slate-500">Attempts</span><strong className="text-white">{qItem.attempts ?? 0}</strong></div>
+                          <div><span className="block text-[11px] text-slate-500">Created</span><strong className="text-slate-200 text-[11px]">{qItem.createdAt ? new Date(qItem.createdAt).toLocaleString() : '—'}</strong></div>
+                          <div><span className="block text-[11px] text-slate-500">Scheduled</span><strong className="text-slate-200 text-[11px]">{qItem.scheduledAt ? new Date(qItem.scheduledAt).toLocaleString() : '—'}</strong></div>
+                          <div><span className="block text-[11px] text-slate-500">Completed</span><strong className="text-slate-200 text-[11px]">{qItem.completedAt ? new Date(qItem.completedAt).toLocaleString() : '—'}</strong></div>
+                        </div>
+                        {qItem.error && (
+                          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-200 break-words">
+                            <strong className="text-rose-300">Error: </strong>{qItem.error}
+                          </div>
+                        )}
+                        <div>
+                          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Message</div>
+                          <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-200 font-sans">
+                            {qItem.message || '—'}
+                          </pre>
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-800 pt-3">
+                          {st === 'failed' && (
+                            <button type="button" onClick={() => updateSimQueueItem(String(qItem._id), 'retry')} disabled={simGatewayBusy} className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-200 text-xs font-semibold cursor-pointer disabled:opacity-40">Retry</button>
+                          )}
+                          {st === 'sent' && (
+                            <button type="button" onClick={() => updateSimQueueItem(String(qItem._id), 'resend')} disabled={simGatewayBusy} className="px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 text-sky-200 text-xs font-semibold cursor-pointer disabled:opacity-40">Resend</button>
+                          )}
+                          {st === 'queued' && (
+                            <button type="button" onClick={() => updateSimQueueItem(String(qItem._id), 'cancel')} disabled={simGatewayBusy} className="px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-40">Cancel</button>
+                          )}
+                          <button type="button" onClick={() => setDetailSimQueueItem(null)} className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs font-medium cursor-pointer">Close</button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </div>
+        );
+      })()}
     </section>
   );
 };

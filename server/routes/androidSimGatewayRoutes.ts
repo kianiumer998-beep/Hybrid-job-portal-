@@ -250,12 +250,12 @@ androidSimGatewayRouter.get('/history',requireAdminPermission('settings.manage')
   const allowedStatuses=['queued','sending','sent','failed','cancelled'];
   const filter=status&&allowedStatuses.includes(status)?{status}:{};
   const rows=await queue.find(filter).sort({createdAt:-1}).limit(limit).project({
-   to:1,message:1,messageEncrypted:1,status:1,submissionAcceptedAt:1,devicePolledAt:1,deviceReceivedAt:1,submissionStartedAt:1,queuedAt:1,stageEvents:1,deliveryStatus:1,deliveryError:1,deliveryReportedAt:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,providerMessageId:1
+   to:1,message:1,messageEncrypted:1,status:1,submissionAcceptedAt:1,devicePolledAt:1,deviceReceivedAt:1,submissionStartedAt:1,queuedAt:1,stageEvents:1,deliveryStatus:1,deliveryError:1,deliveryReportedAt:1,attempts:1,error:1,createdAt:1,completedAt:1,scheduledAt:1,lastRetryAt:1,retriedAt:1,adminRetryReason:1,adminCompletedReason:1,providerMessageId:1
   }).toArray();
   const items=rows.map((row:any)=>({
    id:String(row._id),
-   recipientMasked: (()=>{const digits=String(row.to||'').replace(/\\D/g,'');return digits.length>=4?'***'+digits.slice(-4):'***';})(),
-   messagePreview:row.messageEncrypted?'Sensitive message — content hidden':String(row.message||'').replace(/\\b\\d{4,8}\\b/g,'••••').slice(0,120),
+   recipientMasked: (()=>{const digits=String(row.to||'').replace(/\D/g,'');return digits.length>=4?'***'+digits.slice(-4):'***';})(),
+   messagePreview:row.messageEncrypted?'Sensitive message — content hidden':String(row.message||'').replace(/\b\d{4,8}\b/g,'••••').slice(0,120),
    status:String(row.status||'unknown'),
    timeline:Array.isArray(row.stageEvents)?row.stageEvents.slice(-40):[],
    queuedAt:row.queuedAt||row.createdAt||null,devicePolledAt:row.devicePolledAt||null,deviceReceivedAt:row.deviceReceivedAt||null,submissionStartedAt:row.submissionStartedAt||null,submissionAcceptedAt:row.submissionAcceptedAt||null,
@@ -267,7 +267,9 @@ androidSimGatewayRouter.get('/history',requireAdminPermission('settings.manage')
    createdAt:row.createdAt||null,
    completedAt:row.completedAt||null,
    scheduledAt:row.scheduledAt||null,
-   lastRetryAt:row.lastRetryAt||null,
+   lastRetryAt:row.lastRetryAt||row.retriedAt||null,
+   adminRetryReason:row.adminRetryReason?String(row.adminRetryReason).slice(0,240):'',
+   adminCompletedReason:row.adminCompletedReason?String(row.adminCompletedReason).slice(0,240):'',
    providerMessageId:row.providerMessageId?String(row.providerMessageId).slice(0,120):''
   }));
   res.setHeader('Cache-Control','private, no-store, no-cache, max-age=0, must-revalidate');
@@ -330,7 +332,7 @@ androidSimGatewayRouter.post('/queue',requireAdminPermission('settings.manage'),
 androidSimGatewayRouter.post('/devices/:id/revoke',requireAdminPermission('settings.manage'),async(req,res)=>{try{if(!ObjectId.isValid(req.params.id))return res.status(400).json({success:false});const {devices}=await store();const r=await devices.updateOne({_id:new ObjectId(req.params.id)},{$set:{active:false,revokedAt:new Date().toISOString()},$unset:{tokenHash:''}});res.json({success:r.modifiedCount>0});}catch{res.status(400).json({success:false,message:'Invalid device.'});}});
 
 androidSimGatewayRouter.post('/control',requireAdminPermission('settings.manage'),async(req,res)=>{try{const paused=req.body?.paused===true;const {settings}=await store();await settings.updateOne({_id:'control'},{$set:{paused,updatedAt:new Date().toISOString(),updatedBy:String((req as any).user?.userId||(req as any).user?.id||'admin')}},{upsert:true});res.setHeader('Cache-Control','no-store');res.json({success:true,paused});}catch(e:any){res.status(503).json({success:false,message:e.message||'Could not update gateway control.'});}});
-/** Explicit administrator retry. Carrier-pending rows require duplicate-risk confirmation because the carrier may have accepted the original SMS. */
+/** Explicit administrator retry or resend. Sent rows require duplicate-risk confirmation because the carrier/recipient may already have received the original SMS. */
 androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('settings.manage'),async(req,res)=>{
  let reservation:any=null;
  try{
@@ -338,9 +340,9 @@ androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('s
   const {queue}=await store(),id=new ObjectId(req.params.id);
   const item=await queue.findOne({_id:id});
   if(!item)return res.status(404).json({success:false,message:'SMS history item not found.'});
-  const carrierPending=item.status==='sent'&&String(item.deliveryStatus||'pending')==='pending';
-  if(item.status!=='failed'&&!carrierPending)return res.status(409).json({success:false,message:'Only failed or carrier-pending SMS can be manually retried.'});
-  if(carrierPending&&req.body?.confirmPossibleDuplicate!==true)return res.status(409).json({success:false,confirmationRequired:true,message:'The network may already have accepted this SMS. Confirm possible duplicate delivery before retrying.'});
+  const isResend=item.status==='sent';
+  if(item.status!=='failed'&&!isResend)return res.status(409).json({success:false,message:'Only failed or sent SMS can be retried or resent.'});
+  if(isResend&&req.body?.confirmPossibleDuplicate!==true)return res.status(409).json({success:false,confirmationRequired:true,message:'This SMS was already sent. Confirm possible duplicate delivery before resending.'});
   const phone=normalizeSmsE164(item.to);
   if(!phone)return res.status(400).json({success:false,message:'The saved recipient number is invalid; recreate this SMS.'});
   if(await isSmsNumberOptedOut(phone))return res.status(403).json({success:false,message:'This number has opted out of SMS and cannot be retried.'});
@@ -348,10 +350,12 @@ androidSimGatewayRouter.post('/queue/:id/retry-manual',requireAdminPermission('s
   if(rate.ok===false)return res.status(429).json({success:false,message:rate.reason});
   reservation=rate.reservation;
   const now=new Date().toISOString();
-  const changed=await queue.updateOne({_id:id,status:item.status,...(carrierPending?{deliveryStatus:'pending'}:{})},{$set:{status:'queued',scheduledAt:now,retriedAt:now,lastRetryAt:now,to:phone,adminRetryRequested:true,adminRetryReason:carrierPending?'Carrier pending; administrator accepted duplicate-delivery risk':'Previously failed'},$push:{stageEvents:{$each:[{stage:'adminManualRetry',at:now}],$slice:-40}},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:''}} as any);
+  const stageName=isResend?'adminManualResend':'adminManualRetry';
+  const reasonText=isResend?'Resent by administrator (duplicate-delivery risk confirmed)':'Previously failed';
+  const changed=await queue.updateOne({_id:id,status:item.status},{$set:{status:'queued',scheduledAt:now,retriedAt:now,lastRetryAt:now,to:phone,adminRetryRequested:true,adminRetryReason:reasonText},$push:{stageEvents:{$each:[{stage:stageName,at:now}],$slice:-40}},$unset:{error:'',deviceId:'',leaseUntil:'',submissionPartCount:'',submissionPartIndexes:'',submissionFailed:'',submissionError:'',deliveryPartCount:'',deliveryPartIndexes:'',deliveryReceiptComplete:'',deliveryStatus:'',deliveryError:'',deliveryReportedAt:'',deliveredAt:'',adminCompletedAt:'',adminCompletedReason:''}} as any);
   if(!changed.modifiedCount){await releaseSmsRateSlot(reservation);reservation=null;return res.status(409).json({success:false,message:'SMS status changed before retry. Refresh history.'});}
   reservation=null;
-  return res.json({success:true,message:'SMS queued for manual retry. It will be sent by the normal queue worker.'});
+  return res.json({success:true,message:isResend?'SMS queued for resend. It will be sent by the normal queue worker.':'SMS queued for manual retry. It will be sent by the normal queue worker.'});
  }catch(e:any){if(reservation)await releaseSmsRateSlot(reservation).catch(()=>{});return res.status(503).json({success:false,message:e.message||'Manual retry failed.'});}
 });
 /** Mark an item complete without sending it again. Active transmission cannot be force-completed. */

@@ -272,5 +272,33 @@ export const BroadcastRecipientRepository = {
       { $set: { status: 'WaitingForProvider', updatedAt: now, failureReason: 'Retry requested; waiting for provider dispatch.' } }
     );
     return { retried: result.modifiedCount, deliveryEnabled: true };
+  },
+
+  async getOne(campaignId: string, subscriberId: string, channel: 'Email' | 'WhatsApp' | 'SMS'): Promise<BroadcastRecipientRecord | null> {
+    const collection = await this.collection();
+    const id = 'bcr-' + crypto.createHash('sha256').update(safeText(campaignId, 160) + '|' + safeText(subscriberId, 160) + '|' + channel).digest('hex');
+    const doc = await collection.findOne({ id });
+    if (!doc) return null;
+    const { _id, ...rest } = doc as any;
+    return rest as BroadcastRecipientRecord;
+  },
+
+  async resetForResend(
+    campaignId: string,
+    options: { subscriberId?: string; channel?: 'Email' | 'WhatsApp' | 'SMS'; onlyFailed?: boolean } = {}
+  ) {
+    const collection = await this.collection();
+    const now = new Date().toISOString();
+    const filter: Record<string, any> = {
+      campaignId: safeText(campaignId, 160),
+      status: options.onlyFailed ? 'Failed' : { $in: ['Sent', 'Delivered', 'Failed', 'Queued'] }
+    };
+    if (options.subscriberId) filter.subscriberId = safeText(options.subscriberId, 160);
+    if (options.channel) filter.channel = options.channel;
+    const result = await collection.updateMany(filter, {
+      $set: { status: 'WaitingForProvider', updatedAt: now },
+      $unset: { failureReason: '', providerMessageId: '' }
+    });
+    return { reset: result.modifiedCount };
   }
 };

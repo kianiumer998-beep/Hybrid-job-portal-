@@ -987,13 +987,27 @@ export const api = {
     },
     async dispatchCampaign(
       campaignId: string,
-      options?: { retryFailedOnly?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: { email?: string; whatsapp?: string; sms?: string }; limit?: number }
+      options?: { retryFailedOnly?: boolean; resendAll?: boolean; selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: { email?: string; whatsapp?: string; sms?: string }; limit?: number }
     ) {
       return safeFetchJson<any>(`${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/dispatch`, {
         method: 'POST',
         headers: getAuthHeader(),
         body: JSON.stringify(options || {})
       });
+    },
+    async dispatchSingleRecipient(
+      campaignId: string,
+      subscriberId: string,
+      options: { channel: 'Email' | 'WhatsApp' | 'SMS'; resend?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } }
+    ) {
+      return safeFetchJson<any>(
+        `${API_BASE}/broadcasts/${encodeURIComponent(campaignId)}/recipients/${encodeURIComponent(subscriberId)}/dispatch`,
+        {
+          method: 'POST',
+          headers: getAuthHeader(),
+          body: JSON.stringify(options)
+        }
+      );
     },
     async getRecipientHistory(campaignId: string, page = 1, pageSize = 50, status = 'ALL') {
       return safeFetchJson<any>(
@@ -1685,6 +1699,56 @@ export const api = {
       const qs = new URLSearchParams({ limit: String(limit) }).toString();
       return safeFetchJson<{ success: boolean; logs?: Array<{ eventId: string; userId: string; featureId: string; channel: string; provider: string; status: string; attempts: number; lastAttemptAt: string }> }>(`${API_BASE}/settings/communication/providers/logs?${qs}`, { headers: getAuthHeader() });
     },
+    async getWhatsAppQrStatus() {
+      return safeFetchJson<{
+        success: boolean;
+        status?: 'disconnected' | 'connecting' | 'qr_pending' | 'connected' | 'error';
+        qrDataUrl?: string | null;
+        connectedNumber?: string | null;
+        lastError?: string | null;
+        qrUpdatedAt?: string | null;
+        lastConnectedAt?: string | null;
+        provider?: 'qr-gateway';
+        message?: string;
+      }>(`${API_BASE}/settings/communication/providers/whatsapp-qr/status`, {
+        headers: getAuthHeader(),
+        cache: 'no-store'
+      });
+    },
+    async startWhatsAppQr() {
+      return safeFetchJson<{
+        success: boolean;
+        status?: 'disconnected' | 'connecting' | 'qr_pending' | 'connected' | 'error';
+        qrDataUrl?: string | null;
+        connectedNumber?: string | null;
+        lastError?: string | null;
+        qrUpdatedAt?: string | null;
+        lastConnectedAt?: string | null;
+        provider?: 'qr-gateway';
+        message?: string;
+      }>(`${API_BASE}/settings/communication/providers/whatsapp-qr/start`, {
+        method: 'POST',
+        headers: getAuthHeader(),
+        body: JSON.stringify({})
+      });
+    },
+    async disconnectWhatsAppQr(clearSession = false) {
+      return safeFetchJson<{
+        success: boolean;
+        status?: 'disconnected' | 'connecting' | 'qr_pending' | 'connected' | 'error';
+        qrDataUrl?: string | null;
+        connectedNumber?: string | null;
+        lastError?: string | null;
+        qrUpdatedAt?: string | null;
+        lastConnectedAt?: string | null;
+        provider?: 'qr-gateway';
+        message?: string;
+      }>(`${API_BASE}/settings/communication/providers/whatsapp-qr/disconnect`, {
+        method: 'POST',
+        headers: getAuthHeader(),
+        body: JSON.stringify({ clearSession })
+      });
+    },
     async getPhoneOtpPolicy() {
       return safeFetchJson<{ success: boolean; policy?: { mode: 'required' | 'optional' | 'disabled' }; message?: string }>(`${API_BASE}/settings/communication/providers/phone-otp-policy`, { headers: getAuthHeader() });
     },
@@ -1714,7 +1778,7 @@ export const api = {
       return safeFetchJson<{ success: boolean; items?: Array<{ id: string; recipientMasked: string; messagePreview: string; status: string; attempts: number; error: string; createdAt?: string | null; completedAt?: string | null; scheduledAt?: string | null; lastRetryAt?: string | null; providerMessageId?: string }> ; message?: string }>(`${API_BASE}/android-sim-gateway/history?${qs}`, { headers: getAuthHeader() });
     },
     async retryAndroidSms(id: string, confirmPossibleDuplicate = false) {
-      return safeFetchJson<{ success: boolean; confirmationRequired?: boolean; message?: string }>(`${API_BASE}/android-sim-gateway/queue/${encodeURIComponent(id)}/retry`, {
+      return safeFetchJson<{ success: boolean; confirmationRequired?: boolean; message?: string }>(`${API_BASE}/android-sim-gateway/queue/${encodeURIComponent(id)}/retry-manual`, {
         method: 'POST', headers: getAuthHeader(), body: JSON.stringify({ confirmPossibleDuplicate })
       });
     },

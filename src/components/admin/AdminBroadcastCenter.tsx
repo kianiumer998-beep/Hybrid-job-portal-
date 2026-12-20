@@ -20,7 +20,9 @@ import {
   ShieldCheck,
   Lock,
   Trash2,
-  RefreshCw
+  RefreshCw,
+  X,
+  ExternalLink
 } from 'lucide-react';
 import { Subscriber, UserAccount, AdminFeatureFlags, Job } from '../../types/job';
 import { Advertisement } from '../../types/ad';
@@ -123,6 +125,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smartReminderEvents, setSmartReminderEvents] = useState<any[]>([]);
   const [smartReminderSaving, setSmartReminderSaving] = useState(false);
   const [smartReminderRetrying, setSmartReminderRetrying] = useState<string | null>(null);
+  const [scheduleSection, setScheduleSection] = useState<'unified' | 'auto-jobs' | 'reminders' | 'campaigns'>('unified');
+  const [showSmartReminderEvents, setShowSmartReminderEvents] = useState(false);
+  const [smartReminderStatusFilter, setSmartReminderStatusFilter] = useState<'all' | 'pending' | 'failed' | 'sent' | 'cancelled'>('all');
   const [transactionalConfig, setTransactionalConfig] = useState<any>({ masterEnabled: false, events: {} });
   const [transactionalMasterSaving, setTransactionalMasterSaving] = useState(false);
   const [transactionalEventDefinitions, setTransactionalEventDefinitions] = useState<any[]>([]);
@@ -145,6 +150,83 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalError, setTransactionalError] = useState('');
   const [transactionalReport, setTransactionalReport] = useState<any>(null);
   const [transactionalUserSearch, setTransactionalUserSearch] = useState('');
+  const [transactionalSection, setTransactionalSection] = useState<'events' | 'manual' | 'test' | 'history'>('events');
+  const [transactionalEventSearch, setTransactionalEventSearch] = useState('');
+  const [transactionalEventPurposeFilter, setTransactionalEventPurposeFilter] = useState('ALL');
+  const [expandedTransactionalEvents, setExpandedTransactionalEvents] = useState<Record<string, boolean>>({});
+  const [transactionalDeliveryMode, setTransactionalDeliveryMode] = useState<'now' | 'schedule'>('now');
+  const [transactionalHistorySearch, setTransactionalHistorySearch] = useState('');
+  const [transactionalHistoryStatusFilter, setTransactionalHistoryStatusFilter] = useState('ALL');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyStatusFilter, setHistoryStatusFilter] = useState('ALL');
+  const [historyChannelFilter, setHistoryChannelFilter] = useState('ALL');
+  const [historySort, setHistorySort] = useState<'newest' | 'recipients' | 'failed'>('newest');
+  const [recipientSearch, setRecipientSearch] = useState('');
+  const [recipientChannelFilter, setRecipientChannelFilter] = useState('ALL');
+  const [showWhatsAppAssistedControls, setShowWhatsAppAssistedControls] = useState(false);
+  const [templateSection, setTemplateSection] = useState<'saved' | 'editor' | 'starters'>('saved');
+  const [templateSearch, setTemplateSearch] = useState('');
+  const [templateCategoryFilter, setTemplateCategoryFilter] = useState('ALL');
+  const [templateChannelFilter, setTemplateChannelFilter] = useState('ALL');
+  const [detailCampaign, setDetailCampaign] = useState<BroadcastCampaign | null>(null);
+  const [detailRecipient, setDetailRecipient] = useState<{ recipient: any; campaign: BroadcastCampaign } | null>(null);
+  const [detailAndroidSms, setDetailAndroidSms] = useState<any | null>(null);
+  const [androidSmsHistorySearch, setAndroidSmsHistorySearch] = useState('');
+  const [androidSmsHistoryCarrierFilter, setAndroidSmsHistoryCarrierFilter] = useState('ALL');
+  const [recipientActionBusyId, setRecipientActionBusyId] = useState<string | null>(null);
+
+  const extractCampaignReferences = (camp: BroadcastCampaign) => {
+    const linkedIds = String(camp.linkedAdId || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const bodyText = String(camp.messageBody || '');
+    const urlJobIds: string[] = [];
+    const jobUrlRegex = /[?&]jobId=([A-Za-z0-9_-]+)/g;
+    let match: RegExpExecArray | null;
+    while ((match = jobUrlRegex.exec(bodyText)) !== null) {
+      if (match[1]) urlJobIds.push(decodeURIComponent(match[1]));
+    }
+    const allIds = Array.from(new Set([...linkedIds, ...urlJobIds]));
+    const matchedJobs = allIds
+      .map((id) => safeJobs.find((j) => String(j.id) === id))
+      .filter((j): j is Job => Boolean(j));
+    const matchedJobIds = new Set(matchedJobs.map((j) => String(j.id)));
+    const matchedAds = allIds
+      .map((id) => safeAds.find((a) => String(a.id) === id))
+      .filter((a): a is Advertisement => Boolean(a));
+    const matchedAdIds = new Set(matchedAds.map((a) => String(a.id)));
+    const unresolvedIds = allIds.filter((id) => !matchedJobIds.has(id) && !matchedAdIds.has(id));
+    return { matchedJobs, matchedAds, unresolvedIds };
+  };
+
+  const parseCategoryFilterEntries = (raw?: string): Array<{ key: string; value: string }> => {
+    const value = String(raw || '').trim();
+    if (!value || value === 'All Categories') return [];
+    if (value.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(value);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return Object.entries(parsed)
+            .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '' && (!Array.isArray(v) || v.length > 0))
+            .map(([k, v]) => ({
+              key: k,
+              value: Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v)
+            }));
+        }
+      } catch {
+        // Fallback to raw string below
+      }
+    }
+    return [{ key: 'Filter', value }];
+  };
+
+  const personalizePreviewText = (text: string, recipientName?: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app';
+    return String(text || '')
+      .replace(/\{\{\s*candidate_name\s*\}\}/gi, String(recipientName || 'Candidate').trim() || 'Candidate')
+      .replace(/\{\{\s*website_url\s*\}\}/gi, origin);
+  };
 
 
   const loadTransactionalCenter = async () => {
@@ -720,9 +802,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const refreshQrGatewayStatus = async () => {
     try {
-      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/status', { credentials: 'include', cache: 'no-store' });
-      const data = await response.json();
-      if (response.ok && data.success) setQrGatewayStatus(data);
+      const data = await api.communicationProviders.getWhatsAppQrStatus();
+      if (data?.success) setQrGatewayStatus(data);
     } catch { /* status will be retried when settings are opened */ }
   };
 
@@ -730,14 +811,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     setQrGatewayBusy(true);
     setQrGatewayNotice('');
     try {
-      const response = await fetch('/api/settings/communication/providers/whatsapp-qr/' + action, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clearSession })
-      });
-      const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.message || 'WhatsApp QR action failed.');
+      const data = action === 'start'
+        ? await api.communicationProviders.startWhatsAppQr()
+        : await api.communicationProviders.disconnectWhatsAppQr(clearSession);
+      if (!data?.success) throw new Error(data?.message || 'WhatsApp QR action failed.');
       setQrGatewayStatus(data);
       setQrGatewayNotice(action === 'start' ? 'Gateway started. Scan the QR code with WhatsApp > Linked devices.' : 'WhatsApp gateway disconnected.');
+      if (action === 'start') {
+        window.setTimeout(() => { void refreshQrGatewayStatus(); }, 1800);
+      }
     } catch (error: any) {
       setQrGatewayNotice(error?.message || 'Could not update WhatsApp QR gateway.');
       await refreshQrGatewayStatus();
@@ -747,9 +829,10 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   useEffect(() => {
     if (whatsappProvider !== 'qr-gateway') return;
     void refreshQrGatewayStatus();
-    const timer = window.setInterval(() => { void refreshQrGatewayStatus(); }, 5000);
+    const intervalMs = qrGatewayStatus?.status === 'connecting' || qrGatewayStatus?.status === 'qr_pending' ? 2500 : 5000;
+    const timer = window.setInterval(() => { void refreshQrGatewayStatus(); }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [whatsappProvider]);
+  }, [whatsappProvider, qrGatewayStatus?.status]);
 
   const [smsProvider, setSmsProvider] = useState<'disabled' | 'twilio'>('disabled');
   const [smsFromNumber, setSmsFromNumber] = useState('');
@@ -1311,7 +1394,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
   const runLiveDispatch = async (
     campId: string,
-    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
+    options: { selectedChannels?: Array<'Email' | 'WhatsApp' | 'SMS'>; retryFailedOnly?: boolean; resendAll?: boolean; providers?: { email?: string; whatsapp?: string; sms?: string } } = {}
   ) => {
     setDispatchBusyId(campId);
     setRecipientHistoryError('');
@@ -1759,114 +1842,714 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </div>
       )}
 
-      {activeTab === 'transactional' && (
-        <div className="space-y-4">
-          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><h3 className="text-base font-black text-white">Transactional Message Center</h3><p className="mt-1 text-xs text-slate-400">Account, security, service, subscription and payment messages only. Promotional campaigns must use Broadcast Campaigns and respect channel permissions.</p></div>
-              <div className="flex flex-col items-end gap-1">
-                <label className={`flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white ${transactionalMasterSaving || transactionalBusy ? 'opacity-60' : 'cursor-pointer'}`}>
+      {activeTab === 'transactional' && (() => {
+        const purposeOptions = Array.from(
+          new Set(transactionalEventDefinitions.map((ev: any) => String(ev.purpose || '')).filter(Boolean))
+        );
+        const filteredEvents = transactionalEventDefinitions.filter((ev: any) => {
+          if (transactionalEventPurposeFilter !== 'ALL' && ev.purpose !== transactionalEventPurposeFilter) return false;
+          const q = transactionalEventSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(ev.label || '').toLowerCase().includes(q) ||
+            String(ev.id || '').toLowerCase().includes(q) ||
+            String(ev.purpose || '').toLowerCase().includes(q)
+          );
+        });
+        const enabledEventCount = transactionalEventDefinitions.filter(
+          (ev: any) => transactionalConfig.events?.[ev.id]?.enabled === true
+        ).length;
+        const filteredTxHistory = transactionalHistory.filter((item: any) => {
+          if (transactionalHistoryStatusFilter !== 'ALL' && String(item.status || '').toLowerCase() !== transactionalHistoryStatusFilter.toLowerCase()) return false;
+          const q = transactionalHistorySearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(item.title || '').toLowerCase().includes(q) ||
+            String(item.purpose || '').toLowerCase().includes(q) ||
+            String(item.status || '').toLowerCase().includes(q)
+          );
+        });
+        const txTabs: Array<{ id: 'events' | 'manual' | 'test' | 'history'; label: string; hint: string }> = [
+          { id: 'events', label: 'Automated Events', hint: `${enabledEventCount}/${transactionalEventDefinitions.length} active` },
+          { id: 'manual', label: 'Manual Message', hint: `${transactionalSelectedUsers.length}/200 selected` },
+          { id: 'test', label: 'Test Gateway', hint: transactionalTestChannel },
+          { id: 'history', label: 'Message History', hint: `${transactionalHistory.length} logs` },
+        ];
+
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+            {/* Header + Master Switch */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-800 pb-4">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Transactional Message Center</h3>
+                <p className="mt-1 text-xs text-slate-400 max-w-2xl leading-relaxed">
+                  Account, security, service, subscription and payment messages only. Promotional campaigns must use Broadcast Campaigns and respect channel permissions.
+                </p>
+              </div>
+              <div className="flex flex-col sm:items-end gap-1 shrink-0">
+                <label className={`inline-flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-semibold min-h-[40px] ${
+                  transactionalConfig.masterEnabled
+                    ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                    : 'border-slate-700 bg-slate-950 text-slate-300'
+                } ${transactionalMasterSaving || transactionalBusy ? 'opacity-60' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
                     checked={transactionalConfig.masterEnabled === true}
                     disabled={transactionalMasterSaving || transactionalBusy}
                     onChange={e => void saveTransactionalMaster(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-400"
                   />
-                  Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}
+                  <span>Transactional Master {transactionalConfig.masterEnabled ? 'ON' : 'OFF'}</span>
                 </label>
-                <span className="text-[10px] text-slate-400" role="status" aria-live="polite">
+                <span className="text-[11px] text-slate-400" role="status" aria-live="polite">
                   {transactionalMasterSaving ? 'Saving master switch…' : 'Auto-saves immediately'}
                 </span>
               </div>
             </div>
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-              {transactionalEventDefinitions.map((event: any) => {
-                const item = transactionalConfig.events?.[event.id] || { enabled: false, subject: event.label, body: 'Hello {{candidate_name}},\n\n{{message}}', channels: ['Email'], providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' } };
-                return <div key={event.id} className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-3">
-                  <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white">{event.label}</p><p className="text-[10px] text-slate-500">Purpose: {event.purpose}</p></div><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={item.enabled === true} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, enabled: e.target.checked } } }))} />ON</label></div>
-                  <input value={item.subject || ''} maxLength={160} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, subject: e.target.value } } }))} placeholder="Subject / title" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
-                  <textarea rows={3} maxLength={4000} value={item.body || ''} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, body: e.target.value } } }))} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-white" />
-                  <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-[11px] text-slate-300"><input type="checkbox" checked={(item.channels || []).includes(ch)} onChange={e => setTransactionalConfig((p: any) => ({ ...p, events: { ...p.events, [event.id]: { ...item, channels: e.target.checked ? [...(item.channels || []), ch] : (item.channels || []).filter((x: string) => x !== ch) } } }))} />{ch}</label>)}</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => (
-                      <label key={ch} className="text-[10px] text-slate-400">
-                        {ch} Gateway
-                        <select
-                          value={item.providers?.[ch] || 'system'}
-                          onChange={e => setTransactionalConfig((p: any) => ({
-                            ...p,
-                            events: {
-                              ...p.events,
-                              [event.id]: {
-                                ...item,
-                                providers: { ...(item.providers || {}), [ch]: e.target.value }
-                              }
-                            }
-                          }))}
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-white"
-                        >
-                          <option value="configured">Use configured gateway</option>
-                          {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
-                          {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
-                          {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
-                        </select>
-                      </label>
-                    ))}
-                  </div>
-                </div>;
+
+            {/* Sub-tab Navigation */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {txTabs.map(tab => {
+                const isActive = transactionalSection === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTransactionalSection(tab.id)}
+                    className={`text-left rounded-xl border px-3 py-2.5 transition-colors min-h-[48px] ${
+                      isActive
+                        ? 'border-indigo-400/70 bg-indigo-500/15 text-white'
+                        : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold leading-tight truncate">{tab.label}</span>
+                    <span className={`block text-[11px] mt-0.5 tabular-nums truncate ${isActive ? 'text-indigo-200' : 'text-slate-500'}`}>
+                      {tab.hint}
+                    </span>
+                  </button>
+                );
               })}
             </div>
-            <button type="button" onClick={saveTransactionalSettings} disabled={transactionalBusy} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Saving…' : 'Save Transactional Settings'}</button>
-          </section>
-          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-black text-white">Manual Transactional Message</h3><p className="text-[11px] text-amber-200">Only specifically selected accounts are accepted (maximum 200). You can import accounts selected in the existing Broadcast audience builder. Broad audiences and promotional content are blocked. Transactional notices are separate from marketing consent; SMS STOP and rate-limit rules remain active.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="text-[11px] text-slate-400">Title<input value={transactionalTitle} onChange={e => setTransactionalTitle(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-              <label className="text-[11px] text-slate-400">Purpose / Category<select value={transactionalPurpose} onChange={e => setTransactionalPurpose(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white"><option value="account">Account</option><option value="security">Security</option><option value="service">Service / Job</option><option value="subscription">Subscription</option><option value="payment">Payment</option></select></label>
-            </div>
-            <label className="block text-[11px] text-slate-400">Description<input value={transactionalDescription} onChange={e => setTransactionalDescription(e.target.value)} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-            <label className="block text-[11px] text-slate-400">Subject / Heading<input value={transactionalSubject} onChange={e => setTransactionalSubject(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-            <label className="block text-[11px] text-slate-400">Editable Message<textarea value={transactionalBody} onChange={e => setTransactionalBody(e.target.value)} maxLength={4000} rows={4} placeholder="Use {{candidate_name}} and {{website_url}} placeholders." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-            <div className="rounded-xl border border-cyan-500/20 bg-slate-950/70 p-3 space-y-1">
-              <p className="text-[10px] font-black uppercase tracking-wide text-cyan-300">Message Preview</p>
-              <p className="text-xs font-bold text-white">{transactionalSubject || transactionalTitle || 'Message subject preview'}</p>
-              <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{transactionalBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app').replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}</p>
-            </div>
-            <div className="flex flex-wrap gap-3">{(['Email','WhatsApp','SMS'] as const).map(ch => <label key={ch} className="flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={transactionalChannels.includes(ch)} onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))} />{ch}</label>)}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{transactionalChannels.map(ch => <label key={ch} className="text-[10px] text-slate-400">{ch} Gateway<select value={transactionalProviders[ch] || 'system'} onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="configured">Use configured gateway</option>{ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select></label>)}</div>
-            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold text-white">Select Portal Accounts ({transactionalSelectedUsers.length}/200)</label>
-                <button type="button" disabled={!selectedAudienceUserIds.length} onClick={() => setTransactionalSelectedUsers([...new Set(selectedAudienceUserIds)].slice(0, 200))} className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-[10px] font-bold text-indigo-200 disabled:opacity-40">Import Existing Audience Selection ({selectedAudienceUserIds.length})</button>
-                <input value={transactionalUserSearch} onChange={e => setTransactionalUserSearch(e.target.value)} placeholder="Search name / email" className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-[11px] text-white" />
-              </div>
-              <div className="max-h-48 overflow-y-auto space-y-1">{safeUsers.filter((u: any) => (String(u.name || '') + ' ' + String(u.email || '')).toLowerCase().includes(transactionalUserSearch.toLowerCase())).slice(0,300).map((u: any) => <label key={u.id} className="flex items-center gap-2 rounded p-1.5 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={transactionalSelectedUsers.includes(String(u.id))} onChange={e => setTransactionalSelectedUsers(prev => e.target.checked ? (prev.length < 200 ? [...prev, String(u.id)] : prev) : prev.filter(id => id !== String(u.id)))} /><span className="min-w-0 truncate">{u.name || 'Account'} · {u.email || 'No email'} · {u.role || 'User'}</span></label>)}</div>
-            </div>
-            <label className="block text-[11px] text-slate-400">Send Now or Schedule (Pakistan time)<input type="datetime-local" value={transactionalSendAt} onChange={e => setTransactionalSendAt(e.target.value)} className="mt-1 rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-            <button type="button" onClick={submitTransactionalMessage} disabled={transactionalBusy || !transactionalTitle.trim() || !transactionalDescription.trim() || !transactionalBody.trim() || !transactionalSelectedUsers.length || !transactionalChannels.length} className="rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{transactionalBusy ? 'Processing…' : transactionalSendAt ? 'Schedule Transactional Message' : 'Send Transactional Message'}</button>
-          </section>
-          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-black text-white">Test Gateway Message</h3>
-            <p className="text-[11px] text-slate-400">Enter a test-only destination. SMS / WhatsApp use a phone number with country code (for example +92...). Email uses an email address. This test does not use the selected broadcast audience or consume a customer subscription quota.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <select value={transactionalTestChannel} onChange={e => { setTransactionalTestChannel(e.target.value as any); setTransactionalTestProvider('system'); setTransactionalTestRecipient(''); }} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option>Email</option><option>WhatsApp</option><option>SMS</option></select>
-              <select value={transactionalTestProvider} onChange={e => setTransactionalTestProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"><option value="configured">Use configured gateway</option>{transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}{transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}{transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}</select>
-            </div>
-            <label className="block text-[11px] font-bold text-slate-300">{transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}<input type={transactionalTestChannel === 'Email' ? 'email' : 'tel'} autoComplete="off" value={transactionalTestRecipient} onChange={e => setTransactionalTestRecipient(e.target.value)} placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" /></label>
-            <textarea value={transactionalTestMessage} onChange={e => setTransactionalTestMessage(e.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white" />
-            <button type="button" onClick={sendTransactionalTest} disabled={transactionalBusy || !transactionalTestMessage.trim() || !transactionalTestRecipient.trim()} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50">Send Test</button>
-          </section>
-          {transactionalError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{transactionalError}</p>}
-          {transactionalNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{transactionalNotice}</p>}
-          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white">Transactional Message History</h3><button type="button" onClick={loadTransactionalCenter} disabled={transactionalBusy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-white">Refresh</button></div>
-            {transactionalBusy && <p className="text-xs text-slate-400">Loading / processing…</p>}
-            <p className="text-[10px] text-slate-500">Provider acceptance is shown as Sent; Android SIM / assisted gateway items remain Pending until confirmed. Delivered is counted only when a delivery receipt is available from the gateway.</p>
-            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-[11px]"><thead className="text-slate-500"><tr><th className="p-2">Title</th><th className="p-2">Purpose</th><th className="p-2">Status</th><th className="p-2">Sent</th><th className="p-2">Delivered</th><th className="p-2">Failed</th><th className="p-2">Pending</th><th className="p-2">Created</th><th className="p-2">Report</th></tr></thead><tbody>{transactionalHistory.map((item: any) => <tr key={item.id} className="border-t border-slate-800 text-slate-300"><td className="p-2">{item.title}</td><td className="p-2">{item.purpose}</td><td className="p-2">{item.status}</td><td className="p-2">{item.sentCount || 0}</td><td className="p-2">{item.deliveredCount || 0}</td><td className="p-2">{item.failedCount || 0}</td><td className="p-2">{item.pendingCount || 0}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2"><button type="button" onClick={() => loadTransactionalReport(item.id)} className="rounded bg-indigo-500/15 px-2 py-1 text-indigo-200">View</button></td></tr>)}</tbody></table></div>
-            {transactionalReport && <div className="rounded-xl border border-slate-700 bg-slate-950 p-3"><div className="flex justify-between"><b className="text-xs text-white">Delivery Report</b><button type="button" onClick={() => setTransactionalReport(null)} className="text-xs text-slate-400">Close</button></div><div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-300">{Object.entries(transactionalReport.summary || {}).map(([key,value]) => <span key={key}>{key}: {String(value)}</span>)}</div><div className="mt-2 max-h-56 overflow-y-auto space-y-1">{(transactionalReport.items || []).map((row: any, idx: number) => <div key={idx} className="flex flex-wrap justify-between gap-2 border-t border-slate-800 py-1.5 text-[10px] text-slate-400"><span>{row.recipientMasked} · {row.channel} · {row.provider}</span><span>{row.status}{row.error ? ' · ' + row.error : ''}</span></div>)}</div></div>}
-          </section>
-        </div>
-      )}
+
+            {transactionalError && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">{transactionalError}</p>}
+            {transactionalNotice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">{transactionalNotice}</p>}
+
+            {/* 1. Automated Events */}
+            {transactionalSection === 'events' && (
+              <section className="space-y-4">
+                {!transactionalConfig.masterEnabled && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+                    Transactional Master is currently OFF. You can still configure and save event templates below, then turn Master ON when ready.
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="search"
+                      value={transactionalEventSearch}
+                      onChange={e => setTransactionalEventSearch(e.target.value)}
+                      placeholder="Search event name or purpose…"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Filter transactional events by purpose"
+                      value={transactionalEventPurposeFilter}
+                      onChange={e => setTransactionalEventPurposeFilter(e.target.value)}
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-400 focus:outline-none"
+                    >
+                      <option value="ALL">All purposes</option>
+                      {purposeOptions.map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {filteredEvents.map((event: any) => {
+                    const item = transactionalConfig.events?.[event.id] || {
+                      enabled: false,
+                      subject: event.label,
+                      body: 'Hello {{candidate_name}},\n\n{{message}}',
+                      channels: ['Email'],
+                      providers: { Email: 'system', WhatsApp: 'system', SMS: 'system' },
+                    };
+                    const activeChannels: Array<'Email' | 'WhatsApp' | 'SMS'> = Array.isArray(item.channels) ? item.channels : [];
+                    const isExpanded = expandedTransactionalEvents[event.id] ?? item.enabled === true;
+
+                    return (
+                      <div key={event.id} className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="text-xs sm:text-sm font-semibold text-white">{event.label}</span>
+                              <span aria-hidden="true" className="text-slate-600">·</span>
+                              <span className="text-[11px] text-slate-400">Purpose: {event.purpose}</span>
+                              <span aria-hidden="true" className="text-slate-600">·</span>
+                              <span className={`text-[11px] font-medium ${item.enabled ? 'text-emerald-300' : 'text-slate-500'}`}>
+                                {item.enabled ? `ON (${activeChannels.join(', ') || 'No channel'})` : 'OFF'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedTransactionalEvents(p => ({ ...p, [event.id]: !isExpanded }))}
+                              className="rounded-md border border-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white"
+                            >
+                              {isExpanded ? 'Hide options' : 'Customize'}
+                            </button>
+                            <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={item.enabled === true}
+                                onChange={e => {
+                                  const checked = e.target.checked;
+                                  setTransactionalConfig((p: any) => ({
+                                    ...p,
+                                    events: { ...p.events, [event.id]: { ...item, enabled: checked } },
+                                  }));
+                                  if (checked) setExpandedTransactionalEvents(p => ({ ...p, [event.id]: true }));
+                                }}
+                                className="accent-emerald-400"
+                              />
+                              <span>ON</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="border-t border-slate-800/80 pt-3 space-y-3">
+                            <label className="block text-xs text-slate-300">
+                              Subject / title
+                              <input
+                                value={item.subject || ''}
+                                maxLength={160}
+                                onChange={e => setTransactionalConfig((p: any) => ({
+                                  ...p,
+                                  events: { ...p.events, [event.id]: { ...item, subject: e.target.value } },
+                                }))}
+                                placeholder="Subject / title"
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                              />
+                            </label>
+                            <label className="block text-xs text-slate-300">
+                              Message template
+                              <textarea
+                                rows={3}
+                                maxLength={4000}
+                                value={item.body || ''}
+                                onChange={e => setTransactionalConfig((p: any) => ({
+                                  ...p,
+                                  events: { ...p.events, [event.id]: { ...item, body: e.target.value } },
+                                }))}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                              />
+                            </label>
+                            <div className="space-y-2">
+                              <span className="block text-xs text-slate-300">Channels</span>
+                              <div className="flex flex-wrap gap-2">
+                                {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => {
+                                  const active = activeChannels.includes(ch);
+                                  return (
+                                    <label
+                                      key={ch}
+                                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer ${
+                                        active ? 'border-indigo-400/70 bg-indigo-500/15 text-white' : 'border-slate-800 bg-slate-900 text-slate-400'
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={active}
+                                        onChange={e => setTransactionalConfig((p: any) => ({
+                                          ...p,
+                                          events: {
+                                            ...p.events,
+                                            [event.id]: {
+                                              ...item,
+                                              channels: e.target.checked
+                                                ? [...activeChannels, ch]
+                                                : activeChannels.filter((x: string) => x !== ch),
+                                            },
+                                          },
+                                        }))}
+                                        className="accent-indigo-400"
+                                      />
+                                      <span>{ch}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Only show gateway selector for checked channels */}
+                            {activeChannels.length > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                                {(['Email', 'WhatsApp', 'SMS'] as const)
+                                  .filter(ch => activeChannels.includes(ch))
+                                  .map(ch => (
+                                    <label key={ch} className="block text-[11px] text-slate-400">
+                                      {ch} Gateway
+                                      <select
+                                        value={item.providers?.[ch] || 'system'}
+                                        onChange={e => setTransactionalConfig((p: any) => ({
+                                          ...p,
+                                          events: {
+                                            ...p.events,
+                                            [event.id]: {
+                                              ...item,
+                                              providers: { ...(item.providers || {}), [ch]: e.target.value },
+                                            },
+                                          },
+                                        }))}
+                                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white"
+                                      >
+                                        <option value="configured">Use configured gateway</option>
+                                        {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                                        {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                                        {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
+                                      </select>
+                                    </label>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {!filteredEvents.length && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950 p-6 text-center text-xs text-slate-500">
+                      No transactional events match this search or purpose filter.
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end border-t border-slate-800 pt-3">
+                  <button
+                    type="button"
+                    onClick={saveTransactionalSettings}
+                    disabled={transactionalBusy}
+                    className="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50 min-h-[40px]"
+                  >
+                    {transactionalBusy ? 'Saving…' : 'Save Transactional Settings'}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* 2. Manual Transactional Message */}
+            {transactionalSection === 'manual' && (
+              <section className="space-y-4">
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 leading-relaxed">
+                  Only specifically selected accounts are accepted (maximum 200). You can import accounts selected in the Broadcast audience builder. Broad audiences and promotional content are blocked. SMS STOP and rate-limit rules remain active.
+                </p>
+
+                {/* Step 01: Message Details */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+                  <h4 className="text-xs font-bold text-white">01. Message Details</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block text-xs text-slate-300">
+                      Title
+                      <input value={transactionalTitle} onChange={e => setTransactionalTitle(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+                    </label>
+                    <label className="block text-xs text-slate-300">
+                      Purpose / Category
+                      <select value={transactionalPurpose} onChange={e => setTransactionalPurpose(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white">
+                        <option value="account">Account</option>
+                        <option value="security">Security</option>
+                        <option value="service">Service / Job</option>
+                        <option value="subscription">Subscription</option>
+                        <option value="payment">Payment</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block text-xs text-slate-300">
+                    Description
+                    <input value={transactionalDescription} onChange={e => setTransactionalDescription(e.target.value)} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    Subject / Heading
+                    <input value={transactionalSubject} onChange={e => setTransactionalSubject(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+                  </label>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="tx-manual-body" className="text-xs text-slate-300">Editable Message</label>
+                      <div className="flex flex-wrap gap-1">
+                        {['{{candidate_name}}', '{{website_url}}', '{{message}}'].map(tok => (
+                          <button
+                            key={tok}
+                            type="button"
+                            onClick={() => setTransactionalBody(prev => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${tok}`)}
+                            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-indigo-200 hover:border-indigo-400"
+                          >
+                            {tok}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <textarea
+                      id="tx-manual-body"
+                      value={transactionalBody}
+                      onChange={e => setTransactionalBody(e.target.value)}
+                      maxLength={4000}
+                      rows={4}
+                      placeholder="Use {{candidate_name}} and {{website_url}} placeholders."
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1">
+                    <p className="text-[11px] font-semibold text-cyan-300">Message Preview</p>
+                    <p className="text-xs font-bold text-white">{transactionalSubject || transactionalTitle || 'Message subject preview'}</p>
+                    <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
+                      {transactionalBody
+                        .replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate')
+                        .replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app')
+                        .replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Step 02: Channels & Gateways */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+                  <h4 className="text-xs font-bold text-white">02. Channels &amp; Gateways</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {(['Email', 'WhatsApp', 'SMS'] as const).map(ch => {
+                      const active = transactionalChannels.includes(ch);
+                      return (
+                        <label
+                          key={ch}
+                          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer min-h-[40px] ${
+                            active ? 'border-emerald-400/70 bg-emerald-500/15 text-white' : 'border-slate-800 bg-slate-900 text-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={e => setTransactionalChannels(prev => e.target.checked ? [...prev, ch] : prev.filter(x => x !== ch))}
+                            className="accent-emerald-400"
+                          />
+                          <span>{ch}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {transactionalChannels.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                      {transactionalChannels.map(ch => (
+                        <label key={ch} className="block text-[11px] text-slate-400">
+                          {ch} Gateway
+                          <select
+                            value={transactionalProviders[ch] || 'system'}
+                            onChange={e => setTransactionalProviders((p: any) => ({ ...p, [ch]: e.target.value }))}
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                          >
+                            <option value="configured">Use configured gateway</option>
+                            {ch === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                            {ch === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                            {ch === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Step 03: Recipients & Timing */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-white tabular-nums">
+                      03. Select Portal Accounts ({transactionalSelectedUsers.length}/200)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!selectedAudienceUserIds.length}
+                        onClick={() => setTransactionalSelectedUsers([...new Set(selectedAudienceUserIds)].slice(0, 200))}
+                        className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 disabled:opacity-40"
+                      >
+                        Import Existing Audience ({selectedAudienceUserIds.length})
+                      </button>
+                      {transactionalSelectedUsers.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTransactionalSelectedUsers([])}
+                          className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    value={transactionalUserSearch}
+                    onChange={e => setTransactionalUserSearch(e.target.value)}
+                    placeholder="Search name / email…"
+                    className="w-full sm:max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-900/40">
+                    {safeUsers
+                      .filter((u: any) => (String(u.name || '') + ' ' + String(u.email || '')).toLowerCase().includes(transactionalUserSearch.toLowerCase()))
+                      .slice(0, 300)
+                      .map((u: any) => (
+                        <label key={u.id} className="flex items-center gap-2.5 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800/60 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={transactionalSelectedUsers.includes(String(u.id))}
+                            onChange={e => setTransactionalSelectedUsers(prev =>
+                              e.target.checked
+                                ? (prev.length < 200 ? [...prev, String(u.id)] : prev)
+                                : prev.filter(id => id !== String(u.id))
+                            )}
+                            className="accent-emerald-400"
+                          />
+                          <span className="min-w-0 truncate">{u.name || 'Account'} · {u.email || 'No email'} · {u.role || 'User'}</span>
+                        </label>
+                      ))}
+                  </div>
+
+                  {/* Delivery timing toggle */}
+                  <div className="border-t border-slate-800 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1 self-start">
+                      <button
+                        type="button"
+                        onClick={() => { setTransactionalDeliveryMode('now'); setTransactionalSendAt(''); }}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold ${transactionalDeliveryMode === 'now' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        Send Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTransactionalDeliveryMode('schedule')}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold ${transactionalDeliveryMode === 'schedule' ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        Schedule (Pakistan)
+                      </button>
+                    </div>
+                    {transactionalDeliveryMode === 'schedule' && (
+                      <input
+                        type="datetime-local"
+                        value={transactionalSendAt}
+                        onChange={e => setTransactionalSendAt(e.target.value)}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white tabular-nums"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={submitTransactionalMessage}
+                      disabled={
+                        transactionalBusy ||
+                        !transactionalTitle.trim() ||
+                        !transactionalDescription.trim() ||
+                        !transactionalBody.trim() ||
+                        !transactionalSelectedUsers.length ||
+                        !transactionalChannels.length ||
+                        (transactionalDeliveryMode === 'schedule' && !transactionalSendAt)
+                      }
+                      className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-5 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-40 min-h-[40px]"
+                    >
+                      {transactionalBusy ? 'Processing…' : transactionalSendAt ? 'Schedule Transactional Message' : 'Send Transactional Message'}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 3. Test Gateway Message */}
+            {transactionalSection === 'test' && (
+              <section className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-4">
+                <div>
+                  <h4 className="text-sm font-bold text-white">Test Gateway Message</h4>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Enter a test-only destination. SMS / WhatsApp use a phone number with country code (e.g. +92…). Email uses an email address. This test does not use the broadcast audience or consume customer quota.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-xs text-slate-300">
+                    Channel
+                    <select
+                      value={transactionalTestChannel}
+                      onChange={e => {
+                        setTransactionalTestChannel(e.target.value as any);
+                        setTransactionalTestProvider('system');
+                        setTransactionalTestRecipient('');
+                      }}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option>Email</option>
+                      <option>WhatsApp</option>
+                      <option>SMS</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    Gateway Provider
+                    <select
+                      value={transactionalTestProvider}
+                      onChange={e => setTransactionalTestProvider(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="configured">Use configured gateway</option>
+                      {transactionalTestChannel === 'Email' && <><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></>}
+                      {transactionalTestChannel === 'WhatsApp' && <><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">WhatsApp QR</option><option value="android-assisted">Android Assisted</option></>}
+                      {transactionalTestChannel === 'SMS' && <><option value="android-sim">Android SIM</option><option value="twilio">Twilio</option></>}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-xs font-medium text-slate-300">
+                  {transactionalTestChannel === 'Email' ? 'Test Email Address' : 'Test Phone Number'}
+                  <input
+                    type={transactionalTestChannel === 'Email' ? 'email' : 'tel'}
+                    autoComplete="off"
+                    value={transactionalTestRecipient}
+                    onChange={e => setTransactionalTestRecipient(e.target.value)}
+                    placeholder={transactionalTestChannel === 'Email' ? 'name@example.com' : '+923001234567'}
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-300">
+                  Test Message
+                  <textarea
+                    value={transactionalTestMessage}
+                    onChange={e => setTransactionalTestMessage(e.target.value)}
+                    rows={3}
+                    maxLength={1000}
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </label>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={sendTransactionalTest}
+                    disabled={transactionalBusy || !transactionalTestMessage.trim() || !transactionalTestRecipient.trim()}
+                    className="rounded-lg bg-cyan-500 hover:bg-cyan-400 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-40 min-h-[40px]"
+                  >
+                    {transactionalBusy ? 'Sending…' : 'Send Test'}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* 4. Transactional Message History */}
+            {transactionalSection === 'history' && (
+              <section className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 flex-1">
+                    <div className="relative flex-1 min-w-[200px] max-w-sm">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                      <input
+                        type="search"
+                        value={transactionalHistorySearch}
+                        onChange={e => setTransactionalHistorySearch(e.target.value)}
+                        placeholder="Search title, purpose, or status…"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      aria-label="Filter transactional history by status"
+                      value={transactionalHistoryStatusFilter}
+                      onChange={e => setTransactionalHistoryStatusFilter(e.target.value)}
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="ALL">All statuses</option>
+                      {Array.from(new Set(transactionalHistory.map((h: any) => String(h.status || '')).filter(Boolean))).map(st => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadTransactionalCenter}
+                    disabled={transactionalBusy}
+                    className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 shrink-0"
+                  >
+                    Refresh
+                  </button>
+                </div>
+
+                {transactionalBusy && <p className="text-xs text-slate-400">Loading / processing…</p>}
+                <p className="text-[11px] text-slate-500">
+                  Provider acceptance is shown as Sent; Android SIM / assisted items remain Pending until confirmed. Delivered is counted only with a gateway delivery receipt.
+                </p>
+
+                <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead className="text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="p-2.5">Title</th>
+                        <th className="p-2.5">Purpose</th>
+                        <th className="p-2.5">Status</th>
+                        <th className="p-2.5 text-right">Sent</th>
+                        <th className="p-2.5 text-right">Delivered</th>
+                        <th className="p-2.5 text-right">Failed</th>
+                        <th className="p-2.5 text-right">Pending</th>
+                        <th className="p-2.5">Created</th>
+                        <th className="p-2.5 text-right">Report</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70 tabular-nums">
+                      {filteredTxHistory.map((item: any) => (
+                        <tr key={item.id} className="text-slate-300 hover:bg-slate-800/30">
+                          <td className="p-2.5 font-medium text-white">{item.title}</td>
+                          <td className="p-2.5">{item.purpose}</td>
+                          <td className="p-2.5">{item.status}</td>
+                          <td className="p-2.5 text-right text-emerald-300">{item.sentCount || 0}</td>
+                          <td className="p-2.5 text-right text-cyan-300">{item.deliveredCount || 0}</td>
+                          <td className="p-2.5 text-right text-rose-300">{item.failedCount || 0}</td>
+                          <td className="p-2.5 text-right text-amber-300">{item.pendingCount || 0}</td>
+                          <td className="p-2.5 whitespace-nowrap text-slate-400">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td>
+                          <td className="p-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => loadTransactionalReport(item.id)}
+                              className="rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {!filteredTxHistory.length && (
+                        <tr>
+                          <td colSpan={9} className="p-6 text-center text-xs text-slate-500">
+                            {transactionalHistory.length ? 'No messages match this filter.' : 'No transactional messages sent yet.'}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {transactionalReport && (
+                  <div className="rounded-xl border border-slate-700 bg-slate-950 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <b className="text-xs text-white">Delivery Report</b>
+                      <button type="button" onClick={() => setTransactionalReport(null)} className="text-xs text-slate-400 hover:text-white">Close</button>
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-300 tabular-nums">
+                      {Object.entries(transactionalReport.summary || {}).map(([key, value]) => (
+                        <span key={key}>{key}: <strong className="text-white">{String(value)}</strong></span>
+                      ))}
+                    </div>
+                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-800/70">
+                      {(transactionalReport.items || []).map((row: any, idx: number) => (
+                        <div key={idx} className="flex flex-wrap justify-between gap-2 py-2 text-[11px] text-slate-400">
+                          <span>{row.recipientMasked} · {row.channel} · {row.provider}</span>
+                          <span className={row.error ? 'text-rose-300' : 'text-slate-300'}>
+                            {row.status}{row.error ? ' · ' + row.error : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB 1: COMPOSE CAMPAIGN */}
       {activeTab === 'compose' && (
@@ -2474,104 +3157,630 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </div>
       )}
 
-      {activeTab === 'schedule' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5">
-          <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} />
-          <div>
-            <h3 className="text-sm font-bold text-white">Campaign Schedule & Queue</h3>
-            <p className="text-xs text-slate-400 mt-1">Save a future send time in Pakistan time. The server checks due campaigns every minute and dispatches when the selected provider is ready.</p>
-          </div>
-          {/* Automatic new-live-job broadcast settings are managed from Schedule. */}
-          <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 space-y-3">
-            <div><div className="text-xs font-black text-white">Smart Profile & CV Reminders</div><p className="text-[10px] text-slate-400 mt-1">Automatic reminders are queued after registration and cancelled when the required information is completed. Delay range: 1–720 hours.</p></div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <label className="text-[10px] text-slate-300">Incomplete profile delay (hours)<input type="number" min={1} max={720} value={smartReminderSettings.profileDelayHours} onChange={e => setSmartReminderSettings(p => ({...p, profileDelayHours: Math.max(1, Math.min(720, Number(e.target.value) || 1))}))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" /></label>
-              <label className="text-[10px] text-slate-300">Incomplete CV delay (hours)<input type="number" min={1} max={720} value={smartReminderSettings.cvDelayHours} onChange={e => setSmartReminderSettings(p => ({...p, cvDelayHours: Math.max(1, Math.min(720, Number(e.target.value) || 1))}))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white" /></label>
-              <button type="button" disabled={smartReminderSaving} onClick={async () => { setSmartReminderSaving(true); try { const r = await api.broadcasts.updateSmartNotificationSettings(smartReminderSettings); if (!r?.success) throw new Error(r?.message || 'Save failed.'); setSmartReminderSettings(r.settings); setScheduleNotice('Smart profile/CV reminder timing saved.'); } catch (e: any) { setScheduleNotice(e?.message || 'Reminder settings could not be saved.'); } finally { setSmartReminderSaving(false); } }} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-40">{smartReminderSaving ? 'Saving…' : 'Save Reminder Timing'}</button>
+      {activeTab === 'schedule' && (() => {
+        const filteredReminderEvents = smartReminderEvents.filter((ev: any) =>
+          smartReminderStatusFilter === 'all' ? true : String(ev.state || '').toLowerCase() === smartReminderStatusFilter
+        );
+        const enabledAutoChannelCount = (['sms', 'email', 'whatsapp'] as const).filter(k => autoJobChannels[k]).length;
+        const scheduleTabs: Array<{ id: 'unified' | 'auto-jobs' | 'reminders' | 'campaigns'; label: string; hint: string }> = [
+          { id: 'unified', label: 'Smart Scheduler', hint: 'Date & event rules' },
+          { id: 'auto-jobs', label: 'New Job Auto-Broadcast', hint: autoSmsJobBroadcast ? `ON · ${enabledAutoChannelCount} ch.` : 'OFF' },
+          { id: 'reminders', label: 'Profile & CV Reminders', hint: `${smartReminderEvents.length} events` },
+          { id: 'campaigns', label: 'Campaign Queue', hint: `${scheduleItems.length} queued` },
+        ];
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+            {/* Schedule Workspace Navigation */}
+            <div className="flex flex-col gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Schedule &amp; Automation Center</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Manage scheduled notifications, automatic new-job broadcasts, onboarding reminders, and draft campaign queues.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                {scheduleTabs.map(tab => {
+                  const isActive = scheduleSection === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setScheduleSection(tab.id)}
+                      className={`text-left rounded-xl border px-3 py-2.5 transition-colors min-h-[48px] ${
+                        isActive
+                          ? 'border-indigo-400/70 bg-indigo-500/15 text-white'
+                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="block text-xs font-semibold leading-tight truncate">{tab.label}</span>
+                      <span className={`block text-[11px] mt-0.5 tabular-nums truncate ${isActive ? 'text-indigo-200' : 'text-slate-500'}`}>
+                        {tab.hint}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="border-t border-slate-700/70 pt-3"><div className="text-[11px] font-bold text-white mb-2">Recent Reminder Events (latest 200)</div><div className="max-h-64 overflow-auto space-y-2">
-              {smartReminderEvents.map((event: any) => <div key={event.eventId} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-950 p-2"><div className="min-w-0"><div className="text-[10px] font-bold text-slate-200">{event.kind === 'cv_incomplete' ? 'CV Reminder' : 'Profile Reminder'} • {event.state} • Attempts: {event.attempts || 0}</div><div className="text-[9px] text-slate-400 break-all">{event.userId} • {event.note || 'No status note'}</div><div className="text-[9px] text-slate-500">{event.updatedAt ? new Date(event.updatedAt).toLocaleString() : ''}</div></div>{['pending','failed'].includes(String(event.state)) && <button type="button" disabled={smartReminderRetrying === event.eventId} onClick={async () => { setSmartReminderRetrying(event.eventId); try { const r = await api.broadcasts.retrySmartNotificationEvent(event.eventId); if (!r?.success) throw new Error(r?.message || 'Retry failed.'); setSmartReminderEvents(prev => prev.map(row => row.eventId === event.eventId ? {...row, state:'pending', note:'Retry requested by administrator.'} : row)); } catch (e: any) { setScheduleNotice(e?.message || 'Retry could not be queued.'); } finally { setSmartReminderRetrying(null); } }} className="shrink-0 rounded-lg border border-amber-500/30 px-2 py-1 text-[10px] text-amber-300 disabled:opacity-40">{smartReminderRetrying === event.eventId ? 'Queueing…' : 'Retry'}</button>}</div>)}
-              {!smartReminderEvents.length && <div className="text-[10px] text-slate-500">No smart reminder events recorded yet.</div>}
-            </div></div>
-          </div>
 
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div><div className="text-[11px] font-black text-white">Automatic Broadcast for New Live Jobs</div><p className="text-[10px] text-slate-400">Send newly approved jobs through selected channels to eligible, opted-in active package holders.</p></div>
-                <input aria-label="Enable automatic new job broadcast" type="checkbox" checked={autoSmsJobBroadcast} onChange={e => setAutoSmsJobBroadcast(e.target.checked)} className="w-4 h-4 accent-emerald-400 shrink-0" />
+            {scheduleNotice && (
+              <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-2.5 text-xs text-slate-200">
+                <span>{scheduleNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setScheduleNotice('')}
+                  className="text-slate-400 hover:text-white shrink-0 font-medium"
+                >
+                  Dismiss
+                </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(['sms', 'email', 'whatsapp'] as const).map(key => <label key={key} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 p-2 text-[10px] text-slate-200"><input type="checkbox" disabled={!autoSmsJobBroadcast} checked={autoJobChannels[key]} onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-emerald-400" />{key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp'}</label>)}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="text-[9px] text-slate-400">SMS Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.sms} value={autoJobProviders.sms} onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="android-sim">Android SIM Gateway</option><option value="twilio">Twilio</option></select></label>
-                <label className="text-[9px] text-slate-400">Email Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.email} value={autoJobProviders.email} onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway (SMTP)</option><option value="resend">Resend</option><option value="sendgrid">SendGrid</option></select></label>
-                <label className="text-[9px] text-slate-400">WhatsApp Provider<select disabled={!autoSmsJobBroadcast || !autoJobChannels.whatsapp} value={autoJobProviders.whatsapp} onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-[10px] text-white"><option value="system">Use configured gateway</option><option value="meta-cloud">Meta Cloud</option><option value="twilio">Twilio</option><option value="qr-gateway">QR Gateway</option></select></label>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-amber-300">Consent, active package entitlement, gateway readiness and duplicate protection remain enforced. Android Assisted requires user action.</span><button type="button" disabled={autoSmsJobBroadcastSaving} onClick={saveAutoSmsJobBroadcast} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black disabled:opacity-40">{autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}</button></div>
-              {autoSmsJobBroadcastNotice && <p className="text-[10px] text-emerald-300">{autoSmsJobBroadcastNotice}</p>}
-            </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end rounded-xl border border-slate-800 bg-slate-950 p-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">Draft Campaign</label>
-              <select value={scheduleCampaignId} onChange={e => setScheduleCampaignId(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
-                <option value="">Select campaign</option>
-                {campaignList.filter(camp => camp.status === 'Draft' || camp.status === 'Scheduled').map(camp => <option key={camp.id} value={camp.id}>{camp.title}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">Date & Time (Pakistan)</label>
-              <input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} value={scheduleDateTime} onChange={e => setScheduleDateTime(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">Repeat</label>
-              <select value={scheduleRecurrence} onChange={e => setScheduleRecurrence(e.target.value as any)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
-                <option value="once">One Time</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom Interval</option>
-              </select>
-              {scheduleRecurrence === 'custom' && <input aria-label="Repeat interval in minutes" type="number" min={15} max={525600} value={scheduleIntervalMinutes} onChange={e => setScheduleIntervalMinutes(Math.max(15, Math.min(525600, Number(e.target.value) || 15)))} className="mt-2 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />}
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">Additional Event Delay (minutes)</label>
-              <input aria-label="Additional event delay in minutes" type="number" min={0} max={43200} value={eventDelayMinutes} onChange={e => setEventDelayMinutes(Math.max(0, Math.min(43200, Number(e.target.value) || 0)))} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
-            </div>
-            <button type="button" disabled={!scheduleCampaignId || !scheduleDateTime || new Date(scheduleDateTime).getTime() <= Date.now() || scheduleBusy} onClick={async () => {
-              setScheduleBusy(true); setScheduleNotice('');
-              try {
-                const scheduledAt = new Date(scheduleDateTime + ':00+05:00').toISOString();
-                const result = await api.broadcasts.scheduleCampaign(scheduleCampaignId, scheduledAt, 'Asia/Karachi', { purpose: 'admin-campaign', mode: scheduleRecurrence === 'once' ? 'manual' : 'recurring', recurrence: scheduleRecurrence, intervalMinutes: scheduleIntervalMinutes, eventDelayMinutes });
-                if (!result?.success) throw new Error(result?.message || 'Schedule save failed.');
-                setScheduleNotice(result.message || 'Schedule saved; provider setup is still required for dispatch.');
-                const refreshed = await api.broadcasts.getSchedules();
-                if (refreshed?.success) setScheduleItems(Array.isArray(refreshed.schedules) ? refreshed.schedules : []);
-              } catch (err: any) {
-                setScheduleNotice(err?.message || 'Schedule save failed.');
-              } finally { setScheduleBusy(false); }
-            }} className="px-4 py-2.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-black disabled:opacity-40">
-              {scheduleBusy ? 'Saving…' : 'Save Schedule'}
-            </button>
-          </div>
-          {scheduleNotice && <div className="text-xs text-slate-300 bg-slate-800 rounded-lg p-3">{scheduleNotice}</div>}
-          {scheduleLoading ? <div className="text-xs text-slate-400 py-5 text-center">Loading schedules…</div> : (
-            <div className="space-y-2">
-              {scheduleItems.map(item => (
-                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
-                  <div>
-                    <div className="text-xs font-bold text-white">{campaignList.find(camp => camp.id === item.campaignId)?.title || item.campaignId}</div>
-                    <div className="text-[11px] text-slate-400 mt-1">{new Date(item.scheduledAt).toLocaleString()} • {item.timezone} • {item.state} • {item.recurrence || 'once'}</div>
-                    <div className="text-[10px] text-amber-300 mt-1">{item.note}</div>
+            )}
+
+            {/* 1. Unified Smart Notification Scheduler */}
+            {scheduleSection === 'unified' && (
+              <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} />
+            )}
+
+            {/* 2. Automatic Broadcast for New Live Jobs (interlinked toggles -> channels -> providers) */}
+            {scheduleSection === 'auto-jobs' && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-white">Automatic Broadcast for New Live Jobs</div>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Send newly approved jobs through selected channels to eligible, opted-in active package holders.
+                    </p>
                   </div>
-                  <div className="flex gap-2">
-                    <button type="button" disabled={scheduleBusy || !['Scheduled','Paused','WaitingForProvider'].includes(item.state)} onClick={async () => { const local = new Date(new Date(item.scheduledAt).getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0,16); const value = window.prompt('New date/time in Pakistan (YYYY-MM-DDTHH:mm):', local); if (!value) return; setScheduleBusy(true); try { const result = await api.broadcasts.rescheduleCampaign(item.campaignId, new Date(value + ':00+05:00').toISOString(), 'Asia/Karachi'); if (!result?.success) throw new Error(result?.message || 'Update failed.'); const refreshed = await api.broadcasts.getSchedules(); if (refreshed?.success) setScheduleItems(Array.isArray(refreshed.schedules) ? refreshed.schedules : []); } catch (err: any) { setScheduleNotice(err?.message || 'Update failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-sky-500/20 text-sky-300 text-xs disabled:opacity-40">Edit</button>
-                    {item.state === 'Paused' ? <button type="button" disabled={scheduleBusy} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Scheduled'); if (!result?.success) throw new Error(result?.message || 'Resume failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Scheduled'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Resume failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-emerald-500/20 text-emerald-300 text-xs disabled:opacity-40">Resume</button> : <button type="button" disabled={scheduleBusy || item.state === 'Cancelled' || item.state === 'Completed'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Paused'); if (!result?.success) throw new Error(result?.message || 'Pause failed.'); setScheduleItems(prev => prev.map(row => row.campaignId === item.campaignId ? {...row, state: 'Paused'} : row)); } catch (err: any) { setScheduleNotice(err?.message || 'Pause failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-amber-500/20 text-amber-300 text-xs disabled:opacity-40">Pause</button>}
-                    <button type="button" disabled={scheduleBusy || item.state === 'Dispatching'} onClick={async () => { setScheduleBusy(true); try { const result = await api.broadcasts.deleteSchedule(item.campaignId); if (!result?.success) throw new Error(result?.message || 'Delete failed.'); setScheduleItems(prev => prev.filter(row => row.campaignId !== item.campaignId)); } catch (err: any) { setScheduleNotice(err?.message || 'Delete failed.'); } finally { setScheduleBusy(false); } }} className="px-3 py-2 rounded-lg border border-rose-500/20 text-rose-300 text-xs disabled:opacity-40">Delete</button>
+                  <label className="inline-flex items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer shrink-0 min-h-[40px]">
+                    <input
+                      aria-label="Enable automatic new job broadcast"
+                      type="checkbox"
+                      checked={autoSmsJobBroadcast}
+                      onChange={e => setAutoSmsJobBroadcast(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-400 shrink-0"
+                    />
+                    <span className={`text-xs font-semibold whitespace-nowrap ${autoSmsJobBroadcast ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      {autoSmsJobBroadcast ? 'Enabled' : 'Disabled'}
+                    </span>
+                  </label>
+                </div>
+
+                {!autoSmsJobBroadcast ? (
+                  <p className="text-xs text-slate-500">
+                    Turn on the switch above to select delivery channels and providers for newly approved jobs.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-300 mb-2">
+                        Step 1: Select delivery channels
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {(['sms', 'email', 'whatsapp'] as const).map(key => {
+                          const label = key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp';
+                          const active = autoJobChannels[key];
+                          return (
+                            <label
+                              key={key}
+                              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold cursor-pointer min-h-[44px] transition-colors ${
+                                active
+                                  ? 'border-emerald-400/70 bg-emerald-500/15 text-white'
+                                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={active}
+                                onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))}
+                                className="h-4 w-4 accent-emerald-400 shrink-0"
+                              />
+                              <span>{label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {enabledAutoChannelCount > 0 ? (
+                      <div className="border-t border-slate-800 pt-4">
+                        <span className="block text-xs font-semibold text-slate-300 mb-2">
+                          Step 2: Choose provider for each enabled channel
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {autoJobChannels.sms && (
+                            <label className="block text-xs text-slate-300">
+                              SMS Provider
+                              <select
+                                value={autoJobProviders.sms}
+                                onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                              >
+                                <option value="system">Use configured gateway</option>
+                                <option value="android-sim">Android SIM Gateway</option>
+                                <option value="twilio">Twilio</option>
+                              </select>
+                            </label>
+                          )}
+                          {autoJobChannels.email && (
+                            <label className="block text-xs text-slate-300">
+                              Email Provider
+                              <select
+                                value={autoJobProviders.email}
+                                onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                              >
+                                <option value="system">Use configured gateway (SMTP)</option>
+                                <option value="resend">Resend</option>
+                                <option value="sendgrid">SendGrid</option>
+                              </select>
+                            </label>
+                          )}
+                          {autoJobChannels.whatsapp && (
+                            <label className="block text-xs text-slate-300">
+                              WhatsApp Provider
+                              <select
+                                value={autoJobProviders.whatsapp}
+                                onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                              >
+                                <option value="system">Use configured gateway</option>
+                                <option value="meta-cloud">Meta Cloud</option>
+                                <option value="twilio">Twilio</option>
+                                <option value="qr-gateway">QR Gateway</option>
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-300">
+                        Select at least one channel above to configure its provider and send new-job broadcasts.
+                      </p>
+                    )}
+
+                    <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                      Consent, active package entitlement, gateway readiness, and duplicate protection remain enforced. Android Assisted requires user action.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                  <div className="text-xs text-emerald-300">{autoSmsJobBroadcastNotice || ''}</div>
+                  <button
+                    type="button"
+                    disabled={autoSmsJobBroadcastSaving}
+                    onClick={saveAutoSmsJobBroadcast}
+                    className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400 disabled:opacity-40 min-h-[40px]"
+                  >
+                    {autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 3. Smart Profile & CV Reminders */}
+            {scheduleSection === 'reminders' && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5 space-y-4">
+                <div className="border-b border-slate-800 pb-3">
+                  <div className="text-sm font-bold text-white">Smart Profile &amp; CV Reminders</div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Automatic reminders are queued after registration and cancelled when the required information is completed. Delay range: 1–720 hours.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <label className="block text-xs text-slate-300">
+                    Incomplete profile delay (hours)
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={smartReminderSettings.profileDelayHours}
+                      onChange={e =>
+                        setSmartReminderSettings(p => ({
+                          ...p,
+                          profileDelayHours: Math.max(1, Math.min(720, Number(e.target.value) || 1)),
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white tabular-nums focus:border-sky-400 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    Incomplete CV delay (hours)
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={smartReminderSettings.cvDelayHours}
+                      onChange={e =>
+                        setSmartReminderSettings(p => ({
+                          ...p,
+                          cvDelayHours: Math.max(1, Math.min(720, Number(e.target.value) || 1)),
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white tabular-nums focus:border-sky-400 focus:outline-none"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={smartReminderSaving}
+                    onClick={async () => {
+                      setSmartReminderSaving(true);
+                      try {
+                        const r = await api.broadcasts.updateSmartNotificationSettings(smartReminderSettings);
+                        if (!r?.success) throw new Error(r?.message || 'Save failed.');
+                        setSmartReminderSettings(r.settings);
+                        setScheduleNotice('Smart profile/CV reminder timing saved.');
+                      } catch (e: any) {
+                        setScheduleNotice(e?.message || 'Reminder settings could not be saved.');
+                      } finally {
+                        setSmartReminderSaving(false);
+                      }
+                    }}
+                    className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-40 min-h-[40px]"
+                  >
+                    {smartReminderSaving ? 'Saving…' : 'Save Reminder Timing'}
+                  </button>
+                </div>
+
+                {/* Collapsible & filterable events history */}
+                <div className="border-t border-slate-800 pt-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSmartReminderEvents(v => !v)}
+                      className="text-xs font-semibold text-white hover:text-sky-300 transition-colors tabular-nums"
+                    >
+                      {showSmartReminderEvents ? 'Hide' : 'Show'} Recent Reminder Events ({smartReminderEvents.length}, latest 200)
+                    </button>
+                    {showSmartReminderEvents && (
+                      <div className="flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
+                        {(['all', 'pending', 'failed', 'sent', 'cancelled'] as const).map(st => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setSmartReminderStatusFilter(st)}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors ${
+                              smartReminderStatusFilter === st
+                                ? 'bg-slate-800 text-white'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {showSmartReminderEvents && (
+                    <div className="max-h-72 overflow-auto divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900/40">
+                      {filteredReminderEvents.map((event: any) => (
+                        <div
+                          key={event.eventId}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-200 tabular-nums">
+                              {event.kind === 'cv_incomplete' ? 'CV Reminder' : 'Profile Reminder'} · {event.state} · Attempts: {event.attempts || 0}
+                            </div>
+                            <div className="text-[11px] text-slate-400 break-all">
+                              {event.userId} · {event.note || 'No status note'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 tabular-nums">
+                              {event.updatedAt ? new Date(event.updatedAt).toLocaleString() : ''}
+                            </div>
+                          </div>
+                          {['pending', 'failed'].includes(String(event.state)) && (
+                            <button
+                              type="button"
+                              disabled={smartReminderRetrying === event.eventId}
+                              onClick={async () => {
+                                setSmartReminderRetrying(event.eventId);
+                                try {
+                                  const r = await api.broadcasts.retrySmartNotificationEvent(event.eventId);
+                                  if (!r?.success) throw new Error(r?.message || 'Retry failed.');
+                                  setSmartReminderEvents(prev =>
+                                    prev.map(row =>
+                                      row.eventId === event.eventId
+                                        ? { ...row, state: 'pending', note: 'Retry requested by administrator.' }
+                                        : row,
+                                    ),
+                                  );
+                                } catch (e: any) {
+                                  setScheduleNotice(e?.message || 'Retry could not be queued.');
+                                } finally {
+                                  setSmartReminderRetrying(null);
+                                }
+                              }}
+                              className="shrink-0 rounded-lg border border-amber-500/30 px-3 py-1.5 text-[11px] font-medium text-amber-300 hover:bg-amber-500/10 disabled:opacity-40"
+                            >
+                              {smartReminderRetrying === event.eventId ? 'Queueing…' : 'Retry'}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {!filteredReminderEvents.length && (
+                        <div className="p-5 text-center text-xs text-slate-500">
+                          {smartReminderEvents.length
+                            ? 'No reminder events match this status filter.'
+                            : 'No smart reminder events recorded yet.'}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 4. Campaign Schedule & Queue */}
+            {scheduleSection === 'campaigns' && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5 space-y-4">
+                <div className="border-b border-slate-800 pb-3">
+                  <div className="text-sm font-bold text-white">Campaign Schedule &amp; Queue</div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Save a future send time in Pakistan time. The server checks due campaigns every minute and dispatches when the selected provider is ready.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                  <label className="block text-xs text-slate-300">
+                    Draft Campaign
+                    <select
+                      value={scheduleCampaignId}
+                      onChange={e => setScheduleCampaignId(e.target.value)}
+                      className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="">Select campaign</option>
+                      {campaignList
+                        .filter(camp => camp.status === 'Draft' || camp.status === 'Scheduled')
+                        .map(camp => (
+                          <option key={camp.id} value={camp.id}>
+                            {camp.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-xs text-slate-300">
+                    Date &amp; Time (Pakistan)
+                    <input
+                      type="datetime-local"
+                      min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}
+                      value={scheduleDateTime}
+                      onChange={e => setScheduleDateTime(e.target.value)}
+                      className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white tabular-nums focus:border-amber-400 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block text-xs text-slate-300">
+                    Repeat
+                    <select
+                      value={scheduleRecurrence}
+                      onChange={e => setScheduleRecurrence(e.target.value as any)}
+                      className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="once">One Time</option>
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="custom">Custom Interval</option>
+                    </select>
+                  </label>
+
+                  {scheduleRecurrence === 'custom' && (
+                    <label className="block text-xs text-slate-300">
+                      Repeat interval (minutes)
+                      <input
+                        aria-label="Repeat interval in minutes"
+                        type="number"
+                        min={15}
+                        max={525600}
+                        value={scheduleIntervalMinutes}
+                        onChange={e =>
+                          setScheduleIntervalMinutes(Math.max(15, Math.min(525600, Number(e.target.value) || 15)))
+                        }
+                        className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white tabular-nums focus:border-amber-400 focus:outline-none"
+                      />
+                    </label>
+                  )}
+
+                  <label className="block text-xs text-slate-300">
+                    Additional Event Delay (minutes)
+                    <input
+                      aria-label="Additional event delay in minutes"
+                      type="number"
+                      min={0}
+                      max={43200}
+                      value={eventDelayMinutes}
+                      onChange={e => setEventDelayMinutes(Math.max(0, Math.min(43200, Number(e.target.value) || 0)))}
+                      className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white tabular-nums focus:border-amber-400 focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="sm:col-span-2 lg:col-span-4 flex justify-end pt-1">
+                    <button
+                      type="button"
+                      disabled={
+                        !scheduleCampaignId ||
+                        !scheduleDateTime ||
+                        new Date(scheduleDateTime).getTime() <= Date.now() ||
+                        scheduleBusy
+                      }
+                      onClick={async () => {
+                        setScheduleBusy(true);
+                        setScheduleNotice('');
+                        try {
+                          const scheduledAt = new Date(scheduleDateTime + ':00+05:00').toISOString();
+                          const result = await api.broadcasts.scheduleCampaign(
+                            scheduleCampaignId,
+                            scheduledAt,
+                            'Asia/Karachi',
+                            {
+                              purpose: 'admin-campaign',
+                              mode: scheduleRecurrence === 'once' ? 'manual' : 'recurring',
+                              recurrence: scheduleRecurrence,
+                              intervalMinutes: scheduleIntervalMinutes,
+                              eventDelayMinutes,
+                            },
+                          );
+                          if (!result?.success) throw new Error(result?.message || 'Schedule save failed.');
+                          setScheduleNotice(
+                            result.message || 'Schedule saved; provider setup is still required for dispatch.',
+                          );
+                          const refreshed = await api.broadcasts.getSchedules();
+                          if (refreshed?.success)
+                            setScheduleItems(Array.isArray(refreshed.schedules) ? refreshed.schedules : []);
+                        } catch (err: any) {
+                          setScheduleNotice(err?.message || 'Schedule save failed.');
+                        } finally {
+                          setScheduleBusy(false);
+                        }
+                      }}
+                      className="px-5 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 disabled:opacity-40 min-h-[40px]"
+                    >
+                      {scheduleBusy ? 'Saving…' : 'Save Schedule'}
+                    </button>
                   </div>
                 </div>
-              ))}
-              {!scheduleItems.length && <div className="text-xs text-slate-500 text-center py-5">No campaign schedules yet.</div>}
-            </div>
-          )}
-        </div>
-      )}
+
+                <div className="border-t border-slate-800 pt-3">
+                  {scheduleLoading ? (
+                    <div className="text-xs text-slate-400 py-5 text-center">Loading schedules…</div>
+                  ) : (
+                    <div className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900/40">
+                      {scheduleItems.map(item => (
+                        <div
+                          key={item.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">
+                              {campaignList.find(camp => camp.id === item.campaignId)?.title || item.campaignId}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                              {new Date(item.scheduledAt).toLocaleString()} · {item.timezone} · {item.state} · {item.recurrence || 'once'}
+                            </div>
+                            {item.note && <div className="text-[11px] text-amber-300 mt-0.5">{item.note}</div>}
+                          </div>
+                          <div className="flex flex-wrap gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={scheduleBusy || !['Scheduled', 'Paused', 'WaitingForProvider'].includes(item.state)}
+                              onClick={async () => {
+                                const local = new Date(new Date(item.scheduledAt).getTime() + 5 * 60 * 60 * 1000)
+                                  .toISOString()
+                                  .slice(0, 16);
+                                const value = window.prompt(
+                                  'New date/time in Pakistan (YYYY-MM-DDTHH:mm):',
+                                  local,
+                                );
+                                if (!value) return;
+                                setScheduleBusy(true);
+                                try {
+                                  const result = await api.broadcasts.rescheduleCampaign(
+                                    item.campaignId,
+                                    new Date(value + ':00+05:00').toISOString(),
+                                    'Asia/Karachi',
+                                  );
+                                  if (!result?.success) throw new Error(result?.message || 'Update failed.');
+                                  const refreshed = await api.broadcasts.getSchedules();
+                                  if (refreshed?.success)
+                                    setScheduleItems(Array.isArray(refreshed.schedules) ? refreshed.schedules : []);
+                                } catch (err: any) {
+                                  setScheduleNotice(err?.message || 'Update failed.');
+                                } finally {
+                                  setScheduleBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-sky-500/30 text-sky-300 text-xs hover:bg-sky-500/10 disabled:opacity-40"
+                            >
+                              Edit
+                            </button>
+                            {item.state === 'Paused' ? (
+                              <button
+                                type="button"
+                                disabled={scheduleBusy}
+                                onClick={async () => {
+                                  setScheduleBusy(true);
+                                  try {
+                                    const result = await api.broadcasts.updateScheduleState(
+                                      item.campaignId,
+                                      'Scheduled',
+                                    );
+                                    if (!result?.success) throw new Error(result?.message || 'Resume failed.');
+                                    setScheduleItems(prev =>
+                                      prev.map(row =>
+                                        row.campaignId === item.campaignId ? { ...row, state: 'Scheduled' } : row,
+                                      ),
+                                    );
+                                  } catch (err: any) {
+                                    setScheduleNotice(err?.message || 'Resume failed.');
+                                  } finally {
+                                    setScheduleBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-emerald-500/30 text-emerald-300 text-xs hover:bg-emerald-500/10 disabled:opacity-40"
+                              >
+                                Resume
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={scheduleBusy || item.state === 'Cancelled' || item.state === 'Completed'}
+                                onClick={async () => {
+                                  setScheduleBusy(true);
+                                  try {
+                                    const result = await api.broadcasts.updateScheduleState(item.campaignId, 'Paused');
+                                    if (!result?.success) throw new Error(result?.message || 'Pause failed.');
+                                    setScheduleItems(prev =>
+                                      prev.map(row =>
+                                        row.campaignId === item.campaignId ? { ...row, state: 'Paused' } : row,
+                                      ),
+                                    );
+                                  } catch (err: any) {
+                                    setScheduleNotice(err?.message || 'Pause failed.');
+                                  } finally {
+                                    setScheduleBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-amber-500/30 text-amber-300 text-xs hover:bg-amber-500/10 disabled:opacity-40"
+                              >
+                                Pause
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={scheduleBusy || item.state === 'Dispatching'}
+                              onClick={async () => {
+                                setScheduleBusy(true);
+                                try {
+                                  const result = await api.broadcasts.deleteSchedule(item.campaignId);
+                                  if (!result?.success) throw new Error(result?.message || 'Delete failed.');
+                                  setScheduleItems(prev => prev.filter(row => row.campaignId !== item.campaignId));
+                                } catch (err: any) {
+                                  setScheduleNotice(err?.message || 'Delete failed.');
+                                } finally {
+                                  setScheduleBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-rose-500/30 text-rose-300 text-xs hover:bg-rose-500/10 disabled:opacity-40"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {!scheduleItems.length && (
+                        <div className="text-xs text-slate-500 text-center py-6">No campaign schedules yet.</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {activeTab === 'subscribers' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4">
@@ -2610,233 +3819,448 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </div>
       )}
 
-      {activeTab === 'recipients' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h3 className="text-xs sm:text-sm font-black text-white">Sent vs Failed Delivery Report</h3>
-              <p className="text-[11px] text-slate-400">Live gateway outcomes per recipient &amp; channel with exact failure details.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                value={recipientCampaignId}
-                onChange={e => {
-                  setRecipientCampaignId(e.target.value);
-                  setRecipientPage(1);
-                  setManualWhatsAppSessionRows([]);
-                  setManualWhatsAppSessionIndex(0);
-                  setManualWhatsAppSessionPaused(false);
-                }}
-                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white max-w-[220px]"
-              >
-                <option value="">Select campaign</option>
-                {campaignList.map(camp => <option key={camp.id} value={camp.id}>{camp.title} ({camp.channel})</option>)}
-              </select>
-              <button
-                type="button"
-                disabled={!recipientCampaignId || recipientPrepareBusy}
-                onClick={handlePrepareRecipients}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {recipientPrepareBusy ? 'Preparing…' : 'Prepare List'}
-              </button>
-              <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-1">
-                <span className="px-1.5 text-[10px] text-slate-400 font-bold">WhatsApp:</span>
-                <button type="button" aria-pressed={whatsappOpenMode === 'manual'} onClick={() => setWhatsappOpenMode('manual')}
-                  className={`px-2 py-1 rounded text-[10px] font-bold ${whatsappOpenMode === 'manual' ? 'bg-slate-700 text-white' : 'text-slate-400'}`}>Manual</button>
-                <button type="button" aria-pressed={whatsappOpenMode === 'auto'} onClick={() => setWhatsappOpenMode('auto')}
-                  className={`px-2 py-1 rounded text-[10px] font-bold ${whatsappOpenMode === 'auto' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>Auto</button>
+      {activeTab === 'recipients' && (() => {
+        const selectedCamp = campaignList.find(c => c.id === recipientCampaignId);
+        const pageChannels = Array.from(new Set(recipientHistory.map((item: any) => String(item.channel || '')).filter(Boolean)));
+        const hasWhatsAppQueue =
+          manualWhatsAppQueuedRows.length > 0 ||
+          manualWhatsAppSessionRows.length > 0 ||
+          Number(recipientSummary?.counts?.Queued || 0) > 0 ||
+          selectedCamp?.channel === 'WhatsApp' ||
+          pageChannels.includes('WhatsApp');
+        const visibleRecipients = recipientHistory.filter((item: any) => {
+          if (recipientChannelFilter !== 'ALL' && item.channel !== recipientChannelFilter) return false;
+          const q = recipientSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(item.recipientName || item.subscriberId || '').toLowerCase().includes(q) ||
+            String(item.contactMask || '').toLowerCase().includes(q) ||
+            String(item.failureReason || item.providerMessageId || '').toLowerCase().includes(q)
+          );
+        });
+
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col gap-3 border-b border-slate-800 pb-4 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Sent vs Failed Delivery Report</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Live gateway outcomes per recipient &amp; channel with exact failure details.</p>
               </div>
-              <button
-                type="button"
-                disabled={!recipientCampaignId || recipientTotal === 0}
-                onClick={() => { void openNextQueuedWhatsApp(); }}
-                className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                title={whatsappOpenMode === 'auto' ? 'Auto mode opens the next queued chat after confirmation. You can also open it now.' : 'Manual mode: open the next queued chat when you are ready.'}
-              >{whatsappOpenMode === 'auto' ? 'Open Next (Auto Ready)' : 'Next WhatsApp'}</button>
-              <button
-                type="button"
-                disabled={!recipientCampaignId || dispatchBusyId === recipientCampaignId}
-                onClick={() => runLiveDispatch(recipientCampaignId, { retryFailedOnly: false, providers: composeProviders })}
-                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {dispatchBusyId === recipientCampaignId ? 'Dispatching…' : 'Dispatch Pending'}
-              </button>
-              <button
-                type="button"
-                disabled={!recipientCampaignId || recipientRetryBusy || dispatchBusyId === recipientCampaignId}
-                onClick={async () => {
-                  setRecipientRetryBusy(true);
-                  try {
-                    await runLiveDispatch(recipientCampaignId, { retryFailedOnly: true, providers: composeProviders });
-                  } finally {
-                    setRecipientRetryBusy(false);
-                  }
-                }}
-                className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px] font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {recipientRetryBusy ? 'Retrying…' : 'Retry Failed Now'}
-              </button>
-            </div>
-          </div>
-
-          {(manualWhatsAppQueuedRows.length > 0 || manualWhatsAppSessionRows.length > 0 || Number(recipientSummary?.counts?.Queued || 0) > 0) && (
-            <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-xs font-black text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
-                  <p className="text-[11px] text-slate-300">One recipient at a time across all queue pages. Android opens your available WhatsApp app or chooser; review and tap Send yourself. Manual confirmation does not prove delivery.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-1.5 text-[10px] text-slate-300">
-                    <input type="checkbox" checked={manualWhatsAppAutoNext} onChange={(event) => setManualWhatsAppAutoNext(event.target.checked)} />
-                    Auto-open next chat after I confirm Send
-                  </label>
-                  <button type="button" disabled={manualWhatsAppSessionLoading || !recipientCampaignId} onClick={() => void startManualWhatsAppSession()} className="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-slate-950">Start / Reset Session</button>
-                </div>
-              </div>
-              {manualWhatsAppSessionRows.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-slate-300">Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionRows.length)} of {manualWhatsAppSessionRows.length}</span>
-                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-200 disabled:opacity-40">Open Current Chat</button>
-                  <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
-                  <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
-                  <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionRows.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionRows.length - 1))} className="rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-200 disabled:opacity-40">Next Recipient</button>
-                </div>
-              )}
-            </section>
-          )}
-
-          {recipientHistoryError && <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5">{recipientHistoryError}</div>}
-          {recipientHistoryNotice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-2.5">{recipientHistoryNotice}</div>}
-
-          {/* Summary Cards + Status Filter Chips */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {recipientSummary?.counts && (
-              <div className="flex flex-wrap gap-1.5">
-                {(['Sent', 'Failed', 'WaitingForProvider', 'Delivered'] as const).map((status) => (
-                  <div key={status} className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 flex items-center gap-1.5">
-                    <span className="text-[10px] text-slate-400">{status === 'WaitingForProvider' ? 'Pending' : status}:</span>
-                    <span className={`text-xs font-black tabular-nums ${
-                      status === 'Sent' || status === 'Delivered' ? 'text-emerald-400' : status === 'Failed' ? 'text-rose-400' : 'text-amber-300'
-                    }`}>
-                      {String(recipientSummary.counts[status] ?? 0)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
-              {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => {
-                    setRecipientStatusFilter(st);
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Select campaign for delivery report"
+                  value={recipientCampaignId}
+                  onChange={e => {
+                    setRecipientCampaignId(e.target.value);
                     setRecipientPage(1);
+                    setRecipientChannelFilter('ALL');
+                    setRecipientSearch('');
+                    setManualWhatsAppSessionRows([]);
+                    setManualWhatsAppSessionIndex(0);
+                    setManualWhatsAppSessionPaused(false);
                   }}
-                  className={`px-2 py-1 rounded font-bold cursor-pointer ${
-                    recipientStatusFilter === st
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white min-w-[200px] max-w-[280px] focus:border-amber-400 focus:outline-none"
                 >
-                  {st === 'WaitingForProvider' ? 'Pending' : st}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {recipientHistoryLoading ? <div className="text-xs text-slate-400 py-5 text-center">Loading recipient report…</div> : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-[11px]">
-                <thead className="text-slate-500 border-b border-slate-800">
-                  <tr>
-                    <th className="py-1.5 pr-2">Recipient</th>
-                    <th className="py-1.5 pr-2">Channel</th>
-                    <th className="py-1.5 pr-2">Contact</th>
-                    <th className="py-1.5 pr-2">Status</th>
-                    <th className="py-1.5 pr-2">Result / Failure Reason</th>
-                    <th className="py-1.5 pr-2">Try</th>
-                    <th className="py-1.5">Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recipientHistory.map(item => (
-                    <tr key={item.id} className="border-b border-slate-800/70">
-                      <td className="py-1.5 pr-2 text-slate-200 font-semibold">{item.recipientName || item.subscriberId}</td>
-                      <td className="py-1.5 pr-2 text-slate-300">{item.channel}</td>
-                      <td className="py-1.5 pr-2 font-mono text-slate-400">{item.contactMask || '—'}</td>
-                      <td className="py-1.5 pr-2">
-                        <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${
-                          item.status === 'Sent' || item.status === 'Delivered'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : item.status === 'Failed'
-                            ? 'bg-rose-500/20 text-rose-300'
-                            : 'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="py-1.5 pr-2 max-w-[280px] whitespace-normal break-words align-top text-[10px]" title={item.failureReason || item.providerMessageId || ''}>
-                        {(item.status === 'Queued' || item.status === 'Sent') && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
-                          <div className="flex flex-col items-start gap-1">
-                            <a href={item.providerMessageId} target="_self" rel="noopener noreferrer" className="text-sky-300 underline font-semibold">Open WhatsApp · review &amp; tap Send</a>
-                            {item.status === 'Sent' ? <span className="text-amber-300">Manual Send confirmed; carrier delivery is not verified.</span> : null}
-                            {item.status === 'Queued' && <button
-                              type="button"
-                              className="text-[10px] rounded bg-emerald-800/70 px-2 py-1 text-emerald-100"
-                              onClick={async () => {
-                                if (!window.confirm('Confirm only if you personally tapped Send in WhatsApp. This records manual Send confirmation, not carrier delivery.')) return;
-                                try {
-                                  const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
-                                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
-                                  });
-                                  const data = await response.json();
-                                  if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
-                                  setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: undefined } : row));
-                                  setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
-                                  api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
-                                  if (whatsappOpenMode === 'auto') {
-                                    window.setTimeout(() => { void openNextQueuedWhatsApp(item.subscriberId); }, 250);
-                                  }
-                                } catch (error: any) {
-                                  setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
-                                }
-                              }}
-                            >I tapped Send · Confirm</button>}
-                          </div>
-                        ) : item.failureReason ? (
-                          <span className="text-rose-300">{item.failureReason}</span>
-                        ) : item.providerMessageId ? (
-                          <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
-                        ) : (
-                          <span className="text-slate-500">—</span>
-                        )}
-                      </td>
-                      <td className="py-1.5 pr-2 font-mono tabular-nums text-slate-300">{item.attempts ?? 0}</td>
-                      <td className="py-1.5 text-slate-500 whitespace-nowrap">{item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!recipientHistory.length && (
-                <div className="text-xs text-slate-500 text-center py-5">
-                  No matching recipient records. Click &quot;Dispatch Pending&quot; to prepare provider delivery or manual WhatsApp links.
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-2 pt-2 text-[11px] text-slate-400">
-                <span>Showing {recipientTotal ? ((recipientPage - 1) * 100 + 1) : 0}–{Math.min(recipientPage * 100, recipientTotal)} of {recipientTotal}</span>
-                <div className="flex gap-1.5">
-                  <button type="button" disabled={recipientPage <= 1 || recipientHistoryLoading} onClick={() => setRecipientPage(p => Math.max(1, p - 1))} className="px-2.5 py-1 rounded-lg border border-slate-700 disabled:opacity-40 cursor-pointer">Prev</button>
-                  <button type="button" disabled={recipientPage * 100 >= recipientTotal || recipientHistoryLoading} onClick={() => setRecipientPage(p => p + 1)} className="px-2.5 py-1 rounded-lg border border-slate-700 disabled:opacity-40 cursor-pointer">Next</button>
-                </div>
+                  <option value="">Select campaign…</option>
+                  {campaignList.map(camp => <option key={camp.id} value={camp.id}>{camp.title} ({camp.channel})</option>)}
+                </select>
+                {recipientCampaignId && (
+                  <>
+                    {selectedCamp && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailCampaign(selectedCamp)}
+                        className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Campaign Details</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={recipientPrepareBusy}
+                      onClick={handlePrepareRecipients}
+                      className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      {recipientPrepareBusy ? 'Preparing…' : 'Prepare List'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={dispatchBusyId === recipientCampaignId}
+                      onClick={() => runLiveDispatch(recipientCampaignId, { retryFailedOnly: false, providers: composeProviders })}
+                      className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      {dispatchBusyId === recipientCampaignId ? 'Dispatching…' : 'Dispatch Pending'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recipientRetryBusy || dispatchBusyId === recipientCampaignId}
+                      onClick={async () => {
+                        setRecipientRetryBusy(true);
+                        try {
+                          await runLiveDispatch(recipientCampaignId, { retryFailedOnly: true, providers: composeProviders });
+                        } finally {
+                          setRecipientRetryBusy(false);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      {recipientRetryBusy ? 'Retrying…' : 'Retry Failed Now'}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
-          )}
-        </div>
-      )}
+
+            {!recipientCampaignId ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-200">Select a campaign to view delivery outcomes</p>
+                <p className="text-xs text-slate-500">Choose any campaign from the dropdown above to inspect Sent, Delivered, Pending, Queued, and Failed recipients.</p>
+              </div>
+            ) : (
+              <>
+                {/* Contextual WhatsApp Assisted Controls (only when relevant) */}
+                {hasWhatsAppQueue && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-emerald-200">Manual WhatsApp / WhatsApp Business Session</h4>
+                        <p className="text-[11px] text-slate-300 mt-0.5">
+                          One recipient at a time across all queue pages. Review and tap Send yourself; manual confirmation does not prove delivery.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowWhatsAppAssistedControls(v => !v)}
+                        className="rounded-md border border-emerald-500/30 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/10"
+                      >
+                        {showWhatsAppAssistedControls || manualWhatsAppSessionRows.length > 0 ? 'Hide Controls' : 'Open Session Controls'}
+                      </button>
+                    </div>
+
+                    {(showWhatsAppAssistedControls || manualWhatsAppSessionRows.length > 0) && (
+                      <div className="border-t border-emerald-500/20 pt-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-1">
+                            <span className="px-1.5 text-[11px] text-slate-400">Open mode:</span>
+                            <button
+                              type="button"
+                              aria-pressed={whatsappOpenMode === 'manual'}
+                              onClick={() => setWhatsappOpenMode('manual')}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold ${whatsappOpenMode === 'manual' ? 'bg-slate-700 text-white' : 'text-slate-400'}`}
+                            >
+                              Manual
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={whatsappOpenMode === 'auto'}
+                              onClick={() => setWhatsappOpenMode('auto')}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold ${whatsappOpenMode === 'auto' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+                            >
+                              Auto
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!recipientCampaignId || recipientTotal === 0}
+                            onClick={() => { void openNextQueuedWhatsApp(); }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                          >
+                            {whatsappOpenMode === 'auto' ? 'Open Next (Auto Ready)' : 'Next WhatsApp'}
+                          </button>
+                          <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                            <input type="checkbox" checked={manualWhatsAppAutoNext} onChange={(event) => setManualWhatsAppAutoNext(event.target.checked)} className="accent-emerald-400" />
+                            Auto-open next chat after I confirm Send
+                          </label>
+                          <button
+                            type="button"
+                            disabled={manualWhatsAppSessionLoading || !recipientCampaignId}
+                            onClick={() => void startManualWhatsAppSession()}
+                            className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-40"
+                          >
+                            Start / Reset Session
+                          </button>
+                        </div>
+
+                        {manualWhatsAppSessionRows.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-[11px] text-slate-300 tabular-nums">
+                              Recipient {Math.min(manualWhatsAppSessionIndex + 1, manualWhatsAppSessionRows.length)} of {manualWhatsAppSessionRows.length}
+                            </span>
+                            <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={openCurrentManualWhatsApp} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-200 disabled:opacity-40">Open Current Chat</button>
+                            <button type="button" disabled={!currentManualWhatsAppRow || manualWhatsAppSessionPaused} onClick={() => void confirmManualWhatsAppSend(currentManualWhatsAppRow)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 disabled:opacity-40">I Tapped Send · Confirm</button>
+                            <button type="button" onClick={() => setManualWhatsAppSessionPaused(value => !value)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] font-medium text-slate-200">{manualWhatsAppSessionPaused ? 'Resume' : 'Pause'}</button>
+                            <button type="button" disabled={manualWhatsAppSessionIndex >= manualWhatsAppSessionRows.length - 1} onClick={() => setManualWhatsAppSessionIndex(index => Math.min(index + 1, manualWhatsAppSessionRows.length - 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] font-medium text-slate-200 disabled:opacity-40">Next Recipient</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {recipientHistoryError && <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2.5">{recipientHistoryError}</div>}
+                {recipientHistoryNotice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2.5">{recipientHistoryNotice}</div>}
+
+                {/* Summary Strip + Filters + Search */}
+                <div className="space-y-3">
+                  {recipientSummary?.counts && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+                      {(['Sent', 'Delivered', 'WaitingForProvider', 'Queued', 'Failed'] as const).map((status, idx) => (
+                        <React.Fragment key={status}>
+                          {idx > 0 && <span aria-hidden="true">·</span>}
+                          <span>
+                            {status === 'WaitingForProvider' ? 'Pending' : status}:{' '}
+                            <strong className={
+                              status === 'Sent' || status === 'Delivered'
+                                ? 'text-emerald-300'
+                                : status === 'Failed'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-300'
+                            }>
+                              {String(recipientSummary.counts[status] ?? 0)}
+                            </strong>
+                          </span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 flex-1">
+                      <div className="relative flex-1 min-w-[200px] max-w-sm">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                        <input
+                          type="search"
+                          value={recipientSearch}
+                          onChange={e => setRecipientSearch(e.target.value)}
+                          placeholder="Search recipient, contact, or error…"
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                      {pageChannels.length > 1 && (
+                        <select
+                          aria-label="Filter recipients by channel"
+                          value={recipientChannelFilter}
+                          onChange={e => setRecipientChannelFilter(e.target.value)}
+                          className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="ALL">All channels</option>
+                          {pageChannels.map(ch => <option key={ch} value={ch}>{ch}</option>)}
+                        </select>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[11px]">
+                      {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => {
+                            setRecipientStatusFilter(st);
+                            setRecipientPage(1);
+                          }}
+                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer whitespace-nowrap ${
+                            recipientStatusFilter === st
+                              ? 'bg-amber-500 text-slate-950 font-semibold'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {st === 'WaitingForProvider' ? 'Pending' : st}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {recipientHistoryLoading ? (
+                  <div className="text-xs text-slate-400 py-8 text-center">Loading recipient report…</div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/50">
+                      <table className="w-full min-w-[680px] text-left text-xs">
+                        <thead className="text-slate-400 border-b border-slate-800">
+                          <tr>
+                            <th className="p-2.5">Recipient</th>
+                            <th className="p-2.5">Channel</th>
+                            <th className="p-2.5">Contact</th>
+                            <th className="p-2.5">Status</th>
+                            <th className="p-2.5">Result / Failure Reason</th>
+                            <th className="p-2.5 text-right">Try</th>
+                            <th className="p-2.5">Updated</th>
+                            <th className="p-2.5 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/70">
+                          {visibleRecipients.map(item => (
+                            <tr key={item.id} className="hover:bg-slate-800/30">
+                              <td className="p-2.5 text-slate-200 font-medium">{item.recipientName || item.subscriberId}</td>
+                              <td className="p-2.5 text-slate-300">{item.channel}</td>
+                              <td className="p-2.5 font-mono text-[11px] text-slate-400">{item.contactMask || '—'}</td>
+                              <td className="p-2.5">
+                                <span className={`text-[11px] font-semibold ${
+                                  item.status === 'Sent' || item.status === 'Delivered'
+                                    ? 'text-emerald-300'
+                                    : item.status === 'Failed'
+                                      ? 'text-rose-300'
+                                      : 'text-amber-300'
+                                }`}>
+                                  {item.status}
+                                </span>
+                              </td>
+                              <td className="p-2.5 max-w-[280px] whitespace-normal break-words align-top text-[11px]" title={item.failureReason || item.providerMessageId || ''}>
+                                {(item.status === 'Queued' || item.status === 'Sent') && item.channel === 'WhatsApp' && (item.providerMessageId?.startsWith('https://wa.me/') || item.providerMessageId?.startsWith('whatsapp://send?')) ? (
+                                  <div className="flex flex-col items-start gap-1">
+                                    <a href={item.providerMessageId} target="_self" rel="noopener noreferrer" className="text-sky-300 underline font-medium">Open WhatsApp · review &amp; tap Send</a>
+                                    {item.status === 'Sent' ? <span className="text-amber-300">Manual Send confirmed; carrier delivery is not verified.</span> : null}
+                                    {item.status === 'Queued' && (
+                                      <button
+                                        type="button"
+                                        className="text-[11px] rounded-md bg-emerald-800/70 px-2.5 py-1 text-emerald-100 hover:bg-emerald-700"
+                                        onClick={async () => {
+                                          if (!window.confirm('Confirm only if you personally tapped Send in WhatsApp. This records manual Send confirmation, not carrier delivery.')) return;
+                                          try {
+                                            const response = await fetch('/api/broadcasts/' + encodeURIComponent(recipientCampaignId) + '/recipients/' + encodeURIComponent(item.subscriberId) + '/whatsapp-assisted-confirm', {
+                                              method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+                                            });
+                                            const data = await response.json();
+                                            if (!response.ok || !data.success) throw new Error(data.message || 'Confirmation failed.');
+                                            setRecipientHistory((current) => current.map((row) => row.subscriberId === item.subscriberId && row.channel === 'WhatsApp' ? { ...row, status: 'Sent', failureReason: undefined } : row));
+                                            setRecipientHistoryNotice(data.deliveryNote || 'Manual Send confirmed; delivery is not verified.');
+                                            api.broadcasts.getRecipientSummary(recipientCampaignId).then((summary: any) => { if (summary?.success) setRecipientSummary(summary.summary || null); }).catch(() => {});
+                                            if (whatsappOpenMode === 'auto') {
+                                              window.setTimeout(() => { void openNextQueuedWhatsApp(item.subscriberId); }, 250);
+                                            }
+                                          } catch (error: any) {
+                                            setRecipientHistoryError(error?.message || 'Could not confirm manual WhatsApp Send.');
+                                          }
+                                        }}
+                                      >
+                                        I tapped Send · Confirm
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : item.failureReason ? (
+                                  <span className="text-rose-300">{item.failureReason}</span>
+                                ) : item.providerMessageId ? (
+                                  <span className="text-emerald-300 font-mono">ID: {item.providerMessageId}</span>
+                                ) : (
+                                  <span className="text-slate-500">—</span>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-right font-mono tabular-nums text-slate-300">{item.attempts ?? 0}</td>
+                              <td className="p-2.5 text-slate-500 whitespace-nowrap tabular-nums">{item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '—'}</td>
+                              <td className="p-2.5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {item.status === 'Failed' && selectedCamp && (
+                                    <button
+                                      type="button"
+                                      disabled={recipientActionBusyId === item.id}
+                                      onClick={async () => {
+                                        setRecipientActionBusyId(item.id);
+                                        setRecipientHistoryError('');
+                                        setRecipientHistoryNotice('');
+                                        try {
+                                          const res = await api.broadcasts.dispatchSingleRecipient(selectedCamp.id, String(item.subscriberId), {
+                                            channel: item.channel,
+                                            resend: false,
+                                            providers: composeProviders
+                                          });
+                                          if (res?.recipient) {
+                                            setRecipientHistory(cur => cur.map(row => row.id === item.id ? res.recipient : row));
+                                          }
+                                          if (res?.summary) setRecipientSummary(res.summary);
+                                          if (res?.campaign) {
+                                            setCampaignList(prev => prev.map(c => c.id === res.campaign.id ? res.campaign : c));
+                                            onCampaignUpdated?.(res.campaign);
+                                          }
+                                          if (res?.success) setRecipientHistoryNotice(res.message || 'Retry dispatched.');
+                                          else setRecipientHistoryError(res?.message || 'Retry failed.');
+                                        } catch (err: any) {
+                                          setRecipientHistoryError(err?.message || 'Could not retry recipient.');
+                                        } finally {
+                                          setRecipientActionBusyId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+                                    >
+                                      {recipientActionBusyId === item.id ? 'Sending…' : 'Retry'}
+                                    </button>
+                                  )}
+                                  {(item.status === 'Sent' || item.status === 'Delivered') && selectedCamp && (
+                                    <button
+                                      type="button"
+                                      disabled={recipientActionBusyId === item.id}
+                                      onClick={async () => {
+                                        if (!window.confirm('This recipient already received this message. Resending may create a duplicate. Continue?')) return;
+                                        setRecipientActionBusyId(item.id);
+                                        setRecipientHistoryError('');
+                                        setRecipientHistoryNotice('');
+                                        try {
+                                          const res = await api.broadcasts.dispatchSingleRecipient(selectedCamp.id, String(item.subscriberId), {
+                                            channel: item.channel,
+                                            resend: true,
+                                            providers: composeProviders
+                                          });
+                                          if (res?.recipient) {
+                                            setRecipientHistory(cur => cur.map(row => row.id === item.id ? res.recipient : row));
+                                          }
+                                          if (res?.summary) setRecipientSummary(res.summary);
+                                          if (res?.campaign) {
+                                            setCampaignList(prev => prev.map(c => c.id === res.campaign.id ? res.campaign : c));
+                                            onCampaignUpdated?.(res.campaign);
+                                          }
+                                          if (res?.success) setRecipientHistoryNotice(res.message || 'Resend dispatched.');
+                                          else setRecipientHistoryError(res?.message || 'Resend failed.');
+                                        } catch (err: any) {
+                                          setRecipientHistoryError(err?.message || 'Could not resend recipient.');
+                                        } finally {
+                                          setRecipientActionBusyId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-md border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+                                    >
+                                      {recipientActionBusyId === item.id ? 'Sending…' : 'Resend'}
+                                    </button>
+                                  )}
+                                  {selectedCamp && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDetailRecipient({ recipient: item, campaign: selectedCamp })}
+                                      className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-medium cursor-pointer inline-flex items-center gap-1"
+                                    >
+                                      <Eye className="w-3 h-3 text-amber-400" />
+                                      <span>Details</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {!visibleRecipients.length && (
+                        <div className="text-xs text-slate-500 text-center py-6">
+                          {recipientHistory.length
+                            ? 'No recipients on this page match your search or channel filter.'
+                            : 'No matching recipient records. Click "Dispatch Pending" to prepare provider delivery or manual WhatsApp links.'}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                      <span>Showing {recipientTotal ? ((recipientPage - 1) * 100 + 1) : 0}–{Math.min(recipientPage * 100, recipientTotal)} of {recipientTotal}</span>
+                      <div className="flex gap-1.5">
+                        <button type="button" disabled={recipientPage <= 1 || recipientHistoryLoading} onClick={() => setRecipientPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-slate-700 disabled:opacity-40 cursor-pointer">Prev</button>
+                        <button type="button" disabled={recipientPage * 100 >= recipientTotal || recipientHistoryLoading} onClick={() => setRecipientPage(p => p + 1)} className="px-3 py-1.5 rounded-lg border border-slate-700 disabled:opacity-40 cursor-pointer">Next</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB: CENTRALIZED LEGACY BULK NOTIFICATION TOOL */}
       {activeTab === 'bulk' && (
@@ -2849,339 +4273,890 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       )}
 
       {/* TAB 2: CAMPAIGN HISTORY */}
-      {activeTab === 'history' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 space-y-3 shadow-lg">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-xs sm:text-sm font-black flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <span>Campaign History ({visibleCampaigns.length})</span>
-            </h3>
-            {onRefreshCampaigns && (
-              <button
-                type="button"
-                onClick={onRefreshCampaigns}
-                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[11px] font-bold cursor-pointer"
-              >
-                Refresh
-              </button>
-            )}
-          </div>
+      {activeTab === 'history' && (() => {
+        const availableChannels = Array.from(new Set(visibleCampaigns.map(c => String(c.channel || '')).filter(Boolean)));
+        const stats = visibleCampaigns.reduce(
+          (acc, c) => {
+            acc.total += 1;
+            if (c.status === 'Sent') acc.sent += 1;
+            else if (c.status === 'Draft') acc.draft += 1;
+            else if (c.status === 'Scheduled') acc.scheduled += 1;
+            else if (c.status === 'Failed') acc.failed += 1;
+            return acc;
+          },
+          { total: 0, sent: 0, draft: 0, scheduled: 0, failed: 0 }
+        );
+        const filteredCampaigns = visibleCampaigns
+          .filter(camp => {
+            if (historyStatusFilter !== 'ALL' && camp.status !== historyStatusFilter) return false;
+            if (!lockedChannel && historyChannelFilter !== 'ALL' && camp.channel !== historyChannelFilter) return false;
+            const q = historySearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              String(camp.title || '').toLowerCase().includes(q) ||
+              String(camp.messageBody || '').toLowerCase().includes(q) ||
+              String(camp.targetAudience || '').toLowerCase().includes(q) ||
+              String(camp.linkedAdId || '').toLowerCase().includes(q)
+            );
+          })
+          .sort((a, b) => {
+            if (historySort === 'recipients') return Number(b.recipientsCount || 0) - Number(a.recipientsCount || 0);
+            if (historySort === 'failed') return Number(b.failedCount || 0) - Number(a.failedCount || 0);
+            return String(b.sentAt || b.id || '').localeCompare(String(a.sentAt || a.id || ''));
+          });
 
-          {loadError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs flex items-center justify-between">
-              <span>{loadError}</span>
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 tracking-tight">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  <span>Campaign History ({visibleCampaigns.length})</span>
+                </h3>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span><strong className="text-slate-200">{stats.total}</strong> total</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-emerald-300">{stats.sent}</strong> sent</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-amber-300">{stats.draft}</strong> draft</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-sky-300">{stats.scheduled}</strong> scheduled</span>
+                  {stats.failed > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span><strong className="text-rose-300">{stats.failed}</strong> failed</span>
+                    </>
+                  )}
+                </div>
+              </div>
               {onRefreshCampaigns && (
-                <button type="button" onClick={onRefreshCampaigns} className="px-2.5 py-1 bg-rose-500/20 rounded font-bold cursor-pointer">Retry</button>
+                <button
+                  type="button"
+                  onClick={onRefreshCampaigns}
+                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold cursor-pointer self-start"
+                >
+                  Refresh
+                </button>
               )}
             </div>
-          )}
 
-          {migrationError && (
-            <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs">
-              Legacy Campaign Import: {migrationError}
-            </div>
-          )}
+            {loadError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-200 text-xs flex items-center justify-between gap-2">
+                <span>{loadError}</span>
+                {onRefreshCampaigns && (
+                  <button type="button" onClick={onRefreshCampaigns} className="px-2.5 py-1 bg-rose-500/20 rounded font-semibold cursor-pointer">Retry</button>
+                )}
+              </div>
+            )}
 
-          {isLoading ? (
-            <div className="py-8 text-center text-slate-400 space-y-2">
-              <Clock className="w-5 h-5 animate-spin mx-auto text-amber-400" />
-              <p className="text-xs">Loading broadcast campaigns...</p>
-            </div>
-          ) : visibleCampaigns.length === 0 ? (
-            <div className="py-8 text-center text-slate-500 space-y-1.5">
-              <Megaphone className="w-7 h-7 mx-auto text-slate-600 opacity-50" />
-              <p className="font-bold text-slate-400 text-xs">No {lockedChannel || ''} campaigns saved yet</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-800 text-xs">
-              {visibleCampaigns.map((camp) => (
-              <div key={camp.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-white text-xs sm:text-sm truncate">{camp.title}</span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                      {camp.channel}
-                    </span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                      camp.status === 'Draft'
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                        : camp.status === 'Sent'
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                        : camp.status === 'Failed'
-                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                        : 'bg-slate-700/30 text-slate-300 border-slate-600/30'
-                    }`}>
-                      {camp.status}
-                    </span>
-                    {(camp.sentCount !== undefined || camp.failedCount !== undefined) && (
-                      <>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 tabular-nums">
-                          Sent: {camp.sentCount ?? 0}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-300 tabular-nums">
-                          Failed: {camp.failedCount ?? 0}
-                        </span>
-                      </>
-                    )}
+            {migrationError && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-200 text-xs">
+                Legacy Campaign Import: {migrationError}
+              </div>
+            )}
+
+            {visibleCampaigns.length > 0 && (
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative flex-1 min-w-[200px] max-w-sm">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="search"
+                      value={historySearch}
+                      onChange={e => setHistorySearch(e.target.value)}
+                      placeholder="Search title, audience, or message…"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                    />
                   </div>
-                  <div className="text-slate-400 text-[11px] font-mono">
-                    {camp.sentAt ? `Sent: ${camp.sentAt} • ` : ''}Audience: <span className="text-amber-400">{camp.targetAudience}</span> (~{camp.recipientsCount})
-                    {camp.linkedAdId ? <> • Linked: <span className="text-indigo-300">{camp.linkedAdId}</span></> : null}
-                  </div>
-                  <div className="text-slate-500 text-[11px] line-clamp-1">
-                    &quot;{camp.messageBody}&quot;
-                  </div>
+                  {!lockedChannel && availableChannels.length > 1 && (
+                    <select
+                      aria-label="Filter campaigns by channel"
+                      value={historyChannelFilter}
+                      onChange={e => setHistoryChannelFilter(e.target.value)}
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                    >
+                      <option value="ALL">All channels</option>
+                      {availableChannels.map(ch => <option key={ch} value={ch}>{ch}</option>)}
+                    </select>
+                  )}
+                  <select
+                    aria-label="Sort campaigns"
+                    value={historySort}
+                    onChange={e => setHistorySort(e.target.value as any)}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="newest">Sort: Newest</option>
+                    <option value="recipients">Sort: Most Recipients</option>
+                    <option value="failed">Sort: Most Failed</option>
+                  </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {(['Email', 'WhatsApp', 'SMS', 'Multi-Channel'].includes(camp.channel)) && (
+                <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px]">
+                  {(['ALL', 'Draft', 'Scheduled', 'Sent', 'Failed'] as const).map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setHistoryStatusFilter(st)}
+                      className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
+                        historyStatusFilter === st ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {st === 'ALL' ? 'All' : st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isLoading ? (
+              <div className="py-8 text-center text-slate-400 space-y-2">
+                <Clock className="w-5 h-5 animate-spin mx-auto text-amber-400" />
+                <p className="text-xs">Loading broadcast campaigns…</p>
+              </div>
+            ) : visibleCampaigns.length === 0 ? (
+              <div className="py-8 text-center text-slate-500 space-y-1.5">
+                <Megaphone className="w-7 h-7 mx-auto text-slate-600 opacity-50" />
+                <p className="font-semibold text-slate-400 text-xs">No {lockedChannel || ''} campaigns saved yet</p>
+              </div>
+            ) : filteredCampaigns.length === 0 ? (
+              <div className="py-8 text-center space-y-2 rounded-xl border border-slate-800 bg-slate-950/60">
+                <p className="text-xs text-slate-400">No campaigns match the active search or filters.</p>
+                <button
+                  type="button"
+                  onClick={() => { setHistorySearch(''); setHistoryStatusFilter('ALL'); setHistoryChannelFilter('ALL'); }}
+                  className="text-xs font-semibold text-amber-300 hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-950/40">
+                {filteredCampaigns.map((camp) => (
+                  <div key={camp.id} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-semibold text-white text-xs sm:text-sm truncate">{camp.title}</span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span className="text-[11px] font-medium text-indigo-300">{camp.channel}</span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span className={`text-[11px] font-semibold ${
+                          camp.status === 'Draft'
+                            ? 'text-amber-300'
+                            : camp.status === 'Sent'
+                              ? 'text-emerald-300'
+                              : camp.status === 'Failed'
+                                ? 'text-rose-300'
+                                : 'text-slate-300'
+                        }`}>
+                          {camp.status}
+                        </span>
+                      </div>
+                      <div className="text-slate-400 text-[11px] tabular-nums">
+                        {camp.sentAt ? `Sent: ${camp.sentAt} · ` : ''}
+                        Audience: <span className="text-slate-200">{camp.targetAudience}</span> (~{camp.recipientsCount})
+                        {(camp.sentCount !== undefined || camp.failedCount !== undefined) && (
+                          <>
+                            {' · '}
+                            <span className="text-emerald-300">Sent: {camp.sentCount ?? 0}</span>
+                            {' · '}
+                            <span className={Number(camp.failedCount || 0) > 0 ? 'text-rose-300 font-semibold' : 'text-slate-400'}>
+                              Failed: {camp.failedCount ?? 0}
+                            </span>
+                          </>
+                        )}
+                        {camp.linkedAdId ? <> · Linked: <span className="text-indigo-300">{camp.linkedAdId}</span></> : null}
+                      </div>
+                      <div className="text-slate-500 text-[11px] line-clamp-1">
+                        &quot;{camp.messageBody}&quot;
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {(['Email', 'WhatsApp', 'SMS', 'Multi-Channel'].includes(camp.channel)) && camp.status !== 'Sent' && (
+                        <button
+                          type="button"
+                          disabled={dispatchBusyId === camp.id}
+                          onClick={() => runLiveDispatch(camp.id, { retryFailedOnly: false })}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                        >
+                          {dispatchBusyId === camp.id ? 'Sending…' : 'Dispatch'}
+                        </button>
+                      )}
+                      {(['Email', 'WhatsApp', 'SMS', 'Multi-Channel'].includes(camp.channel)) && (camp.status === 'Failed' || Number(camp.failedCount || 0) > 0) && (
+                        <button
+                          type="button"
+                          disabled={dispatchBusyId === camp.id}
+                          onClick={() => runLiveDispatch(camp.id, { retryFailedOnly: true })}
+                          className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 font-semibold text-xs cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                        >
+                          {camp.status === 'Failed' ? 'Retry' : 'Retry Failed'}
+                        </button>
+                      )}
+                      {(['Email', 'WhatsApp', 'SMS', 'Multi-Channel'].includes(camp.channel)) && camp.status === 'Sent' && (
+                        <button
+                          type="button"
+                          disabled={dispatchBusyId === camp.id}
+                          onClick={() => {
+                            if (!window.confirm(`Resend "${camp.title}" to eligible recipients? Previously sent contacts may receive a duplicate message.`)) return;
+                            void runLiveDispatch(camp.id, { resendAll: true });
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 font-semibold text-xs cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                        >
+                          {dispatchBusyId === camp.id ? 'Sending…' : 'Resend'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDetailCampaign(camp)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium text-xs cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Details</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecipientCampaignId(camp.id);
+                          setRecipientPage(1);
+                          setActiveTab('recipients');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium text-xs cursor-pointer whitespace-nowrap"
+                      >
+                        Report
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* TAB 3: PRE-BUILT TEMPLATES */}
+      {activeTab === 'templates' && (() => {
+        const filteredSaved = savedTemplates.filter(tpl => {
+          if (templateCategoryFilter !== 'ALL' && (tpl.category || 'General') !== templateCategoryFilter) return false;
+          if (templateChannelFilter !== 'ALL' && tpl.channel !== templateChannelFilter) return false;
+          const q = templateSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(tpl.name || '').toLowerCase().includes(q) ||
+            String(tpl.subject || '').toLowerCase().includes(q) ||
+            String(tpl.body || '').toLowerCase().includes(q)
+          );
+        });
+        const isUnicodeBody = /[^\u0000-\u007f]/.test(templateBody);
+        const smsSegSize = isUnicodeBody ? 70 : 160;
+        const smsSegments = templateBody.length ? Math.ceil(templateBody.length / smsSegSize) : 0;
+        const starterItems = [
+          { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
+          { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
+          { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
+          { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
+          { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' },
+        ];
+
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+            {/* Header + Sub-tabs */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Message Template Library</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Organize reusable templates, create custom copies with placeholders, or start from built-in presets.
+                </p>
+              </div>
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1 self-start shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTemplateSection('saved')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
+                    templateSection === 'saved' ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Saved ({savedTemplates.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTemplateSection('editor')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                    templateSection === 'editor' ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {editingTemplateId ? 'Edit Template' : 'Create Template'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTemplateSection('starters')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                    templateSection === 'starters' ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Starter Library
+                </button>
+              </div>
+            </div>
+
+            {templateNotice && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                {templateNotice}
+              </div>
+            )}
+
+            {/* 1. Saved Templates */}
+            {templateSection === 'saved' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="search"
+                      value={templateSearch}
+                      onChange={e => setTemplateSearch(e.target.value)}
+                      placeholder="Search template name, subject, or body…"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filter templates by category"
+                    value={templateCategoryFilter}
+                    onChange={e => setTemplateCategoryFilter(e.target.value)}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  >
+                    <option value="ALL">All categories</option>
+                    <option value="Jobs">Jobs</option>
+                    <option value="Ads">Ads</option>
+                    <option value="Subscription">Subscription</option>
+                    <option value="Service">Service</option>
+                    <option value="General">General</option>
+                  </select>
+                  <select
+                    aria-label="Filter templates by channel"
+                    value={templateChannelFilter}
+                    onChange={e => setTemplateChannelFilter(e.target.value)}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  >
+                    <option value="ALL">All channels</option>
+                    <option value="SMS">SMS</option>
+                    <option value="Email">Email</option>
+                    <option value="WhatsApp">WhatsApp</option>
+                    <option value="Multi-Channel">Multi-Channel</option>
+                  </select>
+                </div>
+
+                {!filteredSaved.length ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-8 text-center space-y-3">
+                    <p className="text-xs text-slate-400">
+                      {savedTemplates.length ? 'No templates match your current filters.' : 'No reusable templates saved yet.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTemplateSection('editor')}
+                        className="rounded-lg bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+                      >
+                        Create Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTemplateSection('starters')}
+                        className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                      >
+                        Browse Starter Library
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {filteredSaved.map(tpl => (
+                      <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-1.5">
+                          <div className="text-sm font-semibold text-white">{tpl.name}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {tpl.category || 'General'} · {tpl.channel} · {tpl.audience}
+                          </div>
+                          <div className="text-xs text-slate-300 font-medium pt-1">{tpl.subject}</div>
+                          <p className="text-[11px] text-slate-500 whitespace-pre-wrap max-h-36 overflow-y-auto leading-relaxed">
+                            {tpl.body}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
+                          <button
+                            type="button"
+                            onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })}
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
+                          >
+                            Use
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTemplateId(tpl.id);
+                              setTemplateName(tpl.name);
+                              setTemplateChannel(tpl.channel);
+                              setTemplateAudience(tpl.audience);
+                              setTemplateCategory(tpl.category || 'General');
+                              setTemplateSubject(tpl.subject);
+                              setTemplateBody(tpl.body);
+                              setTemplateNotice('Editing selected template.');
+                              setTemplateSection('editor');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-indigo-500/30 text-indigo-300 text-xs hover:bg-indigo-500/10"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTemplateId(null);
+                              setTemplateName(`${tpl.name} (Copy)`);
+                              setTemplateChannel(tpl.channel);
+                              setTemplateAudience(tpl.audience);
+                              setTemplateCategory(tpl.category || 'General');
+                              setTemplateSubject(tpl.subject);
+                              setTemplateBody(tpl.body);
+                              setTemplateNotice('Template copied into editor. Rename if needed and save.');
+                              setTemplateSection('editor');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs hover:bg-slate-800"
+                          >
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={templateBusy}
+                            onClick={() => handleDeleteSavedTemplate(tpl.id)}
+                            className="px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-300 text-xs hover:bg-rose-500/10"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 2. Create / Edit Template */}
+            {templateSection === 'editor' && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-white">{editingTemplateId ? 'Edit Saved Message Template' : 'Create Reusable Message Template'}</h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Templates stay editable in the composer after selection.</p>
+                  </div>
+                  {editingTemplateId && (
                     <button
                       type="button"
-                      disabled={dispatchBusyId === camp.id}
-                      onClick={() => runLiveDispatch(camp.id, { retryFailedOnly: false })}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                      onClick={() => {
+                        setEditingTemplateId(null);
+                        setTemplateName('');
+                        setTemplateSubject('');
+                        setTemplateBody('');
+                        setTemplateNotice('');
+                      }}
+                      className="text-xs font-medium text-slate-300 hover:text-white"
                     >
-                      {dispatchBusyId === camp.id ? 'Sending…' : 'Dispatch'}
+                      Cancel edit
                     </button>
                   )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <label className="block text-xs text-slate-300 lg:col-span-2">
+                    Template name
+                    <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="e.g., Weekly Jobs Digest" className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs" />
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    Category
+                    <select value={templateCategory} onChange={e => setTemplateCategory(e.target.value as any)} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs">
+                      <option value="Jobs">Jobs</option>
+                      <option value="Ads">Ads</option>
+                      <option value="Subscription">Subscription</option>
+                      <option value="Service">Service Notifications</option>
+                      <option value="General">General</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    Channel
+                    <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs">
+                      <option value="SMS">SMS</option>
+                      <option value="Email">Email</option>
+                      <option value="WhatsApp">WhatsApp</option>
+                      <option value="Multi-Channel">Multi-Channel</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300 lg:col-span-2">
+                    Default Audience
+                    <select value={templateAudience} onChange={e => setTemplateAudience(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs">
+                      <option>All Users</option>
+                      <option>Job Seekers Only</option>
+                      <option>Employers / Posters</option>
+                      <option>Subscribed Members</option>
+                      <option>Unpaid / Expired Users</option>
+                      <option>Government Job Seekers</option>
+                      <option>Overseas / Gulf Candidates</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300 lg:col-span-2">
+                    Subject / SMS title
+                    <input value={templateSubject} onChange={e => setTemplateSubject(e.target.value)} placeholder="Subject / SMS title" className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs" />
+                  </label>
+                </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="tpl-editor-body" className="text-xs text-slate-300">Message body</label>
+                    <div className="flex flex-wrap gap-1">
+                      {['{{candidate_name}}', '{{website_url}}', '{{job_title}}', '{{expiry_date}}'].map(tok => (
+                        <button
+                          key={tok}
+                          type="button"
+                          onClick={() => setTemplateBody(prev => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${tok}`)}
+                          className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-indigo-200 hover:border-indigo-400"
+                        >
+                          {tok}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <textarea
+                    id="tpl-editor-body"
+                    rows={5}
+                    value={templateBody}
+                    onChange={e => setTemplateBody(e.target.value)}
+                    placeholder="Write your welcome, job alert, renewal or ad promotion message…"
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs leading-relaxed"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {templateBody.length} characters
+                    {(templateChannel === 'SMS' || templateChannel === 'Multi-Channel') &&
+                      ` · ~${smsSegments} SMS segment(s) (${isUnicodeBody ? 'Unicode / 70' : 'GSM-7 / 160'})`}
+                  </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setRecipientCampaignId(camp.id);
-                      setRecipientPage(1);
-                      setActiveTab('recipients');
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                    disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()}
+                    onClick={handleSaveTemplate}
+                    className="px-5 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold disabled:opacity-40 min-h-[40px]"
                   >
-                    Report
+                    {templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
-          )}
-        </div>
-      )}
+            )}
 
-      {/* TAB 3: PRE-BUILT TEMPLATES */}
-      {activeTab === 'templates' && (
-        <>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div>
-            <h3 className="text-sm font-black text-white">{editingTemplateId ? 'Edit Saved Message Template' : 'Create Reusable Message Template'}</h3>
-            <p className="text-[10px] text-slate-400">Templates stay editable in the composer after selection. Placeholders: {'{{candidate_name}}'} and {'{{website_url}}'}.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
-            <select value={templateCategory} onChange={e => setTemplateCategory(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs"><option value="Jobs">Jobs</option><option value="Ads">Ads</option><option value="Subscription">Subscription</option><option value="Service">Service Notifications</option><option value="General">General</option></select>
-            <select value={templateChannel} onChange={e => setTemplateChannel(e.target.value as any)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
-              <option value="SMS">SMS</option><option value="Email">Email</option><option value="WhatsApp">WhatsApp</option><option value="Multi-Channel">Multi-Channel</option>
-            </select>
-            <select value={templateAudience} onChange={e => setTemplateAudience(e.target.value)} className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs">
-              <option>All Users</option><option>Job Seekers Only</option><option>Employers / Posters</option><option>Subscribed Members</option><option>Unpaid / Expired Users</option><option>Government Job Seekers</option><option>Overseas / Gulf Candidates</option>
-            </select>
-            <input value={templateSubject} onChange={e => setTemplateSubject(e.target.value)} placeholder="Subject / SMS title" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
-          </div>
-          <textarea rows={4} value={templateBody} onChange={e => setTemplateBody(e.target.value)} placeholder="Write your welcome, job alert, renewal or ad promotion message..." className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs" />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] text-slate-500">{templateBody.length} characters · Emoji/Unicode may increase SMS segments.</span>
-            <button type="button" disabled={templateBusy || !templateName.trim() || !templateSubject.trim() || !templateBody.trim()} onClick={handleSaveTemplate} className="px-4 py-2 rounded-lg bg-indigo-500 text-slate-950 text-xs font-black disabled:opacity-40">{templateBusy ? 'Saving…' : editingTemplateId ? 'Update Template' : 'Save Template'}</button>
-          </div>
-          {templateNotice && <p className="text-[10px] text-emerald-300">{templateNotice}</p>}
-          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
-            <div className="text-xs font-black text-white">Professional Starter Templates</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-              {[
-                { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
-                { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
-                { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
-                { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
-                { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' }
-              ].map((tpl) => (
-                <div key={tpl.name} className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-2">
-                  <div className="text-[11px] font-bold text-white">{tpl.name}</div>
-                  <div className="text-[9px] text-slate-400">{tpl.category} · Starter</div>
-                  <button type="button" onClick={() => { setTemplateName(tpl.name); setTemplateCategory(tpl.category as any); setTemplateChannel('Multi-Channel'); setTemplateAudience('All Users'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setEditingTemplateId(null); setTemplateNotice('Starter loaded. Review and save it as your reusable template.'); }} className="w-full rounded bg-indigo-500/15 border border-indigo-400/30 px-2 py-1.5 text-[10px] font-bold text-indigo-200">Load & Customize</button>
+            {/* 3. Starter Library */}
+            {templateSection === 'starters' && (
+              <div className="space-y-5">
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold text-white">Professional Starter Templates (Editable)</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {starterItems.map((tpl) => (
+                      <div key={tpl.name} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 flex flex-col justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-semibold text-white">{tpl.name}</div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">{tpl.category} · Starter</div>
+                          <div className="text-[11px] text-slate-500 mt-2 line-clamp-3 whitespace-pre-wrap">{tpl.body}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTemplateName(tpl.name);
+                            setTemplateCategory(tpl.category as any);
+                            setTemplateChannel('Multi-Channel');
+                            setTemplateAudience('All Users');
+                            setTemplateSubject(tpl.subject);
+                            setTemplateBody(tpl.body);
+                            setEditingTemplateId(null);
+                            setTemplateNotice('Starter loaded. Review and save it as your reusable template.');
+                            setTemplateSection('editor');
+                          }}
+                          className="w-full rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 px-3 py-2 text-xs font-semibold text-indigo-200"
+                        >
+                          Load &amp; Customize
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {savedTemplates.map(tpl => (
-              <div key={tpl.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2"><strong className="text-xs text-white">{tpl.name}</strong><span className="text-[9px] text-indigo-300">{tpl.category || 'General'} · {tpl.channel}</span></div>
-                <div className="text-[10px] text-slate-400">{tpl.subject}</div>
-                <p className="text-[10px] text-slate-500 whitespace-pre-wrap max-h-40 overflow-y-auto">{tpl.body}</p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => handleApplyTemplate({ subject: tpl.subject, body: tpl.body, channel: tpl.channel, audience: tpl.audience })} className="flex-1 px-2 py-1.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">Use</button>
-                  <button type="button" onClick={() => { setEditingTemplateId(tpl.id); setTemplateName(tpl.name); setTemplateChannel(tpl.channel); setTemplateAudience(tpl.audience); setTemplateCategory(tpl.category || 'General'); setTemplateSubject(tpl.subject); setTemplateBody(tpl.body); setTemplateNotice('Editing selected template.'); }} className="px-2 py-1.5 rounded border border-indigo-500/30 text-indigo-300 text-[10px]">Edit</button>
-                  <button type="button" disabled={templateBusy} onClick={() => handleDeleteSavedTemplate(tpl.id)} className="px-2 py-1.5 rounded border border-rose-500/30 text-rose-300 text-[10px]">Delete</button>
+
+                <div className="space-y-2.5 border-t border-slate-800 pt-4">
+                  <h4 className="text-xs font-bold text-white">Channel Quick Templates</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {(!lockedChannel || lockedChannel === 'Email') && (
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-amber-300">Email · Weekly Digest</div>
+                          <h4 className="font-semibold text-sm text-white">Top 50 Government &amp; Corporate Openings</h4>
+                          <p className="text-slate-400 text-xs leading-relaxed">
+                            Highlights the week&apos;s highest-paying tech vacancies and gazetted BPS-16/17/18 government openings.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate({
+                            subject: '🎯 Top 50 New Jobs This Week: FPSC, WAPDA, Tech & Gulf Vacancies',
+                            body: 'Hello {{candidate_name}},\n\nOver 250+ new jobs were posted this week across Pakistan and Overseas. Check out the top featured openings matched to your profile:\n\n1. FPSC Assistant Director (BPS-17) - Ministry of Energy\n2. Senior Full Stack Engineer (Remote - $4,500/mo)\n3. WAPDA Junior Civil Engineers (50+ Vacancies)\n\nApply directly on CareerPak!',
+                            channel: 'Email',
+                            audience: 'Job Seekers Only'
+                          })}
+                          disabled={!emailEnabled}
+                          className={`w-full py-2 font-semibold rounded-lg text-center ${
+                            emailEnabled ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {emailEnabled ? 'Use This Template' : 'Template Disabled (Email OFF)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {(!lockedChannel || lockedChannel === 'WhatsApp') && (
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-emerald-300">WhatsApp · Urgent Alert</div>
+                          <h4 className="font-semibold text-sm text-white">FPSC &amp; WAPDA Gazette Closing Deadline</h4>
+                          <p className="text-slate-400 text-xs leading-relaxed">
+                            Template preview only. Selecting this fills the draft composer with bank challan fee details and submission deadlines.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate({
+                            subject: 'FPSC Deadline Reminder',
+                            body: '🚨 *URGENT FPSC RECRUITMENT ALERT*:\nDeadline for FPSC Consolidated Gazette Advt No. 08/2026 is approaching. Challan fee Rs. 300 payable at NBP. Ensure your online application is submitted before 28th August.',
+                            channel: 'WhatsApp',
+                            audience: 'Subscribed Members'
+                          })}
+                          disabled={!whatsappEnabled}
+                          className={`w-full py-2 font-semibold rounded-lg text-center ${
+                            whatsappEnabled ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {whatsappEnabled ? 'Use This Template' : 'Template Disabled (WhatsApp OFF)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {(!lockedChannel || lockedChannel === 'Email') && (
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-indigo-300">Email · Employer Promotion</div>
+                          <h4 className="font-semibold text-sm text-white">Employer 30% Off Featured Post Promo</h4>
+                          <p className="text-slate-400 text-xs leading-relaxed">
+                            Incentivizes HR talent acquisition teams and recruiters to purchase featured listings.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate({
+                            subject: '💼 Boost Your Hiring: 30% Off Featured Job Slots & Verified Company Badge',
+                            body: 'Dear Hiring Manager,\n\nAttract top talent 5x faster. Upgrade to our Featured Listing or Unlimited Monthly Employer Plan with promo code **HIREPRO30** valid through this weekend.',
+                            channel: 'Email',
+                            audience: 'Employers / Posters'
+                          })}
+                          disabled={!emailEnabled}
+                          className={`w-full py-2 font-semibold rounded-lg text-center ${
+                            emailEnabled ? 'bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {emailEnabled ? 'Use This Template' : 'Template Disabled (Email OFF)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {(!lockedChannel || lockedChannel === 'SMS') && (
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-indigo-300">SMS · Flash Alert (160 Chars)</div>
+                          <h4 className="font-semibold text-sm text-white">Concise Govt / Walk-in SMS Alert</h4>
+                          <p className="text-slate-400 text-xs leading-relaxed">
+                            Compact single-segment SMS copy crafted for instant candidate click-throughs and expiry warnings.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate({
+                            subject: 'SMS Flash Job Alert',
+                            body: 'Hi {{candidate_name}}, 25+ new FPSC & Provincial BPS-17 jobs open now. Apply before deadline on CareerPak!',
+                            channel: 'SMS',
+                            audience: 'Subscribed Members'
+                          })}
+                          disabled={!smsEnabled}
+                          className={`w-full py-2 font-semibold rounded-lg text-center ${
+                            smsEnabled ? 'bg-indigo-400 hover:bg-indigo-300 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {smsEnabled ? 'Use This Template' : 'Template Disabled (SMS OFF)'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            ))}
+            )}
           </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          
-          {/* Template 1 */}
-          {(!lockedChannel || lockedChannel === 'Email') && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                Email Weekly Digest
-              </span>
-              <h4 className="font-bold text-sm text-white">Top 50 Government & Corporate Openings</h4>
-              <p className="text-slate-400 text-[11px] leading-relaxed">
-                Highlights the week&apos;s highest-paying tech vacancies and gazetted BPS-16/17/18 government openings.
-              </p>
-            </div>
-            <button
-              onClick={() => handleApplyTemplate({
-                subject: '🎯 Top 50 New Jobs This Week: FPSC, WAPDA, Tech & Gulf Vacancies',
-                body: 'Hello {{candidate_name}},\n\nOver 250+ new jobs were posted this week across Pakistan and Overseas. Check out the top featured openings matched to your profile:\n\n1. FPSC Assistant Director (BPS-17) - Ministry of Energy\n2. Senior Full Stack Engineer (Remote - $4,500/mo)\n3. WAPDA Junior Civil Engineers (50+ Vacancies)\n\nApply directly on CareerPak!',
-                channel: 'Email',
-                audience: 'Job Seekers Only'
-              })}
-              disabled={!emailEnabled}
-              className={`w-full py-2.5 font-bold rounded-xl cursor-pointer text-center ${
-                emailEnabled ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              {emailEnabled ? 'Use This Template →' : 'Template Disabled (Email OFF)'}
-            </button>
-          </div>
-          )}
-
-          {/* Template 2 */}
-          {(!lockedChannel || lockedChannel === 'WhatsApp') && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                WhatsApp Urgent Alert
-              </span>
-              <h4 className="font-bold text-sm text-white">FPSC & WAPDA Gazette Closing Deadline</h4>
-              <p className="text-slate-400 text-[11px] leading-relaxed">
-                Template preview only. Selecting this fills the draft composer with bank challan fee details and submission deadlines.
-              </p>
-            </div>
-            <button
-              onClick={() => handleApplyTemplate({
-                subject: 'FPSC Deadline Reminder',
-                body: '🚨 *URGENT FPSC RECRUITMENT ALERT*:\nDeadline for FPSC Consolidated Gazette Advt No. 08/2026 is approaching. Challan fee Rs. 300 payable at NBP. Ensure your online application is submitted before 28th August.',
-                channel: 'WhatsApp',
-                audience: 'Subscribed Members'
-              })}
-              disabled={!whatsappEnabled}
-              className={`w-full py-2.5 font-bold rounded-xl cursor-pointer text-center ${
-                whatsappEnabled ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              {whatsappEnabled ? 'Use This Template →' : 'Template Disabled (WhatsApp OFF)'}
-            </button>
-          </div>
-          )}
-
-          {/* Template 3 */}
-          {(!lockedChannel || lockedChannel === 'Email') && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                Email Employer Promotion
-              </span>
-              <h4 className="font-bold text-sm text-white">Employer 30% Off Featured Post Promo</h4>
-              <p className="text-slate-400 text-[11px] leading-relaxed">
-                Incentivizes HR talent acquisition teams and recruiters to purchase featured listings.
-              </p>
-            </div>
-            <button
-              onClick={() => handleApplyTemplate({
-                subject: '💼 Boost Your Hiring: 30% Off Featured Job Slots & Verified Company Badge',
-                body: 'Dear Hiring Manager,\n\nAttract top talent 5x faster. Upgrade to our Featured Listing or Unlimited Monthly Employer Plan with promo code **HIREPRO30** valid through this weekend.',
-                channel: 'Email',
-                audience: 'Employers / Posters'
-              })}
-              disabled={!emailEnabled}
-              className={`w-full py-2.5 font-bold rounded-xl cursor-pointer text-center ${
-                emailEnabled ? 'bg-indigo-500 hover:bg-indigo-400 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              {emailEnabled ? 'Use This Template →' : 'Template Disabled (Email OFF)'}
-            </button>
-          </div>
-          )}
-
-          {/* Template 4 (SMS Template) */}
-          {(!lockedChannel || lockedChannel === 'SMS') && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                SMS Flash Alert (160 Chars)
-              </span>
-              <h4 className="font-bold text-sm text-white">Concise Govt / Walk-in SMS Alert</h4>
-              <p className="text-slate-400 text-[11px] leading-relaxed">
-                Compact single-segment SMS copy crafted for instant candidate click-throughs and expiry warnings.
-              </p>
-            </div>
-            <button
-              onClick={() => handleApplyTemplate({
-                subject: 'SMS Flash Job Alert',
-                body: 'Hi {{candidate_name}}, 25+ new FPSC & Provincial BPS-17 jobs open now. Apply before deadline on CareerPak!',
-                channel: 'SMS',
-                audience: 'Subscribed Members'
-              })}
-              disabled={!smsEnabled}
-              className={`w-full py-2.5 font-bold rounded-xl cursor-pointer text-center ${
-                smsEnabled ? 'bg-indigo-400 hover:bg-indigo-300 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              {smsEnabled ? 'Use This Template →' : 'Template Disabled (SMS OFF)'}
-            </button>
-          </div>
-          )}
-
-        </div>
-        </>
-      )}
+        );
+      })()}
 
       {activeTab === 'phone-otp' && (
-        <section className="rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 sm:p-6 space-y-4">
-          <div>
-            <h3 className="text-base font-black text-emerald-200 flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Registration Phone OTP Verification</h3>
-            <p className="mt-1 text-xs text-slate-400">Dedicated controls for phone verification during new account registration.</p>
-          </div>
-          <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Current policy</div>
-            <div className="mt-1 text-sm font-bold text-white">{phoneOtpPolicy === 'required' ? 'Required' : phoneOtpPolicy === 'disabled' ? 'Disabled' : 'Optional'}</div>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-            <select aria-label="Registration phone OTP policy" value={phoneOtpPolicy} onChange={e => setPhoneOtpPolicy(e.target.value as 'required' | 'optional' | 'disabled')} className="rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white">
-              <option value="optional">Optional — user may verify or skip</option>
-              <option value="required">Required — verify before registration</option>
-              <option value="disabled">Disabled — turn off phone OTP</option>
-            </select>
-            <button type="button" onClick={handleSavePhoneOtpPolicy} disabled={phoneOtpPolicySaving} className="rounded-lg bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 disabled:opacity-50">{phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}</button>
-          </div>
-          {phoneOtpPolicyNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{phoneOtpPolicyNotice}</p>}
-
-          <div className="border-t border-slate-700 pt-4 space-y-3">
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
-              <h4 className="text-sm font-black text-white">Registration SMS Marketing Permission</h4>
-              <p className="mt-1 text-[11px] text-slate-400">Controls the optional promotional SMS consent shown during new account registration. Existing users' preferences are not changed.</p>
+              <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 tracking-tight">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <span>Registration Phone OTP Verification</span>
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Control phone verification rules and optional SMS marketing permission shown during new account registration.
+              </p>
             </div>
-            <label className="flex items-center gap-2 text-xs text-slate-200">
-              <input type="checkbox" checked={smsRegistrationPolicy.registrationEnabled} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, registrationEnabled: e.target.checked }))} />
-              Show SMS permission option during registration
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slate-200">
-              <input type="checkbox" checked={smsRegistrationPolicy.requireChoice} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, requireChoice: e.target.checked }))} />
-              Require an explicit Yes / No choice (Yes is never preselected)
-            </label>
-            <textarea rows={3} maxLength={500} value={smsRegistrationPolicy.consentText} onChange={e => setSmsRegistrationPolicy(p => ({ ...p, consentText: e.target.value }))} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white" aria-label="SMS consent wording" />
-            <button type="button" onClick={handleSaveSmsRegistrationPolicy} disabled={smsRegistrationPolicySaving || !smsRegistrationPolicy.consentText.trim()} className="rounded-lg bg-indigo-400 px-4 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50">{smsRegistrationPolicySaving ? 'Saving…' : 'Save SMS Permission Settings'}</button>
-            {smsRegistrationPolicyNotice && <p role="status" className="text-xs text-emerald-200">{smsRegistrationPolicyNotice}</p>}
+            <div className="text-left sm:text-right shrink-0">
+              <div className="text-[11px] text-slate-500">Current Policy</div>
+              <div className={`text-xs font-semibold ${
+                phoneOtpPolicy === 'required' ? 'text-emerald-300' : phoneOtpPolicy === 'disabled' ? 'text-rose-300' : 'text-amber-300'
+              }`}>
+                {phoneOtpPolicy === 'required' ? 'Required' : phoneOtpPolicy === 'disabled' ? 'Disabled' : 'Optional'}
+              </div>
+            </div>
           </div>
-                    <p className="text-xs text-slate-400">OTP expires after 5 minutes. Resend cooldown is 60 seconds. Maximum 5 incorrect attempts per code. SMS pause, daily cap and opt-out controls still apply.</p>
-          <p className="text-[11px] text-amber-200">Safe default: Optional. Set Required only after verifying that SMS delivery is reliable for users.</p>
+
+          {/* 01. OTP Policy Mode */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3.5">
+            <div>
+              <h4 className="text-xs font-semibold text-white uppercase tracking-wide">01. Verification Policy</h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">Choose whether new users must verify their phone number before completing signup.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {([
+                { value: 'optional', title: 'Optional (Recommended)', desc: 'Users may verify their phone or skip during registration.' },
+                { value: 'required', title: 'Required', desc: 'Blocks registration until OTP verification succeeds.' },
+                { value: 'disabled', title: 'Disabled', desc: 'Hides phone OTP completely during registration.' }
+              ] as const).map((opt) => {
+                const selected = phoneOtpPolicy === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setPhoneOtpPolicy(opt.value)}
+                    className={`text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-emerald-400/70 bg-emerald-500/10 text-white'
+                        : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{opt.title}</div>
+                    <div className="text-[11px] text-slate-400 mt-1 leading-relaxed">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <div className="text-[11px] text-amber-200/90">
+                {phoneOtpPolicy === 'required'
+                  ? 'Verify that SMS delivery (Android SIM or Twilio) is reliable before keeping Required active.'
+                  : phoneOtpPolicy === 'disabled'
+                  ? 'Phone numbers will not be OTP-verified during registration.'
+                  : 'Safe default: users can register even if SMS carrier delivery is delayed.'}
+              </div>
+              <button
+                type="button"
+                onClick={handleSavePhoneOtpPolicy}
+                disabled={phoneOtpPolicySaving}
+                className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                {phoneOtpPolicySaving ? 'Saving…' : 'Save OTP Policy'}
+              </button>
+            </div>
+            {phoneOtpPolicyNotice && (
+              <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                {phoneOtpPolicyNotice}
+              </p>
+            )}
+          </div>
+
+          {/* 02. Registration SMS Marketing Permission (interlinked toggle -> dependent options) */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-xs font-semibold text-white uppercase tracking-wide">02. Registration SMS Marketing Permission</h4>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Controls the optional promotional SMS consent shown during new account registration. Existing users&apos; preferences are unchanged.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={smsRegistrationPolicy.registrationEnabled}
+                  onChange={e => setSmsRegistrationPolicy(p => ({ ...p, registrationEnabled: e.target.checked }))}
+                  className="accent-indigo-400 w-4 h-4"
+                />
+                <span className={`text-xs font-semibold whitespace-nowrap ${smsRegistrationPolicy.registrationEnabled ? 'text-indigo-200' : 'text-slate-400'}`}>
+                  {smsRegistrationPolicy.registrationEnabled ? 'Shown' : 'Hidden'}
+                </span>
+              </label>
+            </div>
+
+            {smsRegistrationPolicy.registrationEnabled ? (
+              <div className="space-y-3 border-t border-slate-800 pt-3">
+                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={smsRegistrationPolicy.requireChoice}
+                    onChange={e => setSmsRegistrationPolicy(p => ({ ...p, requireChoice: e.target.checked }))}
+                    className="accent-indigo-400"
+                  />
+                  <span>Require an explicit Yes / No choice (Yes is never preselected)</span>
+                </label>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>SMS Consent Wording</span>
+                    <span className="tabular-nums">{smsRegistrationPolicy.consentText.length}/500</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={smsRegistrationPolicy.consentText}
+                    onChange={e => setSmsRegistrationPolicy(p => ({ ...p, consentText: e.target.value }))}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white focus:border-indigo-400 focus:outline-none"
+                    aria-label="SMS consent wording"
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-2.5">
+                Promotional SMS consent prompt is hidden during registration. Enable the toggle above to configure choice requirements and wording.
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="text-xs text-emerald-200">{smsRegistrationPolicyNotice ? <span role="status">{smsRegistrationPolicyNotice}</span> : null}</div>
+              <button
+                type="button"
+                onClick={handleSaveSmsRegistrationPolicy}
+                disabled={smsRegistrationPolicySaving || !smsRegistrationPolicy.consentText.trim()}
+                className="rounded-lg bg-indigo-400 hover:bg-indigo-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-40 cursor-pointer"
+              >
+                {smsRegistrationPolicySaving ? 'Saving…' : 'Save SMS Permission Settings'}
+              </button>
+            </div>
+          </div>
+
+          {/* 03. Security Rules & Limits Summary */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 border-t border-slate-800 pt-3 tabular-nums">
+            <span>OTP Expiry: <strong className="text-slate-200">5 min</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>Resend Cooldown: <strong className="text-slate-200">60 sec</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>Max Incorrect Attempts: <strong className="text-slate-200">5</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>SMS pause, daily cap, and opt-out controls remain enforced.</span>
+          </div>
         </section>
       )}
 
@@ -3216,51 +5191,347 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </section>
       )}
 
-      {activeTab === 'sms-history' && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h3 className="text-base font-black text-white">Android SIM SMS Delivery History</h3><p className="mt-1 text-xs text-slate-400">Live history auto-refreshes every 10 seconds, including queued and currently sending messages. Phone numbers and OTP-like digit sequences are masked.</p></div>
-            <button type="button" onClick={async () => { setAndroidSmsHistoryLoading(true); setAndroidSmsHistoryError(''); try { const result: any = await api.communicationProviders.getAndroidSmsHistory(100); if (!result?.success) throw new Error(result?.message || 'Could not load SMS history.'); setAndroidSmsHistory(Array.isArray(result.items) ? result.items : []); } catch (error: any) { setAndroidSmsHistoryError(error?.message || 'SMS history could not be loaded.'); } finally { setAndroidSmsHistoryLoading(false); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-white">Refresh Now</button>
-          </div>
-          {androidSmsHistoryNotice && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200">{androidSmsHistoryNotice}</p>}
-          {androidSmsHistoryError && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-200">{androidSmsHistoryError}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="text-[10px] text-slate-400">Status <select value={androidSmsHistoryStatus} onChange={e => { setAndroidSmsHistoryStatus(e.target.value); setAndroidSmsHistoryPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white"><option value="ALL">All</option><option value="queued">Queued</option><option value="sending">Sending</option><option value="sent">Sent</option><option value="failed">Failed</option></select></label>
-            <label className="text-[10px] text-slate-400">Rows/page <select value={androidSmsHistoryPageSize} onChange={e => { setAndroidSmsHistoryPageSize(Number(e.target.value)); setAndroidSmsHistoryPage(1); }} className="ml-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option></select></label>
-          </div>
-          {androidSmsHistoryLoading ? <p className="py-6 text-center text-xs text-slate-400">Loading SMS history…</p> :
-            (() => {
-              const filtered = androidSmsHistoryStatus === 'ALL' ? androidSmsHistory : androidSmsHistory.filter(item => String(item.status || '').toLowerCase() === androidSmsHistoryStatus);
-              const pages = Math.max(1, Math.ceil(filtered.length / androidSmsHistoryPageSize));
-              const safePage = Math.min(androidSmsHistoryPage, pages);
-              const visible = filtered.slice((safePage - 1) * androidSmsHistoryPageSize, safePage * androidSmsHistoryPageSize);
-              return filtered.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">No records for this status.</p> : <><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-[11px]">
-              <thead className="text-slate-500"><tr><th className="p-2">Recipient</th><th className="p-2">Message preview</th><th className="p-2">Status</th><th className="p-2">Attempts</th><th className="p-2">Created</th><th className="p-2">Completed</th><th className="p-2">Details</th><th className="p-2">Actions</th></tr></thead>
-              <tbody>{visible.map((item: any) => <tr key={item.id} className="border-t border-slate-800 text-slate-300 align-top">
-                <td className="p-2 font-mono">{item.recipientMasked}</td><td className="p-2 max-w-[220px] whitespace-normal">{item.messagePreview || '—'}</td>
-                <td className="p-2"><span className={`rounded px-2 py-1 font-bold ${item.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : item.status === 'failed' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-200'}`}>{String(item.status || '').toUpperCase()}</span></td>
-                <td className="p-2">{item.attempts}</td><td className="p-2 whitespace-nowrap">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td><td className="p-2 whitespace-nowrap">{item.completedAt ? new Date(item.completedAt).toLocaleString() : '—'}</td>
-                <td className="p-2 max-w-[180px] whitespace-normal"><div className="text-slate-300">{item.error || (item.providerMessageId ? `Ref: ${item.providerMessageId}` : '—')}</div><div className={`mt-1 text-[10px] font-bold ${item.deliveryStatus === 'delivered' ? 'text-emerald-300' : item.deliveryStatus === 'delivery_failed' || item.deliveryStatus === 'submission_failed' ? 'text-rose-300' : 'text-amber-300'}`}>Carrier: {String(item.deliveryStatus || 'pending').replaceAll('_',' ').toUpperCase()}</div>{item.deliveryError && <div className="text-[10px] text-rose-300">{item.deliveryError}</div>}{Array.isArray(item.timeline) && item.timeline.length > 0 && <details className="mt-2"><summary className="cursor-pointer text-[10px] text-cyan-300">Stage timeline ({item.timeline.length})</summary><ol className="mt-1 space-y-1">{item.timeline.map((event: any, index: number) => <li key={index} className="text-[10px] text-slate-400">{String(event.stage || '').replaceAll(/([A-Z])/g, ' $1')} · {event.at ? new Date(event.at).toLocaleString() : 'time unavailable'}</li>)}</ol></details>}<div className="mt-2 flex flex-wrap gap-1">
-{(item.status === 'failed' || (item.status === 'sent' && String(item.deliveryStatus || 'pending') === 'pending')) && <button type="button" disabled={androidSmsActionBusyId === item.id} onClick={async () => {
- const carrierPending = item.status === 'sent';
- if (carrierPending && !window.confirm('Carrier Pending mein duplicate SMS ja sakta hai. Kya aap phir bhi resend karna chahte hain?')) return;
- setAndroidSmsActionBusyId(item.id); setAndroidSmsHistoryError(''); setAndroidSmsHistoryNotice('');
- try { const result: any = await api.communicationProviders.retryAndroidSms(item.id, carrierPending); if (!result?.success) throw new Error(result?.message || 'Retry failed.'); setAndroidSmsHistoryNotice(result.message || 'SMS retry queue mein add ho gaya.'); const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(100); if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []); }
- catch (error: any) { setAndroidSmsHistoryError(error?.message || 'Retry failed.'); } finally { setAndroidSmsActionBusyId(null); }
-}} className="rounded bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-200 disabled:opacity-50">{androidSmsActionBusyId === item.id ? 'Working…' : 'Retry'}</button>}
-{(item.status === 'queued' || (item.status === 'sent' && String(item.deliveryStatus || 'pending') === 'pending')) && <button type="button" disabled={androidSmsActionBusyId === item.id} onClick={async () => {
- if (!window.confirm('Is SMS ko complete mark kar dein? Ye dobara send nahi hoga.')) return;
- setAndroidSmsActionBusyId(item.id); setAndroidSmsHistoryError(''); setAndroidSmsHistoryNotice('');
- try { const result: any = await api.communicationProviders.completeAndroidSms(item.id); if (!result?.success) throw new Error(result?.message || 'Complete failed.'); setAndroidSmsHistoryNotice(result.message || 'SMS complete mark ho gaya.'); const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(100); if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []); }
- catch (error: any) { setAndroidSmsHistoryError(error?.message || 'Complete failed.'); } finally { setAndroidSmsActionBusyId(null); }
-}} className="rounded bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-200 disabled:opacity-50">Complete</button>}
-</div></td>
-              </tr>)}</tbody>
-            </table></div><div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-400"><span>{filtered.length} records · Page {safePage} / {pages}</span><div className="flex gap-2"><button type="button" disabled={safePage <= 1} onClick={() => setAndroidSmsHistoryPage(p => Math.max(1, p - 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" disabled={safePage >= pages} onClick={() => setAndroidSmsHistoryPage(p => Math.min(pages, p + 1))} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40">Next</button></div></div></>;
-            })()}
-          <p className="text-[10px] text-slate-500">“SENDING” means handset submission is still awaiting Android callback. “SENT” means Android accepted the SMS submission. “Carrier: DELIVERED” appears only after the mobile network returns delivery receipts.</p>
-        </section>
-      )}
+      {activeTab === 'sms-history' && (() => {
+        const counts = androidSmsHistory.reduce(
+          (acc, item) => {
+            acc.total += 1;
+            const st = String(item.status || '').toLowerCase();
+            if (st === 'queued') acc.queued += 1;
+            else if (st === 'sending') acc.sending += 1;
+            else if (st === 'sent') acc.sent += 1;
+            else if (st === 'failed') acc.failed += 1;
+            else if (st === 'cancelled') acc.cancelled += 1;
+            return acc;
+          },
+          { total: 0, queued: 0, sending: 0, sent: 0, failed: 0, cancelled: 0 }
+        );
+        const filtered = androidSmsHistory.filter((item: any) => {
+          const st = String(item.status || '').toLowerCase();
+          if (androidSmsHistoryStatus !== 'ALL' && st !== androidSmsHistoryStatus) return false;
+          if (androidSmsHistoryCarrierFilter !== 'ALL') {
+            const ds = String(item.deliveryStatus || 'pending').toLowerCase();
+            if (ds !== androidSmsHistoryCarrierFilter) return false;
+          }
+          const q = androidSmsHistorySearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            String(item.recipientMasked || '').toLowerCase().includes(q) ||
+            String(item.messagePreview || '').toLowerCase().includes(q) ||
+            String(item.error || item.deliveryError || item.providerMessageId || '').toLowerCase().includes(q)
+          );
+        });
+        const pages = Math.max(1, Math.ceil(filtered.length / androidSmsHistoryPageSize));
+        const safePage = Math.min(androidSmsHistoryPage, pages);
+        const visible = filtered.slice((safePage - 1) * androidSmsHistoryPageSize, safePage * androidSmsHistoryPageSize);
+
+        const refreshHistory = async () => {
+          setAndroidSmsHistoryLoading(true);
+          setAndroidSmsHistoryError('');
+          try {
+            const result: any = await api.communicationProviders.getAndroidSmsHistory(200);
+            if (!result?.success) throw new Error(result?.message || 'Could not load SMS history.');
+            setAndroidSmsHistory(Array.isArray(result.items) ? result.items : []);
+          } catch (error: any) {
+            setAndroidSmsHistoryError(error?.message || 'SMS history could not be loaded.');
+          } finally {
+            setAndroidSmsHistoryLoading(false);
+          }
+        };
+
+        const runSmsRetryOrResend = async (item: any, isResend: boolean) => {
+          if (isResend && !window.confirm('This SMS was already sent. Resending may deliver a duplicate message. Continue?')) return;
+          setAndroidSmsActionBusyId(item.id);
+          setAndroidSmsHistoryError('');
+          setAndroidSmsHistoryNotice('');
+          try {
+            const result: any = await api.communicationProviders.retryAndroidSms(item.id, isResend);
+            if (!result?.success) throw new Error(result?.message || (isResend ? 'Resend failed.' : 'Retry failed.'));
+            setAndroidSmsHistoryNotice(result.message || (isResend ? 'SMS queued for resend.' : 'SMS queued for retry.'));
+            const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(200);
+            if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []);
+            setDetailAndroidSms(null);
+          } catch (error: any) {
+            setAndroidSmsHistoryError(error?.message || (isResend ? 'Resend failed.' : 'Retry failed.'));
+          } finally {
+            setAndroidSmsActionBusyId(null);
+          }
+        };
+
+        const runSmsComplete = async (item: any) => {
+          if (!window.confirm('Mark this SMS complete? It will not be sent again.')) return;
+          setAndroidSmsActionBusyId(item.id);
+          setAndroidSmsHistoryError('');
+          setAndroidSmsHistoryNotice('');
+          try {
+            const result: any = await api.communicationProviders.completeAndroidSms(item.id);
+            if (!result?.success) throw new Error(result?.message || 'Complete failed.');
+            setAndroidSmsHistoryNotice(result.message || 'SMS marked complete.');
+            const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(200);
+            if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []);
+            setDetailAndroidSms(null);
+          } catch (error: any) {
+            setAndroidSmsHistoryError(error?.message || 'Complete failed.');
+          } finally {
+            setAndroidSmsActionBusyId(null);
+          }
+        };
+
+        return (
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Android SIM SMS Delivery History</h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Auto-refreshes every 10s. Phone numbers and OTP digits are masked for privacy.
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span><strong className="text-white">{counts.total}</strong> total</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-amber-300">{counts.queued}</strong> queued</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-sky-300">{counts.sending}</strong> sending</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className="text-emerald-300">{counts.sent}</strong> sent</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong className={counts.failed > 0 ? 'text-rose-300' : 'text-slate-300'}>{counts.failed}</strong> failed</span>
+                  {counts.cancelled > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span><strong className="text-slate-300">{counts.cancelled}</strong> cancelled</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={refreshHistory}
+                disabled={androidSmsHistoryLoading}
+                className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-40 self-start inline-flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${androidSmsHistoryLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh Now</span>
+              </button>
+            </div>
+
+            {androidSmsHistoryNotice && (
+              <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
+                {androidSmsHistoryNotice}
+              </p>
+            )}
+            {androidSmsHistoryError && (
+              <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+                {androidSmsHistoryError}
+              </p>
+            )}
+
+            {/* Search & Filters */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 flex-1">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="search"
+                    value={androidSmsHistorySearch}
+                    onChange={e => { setAndroidSmsHistorySearch(e.target.value); setAndroidSmsHistoryPage(1); }}
+                    placeholder="Search recipient, message, or error…"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+                <select
+                  aria-label="Filter by carrier status"
+                  value={androidSmsHistoryCarrierFilter}
+                  onChange={e => { setAndroidSmsHistoryCarrierFilter(e.target.value); setAndroidSmsHistoryPage(1); }}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                >
+                  <option value="ALL">Carrier: All</option>
+                  <option value="pending">Carrier: Pending</option>
+                  <option value="delivered">Carrier: Delivered</option>
+                  <option value="delivery_failed">Carrier: Delivery Failed</option>
+                  <option value="submission_failed">Carrier: Submission Failed</option>
+                  <option value="admin_completed">Carrier: Admin Completed</option>
+                </select>
+                <select
+                  aria-label="Rows per page"
+                  value={androidSmsHistoryPageSize}
+                  onChange={e => { setAndroidSmsHistoryPageSize(Number(e.target.value)); setAndroidSmsHistoryPage(1); }}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                >
+                  <option value={10}>10 / page</option>
+                  <option value={20}>20 / page</option>
+                  <option value={50}>50 / page</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px]">
+                {(['ALL', 'queued', 'sending', 'sent', 'failed', 'cancelled'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => { setAndroidSmsHistoryStatus(st); setAndroidSmsHistoryPage(1); }}
+                    className={`px-2.5 py-1 rounded-md font-medium capitalize cursor-pointer whitespace-nowrap ${
+                      androidSmsHistoryStatus === st
+                        ? 'bg-amber-500 text-slate-950 font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {st === 'ALL' ? 'All' : st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {androidSmsHistoryLoading ? (
+              <p className="py-8 text-center text-xs text-slate-400">Loading SMS history…</p>
+            ) : filtered.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 py-8 text-center space-y-2">
+                <p className="text-xs text-slate-400">No SMS records match this filter.</p>
+                {(androidSmsHistoryStatus !== 'ALL' || androidSmsHistoryCarrierFilter !== 'ALL' || androidSmsHistorySearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAndroidSmsHistoryStatus('ALL');
+                      setAndroidSmsHistoryCarrierFilter('ALL');
+                      setAndroidSmsHistorySearch('');
+                      setAndroidSmsHistoryPage(1);
+                    }}
+                    className="text-xs font-semibold text-amber-300 hover:underline cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/50">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead className="text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="p-2.5">Recipient</th>
+                        <th className="p-2.5">Message Preview</th>
+                        <th className="p-2.5">Status</th>
+                        <th className="p-2.5">Carrier</th>
+                        <th className="p-2.5 text-right">Try</th>
+                        <th className="p-2.5">Updated</th>
+                        <th className="p-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {visible.map((item: any) => {
+                        const st = String(item.status || '').toLowerCase();
+                        const carrierSt = String(item.deliveryStatus || 'pending').toLowerCase();
+                        const busy = androidSmsActionBusyId === item.id;
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-800/30 align-top">
+                            <td className="p-2.5 font-mono text-[11px] text-slate-200 whitespace-nowrap">{item.recipientMasked}</td>
+                            <td className="p-2.5 max-w-[240px]">
+                              <div className="text-slate-200 line-clamp-2 break-words">{item.messagePreview || '—'}</div>
+                              {item.error && <div className="mt-1 text-[11px] text-rose-300 line-clamp-1">{item.error}</div>}
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className={`text-[11px] font-semibold uppercase ${
+                                st === 'sent' ? 'text-emerald-300' : st === 'failed' ? 'text-rose-300' : 'text-amber-300'
+                              }`}>
+                                {st || 'unknown'}
+                              </span>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className={`text-[11px] font-medium ${
+                                carrierSt === 'delivered'
+                                  ? 'text-emerald-300'
+                                  : carrierSt === 'delivery_failed' || carrierSt === 'submission_failed'
+                                    ? 'text-rose-300'
+                                    : 'text-slate-400'
+                              }`}>
+                                {carrierSt.replaceAll('_', ' ').toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-right font-mono tabular-nums text-slate-300">{item.attempts ?? 0}</td>
+                            <td className="p-2.5 text-slate-400 whitespace-nowrap tabular-nums text-[11px]">
+                              {item.completedAt
+                                ? new Date(item.completedAt).toLocaleString()
+                                : item.createdAt
+                                  ? new Date(item.createdAt).toLocaleString()
+                                  : '—'}
+                            </td>
+                            <td className="p-2.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {st === 'failed' && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void runSmsRetryOrResend(item, false)}
+                                    className="rounded-md border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-[11px] font-semibold text-amber-200 disabled:opacity-40 cursor-pointer"
+                                  >
+                                    {busy ? 'Working…' : 'Retry'}
+                                  </button>
+                                )}
+                                {st === 'sent' && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void runSmsRetryOrResend(item, true)}
+                                    className="rounded-md border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 disabled:opacity-40 cursor-pointer"
+                                  >
+                                    {busy ? 'Working…' : 'Resend'}
+                                  </button>
+                                )}
+                                {(st === 'queued' || (st === 'sent' && carrierSt === 'pending')) && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void runSmsComplete(item)}
+                                    className="rounded-md border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 disabled:opacity-40 cursor-pointer"
+                                  >
+                                    Complete
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailAndroidSms(item)}
+                                  className="rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <Eye className="w-3 h-3 text-amber-400" />
+                                  <span>Details</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                  <span>{filtered.length} records · Page {safePage} / {pages}</span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setAndroidSmsHistoryPage(p => Math.max(1, p - 1))}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safePage >= pages}
+                      onClick={() => setAndroidSmsHistoryPage(p => Math.min(pages, p + 1))}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:opacity-40 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-3">
+              &quot;SENDING&quot; means handset submission is awaiting Android callback. &quot;SENT&quot; means Android accepted the SMS submission. &quot;CARRIER: DELIVERED&quot; appears only after the mobile network returns delivery receipts.
+            </p>
+          </section>
+        );
+      })()}
 
       {/* TAB 4: SECURE PROVIDER GATEWAYS & AES-256 CREDENTIALS */}
       {activeTab === 'providers' && (
@@ -3720,6 +5991,587 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
           </div>
         </form>
       )}
+
+      {/* Campaign Details Modal */}
+      {detailCampaign && (() => {
+        const { matchedJobs, matchedAds, unresolvedIds } = extractCampaignReferences(detailCampaign);
+        const filterEntries = parseCategoryFilterEntries(detailCampaign.categoryFilter);
+        const providerEntries = detailCampaign.providers
+          ? Object.entries(detailCampaign.providers).filter(([, v]) => Boolean(v))
+          : [];
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+            onClick={() => setDetailCampaign(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Campaign Details"
+          >
+            <div
+              className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-4 shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-base font-bold text-white break-words">{detailCampaign.title}</h4>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                    <span className="text-indigo-300 font-medium">{detailCampaign.channel}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className={
+                      detailCampaign.status === 'Sent'
+                        ? 'text-emerald-300 font-semibold'
+                        : detailCampaign.status === 'Failed'
+                          ? 'text-rose-300 font-semibold'
+                          : detailCampaign.status === 'Draft'
+                            ? 'text-amber-300 font-semibold'
+                            : 'text-slate-300 font-semibold'
+                    }>{detailCampaign.status}</span>
+                    {detailCampaign.sentAt && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Sent: {detailCampaign.sentAt}</span>
+                      </>
+                    )}
+                    {detailCampaign.scheduledAt && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Scheduled: {detailCampaign.scheduledAt}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailCampaign(null)}
+                  className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                  aria-label="Close campaign details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300 tabular-nums">
+                <span>Audience: <strong className="text-white">{detailCampaign.targetAudience}</strong></span>
+                <span>Estimated: <strong className="text-white">{detailCampaign.recipientsCount ?? 0}</strong></span>
+                {detailCampaign.sentCount !== undefined && (
+                  <span>Sent: <strong className="text-emerald-300">{detailCampaign.sentCount}</strong></span>
+                )}
+                {detailCampaign.failedCount !== undefined && (
+                  <span>Failed: <strong className={Number(detailCampaign.failedCount) > 0 ? 'text-rose-300' : 'text-slate-300'}>{detailCampaign.failedCount}</strong></span>
+                )}
+                <span className="font-mono text-[11px] text-slate-500">ID: {detailCampaign.id}</span>
+              </div>
+
+              {((detailCampaign.selectedChannels && detailCampaign.selectedChannels.length > 0) || providerEntries.length > 0 || filterEntries.length > 0) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {(detailCampaign.selectedChannels?.length || providerEntries.length > 0) && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Channels &amp; Gateways</div>
+                      {detailCampaign.selectedChannels && detailCampaign.selectedChannels.length > 0 && (
+                        <div className="text-slate-200">Selected: {detailCampaign.selectedChannels.join(', ')}</div>
+                      )}
+                      {providerEntries.map(([ch, prov]) => (
+                        <div key={ch} className="text-slate-400">{ch}: <span className="text-slate-200 font-mono text-[11px]">{String(prov)}</span></div>
+                      ))}
+                    </div>
+                  )}
+                  {filterEntries.length > 0 && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Audience Filters</div>
+                      {filterEntries.map((entry) => (
+                        <div key={entry.key} className="text-slate-400 break-words">
+                          {entry.key}: <span className="text-slate-200">{entry.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-2.5">
+                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                  Jobs / Ads Included in This Campaign
+                </div>
+                {matchedJobs.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[11px] text-amber-300 font-semibold">Jobs ({matchedJobs.length})</div>
+                    <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-slate-900/60">
+                      {matchedJobs.map((job) => {
+                        const loc = [job.city, job.region, job.country].filter(Boolean).join(', ');
+                        const jobHref = getPublicJobUrl(job);
+                        return (
+                          <div key={job.id} className="p-2.5 flex items-start justify-between gap-2 text-xs">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="font-semibold text-white break-words">{job.title || job.id}</div>
+                              <div className="text-[11px] text-slate-400">
+                                {[job.company || (job as any).companyName, loc, job.deadlineDate || job.expiryDate ? `Deadline: ${job.deadlineDate || job.expiryDate}` : ''].filter(Boolean).join(' · ') || `ID: ${job.id}`}
+                              </div>
+                            </div>
+                            <a
+                              href={jobHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-sky-300 hover:underline whitespace-nowrap"
+                            >
+                              <span>Open</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {matchedAds.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[11px] text-emerald-300 font-semibold">Ads / Announcements ({matchedAds.length})</div>
+                    <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-slate-900/60">
+                      {matchedAds.map((ad) => (
+                        <div key={ad.id} className="p-2.5 flex items-start justify-between gap-2 text-xs">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="font-semibold text-white break-words">{ad.headline || ad.title || ad.id}</div>
+                            {ad.bodyText && <div className="text-[11px] text-slate-400 line-clamp-2">{ad.bodyText}</div>}
+                          </div>
+                          {ad.ctaUrl && (
+                            <a
+                              href={ad.ctaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-sky-300 hover:underline whitespace-nowrap"
+                            >
+                              <span>{ad.ctaText || 'Link'}</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {unresolvedIds.length > 0 && (
+                  <div className="text-[11px] text-slate-400">
+                    Linked reference IDs (not in current list):{' '}
+                    <span className="font-mono text-slate-200 break-all">{unresolvedIds.join(', ')}</span>
+                  </div>
+                )}
+
+                {!matchedJobs.length && !matchedAds.length && !unresolvedIds.length && (
+                  <div className="text-[11px] text-slate-500">
+                    No linked job or ad IDs recorded. See the exact message content below for what was sent.
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {detailCampaign.subject && (
+                  <div className="text-xs">
+                    <span className="text-slate-400">Subject: </span>
+                    <span className="font-semibold text-white">{detailCampaign.subject}</span>
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Full Message Content</div>
+                  <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-200 font-sans leading-relaxed">
+                    {detailCampaign.messageBody || '—'}
+                  </pre>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                {(['Email', 'WhatsApp', 'SMS', 'Multi-Channel'].includes(detailCampaign.channel)) && Number(detailCampaign.failedCount || 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={dispatchBusyId === detailCampaign.id}
+                    onClick={() => {
+                      void runLiveDispatch(detailCampaign.id, { retryFailedOnly: true });
+                      setDetailCampaign(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    Retry Failed
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const campId = detailCampaign.id;
+                    setDetailCampaign(null);
+                    setRecipientCampaignId(campId);
+                    setRecipientPage(1);
+                    setActiveTab('recipients');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+                >
+                  Open Sent / Failed Report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailCampaign(null)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Recipient Delivery Details Modal */}
+      {detailRecipient && (() => {
+        const { recipient: row, campaign: camp } = detailRecipient;
+        const { matchedJobs, matchedAds, unresolvedIds } = extractCampaignReferences(camp);
+        const personalizedSubject = personalizePreviewText(camp.subject || camp.title || '', row.recipientName);
+        const personalizedBody = personalizePreviewText(camp.messageBody || '', row.recipientName);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+            onClick={() => setDetailRecipient(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Recipient Delivery Details"
+          >
+            <div
+              className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-4 shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-base font-bold text-white break-words">
+                    {row.recipientName || row.subscriberId || 'Recipient Details'}
+                  </h4>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                    <span className="text-indigo-300 font-medium">{row.channel}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className={
+                      row.status === 'Sent' || row.status === 'Delivered'
+                        ? 'text-emerald-300 font-semibold'
+                        : row.status === 'Failed'
+                          ? 'text-rose-300 font-semibold'
+                          : 'text-amber-300 font-semibold'
+                    }>{row.status}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Attempts: {row.attempts ?? 0}</span>
+                    {row.updatedAt && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{new Date(row.updatedAt).toLocaleString()}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailRecipient(null)}
+                  className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                  aria-label="Close recipient details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1.5 text-xs">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-300">
+                  <span>Contact: <strong className="font-mono text-white text-[11px]">{row.contactMask || '—'}</strong></span>
+                  <span>Campaign: <strong className="text-white">{camp.title}</strong></span>
+                </div>
+                {row.failureReason && (
+                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-200 text-xs break-words">
+                    <strong className="text-rose-300">Failure Reason: </strong>
+                    {row.failureReason}
+                  </div>
+                )}
+                {row.providerMessageId && !(row.providerMessageId.startsWith('https://wa.me/') || row.providerMessageId.startsWith('whatsapp://send?')) && (
+                  <div className="text-[11px] text-emerald-300 font-mono break-all">
+                    Provider Message ID: {row.providerMessageId}
+                  </div>
+                )}
+                {row.providerMessageId && (row.providerMessageId.startsWith('https://wa.me/') || row.providerMessageId.startsWith('whatsapp://send?')) && (
+                  <a
+                    href={row.providerMessageId}
+                    target="_self"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 underline"
+                  >
+                    Open WhatsApp link · review &amp; tap Send
+                  </a>
+                )}
+              </div>
+
+              {(matchedJobs.length > 0 || matchedAds.length > 0 || unresolvedIds.length > 0) && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                    Items Included ({matchedJobs.length} Jobs · {matchedAds.length} Ads{unresolvedIds.length ? ` · ${unresolvedIds.length} Ref` : ''})
+                  </div>
+                  {matchedJobs.map((job) => (
+                    <div key={job.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-200 truncate">{job.title || job.id}</span>
+                      <a
+                        href={getPublicJobUrl(job)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-1 text-[11px] text-sky-300 hover:underline"
+                      >
+                        <span>Open Job</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  ))}
+                  {matchedAds.map((ad) => (
+                    <div key={ad.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-200 truncate">{ad.headline || ad.title || ad.id}</span>
+                      {ad.ctaUrl && (
+                        <a
+                          href={ad.ctaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 inline-flex items-center gap-1 text-[11px] text-sky-300 hover:underline"
+                        >
+                          <span>{ad.ctaText || 'Open Ad'}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                  {unresolvedIds.length > 0 && (
+                    <div className="text-[11px] text-slate-400">
+                      Other ref IDs: <span className="font-mono text-slate-200 break-all">{unresolvedIds.join(', ')}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {personalizedSubject && (
+                  <div className="text-xs">
+                    <span className="text-slate-400">Subject: </span>
+                    <span className="font-semibold text-white">{personalizedSubject}</span>
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                    Message Preview (Personalized for Recipient)
+                  </div>
+                  <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-200 font-sans leading-relaxed">
+                    {personalizedBody || '—'}
+                  </pre>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailRecipient(null);
+                    setDetailCampaign(camp);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium cursor-pointer"
+                >
+                  Full Campaign Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailRecipient(null)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Android SMS Details Modal */}
+      {detailAndroidSms && (() => {
+        const item = detailAndroidSms;
+        const st = String(item.status || '').toLowerCase();
+        const carrierSt = String(item.deliveryStatus || 'pending').toLowerCase();
+        const busy = androidSmsActionBusyId === item.id;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+            onClick={() => setDetailAndroidSms(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="SMS Delivery Details"
+          >
+            <div
+              className="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-4 shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-base font-bold text-white">SMS Delivery Details</h4>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                    <span className="font-mono text-slate-200">{item.recipientMasked}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className={st === 'sent' ? 'text-emerald-300 font-semibold uppercase' : st === 'failed' ? 'text-rose-300 font-semibold uppercase' : 'text-amber-300 font-semibold uppercase'}>
+                      {st || 'unknown'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Carrier: {carrierSt.replaceAll('_', ' ').toUpperCase()}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailAndroidSms(null)}
+                  className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                  aria-label="Close SMS details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs tabular-nums">
+                <div><span className="text-slate-500 block text-[11px]">Attempts</span><strong className="text-white">{item.attempts ?? 0}</strong></div>
+                <div><span className="text-slate-500 block text-[11px]">Created</span><strong className="text-slate-200 text-[11px]">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</strong></div>
+                <div><span className="text-slate-500 block text-[11px]">Completed</span><strong className="text-slate-200 text-[11px]">{item.completedAt ? new Date(item.completedAt).toLocaleString() : '—'}</strong></div>
+                <div><span className="text-slate-500 block text-[11px]">Last Retry / Resend</span><strong className="text-slate-200 text-[11px]">{item.lastRetryAt ? new Date(item.lastRetryAt).toLocaleString() : '—'}</strong></div>
+              </div>
+
+              {(item.error || item.deliveryError || item.providerMessageId || item.adminRetryReason || item.adminCompletedReason) && (
+                <div className="space-y-2 text-xs">
+                  {item.error && (
+                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-200 break-words">
+                      <strong className="text-rose-300">Error: </strong>{item.error}
+                    </div>
+                  )}
+                  {item.deliveryError && (
+                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-200 break-words">
+                      <strong className="text-rose-300">Carrier Error: </strong>{item.deliveryError}
+                    </div>
+                  )}
+                  {item.providerMessageId && (
+                    <div className="text-[11px] font-mono text-emerald-300 break-all">
+                      Provider Reference: {item.providerMessageId}
+                    </div>
+                  )}
+                  {item.adminRetryReason && (
+                    <div className="text-[11px] text-amber-200">Admin Retry Note: {item.adminRetryReason}</div>
+                  )}
+                  {item.adminCompletedReason && (
+                    <div className="text-[11px] text-slate-300">Completion Note: {item.adminCompletedReason}</div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Message Preview (Masked)</div>
+                <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-200 font-sans">
+                  {item.messagePreview || '—'}
+                </pre>
+              </div>
+
+              {Array.isArray(item.timeline) && item.timeline.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Stage Timeline ({item.timeline.length})</div>
+                  <ol className="max-h-44 overflow-y-auto divide-y divide-slate-800/80 rounded-xl border border-slate-800 bg-slate-950/60 text-[11px]">
+                    {item.timeline.map((event: any, idx: number) => (
+                      <li key={idx} className="flex items-center justify-between gap-2 px-3 py-2 text-slate-300">
+                        <span>{String(event.stage || '').replaceAll(/([A-Z])/g, ' $1').trim()}</span>
+                        <span className="text-slate-500 tabular-nums shrink-0">{event.at ? new Date(event.at).toLocaleString() : '—'}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                {st === 'failed' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setAndroidSmsActionBusyId(item.id);
+                      setAndroidSmsHistoryError('');
+                      setAndroidSmsHistoryNotice('');
+                      try {
+                        const result: any = await api.communicationProviders.retryAndroidSms(item.id, false);
+                        if (!result?.success) throw new Error(result?.message || 'Retry failed.');
+                        setAndroidSmsHistoryNotice(result.message || 'SMS queued for retry.');
+                        const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(200);
+                        if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []);
+                        setDetailAndroidSms(null);
+                      } catch (err: any) {
+                        setAndroidSmsHistoryError(err?.message || 'Retry failed.');
+                      } finally {
+                        setAndroidSmsActionBusyId(null);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {busy ? 'Working…' : 'Retry SMS'}
+                  </button>
+                )}
+                {st === 'sent' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!window.confirm('This SMS was already sent. Resending may deliver a duplicate message. Continue?')) return;
+                      setAndroidSmsActionBusyId(item.id);
+                      setAndroidSmsHistoryError('');
+                      setAndroidSmsHistoryNotice('');
+                      try {
+                        const result: any = await api.communicationProviders.retryAndroidSms(item.id, true);
+                        if (!result?.success) throw new Error(result?.message || 'Resend failed.');
+                        setAndroidSmsHistoryNotice(result.message || 'SMS queued for resend.');
+                        const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(200);
+                        if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []);
+                        setDetailAndroidSms(null);
+                      } catch (err: any) {
+                        setAndroidSmsHistoryError(err?.message || 'Resend failed.');
+                      } finally {
+                        setAndroidSmsActionBusyId(null);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {busy ? 'Working…' : 'Resend SMS'}
+                  </button>
+                )}
+                {(st === 'queued' || (st === 'sent' && carrierSt === 'pending')) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!window.confirm('Mark this SMS complete? It will not be sent again.')) return;
+                      setAndroidSmsActionBusyId(item.id);
+                      setAndroidSmsHistoryError('');
+                      setAndroidSmsHistoryNotice('');
+                      try {
+                        const result: any = await api.communicationProviders.completeAndroidSms(item.id);
+                        if (!result?.success) throw new Error(result?.message || 'Complete failed.');
+                        setAndroidSmsHistoryNotice(result.message || 'SMS marked complete.');
+                        const refreshed: any = await api.communicationProviders.getAndroidSmsHistory(200);
+                        if (refreshed?.success) setAndroidSmsHistory(Array.isArray(refreshed.items) ? refreshed.items : []);
+                        setDetailAndroidSms(null);
+                      } catch (err: any) {
+                        setAndroidSmsHistoryError(err?.message || 'Complete failed.');
+                      } finally {
+                        setAndroidSmsActionBusyId(null);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    Complete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDetailAndroidSms(null)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

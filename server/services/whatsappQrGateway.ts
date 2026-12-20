@@ -12,12 +12,12 @@ let socket:any=null, status:GatewayStatus='disconnected', qrDataUrl:string|null=
 function safeDiagnosticError(error:any){
  const rawMessage=String(error?.message||error||'Unknown error');
  const message=rawMessage
-  .replace(/(https?:\\/\\/\\S+)/gi,'[url-redacted]')
-  .replace(/\\b\\d{8,15}\\b/g,'[number-redacted]')
-  .replace(/(token|secret|password|authorization|cookie)(\\s*[:=]\\s*)[^\\s,;]+/gi,'$1$2[redacted]')
+  .replace(/(https?:\/\/\S+)/gi,'[url-redacted]')
+  .replace(/\b\\d{8,15}\b/g,'[number-redacted]')
+  .replace(/(token|secret|password|authorization|cookie)(\s*[:=]\s*)[^\s,;]+/gi,'$1$2[redacted]')
   .slice(0,1000);
  const rawStack=typeof error?.stack==='string'?error.stack:'';
- const stack=rawStack.split('\\n').slice(0,8).map((line:string)=>line.replace(/\\b\\d{8,15}\\b/g,'[number-redacted]').slice(0,300));
+ const stack=rawStack.split('\n').slice(0,8).map((line:string)=>line.replace(/\b\\d{8,15}\b/g,'[number-redacted]').slice(0,300));
  return {name:String(error?.name||'Error').slice(0,100),message, ...(stack.length?{stack}:{})};
 }
 function logQrDiagnostic(event:string,details:Record<string,unknown>={}){
@@ -35,28 +35,34 @@ async function authState(){
  const keys={get:async(type:string,ids:string[])=>{const rows=await collection.find({kind:'key',type,id:{$in:ids}}).toArray(),result:Record<string,any>={};for(const row of rows)result[row.id]=decode(row.payload);return result;},set:async(data:Record<string,Record<string,any>>)=>{const ops:any[]=[];for(const [type,entries] of Object.entries(data))for(const [id,value] of Object.entries(entries)){if(value==null)ops.push({deleteOne:{filter:{kind:'key',type,id}}});else ops.push({updateOne:{filter:{kind:'key',type,id},update:{$set:{kind:'key',type,id,payload:encode(value),updatedAt:new Date()}},upsert:true}});}if(ops.length)await collection.bulkWrite(ops,{ordered:false});}};
  return {state:{creds,keys:makeCacheableSignalKeyStore(keys as any,pino({level:'silent'}))},saveCreds:async()=>collection.updateOne({kind:'creds'},{$set:{kind:'creds',payload:encode(creds),updatedAt:new Date()}},{upsert:true})};
 }
-async function acquireLease(){const db=await getMongoDb(),control=db.collection(CONTROL_COLLECTION);await control.createIndex({key:1},{unique:true});const now=new Date();try{const result=await control.findOneAndUpdate({key:LEASE_KEY,$or:[{owner:INSTANCE_ID},{expiresAt:{$lt:now}},{expiresAt:{$exists:false}}]},{$set:{key:LEASE_KEY,owner:INSTANCE_ID,expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:now}},{upsert:true,returnDocument:'after'});return (result as any)?.owner===INSTANCE_ID||(result as any)?.value?.owner===INSTANCE_ID;}catch{return false;}}
+async function acquireLease(){const db=await getMongoDb(),control=db.collection(CONTROL_COLLECTION);await control.createIndex({key:1},{unique:true});const now=new Date();try{const result=await control.findOneAndUpdate({key:LEASE_KEY,$or:[{owner:INSTANCE_ID},{expiresAt:{$lt:now}},{expiresAt:{$exists:false}}]},{$set:{key:LEASE_KEY,owner:INSTANCE_ID,expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:now}},{upsert:true,returnDocument:'after'});return (result as any)?.owner===INSTANCE_ID||(result as any)?.value?.owner===INSTANCE_ID;}catch(error:any){logQrDiagnostic('lease_acquire_failed',{error:safeDiagnosticError(error)});return false;}}
 async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){logQrDiagnostic('lease_release_failed',{error:safeDiagnosticError(error)});lastError='Could not release WhatsApp session lease.';}}
 async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
 async function connectSocket(){
+ logQrDiagnostic('socket_connect_start',{restartCount});
  const auth=await authState();
+ logQrDiagnostic('auth_state_ready');
  const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Hybrid Job Portal','Chrome','1.0.0'],markOnlineOnConnect:false});
  socket=wa;
  wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{logQrDiagnostic('credentials_persist_failed',{error:safeDiagnosticError(e)});lastError='Could not persist WhatsApp session credentials.';});});
  wa.ev.on('connection.update',async(update:any)=>{
   if(socket!==wa)return;
   if(update.qr){
+   logQrDiagnostic('qr_received',{connection:update.connection||null,isNewLogin:Boolean(update.isNewLogin)});
    try{
     qrDataUrl=await QRCode.toDataURL(update.qr,{width:280,margin:2});
     qrUpdatedAt=new Date().toISOString();
     status='qr_pending';
     lastError=null;
+    logQrDiagnostic('qr_rendered',{qrUpdatedAt});
    }catch(e:any){
-    lastError=String(e?.message||'Could not render QR image.').slice(0,240);
+    logQrDiagnostic('qr_render_failed',{error:safeDiagnosticError(e)});
+    lastError='Could not render WhatsApp QR code.';
    }
   }
   if(update.connection==='open'){
+   logQrDiagnostic('connection_open',{hasUser:Boolean(wa.user),platform:wa.user?.platform||null});
    status='connected';
    qrDataUrl=null;
    qrUpdatedAt=null;
@@ -66,6 +72,9 @@ async function connectSocket(){
    restartCount=0;
   }
   if(update.connection==='close'){
+   const closeError=update.lastDisconnect?.error;
+   const closeCode=closeError?.output?.statusCode??closeError?.statusCode??null;
+   logQrDiagnostic('connection_closed',{code:closeCode,disconnectReason:closeCode===DisconnectReason.restartRequired?'restart_required':closeCode===DisconnectReason.loggedOut?'logged_out':'other',error:closeError?safeDiagnosticError(closeError):null,willRestart:closeCode===DisconnectReason.restartRequired&&restartCount<2,manualDisconnect});
    socket=null;
    if(manualDisconnect)return;
    const code=update.lastDisconnect?.error?.output?.statusCode;
@@ -77,7 +86,8 @@ async function connectSocket(){
     qrUpdatedAt=null;
     lastError=null;
     clearRestartTimer();
-    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});\n    restartTimer=setTimeout(()=>{
+    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});\n    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});
+    restartTimer=setTimeout(()=>{
      restartTimer=null;
      if(manualDisconnect)return;
      void connectSocket().catch(async(err:any)=>{

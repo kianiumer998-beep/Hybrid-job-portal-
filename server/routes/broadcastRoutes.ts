@@ -678,13 +678,15 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       await BroadcastRecipientRepository.prepare(campaign.id, preparedRows.slice(0, 10000));
     }
 
-    if (resendAll) {
-      // Admin-selected active channels only are reset. Other channel history is untouched.
-      await BroadcastRecipientRepository.resetForResend(campaign.id, { channels: activeChannels });
-    }
-
-    // Pull rows eligible for dispatch
-    const channelQueue = await BroadcastRecipientRepository.listForDispatch(campaign.id, retryFailedOnly && !resendAll, batchLimit, activeChannels);
+    // Resend mode reads prior Sent/Delivered rows directly and atomically claims them;
+    // it never bulk-resets rows, so a concurrent resend cannot reset an in-flight attempt.
+    const channelQueue = await BroadcastRecipientRepository.listForDispatch(
+      campaign.id,
+      retryFailedOnly && !resendAll,
+      batchLimit,
+      activeChannels,
+      resendAll
+    );
 
     let sentCount = 0;
     let failedCount = 0;
@@ -693,7 +695,7 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
     let processedCount = 0;
 
     for (const candidateRow of channelQueue) {
-      const claim = await BroadcastRecipientRepository.claimForDispatch(campaign.id, candidateRow.subscriberId, candidateRow.channel);
+      const claim = await BroadcastRecipientRepository.claimForDispatch(campaign.id, candidateRow.subscriberId, candidateRow.channel, { allowResend: resendAll });
       if (!claim) continue; // Another worker/admin request already owns this recipient.
       const row = claim.row;
       processedCount++;

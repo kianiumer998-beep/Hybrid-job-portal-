@@ -48,7 +48,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
   const exportCsv = () => {
     const columns = ['id', 'source', 'type', 'title', 'channel', 'provider', 'status', 'userId', 'recipient', 'createdAt', 'relatedId', 'attempts', 'failureReason', 'amount', 'currency'];
     const escape = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
-    const csv = [columns.join(','), ...rows.map(item => columns.map(key => escape((item as any)[key])).join(','))].join('\\r\\n');
+    const csv = [columns.join(','), ...rows.map(item => columns.map(key => escape((item as any)[key])).join(','))].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

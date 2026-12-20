@@ -16,7 +16,7 @@ class SmsWorkerService:Service(){
   val id="hybrid_sms"
   if(android.os.Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"SMS Gateway",NotificationManager.IMPORTANCE_LOW))
   val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
-  startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connecting to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
+  startForeground(7,n.setContentTitle("SMS Gateway Active").setContentText("Connecting to your portal").setSmallIcon(android.R.drawable.sym_action_email).setOngoing(true).build())
   val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
   prefs.edit().putBoolean("service_enabled",true).putBoolean("worker_running",true).apply()
   if(!running){running=true;Thread{poll()}.start()}
@@ -36,8 +36,14 @@ class SmsWorkerService:Service(){
    throw IllegalStateException("Gateway HTTP $code: $response")
   }
   if(path.endsWith("/device/next")){
-   p.edit().putLong("last_successful_poll_at",System.currentTimeMillis())
+   val syncedAt=System.currentTimeMillis()
+   p.edit().putLong("last_successful_poll_at",syncedAt)
     .putBoolean("worker_running",true).putBoolean("device_auth_error",false).apply()
+   val notification=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,"hybrid_sms") else Notification.Builder(this)
+   getSystemService(NotificationManager::class.java).notify(7,notification
+    .setContentTitle("SMS Gateway Active")
+    .setContentText("Connected • Last sync "+java.text.DateFormat.getTimeInstance().format(java.util.Date(syncedAt)))
+    .setSmallIcon(android.R.drawable.sym_action_email).setOngoing(true).build())
   }
   return response
  }
@@ -67,11 +73,18 @@ class SmsWorkerService:Service(){
    try{api("/api/android-sim-gateway/device/result","POST",JSONObject().put("jobId",id).put("success",false).put("error",e.message?:"SMS failed").toString())}catch(reportError:Exception){Log.e("HybridSms","Could not report SMS submission failure",reportError)}
   }
  }catch(e:Exception){Log.e("HybridSms","SMS worker poll failed",e);try{Thread.sleep(15000)}catch(_:Exception){}}}}
+ override fun onTaskRemoved(rootIntent:Intent?){
+  // Removing the app from Recents does not mean the administrator turned the gateway off.
+  // The foreground service intentionally keeps running until the explicit TURN OFF action.
+  super.onTaskRemoved(rootIntent)
+ }
  override fun onDestroy(){
   running=false
+  // Do not clear service_enabled here: Android may destroy and recreate a START_STICKY
+  // service under memory pressure. Clearing this flag prevented the recreated service
+  // from being represented as active and made the user manually turn it on again.
   getSharedPreferences("gateway",Context.MODE_PRIVATE).edit()
    .putBoolean("worker_running",false)
-   .putBoolean("service_enabled",false)
    .apply()
   super.onDestroy()
  }

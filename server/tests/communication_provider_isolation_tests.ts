@@ -3,12 +3,17 @@ import { BroadcastRepository } from '../db/repositories/BroadcastRepository';
 import { CommunicationProviderRepository } from '../db/repositories/CommunicationProviderRepository';
 import { BroadcastRecipientRepository } from '../db/repositories/BroadcastRecipientRepository';
 import { encryptSensitiveSmsPayload } from '../services/phoneOtpSecurity';
-import { normalizeCommunicationProviderSelection } from '../services/communicationDeliveryService';
+import { normalizeCommunicationProviderSelection, isAndroidSmsDeviceOnline } from '../services/communicationDeliveryService';
 
 async function run() {
   assert.equal(normalizeCommunicationProviderSelection('sms', 'android-sim'), 'disabled', 'Android SIM must route through the paired-device queue adapter');
   assert.equal(normalizeCommunicationProviderSelection('sms', 'twilio'), 'twilio', 'Twilio SMS selection must remain independent');
   assert.equal(normalizeCommunicationProviderSelection('whatsapp', 'android-assisted'), 'android-assisted', 'WhatsApp manual mode must remain independent');
+  const readinessNow = Date.parse('2026-12-20T10:00:00.000Z');
+  assert.equal(isAndroidSmsDeviceOnline({ active: true, lastSeenAt: '2026-12-20T09:59:30.000Z' }, readinessNow), true, 'SMS readiness requires a recent authenticated device heartbeat');
+  assert.equal(isAndroidSmsDeviceOnline({ active: true, lastSeenAt: '2026-12-20T09:58:00.000Z' }, readinessNow), false, 'A paired but stale Android device must be reported offline');
+  assert.equal(isAndroidSmsDeviceOnline({ active: true, pairedAt: '2026-12-20T09:59:50.000Z' }, readinessNow), false, 'Pairing alone must not report the SMS worker online');
+  assert.equal(isAndroidSmsDeviceOnline({ active: false, lastSeenAt: '2026-12-20T09:59:30.000Z' }, readinessNow), false, 'Revoked devices must not report online');
   let insertedCampaign: any = null;
   const fakeCampaignCollection: any = {
     createIndex: async () => 'ok',
@@ -74,7 +79,7 @@ async function run() {
     if (priorSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = priorSecret;
   }
-  console.log('Communication provider isolation and manual-contact consent tests passed (11 assertions).');
+  console.log('Communication provider isolation and manual-contact consent tests passed (15 assertions).');
 }
 
 run().catch((error) => {

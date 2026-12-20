@@ -3,7 +3,7 @@ import { CommunicationProviderRepository } from '../db/repositories/Communicatio
 import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
 import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
-import { getSmsOperationsPolicy, isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
+import { getSmsOperationsPolicy, getSmsCountryAllowlist, isSmsCountryAllowed, isSmsNumberOptedOut, normalizeSmsE164, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -30,6 +30,14 @@ export interface CommunicationChannelReadiness {
   email: ChannelReadinessItem;
   whatsapp: ChannelReadinessItem;
   sms: ChannelReadinessItem;
+}
+
+/** A paired handset is not necessarily online; require a recent authenticated poll heartbeat. */
+export function isAndroidSmsDeviceOnline(device: any, now = Date.now()): boolean {
+  if (device?.active !== true) return false;
+  const lastSeen = Date.parse(String(device.lastSeenAt || ''));
+  const age = now - lastSeen;
+  return Number.isFinite(lastSeen) && age >= 0 && age <= 45_000;
 }
 
 function normalizePhoneNumber(value: unknown): string {
@@ -134,8 +142,9 @@ export async function getCommunicationChannelReadiness(providerOverrides?: Parti
         smsReason = 'SMS operations are paused in SMS Gateway policy.';
       } else {
         const db = await getMongoDb();
-        const paired = await db.collection('android_sms_devices').countDocuments({ active: true });
-        if (paired > 0) { smsReady = true; smsReason = undefined; }
+        const device = await db.collection('android_sms_devices').findOne({ active: true }, { projection: { active: 1, lastSeenAt: 1 } });
+        if (isAndroidSmsDeviceOnline(device)) { smsReady = true; smsReason = undefined; }
+        else if (device) smsReason = 'Android SIM device is paired but offline. Turn on the Android SMS Gateway and confirm its last sync.';
         else smsReason = 'No Android SIM device is paired. Pair a phone in the Android SIM Gateway.';
       }
     } catch { smsReason = 'Android SIM gateway or SMS operations policy is not available.'; }
@@ -247,6 +256,10 @@ export async function deliverChannelMessageWithDetails(
     }
 
     if (channel === 'sms') {
+      const countryAllowlist = await getSmsCountryAllowlist();
+      if (!isSmsCountryAllowed(normalizeSmsE164(rawPhone), countryAllowlist.allowedCallingCodes)) {
+        return { ok: false, provider: 'sms-country-allowlist', error: 'SMS blocked: recipient country is not enabled in the administrator country allowlist.' };
+      }
       if (await isSmsNumberOptedOut(rawPhone)) {
         return { ok: false, provider: 'sms-policy', error: 'SMS blocked: this phone number has opted out. Send START to the SMS number or contact support to re-enable.' };
       }

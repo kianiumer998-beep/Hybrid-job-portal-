@@ -1,0 +1,44 @@
+name: Central History Audit Center Validation
+
+on:
+  push:
+    branches:
+      - main
+      - feature/central-history-audit-center
+    paths:
+      - 'server/routes/centralHistoryRoutes.ts'
+      - 'server.ts'
+      - 'src/components/admin/CentralHistoryAuditPanel.tsx'
+      - 'src/components/admin/AdminBroadcastCenter.tsx'
+      - 'src/services/api.ts'
+      - '.github/workflows/central-history-validation.yml'
+  pull_request:
+    paths:
+      - 'server/routes/centralHistoryRoutes.ts'
+      - 'server.ts'
+      - 'src/components/admin/CentralHistoryAuditPanel.tsx'
+      - 'src/components/admin/AdminBroadcastCenter.tsx'
+      - 'src/services/api.ts'
+      - '.github/workflows/central-history-validation.yml'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: TypeScript lint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Broadcast persistence regression tests
+        run: npm run test:broadcast-persistence
+      - name: Subscription regression tests
+        run: npm run test:subscription

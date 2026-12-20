@@ -58,7 +58,8 @@ export async function getSmsCountryAllowlist(): Promise<SmsCountryAllowlist> {
   const db = await getMongoDb();
   const saved = await db.collection('sms_country_allowlist').findOne({ _id: 'global' } as any);
   const raw = Array.isArray(saved?.allowedCallingCodes) ? saved.allowedCallingCodes : ['+92'];
-  const allowedCallingCodes = [...new Set(raw.map(normalizeSmsCallingCode).filter((code: string) => code && ALLOCATED_CALLING_CODES.has(code.slice(1))))];
+  const normalizedCodes: string[] = raw.map((value: unknown) => normalizeSmsCallingCode(value)).filter((code: string) => Boolean(code) && ALLOCATED_CALLING_CODES.has(code.slice(1)));
+  const allowedCallingCodes: string[] = Array.from(new Set<string>(normalizedCodes));
   return {
     allowedCallingCodes: allowedCallingCodes.length ? allowedCallingCodes : ['+92'],
     ...(saved?.updatedAt ? { updatedAt: String(saved.updatedAt) } : {}),

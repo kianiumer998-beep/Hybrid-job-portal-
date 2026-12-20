@@ -32,7 +32,13 @@ function dateOf(row: any): string {
   const candidate = row?.createdAt || row?.subscribedAt || row?.timestamp || row?.scheduledAt || row?.lastAttemptAt || row?.updatedAt || row?.completedAt || row?.deliveredAt;
   if (candidate instanceof Date) return candidate.toISOString();
   const raw = safeText(candidate, 80);
-  return Number.isFinite(Date.parse(raw)) ? new Date(raw).toISOString() : '';
+  if (!raw) return '';
+  // Fee Log legacy timestamps may include the literal Pakistan timezone suffix.
+  const parseable = /\\sPKT$/i.test(raw)
+    ? raw.replace(/\\sPKT$/i, '+05:00').replace(' ', 'T')
+    : raw;
+  const parsed = Date.parse(parseable);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : '';
 }
 function safeFailure(value: unknown): string {
   return safeText(value, 300)
@@ -149,7 +155,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     try {
       const feeLogs = await FeeLogRepository.getAllFeeLogs();
       const filteredFeeLogs = feeLogs.filter(item => {
-        const timestamp = Date.parse(String(item.dateTime || ''));
+        const timestamp = Date.parse(dateOf({ createdAt: item.dateTime }));
         return (fromTime === null || (Number.isFinite(timestamp) && timestamp >= fromTime)) &&
           (toTime === null || (Number.isFinite(timestamp) && timestamp <= toTime));
       });

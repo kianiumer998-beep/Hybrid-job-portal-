@@ -5,29 +5,17 @@ import { requireAdminPermission } from '../auth/authManager';
 export const centralHistoryRouter = Router();
 
 type HistoryRow = {
-  id: string;
-  source: string;
-  type: string;
-  title: string;
-  channel: string;
-  provider: string;
-  status: string;
-  userId?: string;
-  recipient?: string;
-  createdAt: string;
-  updatedAt?: string;
-  relatedId?: string;
-  attempts?: number;
-  failureReason?: string;
-  amount?: number;
-  currency?: string;
+  id: string; source: string; type: string; title: string; channel: string; provider: string;
+  status: string; userId?: string; recipient?: string; createdAt: string; updatedAt?: string;
+  relatedId?: string; attempts?: number; failureReason?: string; amount?: number; currency?: string;
 };
+type SourceResult = { name: string; rows: any[]; ok: boolean; error?: string; capped?: boolean };
 
-function text(value: unknown, max = 180): string {
+function safeText(value: unknown, max = 180): string {
   return String(value ?? '').trim().slice(0, max);
 }
 function maskRecipient(value: unknown): string {
-  const raw = text(value, 254);
+  const raw = safeText(value, 254);
   if (!raw) return '';
   if (raw.startsWith('***')) return raw.slice(0, 40);
   if (raw.includes('@')) {
@@ -38,87 +26,99 @@ function maskRecipient(value: unknown): string {
   return digits.length >= 4 ? '***' + digits.slice(-4) : 'Hidden';
 }
 function dateOf(row: any): string {
-  const candidate = row?.createdAt || row?.timestamp || row?.scheduledAt || row?.lastAttemptAt || row?.updatedAt;
+  const candidate = row?.createdAt || row?.timestamp || row?.scheduledAt || row?.lastAttemptAt || row?.updatedAt || row?.completedAt || row?.deliveredAt;
   if (candidate instanceof Date) return candidate.toISOString();
-  const raw = text(candidate, 80);
+  const raw = safeText(candidate, 80);
   return Number.isFinite(Date.parse(raw)) ? new Date(raw).toISOString() : '';
+}
+function normalizeStatus(value: unknown): string {
+  const raw = safeText(value, 60).replace(/[\s-]+/g, '_').toLowerCase();
+  const aliases: Record<string, string> = {
+    delivered: 'Delivered', delivery_success: 'Delivered', success: 'Sent', sent: 'Sent',
+    accepted: 'Sent', provider_accepted: 'Sent', queued: 'Queued', pending: 'Pending',
+    processing: 'Processing', dispatching: 'Dispatching', waitingforprovider: 'WaitingForProvider',
+    waiting_for_provider: 'WaitingForProvider', failed: 'Failed', delivery_failed: 'Failed',
+    submission_failed: 'Failed', error: 'Failed', skipped: 'Skipped', cancelled: 'Cancelled',
+    canceled: 'Cancelled', created: 'Created', partially_sent: 'Partially Sent'
+  };
+  return aliases[raw] || (raw ? raw.replace(/\b\w/g, c => c.toUpperCase()).replace(/_/g, ' ') : 'Unknown');
 }
 function row(input: Partial<HistoryRow>): HistoryRow {
   return {
-    id: text(input.id, 240) || 'unknown',
-    source: text(input.source, 60) || 'Other',
-    type: text(input.type, 100) || 'Activity',
-    title: text(input.title, 200) || 'Activity record',
-    channel: text(input.channel, 40) || '—',
-    provider: text(input.provider, 80) || '—',
-    status: text(input.status, 60) || 'Unknown',
-    ...(input.userId ? { userId: text(input.userId, 120) } : {}),
+    id: safeText(input.id, 240) || 'unknown',
+    source: safeText(input.source, 60) || 'Other',
+    type: safeText(input.type, 100) || 'Activity',
+    title: safeText(input.title, 200) || 'Activity record',
+    channel: safeText(input.channel, 60) || '—',
+    provider: safeText(input.provider, 80) || '—',
+    status: normalizeStatus(input.status),
+    ...(input.userId ? { userId: safeText(input.userId, 120) } : {}),
     ...(input.recipient ? { recipient: maskRecipient(input.recipient) } : {}),
-    createdAt: text(input.createdAt, 80),
-    ...(input.updatedAt ? { updatedAt: text(input.updatedAt, 80) } : {}),
-    ...(input.relatedId ? { relatedId: text(input.relatedId, 240) } : {}),
+    createdAt: safeText(input.createdAt, 80),
+    ...(input.updatedAt ? { updatedAt: safeText(input.updatedAt, 80) } : {}),
+    ...(input.relatedId ? { relatedId: safeText(input.relatedId, 240) } : {}),
     ...(Number.isFinite(Number(input.attempts)) ? { attempts: Number(input.attempts) } : {}),
-    ...(input.failureReason ? { failureReason: text(input.failureReason, 300) } : {}),
+    ...(input.failureReason ? { failureReason: safeText(input.failureReason, 300) } : {}),
     ...(Number.isFinite(Number(input.amount)) ? { amount: Number(input.amount) } : {}),
-    ...(input.currency ? { currency: text(input.currency, 12) } : {})
+    ...(input.currency ? { currency: safeText(input.currency, 12) } : {})
   };
 }
 
-async function readRecent(db: any, collectionName: string, limit: number, projection: Record<string, number>, sortField = 'createdAt'): Promise<any[]> {
+async function readRecent(db: any, name: string, limit: number, projection: Record<string, number>, sortField = 'createdAt'): Promise<SourceResult> {
   try {
-    return await db.collection(collectionName)
-      .find({}, { projection, maxTimeMS: 8000 })
-      .sort({ [sortField]: -1, _id: -1 })
-      .limit(limit)
-      .toArray();
+    const rows = await db.collection(name).find({}, { projection, maxTimeMS: 8000 })
+      .sort({ [sortField]: -1, _id: -1 }).limit(limit + 1).toArray();
+    return { name, rows: rows.slice(0, limit), ok: true, capped: rows.length > limit };
   } catch (error: any) {
-    console.warn('[CentralHistory] Source read failed:', collectionName, error?.message || error);
-    return [];
+    console.warn('[CentralHistory] Source read failed:', name, error?.message || error);
+    return { name, rows: [], ok: false, error: 'Source temporarily unavailable' };
   }
 }
 
-/**
- * Read-only first-stage history view. Existing source collections remain authoritative;
- * this endpoint does not mutate, migrate, delete, or retry any delivery.
- */
 centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (req, res) => {
   if (!isMongoConfigured()) return res.status(503).json({ success: false, message: 'Database unavailable; central history requires MongoDB.' });
-  const limit = Math.min(200, Math.max(10, Math.floor(Number(req.query.limit) || 100)));
+  const limit = Math.min(100, Math.max(10, Math.floor(Number(req.query.limit) || 25)));
+  const page = Math.min(10000, Math.max(1, Math.floor(Number(req.query.page) || 1)));
+  // Fetch enough recent candidates from every source to construct a globally sorted page.
+  // The explicit cap and partial-data metadata prevent the UI from claiming an unlimited archive.
+  const candidateLimit = Math.min(5000, Math.max(250, page * limit + limit));
   try {
     const db = await getMongoDb();
-    const sources = await Promise.all([
-      readRecent(db, 'broadcast_campaigns', limit, { _id: 0, id: 1, title: 1, channel: 1, targetAudience: 1, status: 1, createdAt: 1, updatedAt: 1, recipientsCount: 1 }),
-      readRecent(db, 'broadcast_campaign_recipients', limit, { _id: 0, id: 1, campaignId: 1, subscriberId: 1, recipientName: 1, channel: 1, status: 1, contactMask: 1, providerMessageId: 1, failureReason: 1, attempts: 1, createdAt: 1, updatedAt: 1, lastAttemptAt: 1 }, 'updatedAt'),
-      readRecent(db, 'transactional_message_jobs', limit, { _id: 0, id: 1, title: 1, purpose: 1, channels: 1, status: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, sentCount: 1, deliveredCount: 1, failedCount: 1, pendingCount: 1 }),
-      readRecent(db, 'transactional_message_logs', limit, { _id: 0, messageId: 1, userId: 1, channel: 1, purpose: 1, title: 1, status: 1, provider: 1, recipientMasked: 1, error: 1, createdAt: 1, updatedAt: 1, idempotencyKey: 1 }, 'createdAt'),
-      readRecent(db, 'subscription_message_delivery_logs', limit, { _id: 0, eventId: 1, userId: 1, featureId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, lastAttemptAt: 1 }, 'lastAttemptAt'),
-      readRecent(db, 'android_sms_queue', limit, { _id: 1, idempotencyKey: 1, to: 1, status: 1, provider: 1, attempts: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, completedAt: 1, error: 1, deliveryStatus: 1, deliveredAt: 1 }, 'createdAt'),
-      readRecent(db, 'unified_notification_deliveries', limit, { _id: 0, id: 1, scheduleId: 1, eventId: 1, userId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, updatedAt: 1, error: 1 }, 'createdAt'),
-      readRecent(db, 'notifications', limit, { _id: 0, id: 1, userId: 1, title: 1, type: 1, channel: 1, recipient: 1, createdAt: 1, eventId: 1, metadata: 1 }),
-      readRecent(db, 'transactions', limit, { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 }),
-      readRecent(db, 'audit_logs', limit, { _id: 0, id: 1, user: 1, role: 1, action: 1, target: 1, status: 1, timestamp: 1, details: 1 }, 'timestamp')
-    ]);
-
-    const [campaigns, recipients, txJobs, txLogs, subscriptionLogs, smsQueue, scheduledDeliveries, notifications, payments, auditLogs] = sources;
+    const specs = [
+      ['Broadcast Campaign', 'broadcast_campaigns', { _id: 0, id: 1, title: 1, channel: 1, status: 1, createdAt: 1, updatedAt: 1 }],
+      ['Broadcast Recipient', 'broadcast_campaign_recipients', { _id: 0, id: 1, campaignId: 1, subscriberId: 1, recipientName: 1, channel: 1, status: 1, contactMask: 1, providerMessageId: 1, failureReason: 1, attempts: 1, createdAt: 1, updatedAt: 1, lastAttemptAt: 1 }, 'updatedAt'],
+      ['Transactional Job', 'transactional_message_jobs', { _id: 0, id: 1, title: 1, purpose: 1, channels: 1, status: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, sentCount: 1, deliveredCount: 1, failedCount: 1 }],
+      ['Transactional Delivery', 'transactional_message_logs', { _id: 0, messageId: 1, userId: 1, channel: 1, purpose: 1, title: 1, status: 1, provider: 1, recipientMasked: 1, error: 1, createdAt: 1, updatedAt: 1 }, 'createdAt'],
+      ['Subscription Delivery', 'subscription_message_delivery_logs', { _id: 0, eventId: 1, userId: 1, featureId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, lastAttemptAt: 1 }, 'lastAttemptAt'],
+      ['Android SMS Queue', 'android_sms_queue', { _id: 1, id: 1, idempotencyKey: 1, to: 1, status: 1, provider: 1, attempts: 1, createdAt: 1, updatedAt: 1, scheduledAt: 1, completedAt: 1, error: 1, deliveryStatus: 1, deliveredAt: 1 }],
+      ['Scheduler Delivery', 'unified_notification_deliveries', { _id: 0, id: 1, scheduleId: 1, eventId: 1, userId: 1, channel: 1, provider: 1, status: 1, attempts: 1, createdAt: 1, updatedAt: 1, error: 1 }],
+      ['In-App Notification', 'notifications', { _id: 0, id: 1, userId: 1, title: 1, type: 1, channel: 1, recipient: 1, createdAt: 1, eventId: 1 }],
+      ['Payment Transaction', 'transactions', { _id: 0, id: 1, transactionId: 1, userId: 1, type: 1, itemName: 1, description: 1, status: 1, amount: 1, currency: 1, paymentMethod: 1, createdAt: 1, updatedAt: 1, subscriptionId: 1, packageName: 1 }],
+      ['Admin Audit', 'audit_logs', { _id: 0, id: 1, user: 1, role: 1, action: 1, target: 1, status: 1, timestamp: 1, details: 1 }, 'timestamp']
+    ] as Array<[string, string, Record<string, number>, string?]>;
+    const results = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt')));
+    const byName = new Map(results.map(result => [result.name, result]));
     const rows: HistoryRow[] = [];
-
-    for (const item of campaigns) rows.push(row({ id: item.id, source: 'Broadcast Campaign', type: 'Campaign', title: item.title, channel: item.channel, status: item.status, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.id }));
-    for (const item of recipients) rows.push(row({ id: item.id, source: 'Broadcast Recipient', type: 'Recipient delivery', title: item.recipientName || 'Campaign recipient', channel: item.channel, status: item.status, userId: item.subscriberId, recipient: item.contactMask, provider: item.providerMessageId ? 'Provider reference saved' : '—', createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.campaignId, attempts: item.attempts, failureReason: item.failureReason }));
-    for (const item of txJobs) rows.push(row({ id: item.id, source: 'Transactional Job', type: item.purpose || 'Transactional', title: item.title, channel: Array.isArray(item.channels) ? item.channels.join(', ') : '', status: item.status, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.id, attempts: Number(item.sentCount || 0) + Number(item.failedCount || 0) }));
-    for (const item of txLogs) rows.push(row({ id: [item.messageId, item.userId, item.channel].join(':'), source: 'Transactional Delivery', type: item.purpose || 'Transactional delivery', title: item.title || 'Transactional message', channel: item.channel, provider: item.provider, status: item.status, userId: item.userId, recipient: item.recipientMasked, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.messageId, failureReason: item.error }));
-    for (const item of subscriptionLogs) rows.push(row({ id: [item.eventId, item.channel].join(':'), source: 'Subscription Delivery', type: item.featureId || 'Subscription message', title: 'Subscription message delivery', channel: item.channel, provider: item.provider, status: item.status, userId: item.userId, createdAt: dateOf(item), updatedAt: item.lastAttemptAt, relatedId: item.eventId, attempts: item.attempts }));
-    for (const item of smsQueue) rows.push(row({ id: item.idempotencyKey || item._id, source: 'Android SMS Queue', type: 'SMS gateway job', title: 'SMS gateway delivery', channel: 'SMS', provider: item.provider || 'Android SIM', status: item.deliveryStatus || item.status, recipient: item.to, createdAt: dateOf(item), updatedAt: item.updatedAt || item.completedAt, relatedId: item.idempotencyKey, attempts: item.attempts, failureReason: item.error }));
-    for (const item of scheduledDeliveries) rows.push(row({ id: item.id || [item.scheduleId, item.eventId, item.userId, item.channel].join(':'), source: 'Scheduler Delivery', type: 'Scheduled notification', title: 'Scheduled notification delivery', channel: item.channel, provider: item.provider, status: item.status, userId: item.userId, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.scheduleId || item.eventId, attempts: item.attempts, failureReason: item.error }));
-    for (const item of notifications) rows.push(row({ id: item.id, source: 'In-App Notification', type: item.type || 'Notification', title: item.title, channel: item.channel || 'in-app', status: 'Created', userId: item.userId, recipient: item.recipient, createdAt: dateOf(item), relatedId: item.eventId }));
-    for (const item of payments) rows.push(row({ id: item.id || item.transactionId, source: 'Payment Transaction', type: item.type || 'Payment', title: item.itemName || item.packageName || item.description || 'Payment transaction', channel: item.paymentMethod || '—', status: item.status, userId: item.userId, createdAt: dateOf(item), updatedAt: item.updatedAt, relatedId: item.transactionId || item.id, amount: item.amount, currency: item.currency }));
-    for (const item of auditLogs) rows.push(row({ id: item.id, source: 'Admin Audit', type: item.role || 'Admin action', title: item.action || 'Administrative activity', channel: 'Admin', provider: 'Admin Audit Log', status: item.status || 'Unknown', userId: item.user, createdAt: dateOf(item), relatedId: item.target, failureReason: item.details?.description && String(item.status).toLowerCase() !== 'success' ? item.details.description : undefined }));
+    const add = (name: string, items: any[], mapper: (item: any) => HistoryRow) => {
+      for (const item of items) rows.push(mapper(item));
+    };
+    add('Broadcast Campaign', byName.get('broadcast_campaigns')!.rows, x => row({ id: x.id, source: 'Broadcast Campaign', type: 'Campaign', title: x.title, channel: x.channel, status: x.status, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.id }));
+    add('Broadcast Recipient', byName.get('broadcast_campaign_recipients')!.rows, x => row({ id: x.id, source: 'Broadcast Recipient', type: 'Recipient delivery', title: x.recipientName || 'Campaign recipient', channel: x.channel, status: x.status, userId: x.subscriberId, recipient: x.contactMask, provider: x.providerMessageId ? 'Provider reference saved' : '—', createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.campaignId, attempts: x.attempts, failureReason: x.failureReason }));
+    add('Transactional Job', byName.get('transactional_message_jobs')!.rows, x => row({ id: x.id, source: 'Transactional Job', type: x.purpose || 'Transactional', title: x.title, channel: Array.isArray(x.channels) ? x.channels.join(', ') : '', status: x.status, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.id, attempts: Number(x.sentCount || 0) + Number(x.failedCount || 0) }));
+    add('Transactional Delivery', byName.get('transactional_message_logs')!.rows, x => row({ id: [x.messageId, x.userId, x.channel].join(':'), source: 'Transactional Delivery', type: x.purpose || 'Transactional delivery', title: x.title || 'Transactional message', channel: x.channel, provider: x.provider, status: x.status, userId: x.userId, recipient: x.recipientMasked, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.messageId, failureReason: x.error }));
+    add('Subscription Delivery', byName.get('subscription_message_delivery_logs')!.rows, x => row({ id: [x.eventId, x.channel].join(':'), source: 'Subscription Delivery', type: x.featureId || 'Subscription message', title: 'Subscription message delivery', channel: x.channel, provider: x.provider, status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.lastAttemptAt, relatedId: x.eventId, attempts: x.attempts }));
+    add('Android SMS Queue', byName.get('android_sms_queue')!.rows, x => row({ id: x.id || x.idempotencyKey || x._id, source: 'Android SMS Queue', type: 'SMS gateway job', title: 'SMS gateway delivery', channel: 'SMS', provider: x.provider || 'Android SIM', status: x.deliveryStatus || x.status, recipient: x.to, createdAt: dateOf(x), updatedAt: x.updatedAt || x.completedAt, relatedId: x.idempotencyKey, attempts: x.attempts, failureReason: x.error }));
+    add('Scheduler Delivery', byName.get('unified_notification_deliveries')!.rows, x => row({ id: x.id || [x.scheduleId, x.eventId, x.userId, x.channel].join(':'), source: 'Scheduler Delivery', type: 'Scheduled notification', title: 'Scheduled notification delivery', channel: x.channel, provider: x.provider, status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.scheduleId || x.eventId, attempts: x.attempts, failureReason: x.error }));
+    add('In-App Notification', byName.get('notifications')!.rows, x => row({ id: x.id, source: 'In-App Notification', type: x.type || 'Notification', title: x.title, channel: x.channel || 'in-app', status: 'Created', userId: x.userId, recipient: x.recipient, createdAt: dateOf(x), relatedId: x.eventId }));
+    add('Payment Transaction', byName.get('transactions')!.rows, x => row({ id: x.id || x.transactionId, source: 'Payment Transaction', type: x.type || 'Payment', title: x.itemName || x.packageName || x.description || 'Payment transaction', channel: x.paymentMethod || '—', status: x.status, userId: x.userId, createdAt: dateOf(x), updatedAt: x.updatedAt, relatedId: x.transactionId || x.id, amount: x.amount, currency: x.currency }));
+    add('Admin Audit', byName.get('audit_logs')!.rows, x => row({ id: x.id, source: 'Admin Audit', type: x.role || 'Admin action', title: x.action || 'Administrative activity', channel: 'Admin', provider: 'Admin Audit Log', status: x.status, userId: x.user, createdAt: dateOf(x), relatedId: x.target, failureReason: x.details?.description && String(x.status).toLowerCase() !== 'success' ? x.details.description : undefined }));
 
     rows.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
-    const query = text(req.query.q, 120).toLowerCase();
-    const sourceFilter = text(req.query.source, 60).toLowerCase();
-    const statusFilter = text(req.query.status, 60).toLowerCase();
-    const fromRaw = text(req.query.from, 40);
-    const toRaw = text(req.query.to, 40);
+    const query = safeText(req.query.q, 120).toLowerCase();
+    const sourceFilter = safeText(req.query.source, 60).toLowerCase();
+    const statusFilter = safeText(req.query.status, 60).toLowerCase();
+    const fromRaw = safeText(req.query.from, 40);
+    const toRaw = safeText(req.query.to, 40);
     const fromTime = fromRaw && Number.isFinite(Date.parse(fromRaw)) ? Date.parse(fromRaw) : null;
     const toTime = toRaw && Number.isFinite(Date.parse(toRaw)) ? Date.parse(toRaw) + (toRaw.length === 10 ? 86399999 : 0) : null;
     const filtered = rows.filter(item => {
@@ -129,16 +129,25 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
         (toTime === null || (Number.isFinite(itemTime) && itemTime <= toTime)) &&
         (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.relatedId].join(' ').toLowerCase().includes(query));
     });
+    const offset = (page - 1) * limit;
+    const sourceHealth = results.map(result => ({ source: result.name, status: result.ok ? (result.capped ? 'limited' : 'ok') : 'error', error: result.error || null, recordsRead: result.rows.length }));
+    const limitedSources = sourceHealth.filter(item => item.status === 'limited').map(item => item.source);
     const counts = {
       total: filtered.length,
-      delivered: filtered.filter(item => item.status.toLowerCase() === 'delivered').length,
-      sent: filtered.filter(item => ['sent', 'provider accepted'].includes(item.status.toLowerCase())).length,
-      pending: filtered.filter(item => ['pending', 'queued', 'processing', 'dispatching', 'waitingforprovider'].includes(item.status.toLowerCase())).length,
-      failed: filtered.filter(item => ['failed', 'delivery_failed', 'submission_failed'].includes(item.status.toLowerCase())).length,
-      skipped: filtered.filter(item => item.status.toLowerCase() === 'skipped').length
+      delivered: filtered.filter(x => x.status === 'Delivered').length,
+      sent: filtered.filter(x => x.status === 'Sent').length,
+      pending: filtered.filter(x => ['Pending', 'Queued', 'Processing', 'Dispatching', 'WaitingForProvider'].includes(x.status)).length,
+      failed: filtered.filter(x => x.status === 'Failed').length,
+      skipped: filtered.filter(x => x.status === 'Skipped').length
     };
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ success: true, rows: filtered.slice(0, 500), counts, sources: ['Broadcast Campaign', 'Broadcast Recipient', 'Transactional Job', 'Transactional Delivery', 'Subscription Delivery', 'Android SMS Queue', 'Scheduler Delivery', 'In-App Notification', 'Payment Transaction', 'Admin Audit'], sourceReadLimit: limit, readOnly: true });
+    return res.json({
+      success: true, rows: filtered.slice(offset, offset + limit), counts,
+      pagination: { page, limit, totalCandidates: filtered.length, hasMore: offset + limit < filtered.length },
+      sourceHealth, partial: sourceHealth.some(x => x.status !== 'ok'),
+      warning: limitedSources.length ? 'Some sources reached the safe read cap. Narrow the date range or source filter for more reliable browsing.' : undefined,
+      readOnly: true
+    });
   } catch (error: any) {
     console.error('[CentralHistory] Could not load central history:', error?.message || error);
     return res.status(503).json({ success: false, message: 'Central history is temporarily unavailable.' });

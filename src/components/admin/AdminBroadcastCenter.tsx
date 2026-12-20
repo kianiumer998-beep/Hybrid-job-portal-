@@ -132,6 +132,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [smartReminderSaving, setSmartReminderSaving] = useState(false);
   const [smartReminderRetrying, setSmartReminderRetrying] = useState<string | null>(null);
   const [scheduleSection, setScheduleSection] = useState<'unified' | 'auto-jobs' | 'reminders' | 'campaigns'>('unified');
+  const [centralHistoryScheduleRequest, setCentralHistoryScheduleRequest] = useState<{ id: string; mode: 'edit' | 'duplicate'; token: number } | null>(null);
   const [showSmartReminderEvents, setShowSmartReminderEvents] = useState(false);
   const [smartReminderStatusFilter, setSmartReminderStatusFilter] = useState<'all' | 'pending' | 'failed' | 'sent' | 'cancelled'>('all');
   const [transactionalConfig, setTransactionalConfig] = useState<any>({ masterEnabled: false, events: {} });
@@ -1875,7 +1876,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         </div>
       )}
 
-      {activeTab === 'central-history' && <CentralHistoryAuditPanel />}
+      {activeTab === 'central-history' && <CentralHistoryAuditPanel onOpenSchedulerSchedule={(id, mode) => { setScheduleSection('unified'); setCentralHistoryScheduleRequest({ id, mode, token: Date.now() }); setActiveTab('schedule'); }} />}
 
       {activeTab === 'transactional' && (() => {
         const purposeOptions = Array.from(
@@ -3252,7 +3253,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
             {/* 1. Unified Smart Notification Scheduler */}
             {scheduleSection === 'unified' && (
-              <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} />
+              <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} initialScheduleRequest={centralHistoryScheduleRequest} />
             )}
 
             {/* 2. Automatic Broadcast for New Live Jobs (interlinked toggles -> channels -> providers) */}

@@ -15,6 +15,74 @@ export interface SmsRateReservation {
   minuteKey: string;
 }
 
+export function normalizeSmsCallingCode(value: unknown): string {
+  let code = String(value || '').trim().replace(/[^0-9+]/g, '');
+  if (code.startsWith('00')) code = '+' + code.slice(2);
+  if (!code.startsWith('+')) code = '+' + code;
+  return /^\\+[1-9][0-9]{0,2}$/.test(code) ? code : '';
+}
+
+const ALLOCATED_CALLING_CODES = new Set([
+  '1','7','20','27','30','31','32','33','34','36','39','40','41','43','44','45','46','47','48','49',
+  '51','52','53','54','55','56','57','58','60','61','62','63','64','65','66','81','82','84','86',
+  '90','91','92','93','94','95','98','211','212','213','216','218','220','221','222','223','224',
+  '225','226','227','228','229','230','231','232','233','234','235','236','237','238','239','240',
+  '241','242','243','244','245','246','248','249','250','251','252','253','254','255','256','257',
+  '258','260','261','262','263','264','265','266','267','268','269','290','291','297','298','299',
+  '350','351','352','353','354','355','356','357','358','359','370','371','372','373','374','375',
+  '376','377','378','379','380','381','382','383','385','386','387','389','420','421','423','500',
+  '501','502','503','504','505','506','507','508','509','590','591','592','593','594','595','596',
+  '597','598','599','670','672','673','674','675','676','677','678','679','680','681','682','683',
+  '685','686','687','688','689','690','691','692','850','852','853','855','856','880','886','960',
+  '961','962','963','964','965','966','967','968','970','971','972','973','974','975','976','977',
+  '992','993','994','995','996','998'
+]);
+
+export function isSmsCountryAllowed(value: unknown, allowedCallingCodes: string[] = ['+92']): boolean {
+  const phone = normalizeSmsE164(value);
+  if (!phone) return false;
+  const codes = allowedCallingCodes
+    .map(normalizeSmsCallingCode)
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  return codes.some(code => phone.startsWith(code));
+}
+
+export interface SmsCountryAllowlist {
+  allowedCallingCodes: string[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export async function getSmsCountryAllowlist(): Promise<SmsCountryAllowlist> {
+  const db = await getMongoDb();
+  const saved = await db.collection('sms_country_allowlist').findOne({ _id: 'global' } as any);
+  const raw = Array.isArray(saved?.allowedCallingCodes) ? saved.allowedCallingCodes : ['+92'];
+  const allowedCallingCodes = [...new Set(raw.map(normalizeSmsCallingCode).filter((code: string) => code && ALLOCATED_CALLING_CODES.has(code.slice(1))))];
+  return {
+    allowedCallingCodes: allowedCallingCodes.length ? allowedCallingCodes : ['+92'],
+    ...(saved?.updatedAt ? { updatedAt: String(saved.updatedAt) } : {}),
+    ...(saved?.updatedBy ? { updatedBy: String(saved.updatedBy) } : {})
+  };
+}
+
+export async function saveSmsCountryAllowlist(input: unknown, updatedBy: string): Promise<SmsCountryAllowlist> {
+  const raw = Array.isArray((input as any)?.allowedCallingCodes) ? (input as any).allowedCallingCodes : [];
+  const allowedCallingCodes = [...new Set(raw.map(normalizeSmsCallingCode).filter((code: string) => code && ALLOCATED_CALLING_CODES.has(code.slice(1))))];
+  if (!allowedCallingCodes.length || allowedCallingCodes.length !== raw.length) {
+    throw new Error('Select at least one valid country calling code. Example: +92.');
+  }
+  const doc = {
+    _id: 'global',
+    allowedCallingCodes: allowedCallingCodes.sort((a, b) => a.localeCompare(b)),
+    updatedAt: new Date().toISOString(),
+    updatedBy: String(updatedBy || 'admin').slice(0, 120)
+  };
+  const db = await getMongoDb();
+  await db.collection('sms_country_allowlist').updateOne({ _id: 'global' } as any, { $set: doc }, { upsert: true });
+  return doc;
+}
+
 export function normalizeSmsE164(value: unknown): string {
   let phone = String(value || '').trim().replace(/[^0-9+]/g, '');
   if (phone.startsWith('00')) phone = '+' + phone.slice(2);

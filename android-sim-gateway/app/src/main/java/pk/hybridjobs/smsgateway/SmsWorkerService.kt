@@ -16,7 +16,7 @@ class SmsWorkerService:Service(){
   val id="hybrid_sms"
   if(android.os.Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"SMS Gateway",NotificationManager.IMPORTANCE_LOW))
   val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
-  startForeground(7,n.setContentTitle("Hybrid SMS Gateway").setContentText("Connecting to your portal").setSmallIcon(android.R.drawable.sym_action_email).build())
+  startForeground(7,n.setContentTitle("SMS Gateway Active").setContentText("Connecting to your portal").setSmallIcon(android.R.drawable.sym_action_email).setOngoing(true).build())
   val prefs=getSharedPreferences("gateway",Context.MODE_PRIVATE)
   prefs.edit().putBoolean("service_enabled",true).putBoolean("worker_running",true).apply()
   if(!running){running=true;Thread{poll()}.start()}
@@ -36,8 +36,14 @@ class SmsWorkerService:Service(){
    throw IllegalStateException("Gateway HTTP $code: $response")
   }
   if(path.endsWith("/device/next")){
-   p.edit().putLong("last_successful_poll_at",System.currentTimeMillis())
+   val syncedAt=System.currentTimeMillis()
+   p.edit().putLong("last_successful_poll_at",syncedAt)
     .putBoolean("worker_running",true).putBoolean("device_auth_error",false).apply()
+   val notification=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(this,"hybrid_sms") else Notification.Builder(this)
+   getSystemService(NotificationManager::class.java).notify(7,notification
+    .setContentTitle("SMS Gateway Active")
+    .setContentText("Connected • Last sync "+java.text.DateFormat.getTimeInstance().format(java.util.Date(syncedAt)))
+    .setSmallIcon(android.R.drawable.sym_action_email).setOngoing(true).build())
   }
   return response
  }

@@ -62,7 +62,7 @@ async function runTestSuite() {
   let httpServer: Server | null = null;
   let serverPort = 0;
   let passCount = 0;
-  const totalTests = 17;
+  const totalTests = 18;
 
   try {
     // 0. Setup Express Test Server for HTTP integration tests
@@ -901,6 +901,19 @@ async function runTestSuite() {
 
     passCount++;
     console.log('✓ Test 16 Passed: HTTP-level /import-legacy API response contract fully verified with alreadyRepresentedCount.');
+
+    // -------------------------------------------------------------
+    // Test 18: Bounded Fee Log reads for Central History
+    // -------------------------------------------------------------
+    console.log('\n--- 12. Bounded Fee Log Read Regression ---');
+    const boundedLogs = await FeeLogRepository.getAllFeeLogs(2);
+    assert(boundedLogs.length <= 2, 'Bounded Fee Log query must never return more than the requested cap');
+    assert(
+      boundedLogs.every((item, index, list) => index === 0 || Date.parse(list[index - 1].dateTime) >= Date.parse(item.dateTime)),
+      'Bounded Fee Log query must preserve descending date order'
+    );
+    passCount++;
+    console.log('✓ Test 18 Passed: Fee Log repository respects the Central History read cap.');
 
     // -------------------------------------------------------------
     // Test 17: No JSON data modification

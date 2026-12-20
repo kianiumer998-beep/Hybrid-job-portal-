@@ -162,6 +162,9 @@ export class FeeLogRepository {
       allTransactions = [];
     }
 
+    // Reaching the underlying transaction window means older job-fee records may exist
+    // beyond this read, even when non-fee transactions reduce the mapped row count.
+    let sourceReadCapped = Boolean(boundedLimit && allTransactions.length >= boundedLimit);
     const jobPostingTransactions = allTransactions.filter(isJobPostingTransaction);
     const txMappedLogs: JobPostingFeeLog[] = jobPostingTransactions.map(mapTransactionToFeeLog);
 
@@ -212,6 +215,7 @@ export class FeeLogRepository {
           10000,
           'fetch legacy fee logs'
         );
+        if (boundedLimit && legacyDocs.length > boundedLimit) sourceReadCapped = true;
         legacyLogs = legacyDocs.map((doc) => {
           const { _id, isArchived: _, importedAt: __, importedBy: ___, ...safe } = doc;
           return safe as JobPostingFeeLog;
@@ -284,7 +288,9 @@ export class FeeLogRepository {
       return dateB - dateA;
     });
 
-    return boundedLimit ? deduplicatedLogs.slice(0, boundedLimit) : deduplicatedLogs;
+    const output = boundedLimit ? deduplicatedLogs.slice(0, boundedLimit) : deduplicatedLogs;
+    if (boundedLimit) Object.defineProperty(output, 'capped', { value: sourceReadCapped || deduplicatedLogs.length > boundedLimit, enumerable: false });
+    return output;
   }
 
   /**

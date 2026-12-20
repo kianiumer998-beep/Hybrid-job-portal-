@@ -128,9 +128,18 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       if (fromTime === null && toTime === null) return {};
       const dateCondition: Record<string, Date> = {};
       const stringCondition: Record<string, string> = {};
-      if (fromTime !== null) { dateCondition.$gte = new Date(fromTime); stringCondition.$gte = new Date(fromTime).toISOString(); }
-      if (toTime !== null) { dateCondition.$lte = new Date(toTime); stringCondition.$lte = new Date(toTime).toISOString(); }
-      return { $or: [{ [field]: dateCondition }, { [field]: stringCondition }] };
+      const legacyStringCondition: Record<string, string> = {};
+      if (fromTime !== null) {
+        dateCondition.$gte = new Date(fromTime);
+        stringCondition.$gte = new Date(fromTime).toISOString();
+        legacyStringCondition.$gte = new Date(fromTime).toISOString().replace('T', ' ').replace('Z', '');
+      }
+      if (toTime !== null) {
+        dateCondition.$lte = new Date(toTime);
+        stringCondition.$lte = new Date(toTime).toISOString();
+        legacyStringCondition.$lte = new Date(toTime).toISOString().replace('T', ' ').replace('Z', '');
+      }
+      return { $or: [{ [field]: dateCondition }, { [field]: stringCondition }, { [field]: legacyStringCondition }] };
     };
     const results = await Promise.all(specs.map(spec => readRecent(db, spec[1], candidateLimit, spec[2], spec[3] || 'createdAt', buildDateFilter(spec[3] || 'createdAt'))));
     // Keep large receipt image payloads out of the history list. Fetch only the IDs

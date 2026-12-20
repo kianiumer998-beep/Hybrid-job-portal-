@@ -60,10 +60,13 @@ async function run(): Promise<void> {
     const invalidDates = await fetch(`${endpoint}?from=not-a-date`, {
       headers: { Authorization: `Bearer ${adminToken}` }
     });
-    // The route deliberately checks database availability before evaluating query filters.
-    assert.strictEqual(invalidDates.status, 503);
+    assert.strictEqual(invalidDates.status, 400, 'Malformed date filters must return 400 before database access');
+    const reversedDates = await fetch(`${endpoint}?from=2026-12-20&to=2026-12-01`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    assert.strictEqual(reversedDates.status, 400, 'Reversed date ranges must return 400 before database access');
 
-    console.log('Central History API security and fail-closed integration tests passed (4 assertions).');
+    console.log('Central History API security and filter-validation integration tests passed (5 assertions).');
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
   }

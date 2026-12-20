@@ -35,6 +35,7 @@ import { communicationProviderRouter } from './server/routes/communicationProvid
 import { whatsappQrGatewayRouter } from './server/routes/whatsappQrGatewayRoutes';
 import { androidSimGatewayRouter } from './server/routes/androidSimGatewayRoutes';
 import { broadcastRouter } from './server/routes/broadcastRoutes';
+import { centralHistoryRouter } from './server/routes/centralHistoryRoutes';
 import { feeLogRouter } from './server/routes/feeLogRoutes';
 import { subscriberRouter } from './server/routes/subscriberRoutes';
 import { chatRouter } from './server/routes/chatMessageRoutes';
@@ -254,6 +255,7 @@ async function startServer() {
   app.use('/api/android-sim-gateway', androidSimGatewayRouter);
   app.use('/api/settings', systemSettingsRouter);
   app.use('/api/broadcasts', broadcastRouter);
+  app.use('/api/central-history', centralHistoryRouter);
   app.use('/api/fee-logs', feeLogRouter);
   app.use('/api/subscribers', subscriberRouter);
   app.use('/api/chat', chatRouter);

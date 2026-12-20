@@ -23,6 +23,42 @@ function safeDiagnosticError(error:any){
 function logQrDiagnostic(event:string,details:Record<string,unknown>={}){
  console.error('[WhatsApp QR Gateway]',JSON.stringify({event,at:new Date().toISOString(),instanceId:INSTANCE_ID,...details}));
 }
+const WA_WEB_VERSION_URL='https://web.whatsapp.com/sw.js';
+const WA_WEB_VERSION_CACHE_MS=30*60*1000;
+let cachedWaWebVersion:{version:[number,number,number];fetchedAt:number}|null=null;
+let activeWaWebVersion:[number,number,number]|null=null;
+let versionRetryUsed=false;
+
+// WhatsApp returns 405 when the client revision advertised during the handshake is too old.
+export function parseWhatsAppWebVersion(source:string):[number,number,number]|null{
+ const match=String(source||'').match(/["']?client_revision["']?\\s*:\\s*["']?(\\d{6,})["']?/i);
+ if(!match)return null;
+ const revision=Number(match[1]);
+ return Number.isSafeInteger(revision)&&revision>0?[2,3000,revision]:null;
+}
+async function resolveWhatsAppWebVersion(forceRefresh=false):Promise<[number,number,number]|null>{
+ if(!forceRefresh&&cachedWaWebVersion&&Date.now()-cachedWaWebVersion.fetchedAt<WA_WEB_VERSION_CACHE_MS)return cachedWaWebVersion.version;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10_000);
+ try{
+  const response=await fetch(WA_WEB_VERSION_URL,{method:'GET',redirect:'follow',signal:controller.signal,headers:{
+   'accept':'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+   'accept-language':'en-US,en;q=0.9','cache-control':'no-cache',
+   'sec-fetch-dest':'document','sec-fetch-mode':'navigate','sec-fetch-site':'none',
+   'upgrade-insecure-requests':'1',
+   'user-agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  }});
+  if(!response.ok)throw new Error(`WhatsApp Web version endpoint returned HTTP ${response.status}.`);
+  const version=parseWhatsAppWebVersion(await response.text());
+  if(!version)throw new Error('WhatsApp Web client_revision was not found in sw.js.');
+  cachedWaWebVersion={version,fetchedAt:Date.now()};
+  logQrDiagnostic('wa_version_resolved',{version:version.join('.'),source:'whatsapp_sw_js',cached:false});
+  return version;
+ }catch(error:any){
+  logQrDiagnostic('wa_version_fetch_failed',{error:safeDiagnosticError(error),hasCachedVersion:Boolean(cachedWaWebVersion)});
+  return cachedWaWebVersion?.version||null;
+ }finally{clearTimeout(timeout);}
+}
 function clearRestartTimer(){if(restartTimer){clearTimeout(restartTimer);restartTimer=null;}}
 function encryptionSecret(){const secret=String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'');if(secret.length<32)throw new Error('Set JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY (minimum 32 characters) to encrypt WhatsApp session credentials.');return secret;}
 function encode(value:unknown){return encryptSensitiveSmsPayload(JSON.stringify(value,BufferJSON.replacer),encryptionSecret());}
@@ -40,10 +76,13 @@ async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer
 async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
 async function connectSocket(){
- logQrDiagnostic('socket_connect_start',{restartCount});
+ logQrDiagnostic('socket_connect_start',{restartCount,versionRetryUsed});
+ const version=await resolveWhatsAppWebVersion();
+ activeWaWebVersion=version||activeWaWebVersion;
+ logQrDiagnostic('wa_version_selected',{version:version?.join('.')||'baileys_package_default',source:version?'whatsapp_sw_js':'baileys_package_default'});
  const auth=await authState();
  logQrDiagnostic('auth_state_ready');
- const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Hybrid Job Portal','Chrome','1.0.0'],markOnlineOnConnect:false});
+ const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Hybrid Job Portal','Chrome','1.0.0'],markOnlineOnConnect:false,...(version?{version}:{})});
  socket=wa;
  wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{logQrDiagnostic('credentials_persist_failed',{error:safeDiagnosticError(e)});lastError='Could not persist WhatsApp session credentials.';});});
  wa.ev.on('connection.update',async(update:any)=>{
@@ -71,6 +110,7 @@ async function connectSocket(){
    lastConnectedAt=new Date().toISOString();
    lastError=null;
    restartCount=0;
+   versionRetryUsed=false;
   }
   if(update.connection==='close'){
    const closeError=update.lastDisconnect?.error;
@@ -78,7 +118,20 @@ async function connectSocket(){
    logQrDiagnostic('connection_closed',{code:closeCode,disconnectReason:closeCode===DisconnectReason.restartRequired?'restart_required':closeCode===DisconnectReason.loggedOut?'logged_out':'other',error:closeError?safeDiagnosticError(closeError):null,willRestart:closeCode===DisconnectReason.restartRequired&&restartCount<2,manualDisconnect});
    socket=null;
    if(manualDisconnect)return;
-   const code=update.lastDisconnect?.error?.output?.statusCode;
+   const code=closeCode;
+   // A 405 is a client-revision rejection. Refresh the live WA Web revision and retry once only if it changed.
+   if(code===405&&!versionRetryUsed){
+    versionRetryUsed=true;
+    const refreshedVersion=await resolveWhatsAppWebVersion(true);
+    if(refreshedVersion&&(!activeWaWebVersion||refreshedVersion.join('.')!==activeWaWebVersion.join('.'))){
+     activeWaWebVersion=refreshedVersion;status='connecting';qrDataUrl=null;qrUpdatedAt=null;lastError=null;
+     logQrDiagnostic('wa_version_retry_scheduled',{version:refreshedVersion.join('.'),delayMs:1000});
+     clearRestartTimer();
+     restartTimer=setTimeout(()=>{restartTimer=null;if(manualDisconnect)return;void connectSocket().catch(async(err:any)=>{await releaseLease();status='error';qrDataUrl=null;qrUpdatedAt=null;connectedNumber=null;logQrDiagnostic('wa_version_retry_failed',{error:safeDiagnosticError(err)});lastError='WhatsApp rejected the connection again. Check Render logs.';});},1000);
+     return;
+    }
+    logQrDiagnostic('wa_version_retry_not_possible',{refreshedVersion:refreshedVersion?.join('.')||null,activeVersion:activeWaWebVersion?.join('.')||null});
+   }
    // WhatsApp normally closes with restartRequired (515) immediately after QR scan; reconnect once with saved creds.
    if(code===DisconnectReason.restartRequired&&restartCount<2){
     restartCount+=1;
@@ -109,7 +162,9 @@ async function connectSocket(){
    connectedNumber=null;
    lastError=code===DisconnectReason.loggedOut
     ?'WhatsApp session logged out. Clear the saved session and pair again.'
-    :'WhatsApp connection closed. Click Start / Get QR to reconnect.';
+    :code===405
+     ?'WhatsApp rejected the Web client version (405). Refresh failed or the current revision is not accepted. Check Render logs.'
+     :'WhatsApp connection closed. Click Start / Get QR to reconnect.';
    await releaseLease();
   }
  });
@@ -120,6 +175,8 @@ export async function startWhatsAppQrGateway():Promise<void>{
  clearRestartTimer();
  manualDisconnect=false;
  restartCount=0;
+ versionRetryUsed=false;
+ activeWaWebVersion=null;
  starting=(async()=>{
   encryptionSecret();
   if(!(await acquireLease()))throw new Error('Another application instance currently owns the WhatsApp QR session. Try again shortly.');
@@ -145,7 +202,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
  }).finally(()=>{starting=null;});
  return starting;
 }
-export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');const digits=String(to||'').replace(/\D/g,'');if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');const result=await socket.sendMessage(digits+'@s.whatsapp.net',{text:String(message||'').slice(0,4000)});return {messageId:String(result?.key?.id||'')};}
+export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');const digits=String(to||'').replace(/\D/g,'');if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');try{const result=await socket.sendMessage(digits+'@s.whatsapp.net',{text:String(message||'').slice(0,4000)});return {messageId:String(result?.key?.id||'')};}catch(error:any){logQrDiagnostic('message_send_failed',{error:safeDiagnosticError(error)});throw error;}}
 export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<void>{
  manualDisconnect=true;
  restartCount=0;

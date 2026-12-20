@@ -36,7 +36,8 @@
     "test:whatsapp-qr": "tsx server/tests/whatsapp_qr_gateway_tests.ts",
     "test:communication-provider-isolation": "tsx server/tests/communication_provider_isolation_tests.ts",
     "test:broadcast-message-formatter": "tsx server/tests/broadcast_message_formatter_tests.ts",
-    "test:fee-logs": "tsx server/tests/fee_log_persistence_tests.ts"
+    "test:fee-logs": "tsx server/tests/fee_log_persistence_tests.ts",
+    "test:central-history-api": "tsx server/tests/central_history_api_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

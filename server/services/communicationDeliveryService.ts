@@ -3,7 +3,7 @@ import { CommunicationProviderRepository } from '../db/repositories/Communicatio
 import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
 import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
-import { getSmsOperationsPolicy, isSmsNumberOptedOut, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
+import { getSmsOperationsPolicy, getSmsCountryAllowlist, isSmsCountryAllowed, isSmsNumberOptedOut, normalizeSmsE164, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -247,6 +247,10 @@ export async function deliverChannelMessageWithDetails(
     }
 
     if (channel === 'sms') {
+      const countryAllowlist = await getSmsCountryAllowlist();
+      if (!isSmsCountryAllowed(normalizeSmsE164(rawPhone), countryAllowlist.allowedCallingCodes)) {
+        return { ok: false, provider: 'sms-country-allowlist', error: 'SMS blocked: recipient country is not enabled in the administrator country allowlist.' };
+      }
       if (await isSmsNumberOptedOut(rawPhone)) {
         return { ok: false, provider: 'sms-policy', error: 'SMS blocked: this phone number has opted out. Send START to the SMS number or contact support to re-enable.' };
       }

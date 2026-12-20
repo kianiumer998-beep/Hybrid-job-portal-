@@ -127,7 +127,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
         (!statusFilter || item.status.toLowerCase() === statusFilter) &&
         (fromTime === null || (Number.isFinite(itemTime) && itemTime >= fromTime)) &&
         (toTime === null || (Number.isFinite(itemTime) && itemTime <= toTime)) &&
-        (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.relatedId].join(' ').toLowerCase().includes(query));
+        (!query || [item.id, item.title, item.type, item.source, item.channel, item.provider, item.status, item.userId, item.recipient, item.relatedId, item.failureReason].join(' ').toLowerCase().includes(query));
     });
     const offset = (page - 1) * limit;
     const sourceHealth = results.map(result => ({ source: result.name, status: result.ok ? (result.capped ? 'limited' : 'ok') : 'error', error: result.error || null, recordsRead: result.rows.length }));

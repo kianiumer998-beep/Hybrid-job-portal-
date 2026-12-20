@@ -199,7 +199,7 @@ export const BroadcastRecipientRepository = {
       { $match: { campaignId: safeText(campaignId, 160) } },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]).toArray();
-    const counts: Record<string, number> = { WaitingForProvider: 0, Queued: 0, Sent: 0, Delivered: 0, Failed: 0, Skipped: 0 };
+    const counts: Record<string, number> = { WaitingForProvider: 0, Dispatching: 0, Queued: 0, Sent: 0, Delivered: 0, Failed: 0, Skipped: 0 };
     for (const row of rows) if (typeof row._id === 'string' && row._id in counts) counts[row._id] = Number(row.count) || 0;
     return { campaignId: safeText(campaignId, 160), counts, total: Object.values(counts).reduce((a, b) => a + b, 0), deliveryEnabled: true };
   },

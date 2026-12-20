@@ -3949,7 +3949,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     )}
                     <button
                       type="button"
-                      disabled={recipientPrepareBusy || !selectedCamp}
+                      disabled={recipientPrepareBusy || !selectedCamp || campaignChannels.length === 0}
                       onClick={() => {
                         setResendScope('all');
                         setResendSelectedChannels(campaignChannels);

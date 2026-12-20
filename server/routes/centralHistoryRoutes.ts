@@ -153,13 +153,14 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     // Reuse the authoritative FeeLogRepository so archived entries stay hidden and
     // transaction-backed fee rows are deduplicated exactly as in the original Fee Log screen.
     try {
-      const feeLogs = await FeeLogRepository.getAllFeeLogs();
+      // Read one extra record so the UI can truthfully report when the per-source cap is reached.
+      const feeLogs = await FeeLogRepository.getAllFeeLogs(candidateLimit + 1);
       const filteredFeeLogs = feeLogs.filter(item => {
         const timestamp = Date.parse(dateOf({ createdAt: item.dateTime }));
         return (fromTime === null || (Number.isFinite(timestamp) && timestamp >= fromTime)) &&
           (toTime === null || (Number.isFinite(timestamp) && timestamp <= toTime));
       });
-      results.push({ name: 'fee_logs', rows: filteredFeeLogs.slice(0, candidateLimit), ok: true, capped: filteredFeeLogs.length > candidateLimit });
+      results.push({ name: 'fee_logs', rows: filteredFeeLogs.slice(0, candidateLimit), ok: true, capped: feeLogs.length > candidateLimit });
     } catch (feeLogError: any) {
       console.warn('[CentralHistory] Fee Log source read failed:', feeLogError?.message || feeLogError);
       results.push({ name: 'fee_logs', rows: [], ok: false, error: 'Fee Log source temporarily unavailable' });

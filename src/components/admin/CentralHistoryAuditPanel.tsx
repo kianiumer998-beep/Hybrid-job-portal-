@@ -7,7 +7,7 @@ type HistoryRow = {
   status: string; userId?: string; recipient?: string; createdAt: string; updatedAt?: string;
   relatedId?: string; attempts?: number; failureReason?: string; amount?: number; currency?: string;
 };
-type SourceHealth = { name: string; available: boolean; loaded: number; total: number | null; truncated: boolean };
+type SourceHealth = { source: string; status: 'ok' | 'limited' | 'error'; error?: string | null; recordsRead: number };
 
 const statusTone = (status: string) => {
   const value = String(status || '').toLowerCase();
@@ -57,7 +57,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
       setCounts(result.counts || {});
       setHealth(Array.isArray(result.sourceHealth) ? result.sourceHealth : []);
       setPartial(Boolean(result.partial));
-      setTotalPages(Math.max(1, Number(result.pagination?.totalPages) || 1));
+      setTotalPages(Math.max(1, Math.ceil((Number(result.pagination?.totalCandidates ?? result.counts?.total) || 0) / 50)));
       setLastUpdated(new Date().toISOString());
     } catch (e: any) {
       setError(e?.message || 'Central history could not be loaded.');
@@ -106,8 +106,8 @@ export const CentralHistoryAuditPanel: React.FC = () => {
         <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={clearFilters} className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold">Clear filters</button><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg border border-emerald-600/50 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200 disabled:opacity-40">Export current page CSV</button></div>
       </div>
       <details className="rounded-xl border border-slate-800 bg-slate-900 p-3" open>
-        <summary className="cursor-pointer text-xs font-bold">Source Health ({health.filter(x => x.available).length}/{health.length} available)</summary>
-        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">{health.map(item => <div key={item.name} className="rounded-lg border border-slate-700 p-2 text-xs"><div className="flex justify-between gap-2"><strong>{item.name}</strong><span className={item.available ? 'text-emerald-300' : 'text-rose-300'}>{item.available ? 'Available' : 'Read failed'}</span></div><div className="mt-1 text-slate-400">Loaded: {item.loaded} · Database total: {item.total === null ? 'Unknown' : item.total}</div>{item.truncated && <div className="mt-1 text-amber-300">Read window reached; use narrower date/search filters.</div>}</div>)}</div>
+        <summary className="cursor-pointer text-xs font-bold">Source Health ({health.filter(x => x.status === 'ok').length}/{health.length} healthy)</summary>
+        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">{health.map(item => <div key={item.source} className="rounded-lg border border-slate-700 p-2 text-xs"><div className="flex justify-between gap-2"><strong>{item.source}</strong><span className={item.status === 'ok' ? 'text-emerald-300' : item.status === 'limited' ? 'text-amber-300' : 'text-rose-300'}>{item.status === 'ok' ? 'Available' : item.status === 'limited' ? 'Read limited' : 'Read failed'}</span></div><div className="mt-1 text-slate-400">Records loaded: {item.recordsRead}{item.error ? ' · ' + item.error : ''}</div>{item.status === 'limited' && <div className="mt-1 text-amber-300">Safe read cap reached; older records may not be included.</div>}</div>)}</div>
       </details>
       {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">

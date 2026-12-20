@@ -96,7 +96,8 @@ async function connectSocket(){
       qrDataUrl=null;
       qrUpdatedAt=null;
       connectedNumber=null;
-      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});\n      lastError='Could not complete WhatsApp pairing reconnect. Check Render logs.';
+      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});\n      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});
+      lastError='Could not complete WhatsApp pairing reconnect. Check Render logs.';
      });
     },1000);
     return;
@@ -133,6 +134,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
   socket=null;
   if(failedSocket){try{failedSocket.end(undefined);}catch{}}
   await releaseLease();
+  logQrDiagnostic('gateway_start_failed',{error:safeDiagnosticError(e)});
   status='error';
   qrDataUrl=null;
   qrUpdatedAt=null;

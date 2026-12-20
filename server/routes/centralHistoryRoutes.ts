@@ -29,7 +29,7 @@ function text(value: unknown, max = 180): string {
 function maskRecipient(value: unknown): string {
   const raw = text(value, 254);
   if (!raw) return '';
-  if (/^\\*{2,}/.test(raw)) return raw.slice(0, 40);
+  if (raw.startsWith('***')) return raw.slice(0, 40);
   if (raw.includes('@')) {
     const [name, domain] = raw.split('@');
     return (name.length <= 2 ? name[0] || '*' : name.slice(0, 2)) + '***@' + domain;

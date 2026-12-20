@@ -256,13 +256,16 @@ export const CentralHistoryAuditPanel: React.FC = () => {
       </div>
       {(actionNotice || actionError) && <div className={`rounded-lg border p-3 text-xs ${actionError ? 'border-rose-500/30 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}>{actionError || actionNotice}</div>}
       {partial && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100"><strong>Partial history warning:</strong> {sourceWarning || 'One or more sources failed or reached the current read window.'} Review Source Health below before relying on totals.</div>}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
         {[
           ['Total matching', counts.total ?? rows.length, Activity],
           ['Delivered', counts.delivered ?? 0, CheckCircle2],
           ['Sent', counts.sent ?? 0, Send],
           ['Approved', counts.approved ?? 0, CheckCircle2],
           ['Payment Review', counts.review ?? 0, Clock3],
+          ['Active Subs', counts.activeSubscriptions ?? 0, CheckCircle2],
+          ['Expiring Subs', counts.expiringSubscriptions ?? 0, Clock3],
+          ['Expired Subs', counts.expiredSubscriptions ?? 0, AlertTriangle],
           ['Pending', counts.pending ?? 0, Clock3],
           ['Failed', counts.failed ?? 0, AlertTriangle],
           ['Skipped', counts.skipped ?? 0, XCircle]
@@ -272,7 +275,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
           <label className="relative sm:col-span-2"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, user ID, campaign or transaction..." className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-white" /></label>
           <select value={source} onChange={e => { setSource(e.target.value); setPage(1); }} aria-label="Filter by source" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All sources</option>{['Admin Audit','Android SMS Queue','Broadcast Campaign','Broadcast Recipient','In-App Notification','Payment Transaction','Scheduler','Scheduler Delivery','Subscription','Subscription Delivery','Transactional Delivery','Transactional Job'].map(item => <option key={item}>{item}</option>)}</select>
-          <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="Filter by status" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All statuses</option>{['Created','Delivered','Dispatching','Failed','Partially Sent','Pending','Processing','Queued','Sent','Success','Verifying','VerificationUncertain','Skipped','WaitingForProvider','Waiting_Event','Cancelled','Completed'].map(item => <option key={item}>{item}</option>)}</select>
+          <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} aria-label="Filter by status" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs"><option value="ALL">All statuses</option>{['Active','Created','Delivered','Dispatching','Expired','Expiring Soon','Failed','Partially Sent','Pending','Processing','Queued','Sent','Success','Verifying','VerificationUncertain','Skipped','WaitingForProvider','Waiting_Event','Cancelled','Completed'].map(item => <option key={item}>{item}</option>)}</select>
           <div className="flex gap-2"><input type="date" value={fromDate} onChange={e => { setFromDate(e.target.value); setPage(1); }} aria-label="From date" className="min-w-0 w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" /><input type="date" value={toDate} onChange={e => { setToDate(e.target.value); setPage(1); }} aria-label="To date" className="min-w-0 w-1/2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs" /></div>
         </div>
         <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={clearFilters} className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold">Clear filters</button><button type="button" onClick={exportCsv} disabled={!rows.length} className="rounded-lg border border-emerald-600/50 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200 disabled:opacity-40">Export current page CSV</button></div>

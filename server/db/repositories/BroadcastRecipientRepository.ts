@@ -129,7 +129,7 @@ export const BroadcastRecipientRepository = {
       collection.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((safePage - 1) * safeSize).limit(safeSize).toArray(),
       collection.countDocuments(filter)
     ]);
-    return { items: items.map(({ _id, customContactEncrypted, dispatchAttemptId, dispatchLeaseUntil, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
+    return { items: items.map(({ _id, customContactEncrypted, dispatchAttemptId, dispatchLeaseUntil, lastBulkResendOperationId, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
   async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>, includePreviouslySent = false, operationId?: string): Promise<BroadcastRecipientRecord[]> {

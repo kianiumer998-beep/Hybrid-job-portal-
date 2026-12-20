@@ -90,7 +90,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'templates' | 'providers' | 'phone-otp' | 'sms-history' | 'communication-consent' | 'transactional' | 'bulk' | 'recipients' | 'subscribers' | 'schedule'>(resolvedInitialTab);
   const [recipientCampaignId, setRecipientCampaignId] = useState<string>('');
   const [subscriberSegmentTab, setSubscriberSegmentTab] = useState<'subscription' | 'renewal'>('subscription');
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Queued'>('ALL');
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState<'ALL' | 'Sent' | 'Delivered' | 'Failed' | 'WaitingForProvider' | 'Dispatching' | 'Queued'>('ALL');
   const [recipientHistory, setRecipientHistory] = useState<any[]>([]);
   const [manualWhatsAppSessionRows, setManualWhatsAppSessionRows] = useState<any[]>([]);
   const [manualWhatsAppSessionLoading, setManualWhatsAppSessionLoading] = useState(false);
@@ -4090,7 +4090,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                 <div className="space-y-3">
                   {recipientSummary?.counts && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
-                      {(['Sent', 'Delivered', 'WaitingForProvider', 'Queued', 'Failed'] as const).map((status, idx) => (
+                      {(['Sent', 'Delivered', 'Dispatching', 'WaitingForProvider', 'Queued', 'Failed'] as const).map((status, idx) => (
                         <React.Fragment key={status}>
                           {idx > 0 && <span aria-hidden="true">·</span>}
                           <span>
@@ -4136,7 +4136,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[11px]">
-                      {(['ALL', 'Sent', 'Failed', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
+                      {(['ALL', 'Sent', 'Failed', 'Dispatching', 'WaitingForProvider', 'Delivered', 'Queued'] as const).map((st) => (
                         <button
                           key={st}
                           type="button"
@@ -4150,7 +4150,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                               : 'text-slate-400 hover:text-white'
                           }`}
                         >
-                          {st === 'WaitingForProvider' ? 'Pending' : st}
+                          {st === 'WaitingForProvider' ? 'Pending' : st === 'Dispatching' ? 'In Progress' : st}
                         </button>
                       ))}
                     </div>

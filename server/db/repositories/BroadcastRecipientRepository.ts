@@ -131,12 +131,12 @@ export const BroadcastRecipientRepository = {
     return { items: items.map(({ _id, customContactEncrypted, ...item }: any) => item), total, page: safePage, pageSize: safeSize };
   },
 
-  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>): Promise<BroadcastRecipientRecord[]> {
+  async listForDispatch(campaignId: string, retryFailedOnly = false, limit = 500, channels?: Array<'Email' | 'WhatsApp' | 'SMS'>, includePreviouslySent = false): Promise<BroadcastRecipientRecord[]> {
     const collection = await this.collection();
     const safeLimit = Math.min(1000, Math.max(1, Math.floor(Number(limit) || 500)));
     const statuses: BroadcastRecipientStatus[] = retryFailedOnly
       ? ['Failed']
-      : ['WaitingForProvider', 'Failed'];
+      : ['WaitingForProvider', 'Failed', ...(includePreviouslySent ? ['Sent', 'Delivered'] as BroadcastRecipientStatus[] : [])];
     const nowIso = new Date().toISOString();
     const items = await collection
       .find({
@@ -323,7 +323,8 @@ export const BroadcastRecipientRepository = {
           dispatchAttemptId: attemptId,
           dispatchLeaseUntil: new Date(now.getTime() + Math.max(30000, Math.min(10 * 60 * 1000, Number(options.leaseMs) || 120000))).toISOString(),
           updatedAt: nowIso
-        }
+        },
+        $unset: { failureReason: '', providerMessageId: '' }
       }
     );
     if (!result.modifiedCount) return null;

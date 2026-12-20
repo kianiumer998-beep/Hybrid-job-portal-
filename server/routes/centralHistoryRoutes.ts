@@ -160,7 +160,7 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
         return (fromTime === null || (Number.isFinite(timestamp) && timestamp >= fromTime)) &&
           (toTime === null || (Number.isFinite(timestamp) && timestamp <= toTime));
       });
-      results.push({ name: 'fee_logs', rows: filteredFeeLogs.slice(0, candidateLimit), ok: true, capped: feeLogs.length > candidateLimit });
+      results.push({ name: 'fee_logs', rows: filteredFeeLogs.slice(0, candidateLimit), ok: true, capped: Boolean((feeLogs as any).capped) || feeLogs.length > candidateLimit });
     } catch (feeLogError: any) {
       console.warn('[CentralHistory] Fee Log source read failed:', feeLogError?.message || feeLogError);
       results.push({ name: 'fee_logs', rows: [], ok: false, error: 'Fee Log source temporarily unavailable' });

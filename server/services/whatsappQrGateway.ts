@@ -31,7 +31,7 @@ let versionRetryUsed=false;
 
 // WhatsApp returns 405 when the client revision advertised during the handshake is too old.
 export function parseWhatsAppWebVersion(source:string):[number,number,number]|null{
- const match=String(source||'').match(/["']?client_revision["']?\s*:\s*["']?(\d{6,})["']?/i);
+ const match=String(source||'').match(/\\?["']?client_revision\\?["']?\s*:\s*\\?["']?(\d{6,})["']?/i);
  if(!match)return null;
  const revision=Number(match[1]);
  return Number.isSafeInteger(revision)&&revision>0?[2,3000,revision]:null;

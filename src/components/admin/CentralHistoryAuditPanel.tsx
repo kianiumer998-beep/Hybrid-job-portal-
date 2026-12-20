@@ -256,11 +256,13 @@ export const CentralHistoryAuditPanel: React.FC = () => {
       </div>
       {(actionNotice || actionError) && <div className={`rounded-lg border p-3 text-xs ${actionError ? 'border-rose-500/30 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}>{actionError || actionNotice}</div>}
       {partial && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100"><strong>Partial history warning:</strong> {sourceWarning || 'One or more sources failed or reached the current read window.'} Review Source Health below before relying on totals.</div>}
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {[
           ['Total matching', counts.total ?? rows.length, Activity],
           ['Delivered', counts.delivered ?? 0, CheckCircle2],
           ['Sent', counts.sent ?? 0, Send],
+          ['Approved', counts.approved ?? 0, CheckCircle2],
+          ['Payment Review', counts.review ?? 0, Clock3],
           ['Pending', counts.pending ?? 0, Clock3],
           ['Failed', counts.failed ?? 0, AlertTriangle],
           ['Skipped', counts.skipped ?? 0, XCircle]

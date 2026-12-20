@@ -431,7 +431,7 @@ export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message: 
     loadRowIntoForm(target, initialScheduleRequest.mode === 'duplicate');
     setHandledScheduleRequestToken(initialScheduleRequest.token);
     onNotice?.(initialScheduleRequest.mode === 'duplicate' ? 'Schedule copy loaded in the Scheduler Builder. Review the timing and audience, then save.' : 'Schedule loaded in the Scheduler Builder. Review all fields before updating.');
-  }, [initialScheduleRequest, rows, handledScheduleRequestToken]);
+  }, [initialScheduleRequest, rows, handledScheduleRequestToken, onNotice]);
 
   const action = async (
     id: string,

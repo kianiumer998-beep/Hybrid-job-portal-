@@ -27,6 +27,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
   const [counts, setCounts] = useState<any>({});
   const [health, setHealth] = useState<SourceHealth[]>([]);
   const [partial, setPartial] = useState(false);
+  const [sourceWarning, setSourceWarning] = useState('');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [source, setSource] = useState('ALL');
@@ -57,6 +58,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
       setCounts(result.counts || {});
       setHealth(Array.isArray(result.sourceHealth) ? result.sourceHealth : []);
       setPartial(Boolean(result.partial));
+      setSourceWarning(String(result.warning || ''));
       setTotalPages(Math.max(1, Math.ceil((Number(result.pagination?.totalCandidates ?? result.counts?.total) || 0) / 50)));
       setLastUpdated(new Date().toISOString());
     } catch (e: any) {
@@ -85,7 +87,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
           <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>
       </div>
-      {partial && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100"><strong>Partial history warning:</strong> One or more sources failed or reached the current read window. Review Source Health below; increase the date filter or narrow the search before relying on totals.</div>}
+      {partial && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100"><strong>Partial history warning:</strong> {sourceWarning || 'One or more sources failed or reached the current read window.'} Review Source Health below before relying on totals.</div>}
       <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
         {[
           ['Total matching', counts.total ?? rows.length, Activity],

@@ -103,7 +103,7 @@ export const CentralHistoryAuditPanel: React.FC = () => {
   const clearFilters = () => { setQuery(''); setAppliedQuery(''); setSource('ALL'); setStatus('ALL'); setFromDate(''); setToDate(''); setPage(1); };
   const exportCsv = () => {
     const columns: (keyof HistoryRow)[] = ['id', 'source', 'type', 'title', 'channel', 'provider', 'status', 'userId', 'recipient', 'createdAt', 'updatedAt', 'relatedId', 'attempts', 'failureReason', 'amount', 'currency'];
-    const csv = [columns.join(','), ...rows.map(item => columns.map(key => safeCsvCell(item[key])).join(','))].join('\\r\\n');
+    const csv = [columns.join(','), ...rows.map(item => columns.map(key => safeCsvCell(item[key] && typeof item[key] === 'object' ? JSON.stringify(item[key]) : item[key])).join(','))].join('\\r\\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

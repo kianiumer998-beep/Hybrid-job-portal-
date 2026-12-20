@@ -132,12 +132,12 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
       if (fromTime !== null) {
         dateCondition.$gte = new Date(fromTime);
         stringCondition.$gte = new Date(fromTime).toISOString();
-        legacyStringCondition.$gte = new Date(fromTime).toISOString().replace('T', ' ').replace('Z', '');
+        legacyStringCondition.$gte = new Date(fromTime).toISOString().replace('T', ' ').slice(0, 16);
       }
       if (toTime !== null) {
         dateCondition.$lte = new Date(toTime);
         stringCondition.$lte = new Date(toTime).toISOString();
-        legacyStringCondition.$lte = new Date(toTime).toISOString().replace('T', ' ').replace('Z', '');
+        legacyStringCondition.$lte = new Date(toTime).toISOString().replace('T', ' ').slice(0, 16);
       }
       return { $or: [{ [field]: dateCondition }, { [field]: stringCondition }, { [field]: legacyStringCondition }] };
     };

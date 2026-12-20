@@ -102,6 +102,11 @@ async function acquireLease(){
 async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){logQrDiagnostic('lease_release_failed',{error:safeDiagnosticError(error)});lastError='Could not release WhatsApp session lease.';}}
 async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
+export async function isWhatsAppQrGatewayAutoStartAllowed():Promise<boolean>{
+ const db=await getMongoDb();
+ const preference=await db.collection(CONTROL_COLLECTION).findOne({_id:'admin-preference'});
+ return preference?.enabled!==false;
+}
 async function connectSocket(){
  logQrDiagnostic('socket_connect_start',{restartCount,versionRetryUsed});
  const version=await resolveWhatsAppWebVersion();
@@ -201,6 +206,8 @@ export async function startWhatsAppQrGateway():Promise<void>{
  if(starting)return starting;
  clearRestartTimer();
  manualDisconnect=false;
+ const db=await getMongoDb();
+ await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'},{$set:{enabled:true,updatedAt:new Date().toISOString()}},{upsert:true});
  restartCount=0;
  versionRetryUsed=false;
  activeWaWebVersion=null;
@@ -265,6 +272,8 @@ export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messa
 }
 export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<void>{
  manualDisconnect=true;
+ const db=await getMongoDb();
+ await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'},{$set:{enabled:false,updatedAt:new Date().toISOString()}},{upsert:true});
  restartCount=0;
  clearRestartTimer();
  const current=socket;

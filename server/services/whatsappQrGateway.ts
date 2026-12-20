@@ -229,26 +229,34 @@ export async function startWhatsAppQrGateway():Promise<void>{
  }).finally(()=>{starting=null;});
  return starting;
 }
+// Baileys v6.7.24 USync can return both a phone-number JID and its LID mapping.
+// Prefer the LID when WhatsApp supplies a valid @lid address: using the PN JID
+// can make assertSessions request encryption sessions for the wrong address space.
+export function resolveWhatsAppRecipientJid(recipient:any):{jid:string;addressingMode:'lid'|'pn'}|null{
+ if(!recipient||recipient.exists!==true||typeof recipient.jid!=='string'||!recipient.jid.includes('@'))return null;
+ const lid=typeof recipient.lid==='string'?recipient.lid.trim():'';
+ if(lid.endsWith('@lid')&&/^[^@]+@lid$/.test(lid))return {jid:lid,addressingMode:'lid'};
+ return {jid:recipient.jid.trim(),addressingMode:'pn'};
+}
 export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messageId:string}>{
  if(status!=='connected'||!socket)throw new Error('WhatsApp QR gateway is not connected.');
  // Normalize both 923... and +923... to the same E.164 digits before asking WhatsApp.
- const digits=String(to||'').trim().replace(/\D/g,'');
+ const digits=String(to||'').trim().replace(/\\D/g,'');
  if(digits.length<8||digits.length>15)throw new Error('Recipient phone number is invalid.');
  const countryCode=digits.startsWith('92')?'92':digits.startsWith('1')?'1':'other';
- logQrDiagnostic('message_send_start',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,messageLength:String(message||'').length,jidDomain:'s.whatsapp.net'});
+ logQrDiagnostic('message_send_start',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,messageLength:String(message||'').length});
  try{
-  // Resolve the phone number through WhatsApp first. Use the JID returned by WhatsApp
-  // rather than assuming every registered account is addressable by digits@s.whatsapp.net.
+  // USync resolves the registered account and, where available, its LID mapping.
   const lookup=await socket.onWhatsApp(digits);
   const recipient=Array.isArray(lookup)?lookup.find((item:any)=>item?.exists===true&&typeof item?.jid==='string'):null;
-  if(!recipient?.jid){
+  const resolved=resolveWhatsAppRecipientJid(recipient);
+  if(!resolved){
    logQrDiagnostic('recipient_lookup_not_registered',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,lookupReturned:Array.isArray(lookup),lookupCount:Array.isArray(lookup)?lookup.length:0});
    throw new Error('This phone number was not confirmed as a registered WhatsApp recipient. Check the country code and number.');
   }
-  const jid=String(recipient.jid);
-  logQrDiagnostic('recipient_lookup_confirmed',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,jidDomain:jid.split('@')[1]||'unknown'});
-  const result=await socket.sendMessage(jid,{text:String(message||'').slice(0,4000)});
-  logQrDiagnostic('message_send_accepted',{hasMessageId:Boolean(result?.key?.id)});
+  logQrDiagnostic('recipient_lookup_confirmed',{recipientDigitsLength:digits.length,recipientCountryCode:countryCode,addressingMode:resolved.addressingMode,jidDomain:resolved.jid.split('@')[1]||'unknown',lidAvailable:resolved.addressingMode==='lid'});
+  const result=await socket.sendMessage(resolved.jid,{text:String(message||'').slice(0,4000)});
+  logQrDiagnostic('message_send_accepted',{hasMessageId:Boolean(result?.key?.id),addressingMode:resolved.addressingMode});
   return {messageId:String(result?.key?.id||'')};
  }catch(error:any){
   logQrDiagnostic('message_send_failed',{error:safeDiagnosticError(error),recipientDigitsLength:digits.length,recipientCountryCode:countryCode});

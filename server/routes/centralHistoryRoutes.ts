@@ -43,7 +43,7 @@ function normalizeStatus(value: unknown): string {
     delivered: 'Delivered', delivery_success: 'Delivered', success: 'Sent', sent: 'Sent',
     accepted: 'Sent', provider_accepted: 'Sent', queued: 'Queued', pending: 'Pending',
     processing: 'Processing', dispatching: 'Dispatching', waitingforprovider: 'WaitingForProvider',
-    waiting_for_provider: 'WaitingForProvider', failed: 'Failed', delivery_failed: 'Failed',
+    waiting_for_provider: 'WaitingForProvider', waiting_event: 'Waiting_Event', failed: 'Failed', delivery_failed: 'Failed',
     submission_failed: 'Failed', error: 'Failed', skipped: 'Skipped', cancelled: 'Cancelled',
     canceled: 'Cancelled', created: 'Created', partially_sent: 'Partially Sent'
   };
@@ -117,6 +117,12 @@ centralHistoryRouter.get('/', requireAdminPermission('settings.manage'), async (
     const toRaw = safeText(req.query.to, 40);
     const fromTime = fromRaw && Number.isFinite(Date.parse(fromRaw)) ? Date.parse(fromRaw) : null;
     const toTime = toRaw && Number.isFinite(Date.parse(toRaw)) ? Date.parse(toRaw) + (toRaw.length === 10 ? 86399999 : 0) : null;
+    if ((fromRaw && fromTime === null) || (toRaw && toTime === null)) {
+      return res.status(400).json({ success: false, message: 'Invalid date filter. Use YYYY-MM-DD or a valid ISO date.' });
+    }
+    if (fromTime !== null && toTime !== null && fromTime > toTime) {
+      return res.status(400).json({ success: false, message: 'The From date must be earlier than or equal to the To date.' });
+    }
     const buildDateFilter = (field: string) => {
       if (fromTime === null && toTime === null) return {};
       const dateCondition: Record<string, Date> = {};

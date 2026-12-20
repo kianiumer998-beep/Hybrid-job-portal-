@@ -7,6 +7,22 @@ import { encryptSensitiveSmsPayload, decryptSensitiveSmsPayload } from './phoneO
 const AUTH_COLLECTION='whatsapp_qr_auth', CONTROL_COLLECTION='whatsapp_qr_gateway_control', LEASE_KEY='primary', INSTANCE_ID=crypto.randomUUID(), LEASE_MS=45_000;
 type GatewayStatus='disconnected'|'connecting'|'qr_pending'|'connected'|'error';
 let socket:any=null, status:GatewayStatus='disconnected', qrDataUrl:string|null=null, connectedNumber:string|null=null, lastError:string|null=null, qrUpdatedAt:string|null=null, lastConnectedAt:string|null=null, leaseTimer:ReturnType<typeof setInterval>|null=null, starting:Promise<void>|null=null, restartTimer:ReturnType<typeof setTimeout>|null=null, manualDisconnect=false, restartCount=0;
+
+// Detailed diagnostics go to Render logs only. Never log QR payloads, auth credentials, message bodies, or full phone numbers.
+function safeDiagnosticError(error:any){
+ const rawMessage=String(error?.message||error||'Unknown error');
+ const message=rawMessage
+  .replace(/(https?:\\/\\/\\S+)/gi,'[url-redacted]')
+  .replace(/\\b\\d{8,15}\\b/g,'[number-redacted]')
+  .replace(/(token|secret|password|authorization|cookie)(\\s*[:=]\\s*)[^\\s,;]+/gi,'$1$2[redacted]')
+  .slice(0,1000);
+ const rawStack=typeof error?.stack==='string'?error.stack:'';
+ const stack=rawStack.split('\\n').slice(0,8).map((line:string)=>line.replace(/\\b\\d{8,15}\\b/g,'[number-redacted]').slice(0,300));
+ return {name:String(error?.name||'Error').slice(0,100),message, ...(stack.length?{stack}:{})};
+}
+function logQrDiagnostic(event:string,details:Record<string,unknown>={}){
+ console.error('[WhatsApp QR Gateway]',JSON.stringify({event,at:new Date().toISOString(),instanceId:INSTANCE_ID,...details}));
+}
 function clearRestartTimer(){if(restartTimer){clearTimeout(restartTimer);restartTimer=null;}}
 function encryptionSecret(){const secret=String(process.env.JWT_SECRET||process.env.AUTH_SECRET||process.env.ENCRYPTION_KEY||'');if(secret.length<32)throw new Error('Set JWT_SECRET, AUTH_SECRET, or ENCRYPTION_KEY (minimum 32 characters) to encrypt WhatsApp session credentials.');return secret;}
 function encode(value:unknown){return encryptSensitiveSmsPayload(JSON.stringify(value,BufferJSON.replacer),encryptionSecret());}
@@ -20,14 +36,14 @@ async function authState(){
  return {state:{creds,keys:makeCacheableSignalKeyStore(keys as any,pino({level:'silent'}))},saveCreds:async()=>collection.updateOne({kind:'creds'},{$set:{kind:'creds',payload:encode(creds),updatedAt:new Date()}},{upsert:true})};
 }
 async function acquireLease(){const db=await getMongoDb(),control=db.collection(CONTROL_COLLECTION);await control.createIndex({key:1},{unique:true});const now=new Date();try{const result=await control.findOneAndUpdate({key:LEASE_KEY,$or:[{owner:INSTANCE_ID},{expiresAt:{$lt:now}},{expiresAt:{$exists:false}}]},{$set:{key:LEASE_KEY,owner:INSTANCE_ID,expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:now}},{upsert:true,returnDocument:'after'});return (result as any)?.owner===INSTANCE_ID||(result as any)?.value?.owner===INSTANCE_ID;}catch{return false;}}
-async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){lastError=String(error?.message||'Could not release WhatsApp session lease.').slice(0,240);}}
-async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
+async function releaseLease(){if(leaseTimer)clearInterval(leaseTimer);leaseTimer=null;try{const db=await getMongoDb();await db.collection(CONTROL_COLLECTION).deleteOne({key:LEASE_KEY,owner:INSTANCE_ID});}catch(error:any){logQrDiagnostic('lease_release_failed',{error:safeDiagnosticError(error)});lastError='Could not release WhatsApp session lease.';}}
+async function renewLease(){const db=await getMongoDb(),result=await db.collection(CONTROL_COLLECTION).updateOne({key:LEASE_KEY,owner:INSTANCE_ID},{$set:{expiresAt:new Date(Date.now()+LEASE_MS),updatedAt:new Date()}});if(!result.matchedCount){logQrDiagnostic('lease_ownership_lost');if(socket){try{socket.end(undefined);}catch{}socket=null;}status='error';lastError='WhatsApp session ownership was lost. Reconnect from the admin panel.';await releaseLease();}}
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
 async function connectSocket(){
  const auth=await authState();
  const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Hybrid Job Portal','Chrome','1.0.0'],markOnlineOnConnect:false});
  socket=wa;
- wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{lastError=e?.message||'Could not persist WhatsApp session.';});});
+ wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{logQrDiagnostic('credentials_persist_failed',{error:safeDiagnosticError(e)});lastError='Could not persist WhatsApp session credentials.';});});
  wa.ev.on('connection.update',async(update:any)=>{
   if(socket!==wa)return;
   if(update.qr){
@@ -61,7 +77,7 @@ async function connectSocket(){
     qrUpdatedAt=null;
     lastError=null;
     clearRestartTimer();
-    restartTimer=setTimeout(()=>{
+    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});\n    restartTimer=setTimeout(()=>{
      restartTimer=null;
      if(manualDisconnect)return;
      void connectSocket().catch(async(err:any)=>{
@@ -70,7 +86,7 @@ async function connectSocket(){
       qrDataUrl=null;
       qrUpdatedAt=null;
       connectedNumber=null;
-      lastError=String(err?.message||'Could not complete WhatsApp pairing reconnect.').slice(0,240);
+      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});\n      lastError='Could not complete WhatsApp pairing reconnect. Check Render logs.';
      });
     },1000);
     return;
@@ -96,7 +112,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
   encryptionSecret();
   if(!(await acquireLease()))throw new Error('Another application instance currently owns the WhatsApp QR session. Try again shortly.');
   if(leaseTimer)clearInterval(leaseTimer);
-  leaseTimer=setInterval(()=>{void renewLease().catch(()=>{});},15_000);
+  leaseTimer=setInterval(()=>{void renewLease().catch((error:any)=>{logQrDiagnostic('lease_renew_failed',{error:safeDiagnosticError(error)});});},15_000);
   status='connecting';
   qrDataUrl=null;
   qrUpdatedAt=null;
@@ -111,7 +127,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
   qrDataUrl=null;
   qrUpdatedAt=null;
   connectedNumber=null;
-  lastError=String(e?.message||'Could not start WhatsApp QR gateway.').slice(0,240);
+  lastError='Could not start WhatsApp QR gateway. Check Render logs for the diagnostic reason.';
   throw e;
  }).finally(()=>{starting=null;});
  return starting;
@@ -127,7 +143,7 @@ export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<vo
  qrDataUrl=null;
  qrUpdatedAt=null;
  connectedNumber=null;
- if(current){try{if(clearSession)await current.logout();else current.end(undefined);}catch{}}
+ if(current){try{if(clearSession)await current.logout();else current.end(undefined);}catch(error:any){logQrDiagnostic('disconnect_failed',{clearSession,error:safeDiagnosticError(error)});}}
  await releaseLease();
  if(clearSession){const db=await getMongoDb();await db.collection(AUTH_COLLECTION).deleteMany({});lastConnectedAt=null;}
  lastError=null;

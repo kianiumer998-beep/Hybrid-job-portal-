@@ -5,7 +5,8 @@ import { disconnectWhatsAppQrGateway, getWhatsAppQrGatewayStatus, isWhatsAppQrGa
 export const whatsappQrGatewayRouter=Router();
 
 // The gateway is a server-side session, not a browser-tab session. Reopening the
-// admin page should observe or restore the saved MongoDB auth session automatically.
+// admin page restores a saved session automatically only when it has not been logged out.
+// A logged-out session requires an explicit Clear Saved Session action before pairing again.
 whatsappQrGatewayRouter.get('/status',requireAdminPermission('settings.manage'),async(_req,res)=>{
  res.setHeader('Cache-Control','no-store');
  let startupError:string|undefined;

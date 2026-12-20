@@ -13,11 +13,11 @@ function safeDiagnosticError(error:any){
  const rawMessage=String(error?.message||error||'Unknown error');
  const message=rawMessage
   .replace(/(https?:\/\/\S+)/gi,'[url-redacted]')
-  .replace(/\b\\d{8,15}\b/g,'[number-redacted]')
+  .replace(/\b\d{8,15}\b/g,'[number-redacted]')
   .replace(/(token|secret|password|authorization|cookie)(\s*[:=]\s*)[^\s,;]+/gi,'$1$2[redacted]')
   .slice(0,1000);
  const rawStack=typeof error?.stack==='string'?error.stack:'';
- const stack=rawStack.split('\n').slice(0,8).map((line:string)=>line.replace(/\b\\d{8,15}\b/g,'[number-redacted]').slice(0,300));
+ const stack=rawStack.split('\n').slice(0,8).map((line:string)=>line.replace(/\b\d{8,15}\b/g,'[number-redacted]').slice(0,300));
  return {name:String(error?.name||'Error').slice(0,100),message, ...(stack.length?{stack}:{})};
 }
 function logQrDiagnostic(event:string,details:Record<string,unknown>={}){
@@ -48,6 +48,7 @@ async function connectSocket(){
  wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{logQrDiagnostic('credentials_persist_failed',{error:safeDiagnosticError(e)});lastError='Could not persist WhatsApp session credentials.';});});
  wa.ev.on('connection.update',async(update:any)=>{
   if(socket!==wa)return;
+  logQrDiagnostic('connection_update',{connection:update.connection||'pending',hasQr:Boolean(update.qr),hasLastDisconnect:Boolean(update.lastDisconnect)});
   if(update.qr){
    logQrDiagnostic('qr_received',{connection:update.connection||null,isNewLogin:Boolean(update.isNewLogin)});
    try{
@@ -86,7 +87,7 @@ async function connectSocket(){
     qrUpdatedAt=null;
     lastError=null;
     clearRestartTimer();
-    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});\n    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});
+    logQrDiagnostic('pairing_restart_scheduled',{restartCount,delayMs:1000});
     restartTimer=setTimeout(()=>{
      restartTimer=null;
      if(manualDisconnect)return;
@@ -96,7 +97,7 @@ async function connectSocket(){
       qrDataUrl=null;
       qrUpdatedAt=null;
       connectedNumber=null;
-      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});\n      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});
+      logQrDiagnostic('pairing_restart_failed',{error:safeDiagnosticError(err)});
       lastError='Could not complete WhatsApp pairing reconnect. Check Render logs.';
      });
     },1000);

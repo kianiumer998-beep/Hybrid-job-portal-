@@ -104,7 +104,7 @@ async function renewLease(){const db=await getMongoDb(),result=await db.collecti
 export function getWhatsAppQrGatewayStatus(){return {status,qrDataUrl,connectedNumber,lastError,qrUpdatedAt,lastConnectedAt,provider:'qr-gateway' as const};}
 export async function isWhatsAppQrGatewayAutoStartAllowed():Promise<boolean>{
  const db=await getMongoDb();
- const preference=await db.collection(CONTROL_COLLECTION).findOne({_id:'admin-preference'});
+ const preference=await db.collection(CONTROL_COLLECTION).findOne({_id:'admin-preference'} as any);
  return preference?.enabled!==false;
 }
 async function connectSocket(){
@@ -207,7 +207,7 @@ export async function startWhatsAppQrGateway():Promise<void>{
  clearRestartTimer();
  manualDisconnect=false;
  const db=await getMongoDb();
- await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'},{$set:{enabled:true,updatedAt:new Date().toISOString()}},{upsert:true});
+ await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:true,updatedAt:new Date().toISOString()}},{upsert:true});
  restartCount=0;
  versionRetryUsed=false;
  activeWaWebVersion=null;
@@ -273,7 +273,7 @@ export async function sendWhatsAppViaQr(to:string,message:string):Promise<{messa
 export async function disconnectWhatsAppQrGateway(clearSession=false):Promise<void>{
  manualDisconnect=true;
  const db=await getMongoDb();
- await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'},{$set:{enabled:false,updatedAt:new Date().toISOString()}},{upsert:true});
+ await db.collection(CONTROL_COLLECTION).updateOne({_id:'admin-preference'} as any,{$set:{enabled:false,updatedAt:new Date().toISOString()}},{upsert:true});
  restartCount=0;
  clearRestartTimer();
  const current=socket;

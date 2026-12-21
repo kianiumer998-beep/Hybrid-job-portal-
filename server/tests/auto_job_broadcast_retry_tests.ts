@@ -1,6 +1,7 @@
 import {
   buildAutoBroadcastFingerprint,
-  shouldCommitAutoBroadcastRun
+  shouldCommitAutoBroadcastRun,
+  getAutoBroadcastRecipientPhone
 } from '../services/autoJobBroadcastService';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -37,3 +38,7 @@ assert(!shouldCommitAutoBroadcastRun({ eligible: 2, queuedOrSent: 1, failed: 1 }
 assert(!shouldCommitAutoBroadcastRun({ eligible: 2, queuedOrSent: 0, failed: 0 }), 'No accepted deliveries must remain retryable.');
 
 console.log('[PASS] Auto job broadcast retry policy tests passed.');
+
+assert(getAutoBroadcastRecipientPhone({ whatsappNumber: '+923001112233', phone: '03001112233' }, 'whatsapp') === '+923001112233', 'WhatsApp must prefer the dedicated WhatsApp number.');
+assert(getAutoBroadcastRecipientPhone({ phoneNumber: '03001112233' }, 'whatsapp') === '03001112233', 'WhatsApp must fall back to the account phone number.');
+assert(getAutoBroadcastRecipientPhone({ phone: '03001112233' }, 'sms') === '03001112233', 'SMS must continue using the account phone number.');

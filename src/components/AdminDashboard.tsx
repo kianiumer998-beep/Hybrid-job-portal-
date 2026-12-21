@@ -2105,6 +2105,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [jobsScaleFilter, setJobsScaleFilter] = useState('all');
   const [jobsProvinceFilter, setJobsProvinceFilter] = useState('all');
   const [jobsStatusFilter, setJobsStatusFilter] = useState<JobLifecycleFilter | string>('all');
+  const [jobsSourceFilter, setJobsSourceFilter] = useState<'all' | 'user' | 'admin' | 'scraper' | 'pdf'>('all');
   const [suspendedAdminJobs, setSuspendedAdminJobs] = useState<Job[]>([]);
   const [isLoadingSuspendedJobs, setIsLoadingSuspendedJobs] = useState(false);
   const [jobsPortalFilter, setJobsPortalFilter] = useState('');
@@ -7566,6 +7567,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           if (jobsScaleFilter !== 'all' && job.govtScale !== jobsScaleFilter) return false;
           if (jobsProvinceFilter !== 'all' && job.province !== jobsProvinceFilter) return false;
           if (!matchesJobLifecycleFilter(job, jobsStatusFilter)) return false;
+          const persistedLiveSource = String(job.sourceType || '').toLowerCase();
+          const liveIsPdfSource = Boolean(job.isPdfScraped || job.pdfCaseNumber || job.pdfSourceUrl || job.extractionSourceType === 'pdf_gazette');
+          const liveIsScraperSource = persistedLiveSource === 'scraped' || (!persistedLiveSource && (job.isScraped || liveIsPdfSource || job.sourceUrl || job.scraperSourceId || job.scrapedSourceDomain || String(job.id || '').includes('scraped')));
+          const liveIsAdminSource = persistedLiveSource ? persistedLiveSource === 'admin_created' : job.isAdminCreated === true;
+          const liveIsUserSource = persistedLiveSource ? persistedLiveSource === 'user_posted' : !liveIsScraperSource && !liveIsAdminSource;
+          if (jobsSourceFilter === 'pdf' && !liveIsPdfSource) return false;
+          if (jobsSourceFilter === 'scraper' && (!liveIsScraperSource || liveIsPdfSource)) return false;
+          if (jobsSourceFilter === 'admin' && !liveIsAdminSource) return false;
+          if (jobsSourceFilter === 'user' && !liveIsUserSource) return false;
           const livePortal = String((job as any).sourcePortal || job.scraperSourceName || job.scrapedSourceDomain || '').toLowerCase();
           if (jobsPortalFilter.trim() && !livePortal.includes(jobsPortalFilter.trim().toLowerCase())) return false;
           if (jobsBatchFilter.trim() && String((job as any).scraperBatchId || '').toLowerCase() !== jobsBatchFilter.trim().toLowerCase()) return false;
@@ -7918,7 +7928,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="w-full">
                   <AdminJobFilterPresets
                     storageKey="hybrid-admin-live-job-filter-presets-v1"
-                    filters={{ search: jobsSearchQuery, category: jobsCategoryFilter, paidCategory: jobsPaidCategoryFilter, scale: jobsScaleFilter, province: jobsProvinceFilter, status: jobsStatusFilter, portal: jobsPortalFilter, batch: jobsBatchFilter, city: jobsCityFilter, scrapeDate: jobsScrapeDateFilter, completeness: jobsCompletenessFilter, location: jobsLocationFilter, expiry: jobsExpiryFilter, deadline: jobsDeadlineFilter, sort: jobsSortBy, duplicatesOnly: showJobsDuplicatesOnly }}
+                    filters={{ search: jobsSearchQuery, category: jobsCategoryFilter, paidCategory: jobsPaidCategoryFilter, scale: jobsScaleFilter, province: jobsProvinceFilter, status: jobsStatusFilter, source: jobsSourceFilter, portal: jobsPortalFilter, batch: jobsBatchFilter, city: jobsCityFilter, scrapeDate: jobsScrapeDateFilter, completeness: jobsCompletenessFilter, location: jobsLocationFilter, expiry: jobsExpiryFilter, deadline: jobsDeadlineFilter, sort: jobsSortBy, duplicatesOnly: showJobsDuplicatesOnly }}
                     onApply={(values) => {
                       setJobsSearchQuery(String(values.search ?? ''));
                       setJobsCategoryFilter(String(values.category ?? 'all'));
@@ -7926,6 +7936,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setJobsScaleFilter(String(values.scale ?? 'all'));
                       setJobsProvinceFilter(String(values.province ?? 'all'));
                       setJobsStatusFilter(String(values.status ?? 'all'));
+                      setJobsSourceFilter(String(values.source ?? 'all') as typeof jobsSourceFilter);
                       setJobsPortalFilter(String(values.portal ?? ''));
                       setJobsBatchFilter(String(values.batch ?? ''));
                       setJobsCityFilter(String(values.city ?? ''));
@@ -7952,6 +7963,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {opt.label}
                       </option>
                     ))}
+                  </select>
+
+                  <select
+                    value={jobsSourceFilter}
+                    onChange={(e) => setJobsSourceFilter(e.target.value as typeof jobsSourceFilter)}
+                    aria-label="Filter live jobs by source"
+                    className="px-3 py-2 bg-sky-950/40 border border-sky-500/40 rounded-xl text-xs text-sky-200 font-bold cursor-pointer"
+                  >
+                    <option value="all">All Job Sources</option>
+                    <option value="user">User / Employer Posted</option>
+                    <option value="admin">Admin Posted</option>
+                    <option value="scraper">Web Scraper</option>
+                    <option value="pdf">PDF Parser</option>
                   </select>
 
                   <select
@@ -8058,6 +8082,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         setJobsScaleFilter('all');
                         setJobsProvinceFilter('all');
                         setJobsStatusFilter('all');
+                        setJobsSourceFilter('all');
                         setJobsPortalFilter('');
                         setJobsBatchFilter('');
                         setJobsCityFilter('');

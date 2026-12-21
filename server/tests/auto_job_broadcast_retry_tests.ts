@@ -10,6 +10,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
 const base = {
   dateKey: '2026-12-21',
+  runKey: '2026-12-21T09:00@Asia/Karachi',
   jobIds: ['job-b', 'job-a'],
   adIds: ['ad-1'],
   customMessage: 'Career update',
@@ -25,6 +26,11 @@ const samePayloadDifferentOrder = buildAutoBroadcastFingerprint({
   channels: ['Email', 'SMS']
 });
 assert(first === samePayloadDifferentOrder, 'Fingerprint must be stable when job/channel ordering changes.');
+const secondScheduledSlot = buildAutoBroadcastFingerprint({
+  ...base,
+  runKey: '2026-12-21T18:00@Asia/Karachi'
+});
+assert(first !== secondScheduledSlot, 'Different scheduled slots must have distinct delivery identities.');
 
 const changedPayload = buildAutoBroadcastFingerprint({
   ...base,

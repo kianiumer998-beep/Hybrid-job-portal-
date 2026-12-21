@@ -475,7 +475,16 @@ export async function sendConfiguredPremiumAlert(user: any, channel: DeliveryCha
     console.error('[Communication Delivery] Subscription quota reservation failed:', error?.message || error);
     return false;
   }
-  if (!reservation.ok) return false;
+  if (!reservation.ok) {
+    // A prior attempt may already have completed this exact event. Treat only
+    // a durable SENT marker as success; RESERVED is ambiguous (possibly an
+    // interrupted/in-flight delivery) and must not be reported as delivered.
+    if (reservation.reason === 'already_processed') {
+      const operationStatus = await SubscriptionUsageRepository.getMessageQuotaOperationStatus(String(user.id), featureId, cleanEventId);
+      return operationStatus === 'SENT';
+    }
+    return false;
+  }
   const delivery = await deliverChannelMessageWithDetails(
     user,
     channel,

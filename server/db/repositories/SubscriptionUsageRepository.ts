@@ -136,6 +136,22 @@ export class SubscriptionUsageRepository {
     return { ok: true, reason: 'reserved', month };
   }
 
+  static async getMessageQuotaOperationStatus(userId: string, featureId: string, eventId: string): Promise<'RESERVED' | 'SENT' | 'FAILED' | null> {
+    const uid = String(userId || '').trim();
+    const event = String(eventId || '').trim();
+    if (!uid || !['email_alerts', 'whatsapp_alerts', 'sms_alerts'].includes(featureId) || !event) return null;
+    const markerKey = featureId + '-' + operationKey(event);
+    if (isMongoActive()) {
+      const coll = await getUsersCollection();
+      const user = await coll.findOne({ id: uid }, { projection: { subscriptionMessageOperations: 1 } });
+      const status = user?.subscriptionMessageOperations?.[markerKey];
+      return status === 'RESERVED' || status === 'SENT' || status === 'FAILED' ? status : null;
+    }
+    const user = await UserRepository.getByIdAsync(uid);
+    const status = user?.subscriptionMessageOperations?.[markerKey];
+    return status === 'RESERVED' || status === 'SENT' || status === 'FAILED' ? status : null;
+  }
+
   static async completeMessageQuota(userId: string, featureId: string, eventId: string): Promise<boolean> {
     const uid = String(userId || '').trim();
     const markerKey = featureId + '-' + operationKey(eventId);

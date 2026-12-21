@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import {
   AdRepository,
@@ -99,7 +99,10 @@ const ALLOWED_EMAIL_PROVIDERS = new Set(['system', 'resend', 'sendgrid']);
 const ALLOWED_WA_PROVIDERS = new Set(['system', 'qr-gateway', 'twilio', 'meta-cloud']);
 const ALLOWED_SMS_PROVIDERS = new Set(['system', 'android-sim', 'twilio']);
 const STATE_COLLECTION = 'auto_job_broadcast_state';
-const MAX_SENT_JOB_IDS = 800;
+const LOCK_COLLECTION = 'auto_job_broadcast_locks';
+const LOCK_ID = 'auto-job-broadcast-primary';
+const LOCK_LEASE_MS = 60 * 60 * 1000;
+const LOCK_HEARTBEAT_MS = 60 * 1000;
 const MAX_SLOT_KEYS = 200;
 
 let memoryState: AutoJobBroadcastRunState = {
@@ -111,6 +114,7 @@ let memoryState: AutoJobBroadcastRunState = {
   lastRunSummary: 'No scheduled digest has run yet.'
 };
 let scheduledTickBusy = false;
+let localBroadcastRunBusy = false;
 
 export const DEFAULT_AUTO_JOB_BROADCAST_SETTINGS: AutoJobBroadcastSettings = {
   autoSendOnNewLiveJob: false,
@@ -345,7 +349,8 @@ async function saveState(next: AutoJobBroadcastRunState): Promise<void> {
   const trimmed: AutoJobBroadcastRunState = {
     ...next,
     key: 'primary',
-    sentJobIds: next.sentJobIds.slice(-MAX_SENT_JOB_IDS),
+    // Keep the durable sent-job ledger unbounded: truncating it can cause old jobs to be broadcast again.
+    sentJobIds: Array.from(new Set(next.sentJobIds.map(String))),
     executedSlotKeys: next.executedSlotKeys.slice(-MAX_SLOT_KEYS)
   };
   memoryState = trimmed;
@@ -362,6 +367,26 @@ export async function recordInstantBroadcastSentJob(jobId: string, now = new Dat
   const cleanId = String(jobId || '').trim();
   if (!cleanId) return;
   try {
+    if (isMongoConfigured()) {
+      const db = await getMongoDb();
+      // Atomic add prevents this instant path from overwriting scheduler state
+      // with a stale read while a scheduled broadcast is completing.
+      await db.collection(STATE_COLLECTION).updateOne(
+        { key: 'primary' },
+        {
+          $addToSet: { sentJobIds: cleanId },
+          $set: {
+            lastRunAt: now.toISOString(),
+            lastRunStatus: 'sent',
+            lastRunSummary: `Instant broadcast dispatched for job ${cleanId}.`,
+            updatedAt: now.toISOString()
+          },
+          $setOnInsert: { executedSlotKeys: [] }
+        },
+        { upsert: true }
+      );
+      return;
+    }
     const state = await loadState();
     if (state.sentJobIds.includes(cleanId)) return;
     await saveState({
@@ -374,6 +399,11 @@ export async function recordInstantBroadcastSentJob(jobId: string, now = new Dat
   } catch (error: any) {
     console.warn('[AutoJobBroadcast] Could not record instant sent job id:', error?.message || error);
   }
+}
+
+export function getAutoBroadcastRecipientPhone(person: any, channel: 'sms' | 'whatsapp'): string {
+  if (channel === 'whatsapp') return String(person?.whatsappNumber || person?.phone || person?.phoneNumber || '').trim();
+  return String(person?.phone || person?.phoneNumber || '').trim();
 }
 
 export function isNewOrIncompleteProfile(user: any): boolean {
@@ -427,6 +457,42 @@ export async function isPersonEligibleForAutoBroadcast(
     }
   }
   return false;
+}
+
+export function buildAutoBroadcastFingerprint(input: {
+  dateKey: string;
+  runKey: string;
+  jobIds: string[];
+  adIds: string[];
+  customMessage: string;
+  deliveryFormat: AutoBroadcastDeliveryFormat;
+  channels: AutoBroadcastChannelName[];
+  packets?: Array<{ kind: string; subject: string; rawBody: string }>;
+}): string {
+  return createHash('sha256').update(JSON.stringify({
+    dateKey: input.dateKey,
+    runKey: input.runKey,
+    jobs: [...input.jobIds].sort(),
+    ads: [...input.adIds].sort(),
+    customMessage: input.customMessage,
+    deliveryFormat: input.deliveryFormat,
+    channels: [...input.channels].sort(),
+    // Include rendered source content so edits to an existing job/ad are not
+    // incorrectly suppressed by an id-only idempotency key.
+    packets: (input.packets || []).map(packet => ({
+      kind: packet.kind,
+      subject: packet.subject,
+      rawBody: packet.rawBody
+    }))
+  })).digest('hex').slice(0, 32);
+}
+
+export function shouldCommitAutoBroadcastRun(result: {
+  eligible: number;
+  queuedOrSent: number;
+  failed: number;
+}): boolean {
+  return result.eligible > 0 && result.queuedOrSent > 0 && result.failed === 0;
 }
 
 export function getJobPublishedTimestamp(job: any): number {
@@ -539,21 +605,35 @@ async function resolveSelectedAds(settings: AutoJobBroadcastSettings): Promise<a
 async function findPendingJobsForBroadcast(settings: AutoJobBroadcastSettings, sentJobIds: string[], now = new Date()): Promise<any[]> {
   const sentSet = new Set(sentJobIds);
   const localTodayKey = getLocalDateParts(now, settings.timezone).dateKey;
-  const result = await JobRepository.getAll({ page: 1, limit: 300, status: 'Approved' }).catch(() => ({ jobs: [] }));
-  const jobs = Array.isArray(result?.jobs) ? result.jobs : [];
-  return jobs
-    .filter((job: any) => {
+  const pending: any[] = [];
+  const pageSize = 300;
+  let page = 1;
+  let totalPages = 1;
+
+  // Walk beyond the first page when its jobs have already been sent. A fixed
+  // first-page query permanently starved all later jobs once the first 300
+  // records were tracked as sent.
+  while (page <= totalPages && pending.length < settings.maxJobsPerMessage) {
+    const result = await JobRepository.getAll({ page, limit: pageSize, status: 'Approved' });
+    const jobs = Array.isArray(result?.jobs) ? result.jobs : [];
+    totalPages = Math.max(1, Number(result?.totalPages) || Math.ceil((Number(result?.total) || jobs.length) / pageSize) || 1);
+    for (const job of jobs) {
       const id = String(job?.id || '').trim();
-      if (!id || sentSet.has(id)) return false;
-      if (job.status !== 'Approved') return false;
+      if (!id || sentSet.has(id) || job.status !== 'Approved') continue;
       const publishedMs = getJobPublishedTimestamp(job);
       if (settings.onlySameDayJobs) {
-        if (!Number.isFinite(publishedMs)) return false;
+        if (!Number.isFinite(publishedMs)) continue;
         const jobDateKey = getLocalDateParts(new Date(publishedMs), settings.timezone).dateKey;
-        if (jobDateKey !== localTodayKey) return false;
+        if (jobDateKey !== localTodayKey) continue;
       }
-      return true;
-    })
+      pending.push(job);
+      if (pending.length >= settings.maxJobsPerMessage) break;
+    }
+    if (!jobs.length) break;
+    page += 1;
+  }
+
+  return pending
     .sort((a: any, b: any) => getJobPublishedTimestamp(b) - getJobPublishedTimestamp(a))
     .slice(0, settings.maxJobsPerMessage);
 }
@@ -582,7 +662,7 @@ export async function getAutoJobBroadcastRuntimeState(now = new Date()) {
   };
 }
 
-export async function runAutoJobBroadcastDigest(options: {
+async function runAutoJobBroadcastDigestUnlocked(options: {
   now?: Date;
   force?: boolean;
   triggerSource?: 'scheduler' | 'manual_run';
@@ -667,10 +747,20 @@ export async function runAutoJobBroadcastDigest(options: {
   ]);
 
   const dateKey = getLocalDateParts(now, settings.timezone).dateKey;
-  const fingerprint = createHash('sha256')
-    .update(`${dateKey}|${slotKey || triggerSource}|${pendingJobs.map(j => String(j.id)).sort().join(',')}|${promoAds.map(a => String(a.id || '')).sort().join(',')}`)
-    .digest('hex')
-    .slice(0, 16);
+  // Keep the delivery identity stable across scheduler retries and manual retries
+  // for the same daily payload. Including the slot/trigger here would create a new
+  // idempotency key on every retry and could duplicate already accepted deliveries.
+  const fingerprint = buildAutoBroadcastFingerprint({
+    dateKey,
+    // Slot identity is stable across retries but distinct between scheduled slots.
+    runKey: slotKey || 'manual',
+    jobIds: pendingJobs.map(j => String(j.id)),
+    adIds: promoAds.map(a => String(a.id || '')),
+    customMessage: settings.customMessage,
+    deliveryFormat: settings.deliveryFormat,
+    channels: settings.channels,
+    packets
+  });
   const websiteUrl = getFrontendBaseUrl();
   const providerOverrides = {
     sms: settings.providers.SMS && settings.providers.SMS !== 'system' ? settings.providers.SMS : undefined,
@@ -694,7 +784,7 @@ export async function runAutoJobBroadcastDigest(options: {
     if (channels.email && hasEmailBroadcastConsent(user) && String(user.email || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'email', nowMs)) {
       userChannels.push('email');
     }
-    if (channels.whatsapp && hasWhatsAppBroadcastConsent(user) && String(user.whatsappNumber || user.phone || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'whatsapp', nowMs)) {
+    if (channels.whatsapp && hasWhatsAppBroadcastConsent(user) && getAutoBroadcastRecipientPhone(user, 'whatsapp') && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'whatsapp', nowMs)) {
       userChannels.push('whatsapp');
     }
     if (!userChannels.length) continue;
@@ -706,8 +796,11 @@ export async function runAutoJobBroadcastDigest(options: {
       for (const packet of packets) {
         const rendered = renderBroadcastMessage(ch, packet.rawBody, recipientName, websiteUrl);
         try {
+          const deliveryUser = ch === 'whatsapp'
+            ? { ...user, phone: getAutoBroadcastRecipientPhone(user, 'whatsapp') }
+            : user;
           const ok = await sendConfiguredPremiumAlert(
-            user,
+            deliveryUser,
             ch,
             packet.subject,
             rendered.text,
@@ -752,14 +845,22 @@ export async function runAutoJobBroadcastDigest(options: {
     }
   }
 
-  const newSentIds = Array.from(new Set([...state.sentJobIds, ...pendingJobs.map(j => String(j.id))]));
+  const completeDelivery = shouldCommitAutoBroadcastRun({ eligible, queuedOrSent, failed });
   const summary = `Dispatched ${pendingJobs.length} job(s)${promoAds.length ? ` + ${promoAds.length} ad(s)` : ''} to ${eligible} eligible recipient(s): ${queuedOrSent} accepted/queued, ${failed} failed.`;
+  // Never mark jobs or a schedule slot complete when nobody was eligible or any
+  // delivery failed. This keeps failed/empty runs retryable instead of silently
+  // losing the broadcast. Stable per-recipient event IDs above prevent successful
+  // deliveries from being re-enqueued when a partial run is retried.
   await saveState({
     ...state,
-    sentJobIds: newSentIds,
-    executedSlotKeys: slotKey ? [...state.executedSlotKeys, slotKey] : state.executedSlotKeys,
+    sentJobIds: completeDelivery
+      ? Array.from(new Set([...state.sentJobIds, ...pendingJobs.map(j => String(j.id))]))
+      : state.sentJobIds,
+    executedSlotKeys: completeDelivery && slotKey
+      ? [...state.executedSlotKeys, slotKey]
+      : state.executedSlotKeys,
     lastRunAt: now.toISOString(),
-    lastRunStatus: queuedOrSent > 0 || failed === 0 ? 'sent' : 'error',
+    lastRunStatus: completeDelivery ? 'sent' : failed > 0 ? 'error' : 'skipped',
     lastRunSummary: summary,
     lastRunMeta: {
       triggerSource,
@@ -780,6 +881,99 @@ export async function runAutoJobBroadcastDigest(options: {
     queuedOrSent,
     failed
   };
+}
+
+
+async function acquireAutoBroadcastRunLock(): Promise<null | (() => Promise<void>)> {
+  if (!isMongoConfigured()) {
+    if (localBroadcastRunBusy) return null;
+    localBroadcastRunBusy = true;
+    return async () => { localBroadcastRunBusy = false; };
+  }
+
+  const db = await getMongoDb();
+  const locks = db.collection(LOCK_COLLECTION);
+  const ownerToken = randomUUID();
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + LOCK_LEASE_MS);
+  try {
+    const result: any = await locks.updateOne(
+      {
+        _id: LOCK_ID,
+        $or: [
+          { leaseUntil: { $lte: now } },
+          { leaseUntil: { $exists: false } }
+        ]
+      } as any,
+      { $set: { ownerToken, leaseUntil, heartbeatAt: now, updatedAt: now } },
+      { upsert: true }
+    );
+    if (result.modifiedCount !== 1 && result.upsertedCount !== 1) return null;
+  } catch (error: any) {
+    // A competing upsert against the same _id means another instance owns the lease.
+    if (error?.code === 11000) return null;
+    throw error;
+  }
+
+  let released = false;
+  const heartbeat = setInterval(() => {
+    if (released) return;
+    const beatAt = new Date();
+    void locks.updateOne(
+      { _id: LOCK_ID, ownerToken } as any,
+      { $set: { heartbeatAt: beatAt, leaseUntil: new Date(beatAt.getTime() + LOCK_LEASE_MS), updatedAt: beatAt } }
+    ).catch(error => console.error('[AutoJobBroadcast] Lease heartbeat failed:', error?.message || error));
+  }, LOCK_HEARTBEAT_MS);
+  (heartbeat as any).unref?.();
+
+  return async () => {
+    if (released) return;
+    released = true;
+    clearInterval(heartbeat);
+    await locks.updateOne(
+      { _id: LOCK_ID, ownerToken } as any,
+      { $set: { leaseUntil: new Date(0), releasedAt: new Date(), updatedAt: new Date() }, $unset: { ownerToken: '' } }
+    );
+  };
+}
+
+export async function runAutoJobBroadcastDigest(options: {
+  now?: Date;
+  force?: boolean;
+  triggerSource?: 'scheduler' | 'manual_run';
+} = {}) {
+  let release: null | (() => Promise<void>) = null;
+  try {
+    release = await acquireAutoBroadcastRunLock();
+    if (!release) {
+      return {
+        skipped: true,
+        reason: 'Another automatic job broadcast is already running. This run was safely skipped.',
+        jobsIncluded: 0,
+        adsIncluded: 0,
+        eligible: 0,
+        queuedOrSent: 0,
+        failed: 0
+      };
+    }
+    return await runAutoJobBroadcastDigestUnlocked(options);
+  } catch (error: any) {
+    console.error('[AutoJobBroadcast] Could not safely acquire or execute broadcast lock:', error?.message || error);
+    return {
+      skipped: true,
+      reason: 'Broadcast did not start because its safety lock could not be confirmed.',
+      jobsIncluded: 0,
+      adsIncluded: 0,
+      eligible: 0,
+      queuedOrSent: 0,
+      failed: 1
+    };
+  } finally {
+    if (release) {
+      try { await release(); }
+      catch (error: any) { console.error('[AutoJobBroadcast] Could not release broadcast lease:', error?.message || error); }
+    }
+  }
 }
 
 export async function processScheduledNewJobBroadcast(now = new Date()): Promise<number> {

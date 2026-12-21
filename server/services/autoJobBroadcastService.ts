@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import {
   AdRepository,
@@ -99,7 +99,10 @@ const ALLOWED_EMAIL_PROVIDERS = new Set(['system', 'resend', 'sendgrid']);
 const ALLOWED_WA_PROVIDERS = new Set(['system', 'qr-gateway', 'twilio', 'meta-cloud']);
 const ALLOWED_SMS_PROVIDERS = new Set(['system', 'android-sim', 'twilio']);
 const STATE_COLLECTION = 'auto_job_broadcast_state';
-const MAX_SENT_JOB_IDS = 800;
+const LOCK_COLLECTION = 'auto_job_broadcast_locks';
+const LOCK_ID = 'auto-job-broadcast-primary';
+const LOCK_LEASE_MS = 60 * 60 * 1000;
+const LOCK_HEARTBEAT_MS = 60 * 1000;
 const MAX_SLOT_KEYS = 200;
 
 let memoryState: AutoJobBroadcastRunState = {
@@ -111,6 +114,7 @@ let memoryState: AutoJobBroadcastRunState = {
   lastRunSummary: 'No scheduled digest has run yet.'
 };
 let scheduledTickBusy = false;
+let localBroadcastRunBusy = false;
 
 export const DEFAULT_AUTO_JOB_BROADCAST_SETTINGS: AutoJobBroadcastSettings = {
   autoSendOnNewLiveJob: false,
@@ -345,7 +349,8 @@ async function saveState(next: AutoJobBroadcastRunState): Promise<void> {
   const trimmed: AutoJobBroadcastRunState = {
     ...next,
     key: 'primary',
-    sentJobIds: next.sentJobIds.slice(-MAX_SENT_JOB_IDS),
+    // Keep the durable sent-job ledger unbounded: truncating it can cause old jobs to be broadcast again.
+    sentJobIds: Array.from(new Set(next.sentJobIds.map(String))),
     executedSlotKeys: next.executedSlotKeys.slice(-MAX_SLOT_KEYS)
   };
   memoryState = trimmed;
@@ -637,7 +642,7 @@ export async function getAutoJobBroadcastRuntimeState(now = new Date()) {
   };
 }
 
-export async function runAutoJobBroadcastDigest(options: {
+async function runAutoJobBroadcastDigestUnlocked(options: {
   now?: Date;
   force?: boolean;
   triggerSource?: 'scheduler' | 'manual_run';
@@ -856,6 +861,99 @@ export async function runAutoJobBroadcastDigest(options: {
     queuedOrSent,
     failed
   };
+}
+
+
+async function acquireAutoBroadcastRunLock(): Promise<null | (() => Promise<void>)> {
+  if (!isMongoConfigured()) {
+    if (localBroadcastRunBusy) return null;
+    localBroadcastRunBusy = true;
+    return async () => { localBroadcastRunBusy = false; };
+  }
+
+  const db = await getMongoDb();
+  const locks = db.collection(LOCK_COLLECTION);
+  const ownerToken = randomUUID();
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + LOCK_LEASE_MS);
+  try {
+    const result: any = await locks.updateOne(
+      {
+        _id: LOCK_ID,
+        $or: [
+          { leaseUntil: { $lte: now } },
+          { leaseUntil: { $exists: false } }
+        ]
+      } as any,
+      { $set: { ownerToken, leaseUntil, heartbeatAt: now, updatedAt: now } },
+      { upsert: true }
+    );
+    if (result.modifiedCount !== 1 && result.upsertedCount !== 1) return null;
+  } catch (error: any) {
+    // A competing upsert against the same _id means another instance owns the lease.
+    if (error?.code === 11000) return null;
+    throw error;
+  }
+
+  let released = false;
+  const heartbeat = setInterval(() => {
+    if (released) return;
+    const beatAt = new Date();
+    void locks.updateOne(
+      { _id: LOCK_ID, ownerToken },
+      { $set: { heartbeatAt: beatAt, leaseUntil: new Date(beatAt.getTime() + LOCK_LEASE_MS), updatedAt: beatAt } }
+    ).catch(error => console.error('[AutoJobBroadcast] Lease heartbeat failed:', error?.message || error));
+  }, LOCK_HEARTBEAT_MS);
+  (heartbeat as any).unref?.();
+
+  return async () => {
+    if (released) return;
+    released = true;
+    clearInterval(heartbeat);
+    await locks.updateOne(
+      { _id: LOCK_ID, ownerToken },
+      { $set: { leaseUntil: new Date(0), releasedAt: new Date(), updatedAt: new Date() }, $unset: { ownerToken: '' } }
+    );
+  };
+}
+
+export async function runAutoJobBroadcastDigest(options: {
+  now?: Date;
+  force?: boolean;
+  triggerSource?: 'scheduler' | 'manual_run';
+} = {}) {
+  let release: null | (() => Promise<void>) = null;
+  try {
+    release = await acquireAutoBroadcastRunLock();
+    if (!release) {
+      return {
+        skipped: true,
+        reason: 'Another automatic job broadcast is already running. This run was safely skipped.',
+        jobsIncluded: 0,
+        adsIncluded: 0,
+        eligible: 0,
+        queuedOrSent: 0,
+        failed: 0
+      };
+    }
+    return await runAutoJobBroadcastDigestUnlocked(options);
+  } catch (error: any) {
+    console.error('[AutoJobBroadcast] Could not safely acquire or execute broadcast lock:', error?.message || error);
+    return {
+      skipped: true,
+      reason: 'Broadcast did not start because its safety lock could not be confirmed.',
+      jobsIncluded: 0,
+      adsIncluded: 0,
+      eligible: 0,
+      queuedOrSent: 0,
+      failed: 1
+    };
+  } finally {
+    if (release) {
+      try { await release(); }
+      catch (error: any) { console.error('[AutoJobBroadcast] Could not release broadcast lease:', error?.message || error); }
+    }
+  }
 }
 
 export async function processScheduledNewJobBroadcast(now = new Date()): Promise<number> {

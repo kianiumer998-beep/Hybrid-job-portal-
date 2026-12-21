@@ -367,6 +367,26 @@ export async function recordInstantBroadcastSentJob(jobId: string, now = new Dat
   const cleanId = String(jobId || '').trim();
   if (!cleanId) return;
   try {
+    if (isMongoConfigured()) {
+      const db = await getMongoDb();
+      // Atomic add prevents this instant path from overwriting scheduler state
+      // with a stale read while a scheduled broadcast is completing.
+      await db.collection(STATE_COLLECTION).updateOne(
+        { key: 'primary' },
+        {
+          $addToSet: { sentJobIds: cleanId },
+          $set: {
+            lastRunAt: now.toISOString(),
+            lastRunStatus: 'sent',
+            lastRunSummary: `Instant broadcast dispatched for job ${cleanId}.`,
+            updatedAt: now.toISOString()
+          },
+          $setOnInsert: { executedSlotKeys: [] }
+        },
+        { upsert: true }
+      );
+      return;
+    }
     const state = await loadState();
     if (state.sentJobIds.includes(cleanId)) return;
     await saveState({

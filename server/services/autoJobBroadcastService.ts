@@ -667,10 +667,20 @@ export async function runAutoJobBroadcastDigest(options: {
   ]);
 
   const dateKey = getLocalDateParts(now, settings.timezone).dateKey;
+  // Keep the delivery identity stable across scheduler retries and manual retries
+  // for the same daily payload. Including the slot/trigger here would create a new
+  // idempotency key on every retry and could duplicate already accepted deliveries.
   const fingerprint = createHash('sha256')
-    .update(`${dateKey}|${slotKey || triggerSource}|${pendingJobs.map(j => String(j.id)).sort().join(',')}|${promoAds.map(a => String(a.id || '')).sort().join(',')}`)
+    .update(JSON.stringify({
+      dateKey,
+      jobs: pendingJobs.map(j => String(j.id)).sort(),
+      ads: promoAds.map(a => String(a.id || '')).sort(),
+      customMessage: settings.customMessage,
+      deliveryFormat: settings.deliveryFormat,
+      channels: [...settings.channels].sort()
+    }))
     .digest('hex')
-    .slice(0, 16);
+    .slice(0, 32);
   const websiteUrl = getFrontendBaseUrl();
   const providerOverrides = {
     sms: settings.providers.SMS && settings.providers.SMS !== 'system' ? settings.providers.SMS : undefined,
@@ -752,14 +762,22 @@ export async function runAutoJobBroadcastDigest(options: {
     }
   }
 
-  const newSentIds = Array.from(new Set([...state.sentJobIds, ...pendingJobs.map(j => String(j.id))]));
+  const completeDelivery = eligible > 0 && queuedOrSent > 0 && failed === 0;
   const summary = `Dispatched ${pendingJobs.length} job(s)${promoAds.length ? ` + ${promoAds.length} ad(s)` : ''} to ${eligible} eligible recipient(s): ${queuedOrSent} accepted/queued, ${failed} failed.`;
+  // Never mark jobs or a schedule slot complete when nobody was eligible or any
+  // delivery failed. This keeps failed/empty runs retryable instead of silently
+  // losing the broadcast. Stable per-recipient event IDs above prevent successful
+  // deliveries from being re-enqueued when a partial run is retried.
   await saveState({
     ...state,
-    sentJobIds: newSentIds,
-    executedSlotKeys: slotKey ? [...state.executedSlotKeys, slotKey] : state.executedSlotKeys,
+    sentJobIds: completeDelivery
+      ? Array.from(new Set([...state.sentJobIds, ...pendingJobs.map(j => String(j.id))]))
+      : state.sentJobIds,
+    executedSlotKeys: completeDelivery && slotKey
+      ? [...state.executedSlotKeys, slotKey]
+      : state.executedSlotKeys,
     lastRunAt: now.toISOString(),
-    lastRunStatus: queuedOrSent > 0 || failed === 0 ? 'sent' : 'error',
+    lastRunStatus: completeDelivery ? 'sent' : failed > 0 ? 'error' : 'skipped',
     lastRunSummary: summary,
     lastRunMeta: {
       triggerSource,

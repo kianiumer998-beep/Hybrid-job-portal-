@@ -8,6 +8,13 @@ import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { FeatureFlagsRepository, JobRepository, PricingRepository } from '../db/repositories';
 import { isEarlyAccessJobLocked } from './earlyAccessPolicy';
 import { triggerUnifiedEvent } from './unifiedNotificationScheduler';
+import {
+  buildAutoBroadcastMessages,
+  isPersonEligibleForAutoBroadcast,
+  normalizeAutoJobBroadcastSettings,
+  recordInstantBroadcastSentJob
+} from './autoJobBroadcastService';
+import { renderBroadcastMessage } from './broadcastMessageFormatter';
 
 
 function normalizeAlertValues(value: unknown): string[] {
@@ -111,10 +118,8 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
       if (channelFlags.enableSmsAlerts === true && user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) {
         // When general SMS Alert package broadcasting is ON, the all-live-jobs sender
         // handles this account too; avoid a second personalized SMS for the same job.
-        const autoBroadcastSettings = pricing?.smsJobBroadcastSettings || {};
-        const autoSmsEnabled = autoBroadcastSettings.channels && typeof autoBroadcastSettings.channels === 'object'
-          ? autoBroadcastSettings.channels.sms === true
-          : autoBroadcastSettings.autoSendOnNewLiveJob === true;
+        const autoBroadcastSettings = normalizeAutoJobBroadcastSettings(pricing?.smsJobBroadcastSettings);
+        const autoSmsEnabled = autoBroadcastSettings.autoSendOnNewLiveJob && autoBroadcastSettings.scheduleMode === 'instant' && autoBroadcastSettings.channels.includes('SMS');
         if (!autoSmsEnabled) {
           if (await sendConfiguredPremiumAlert(user, 'sms', 'New job alert', message, 'premium-instant-job-alert:' + String(job.id) + ':' + String(user.id) + ':sms')) deliveredChannels += 1;
         }
@@ -135,21 +140,33 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
 export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligible: number; queuedOrSent: number; failed: number; skipped: boolean }> {
   if (!job?.id || job?.status !== 'Approved') return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
   const [pricing, channelFlags] = await Promise.all([PricingRepository.get(), FeatureFlagsRepository.getFlags()]);
-  const settings = pricing?.smsJobBroadcastSettings || {};
+  const settings = normalizeAutoJobBroadcastSettings(pricing?.smsJobBroadcastSettings);
   if (settings.autoSendOnNewLiveJob !== true) return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
-  // Backward compatibility: legacy ON setting continues to mean SMS only.
-  const channels = settings.channels && typeof settings.channels === 'object'
-    ? { sms: settings.channels.sms === true, email: settings.channels.email === true, whatsapp: settings.channels.whatsapp === true }
-    : { sms: true, email: false, whatsapp: false };
-  const providers = settings.providers || {};
+  // Scheduled modes (daily_slots / interval) are dispatched by the cron scheduler worker instead of immediately.
+  if (settings.scheduleMode !== 'instant') return { eligible: 0, queuedOrSent: 0, failed: 0, skipped: true };
+  const channels = {
+    sms: settings.channels.includes('SMS'),
+    email: settings.channels.includes('Email'),
+    whatsapp: settings.channels.includes('WhatsApp')
+  };
+  const providers = {
+    sms: settings.providers.SMS && settings.providers.SMS !== 'system' ? settings.providers.SMS : undefined,
+    email: settings.providers.Email && settings.providers.Email !== 'system' ? settings.providers.Email : undefined,
+    whatsapp: settings.providers.WhatsApp && settings.providers.WhatsApp !== 'system' ? settings.providers.WhatsApp : undefined
+  };
   const [users, subscribers] = await Promise.all([
     UserRepository.getAllAsync().catch((error: any) => { console.error('[All Job Alerts] Could not load portal accounts:', error?.message || error); return []; }),
     channels.sms && channelFlags.enableSmsAlerts === true ? SubscriberRepository.getAllSubscribers().catch((error: any) => { console.error('[All Job Alerts] Could not load SMS package subscribers:', error?.message || error); return []; }) : Promise.resolve([])
   ]);
   let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
   while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
-  const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
-  const message = ['New job is now live on Hybrid Job Portal.', 'Job: ' + String(job.title || 'New Job'), 'Company: ' + String(job.company || 'Not specified'), 'Location: ' + String(job.city || job.location || 'Pakistan'), 'Apply / details: ' + jobUrl].join('\\n');
+  const packets = buildAutoBroadcastMessages({
+    jobs: [job],
+    ads: [],
+    customMessage: settings.customMessage,
+    deliveryFormat: settings.deliveryFormat,
+    websiteUrl: frontendBaseUrl
+  });
   let eligible = 0, queuedOrSent = 0, failed = 0;
   const processedPhoneKeys = new Set<string>();
   const phoneKey = (value: unknown) => {
@@ -158,35 +175,45 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
     else if (/^3[0-9]{9}$/.test(digits)) digits = '92' + digits;
     return digits;
   };
+  const nowMs = Date.now();
   for (const user of users || []) {
     if (!user?.id || user.role === 'Admin' || user.role === 'Super Admin') continue;
     const eligibleChannels: Array<'sms' | 'email' | 'whatsapp'> = [];
-    if (channels.sms && channelFlags.enableSmsAlerts === true && hasSmsBroadcastConsent(user) && user.smsAlertsEnabled === true && phoneKey(user.phone || user.phoneNumber) && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts')) eligibleChannels.push('sms');
-    if (channels.email && channelFlags.enableEmailAlerts === true && user.emailAlertsEnabled === true && String(user.email || '').trim() && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts')) eligibleChannels.push('email');
-    if (channels.whatsapp && channelFlags.enableWhatsAppAlerts === true && user.whatsappAlertsEnabled === true && String(user.whatsappNumber || user.phone || '').trim() && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts')) eligibleChannels.push('whatsapp');
+    if (channels.sms && channelFlags.enableSmsAlerts === true && hasSmsBroadcastConsent(user) && phoneKey(user.phone || user.phoneNumber) && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'sms', nowMs)) eligibleChannels.push('sms');
+    if (channels.email && channelFlags.enableEmailAlerts === true && hasEmailBroadcastConsent(user) && String(user.email || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'email', nowMs)) eligibleChannels.push('email');
+    if (channels.whatsapp && channelFlags.enableWhatsAppAlerts === true && hasWhatsAppBroadcastConsent(user) && String(user.whatsappNumber || user.phone || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'whatsapp', nowMs)) eligibleChannels.push('whatsapp');
     if (!eligibleChannels.length) continue;
     eligible += 1;
+    const recipientName = String(user.name || 'Candidate');
     for (const channel of eligibleChannels) {
       const key = phoneKey(user.phone || user.phoneNumber);
       if (channel === 'sms' && key && processedPhoneKeys.has(key)) continue;
       if (channel === 'sms' && key) processedPhoneKeys.add(key);
-      try {
-        const result = await sendConfiguredPremiumAlert(user, channel, 'New Job Alert', message, 'all-job-package-job-alert:' + String(job.id) + ':' + String(user.id) + ':' + channel, providers[channel]);
-        if (result) queuedOrSent++; else failed++;
-      } catch (error: any) { failed++; console.error('[All Job Alerts] User delivery failed:', user.id, channel, error?.message || error); }
+      for (const packet of packets) {
+        const rendered = renderBroadcastMessage(channel, packet.rawBody, recipientName, frontendBaseUrl);
+        try {
+          const result = await sendConfiguredPremiumAlert(user, channel, packet.subject, rendered.text, 'all-job-package-job-alert:' + String(job.id) + ':' + packet.kind + ':' + String(user.id) + ':' + channel, providers[channel]);
+          if (result) queuedOrSent++; else failed++;
+        } catch (error: any) { failed++; console.error('[All Job Alerts] User delivery failed:', user.id, channel, error?.message || error); }
+      }
     }
   }
-  const nowMs = Date.now();
   for (const subscriber of subscribers || []) {
-    if (!subscriber?.id || !channels.sms || channelFlags.enableSmsAlerts !== true || !hasActiveSmsAlertPackageConsent(subscriber, nowMs)) continue;
+    if (!subscriber?.id || !channels.sms || channelFlags.enableSmsAlerts !== true) continue;
     const key = phoneKey(subscriber.phone);
     if (!key || processedPhoneKeys.has(key)) continue;
+    if (!(await isPersonEligibleForAutoBroadcast(subscriber, settings.audiences, 'subscriber', 'sms', nowMs))) continue;
+    if (!hasSmsBroadcastConsent(subscriber)) continue;
     processedPhoneKeys.add(key); eligible++;
-    try {
-      const result = await deliverChannelMessageWithDetails(subscriber, 'sms', 'New Job Alert', message, 'all-job-package-job-alert:' + String(job.id) + ':' + String(subscriber.id) + ':sms', { providerOverride: providers.sms || undefined });
-      if (result.ok || result.queued) queuedOrSent++; else failed++;
-    } catch (error: any) { failed++; console.error('[All Job Alerts] Subscriber delivery failed:', subscriber.id, error?.message || error); }
+    for (const packet of packets) {
+      const rendered = renderBroadcastMessage('sms', packet.rawBody, String(subscriber.name || 'Subscriber'), frontendBaseUrl);
+      try {
+        const result = await deliverChannelMessageWithDetails(subscriber, 'sms', packet.subject, rendered.text, 'all-job-package-job-alert:' + String(job.id) + ':' + packet.kind + ':' + String(subscriber.id) + ':sms', { providerOverride: providers.sms });
+        if (result.ok || result.queued) queuedOrSent++; else failed++;
+      } catch (error: any) { failed++; console.error('[All Job Alerts] Subscriber delivery failed:', subscriber.id, error?.message || error); }
+    }
   }
+  await recordInstantBroadcastSentJob(String(job.id));
   return { eligible, queuedOrSent, failed, skipped: false };
 }
 

@@ -71,16 +71,28 @@ const DEFAULT_SCOPES: MasterMonitoredScopes = {
   employerSubscriptions: true
 };
 
-const DEFAULT_TEMPLATE_SUBJECT = '⚡ {{portal_name}} Alert: {{package_name}} is {{usage_percent}}% consumed';
+const DEFAULT_TEMPLATE_SUBJECT = '{{portal_name}} Alert: {{package_name}} — {{usage_percent}}% used, {{days_remaining}} day(s) left';
 const DEFAULT_TEMPLATE_BODY =
-  'Assalam-o-Alaikum {{user_name}},\n\nYour active {{package_name}} on CareerPak has reached {{usage_percent}}% utilization.\n• Days Remaining: {{days_remaining}} day(s)\n• Expiry Date: {{expiry_date}}\n• Available Quota: {{remaining_quota}}\n\nRenew or upgrade now in your Employer Dashboard to avoid any service disruption.';
+  'Assalam-o-Alaikum {{user_name}},\n\nYour active {{package_name}} update:\n• Usage: {{usage_percent}}% used · {{remaining_percent}}% remaining\n• Quota Left: {{remaining_quota}}\n• Time: {{days_elapsed}} day(s) elapsed · {{days_remaining}} day(s) remaining (Expires: {{expiry_date}})\n\nRenew now to avoid interruption: {{renewal_url}}';
 
+const DEFAULT_EXPIRY_TEMPLATE_SUBJECT = '{{portal_name}}: {{package_name}} expires in {{days_remaining}} day(s)';
+const DEFAULT_EXPIRY_TEMPLATE_BODY =
+  'Assalam-o-Alaikum {{user_name}},\n\nYour {{package_name}} has been active for {{days_elapsed}} day(s) and will expire in {{days_remaining}} day(s) on {{expiry_date}} ({{usage_percent}}% used · {{remaining_percent}}% remaining).\n\nRenew before expiry: {{renewal_url}}';
+
+const DEFAULT_USAGE_TEMPLATE_SUBJECT = '{{portal_name}}: {{package_name}} quota is {{usage_percent}}% used';
+const DEFAULT_USAGE_TEMPLATE_BODY =
+  'Assalam-o-Alaikum {{user_name}},\n\nYour {{package_name}} has used {{used_quota}} of {{total_quota}} ({{usage_percent}}% used · {{remaining_percent}}% remaining).\n• Remaining Quota: {{remaining_quota}}\n• Days Remaining: {{days_remaining}} day(s) (Expires: {{expiry_date}})\n\nRenew or upgrade now: {{renewal_url}}';
+
+const DEFAULT_RENEWAL_TEMPLATE_SUBJECT = 'Renew your {{package_name}} on {{portal_name}}';
+const DEFAULT_RENEWAL_TEMPLATE_BODY =
+  'Assalam-o-Alaikum {{user_name}},\n\nKeep your {{package_name}} active without interruption. Renew or upgrade anytime in one click:\n{{renewal_url}}';
 
 const MASTER_REMINDER_TEMPLATE_PRESETS = [
-  { id: 'general', label: 'General Reminder', subject: DEFAULT_TEMPLATE_SUBJECT, body: DEFAULT_TEMPLATE_BODY },
-  { id: 'expiry', label: 'Subscription Expiry', subject: '{{portal_name}}: {{package_name}} expires in {{days_remaining}} day(s)', body: 'Assalam-o-Alaikum {{user_name}}, your {{package_name}} expires on {{expiry_date}}. Please renew before expiry to avoid interruption.' },
-  { id: 'quota', label: 'Message Quota Usage', subject: '{{portal_name}}: {{package_name}} usage is {{usage_percent}}%', body: 'Assalam-o-Alaikum {{user_name}}, {{usage_percent}}% of your {{package_name}} has been used. Remaining quota: {{remaining_quota}}. Please renew or upgrade when needed.' },
-  { id: 'campaign', label: 'Campaign Credits & Recipients', subject: '{{portal_name}}: Campaign usage update', body: 'Assalam-o-Alaikum {{user_name}}, your {{package_name}} has used {{usage_percent}}%. Remaining credits or recipient capacity: {{remaining_quota}}.' }
+  { id: 'general', label: 'Combined (Usage + Expiry + Renewal)', subject: DEFAULT_TEMPLATE_SUBJECT, body: DEFAULT_TEMPLATE_BODY },
+  { id: 'expiry', label: 'Subscription Expiry', subject: DEFAULT_EXPIRY_TEMPLATE_SUBJECT, body: DEFAULT_EXPIRY_TEMPLATE_BODY },
+  { id: 'quota', label: 'Message Quota Usage', subject: DEFAULT_USAGE_TEMPLATE_SUBJECT, body: DEFAULT_USAGE_TEMPLATE_BODY },
+  { id: 'renewal', label: 'Renewal Reminder', subject: DEFAULT_RENEWAL_TEMPLATE_SUBJECT, body: DEFAULT_RENEWAL_TEMPLATE_BODY },
+  { id: 'campaign', label: 'Campaign Credits & Recipients', subject: '{{portal_name}}: Campaign usage update', body: 'Assalam-o-Alaikum {{user_name}}, your {{package_name}} has used {{usage_percent}}% ({{remaining_percent}}% remaining). Remaining credits or recipient capacity: {{remaining_quota}}.\n\nRenew or add credits: {{renewal_url}}' }
 ] as const;
 
 
@@ -178,12 +190,44 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
   const [isTemplateOpen, setIsTemplateOpen] = useState<boolean>(false);
   const [isSimulationOpen, setIsSimulationOpen] = useState<boolean>(false);
 
-  // Template State
+  // Auto-send Usage Summary & Renewal Controls
+  const [autoSendUsageSummary, setAutoSendUsageSummary] = useState<boolean>(reminderRaw.autoSendUsageSummary !== false);
+  const [includeRenewalMessage, setIncludeRenewalMessage] = useState<boolean>(reminderRaw.includeRenewalMessage !== false);
+  const [includeRenewalLink, setIncludeRenewalLink] = useState<boolean>(reminderRaw.includeRenewalLink !== false);
+  const [renewalMessageMode, setRenewalMessageMode] = useState<'combined' | 'separate'>(
+    reminderRaw.renewalMessageMode === 'separate' ? 'separate' : 'combined'
+  );
+  const [renewalPath, setRenewalPath] = useState<string>(
+    typeof reminderRaw.renewalPath === 'string' && reminderRaw.renewalPath.trim()
+      ? reminderRaw.renewalPath.trim()
+      : '/dashboard?tab=subscription'
+  );
+
+  // Template State (Combined/Default + Expiry + Usage + Renewal)
+  const [activeTemplateTab, setActiveTemplateTab] = useState<'combined' | 'expiry' | 'usage' | 'renewal'>('combined');
   const [templateSubject, setTemplateSubject] = useState<string>(
     reminderRaw.templateSubject || DEFAULT_TEMPLATE_SUBJECT
   );
   const [templateBody, setTemplateBody] = useState<string>(
     reminderRaw.templateBody || DEFAULT_TEMPLATE_BODY
+  );
+  const [expiryTemplateSubject, setExpiryTemplateSubject] = useState<string>(
+    reminderRaw.expiryTemplateSubject || DEFAULT_EXPIRY_TEMPLATE_SUBJECT
+  );
+  const [expiryTemplateBody, setExpiryTemplateBody] = useState<string>(
+    reminderRaw.expiryTemplateBody || DEFAULT_EXPIRY_TEMPLATE_BODY
+  );
+  const [usageTemplateSubject, setUsageTemplateSubject] = useState<string>(
+    reminderRaw.usageTemplateSubject || DEFAULT_USAGE_TEMPLATE_SUBJECT
+  );
+  const [usageTemplateBody, setUsageTemplateBody] = useState<string>(
+    reminderRaw.usageTemplateBody || DEFAULT_USAGE_TEMPLATE_BODY
+  );
+  const [renewalTemplateSubject, setRenewalTemplateSubject] = useState<string>(
+    reminderRaw.renewalTemplateSubject || DEFAULT_RENEWAL_TEMPLATE_SUBJECT
+  );
+  const [renewalTemplateBody, setRenewalTemplateBody] = useState<string>(
+    reminderRaw.renewalTemplateBody || DEFAULT_RENEWAL_TEMPLATE_BODY
   );
   const [templatePreset, setTemplatePreset] = useState<string>(() => {
     const currentSubject = reminderRaw.templateSubject || DEFAULT_TEMPLATE_SUBJECT;
@@ -263,8 +307,19 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         employerSubscriptions: raw.employerSubscriptions !== undefined ? raw.employerSubscriptions === true : (raw.subscriptions !== false)
       });
     }
+    if (s.autoSendUsageSummary !== undefined) setAutoSendUsageSummary(s.autoSendUsageSummary !== false);
+    if (s.includeRenewalMessage !== undefined) setIncludeRenewalMessage(s.includeRenewalMessage !== false);
+    if (s.includeRenewalLink !== undefined) setIncludeRenewalLink(s.includeRenewalLink !== false);
+    if (s.renewalMessageMode === 'separate' || s.renewalMessageMode === 'combined') setRenewalMessageMode(s.renewalMessageMode);
+    if (typeof s.renewalPath === 'string' && s.renewalPath.trim()) setRenewalPath(s.renewalPath.trim());
     if (s.templateSubject) setTemplateSubject(s.templateSubject);
     if (s.templateBody) setTemplateBody(s.templateBody);
+    if (s.expiryTemplateSubject) setExpiryTemplateSubject(s.expiryTemplateSubject);
+    if (s.expiryTemplateBody) setExpiryTemplateBody(s.expiryTemplateBody);
+    if (s.usageTemplateSubject) setUsageTemplateSubject(s.usageTemplateSubject);
+    if (s.usageTemplateBody) setUsageTemplateBody(s.usageTemplateBody);
+    if (s.renewalTemplateSubject) setRenewalTemplateSubject(s.renewalTemplateSubject);
+    if (s.renewalTemplateBody) setRenewalTemplateBody(s.renewalTemplateBody);
     const matchingTemplate = MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.subject === (s.templateSubject || DEFAULT_TEMPLATE_SUBJECT) && item.body === (s.templateBody || DEFAULT_TEMPLATE_BODY));
     setTemplatePreset(matchingTemplate?.id || 'custom');
   }, [pricing]);
@@ -369,7 +424,11 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
 
   // Insert token into message
   const insertToken = (token: string) => {
-    setTemplateBody((prev) => prev + ` {{${token}}}`);
+    const suffix = ` {{${token}}}`;
+    if (activeTemplateTab === 'expiry') setExpiryTemplateBody((prev) => prev + suffix);
+    else if (activeTemplateTab === 'usage') setUsageTemplateBody((prev) => prev + suffix);
+    else if (activeTemplateTab === 'renewal') setRenewalTemplateBody((prev) => prev + suffix);
+    else setTemplateBody((prev) => prev + suffix);
   };
 
   // Simulation Counts
@@ -501,8 +560,19 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
             jobSlots: scopes.jobPackages,
             earlyAccess: scopes.earlyAccessPass
           },
+          autoSendUsageSummary,
+          includeRenewalMessage,
+          includeRenewalLink,
+          renewalMessageMode,
+          renewalPath: renewalPath.trim() || '/dashboard?tab=subscription',
           templateSubject,
-          templateBody
+          templateBody,
+          expiryTemplateSubject,
+          expiryTemplateBody,
+          usageTemplateSubject,
+          usageTemplateBody,
+          renewalTemplateSubject,
+          renewalTemplateBody
         }
       };
 
@@ -619,17 +689,89 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           {expiryGatewayNotice && <p role="status" className="text-[10px] text-emerald-300">{expiryGatewayNotice}</p>}
         </section>
 
-        {/* Usage alerts summary: reflects the same saved milestones and channel switches used by the engine. */}
-        <section aria-label="Usage Alerts Summary" className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+        {/* Usage alerts summary: live auto-send controls, renewal link settings, and quick template editor access. */}
+        <section aria-label="Usage Alerts Summary" className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs font-black text-white">Usage Alerts Summary</h4>
-            <span className={engineEnabled ? "text-[9px] font-bold text-emerald-300" : "text-[9px] font-bold text-slate-400"}>{engineEnabled ? "Engine Active" : "Engine Paused"}</span>
+            <div>
+              <h4 className="text-xs font-black text-white">Usage Alerts Summary &amp; Auto-Send Renewal</h4>
+              <p className="text-[10px] text-slate-400 mt-0.5">Automatically sends quota/usage percentage and expiry alerts with optional renewal message and direct renewal link.</p>
+            </div>
+            <span className={`text-[10px] font-bold ${engineEnabled && autoSendUsageSummary ? 'text-emerald-300' : 'text-slate-400'}`}>
+              {engineEnabled && autoSendUsageSummary ? 'Auto-Send Active' : 'Paused'}
+            </span>
           </div>
-          <p className="text-[10px] text-slate-400">Configured usage milestones and enabled reminder channels. This is a read-only summary; edit thresholds and timing in the steps below.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {percentTriggers.length ? percentTriggers.map(value => <span key={value} className="rounded-md border border-indigo-400/30 bg-slate-950 px-2 py-1 text-[10px] font-bold text-indigo-200">{value}% used</span>) : <span className="text-[10px] text-slate-500">No usage milestones configured.</span>}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoSendUsageSummary}
+                disabled={!canManagePricing}
+                onChange={e => setAutoSendUsageSummary(e.target.checked)}
+                className="accent-emerald-400 shrink-0"
+              />
+              <span className="font-semibold text-slate-200">Auto-send Usage Alerts</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeRenewalMessage}
+                disabled={!canManagePricing}
+                onChange={e => setIncludeRenewalMessage(e.target.checked)}
+                className="accent-emerald-400 shrink-0"
+              />
+              <span className="font-semibold text-slate-200">Auto Renewal Message</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeRenewalLink}
+                disabled={!canManagePricing}
+                onChange={e => setIncludeRenewalLink(e.target.checked)}
+                className="accent-amber-400 shrink-0"
+              />
+              <span className="font-semibold text-slate-200">Attach Renewal Link</span>
+            </label>
+            <select
+              aria-label="Reminder and renewal message format"
+              value={renewalMessageMode}
+              disabled={!canManagePricing}
+              onChange={e => setRenewalMessageMode(e.target.value === 'separate' ? 'separate' : 'combined')}
+              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-semibold text-white"
+            >
+              <option value="combined">Combined (1 message w/ link)</option>
+              <option value="separate">Separate (Alert + Renewal msg)</option>
+            </select>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <label className="flex-1 text-[10px] text-slate-300">
+              Renewal Page Link / Path (auto-attached as clickable link or URL)
+              <input
+                type="text"
+                value={renewalPath}
+                disabled={!canManagePricing}
+                onChange={e => setRenewalPath(e.target.value)}
+                placeholder="/dashboard?tab=subscription"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-mono text-white"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setIsTemplateOpen(true);
+                setTimeout(() => document.getElementById('master-rule-template')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+              }}
+              className="sm:mt-4 rounded-lg border border-indigo-400/50 bg-indigo-500/20 hover:bg-indigo-500/30 px-3 py-2 text-[11px] font-bold text-indigo-100 whitespace-nowrap cursor-pointer"
+            >
+              Edit Message Templates
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 tabular-nums">
+            {percentTriggers.length ? percentTriggers.map(value => <span key={value} className="rounded-md border border-indigo-400/30 bg-slate-950 px-2 py-1 text-[10px] font-bold text-indigo-200">{value}% used ({100 - value}% left)</span>) : <span className="text-[10px] text-slate-500">No usage milestones configured.</span>}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
             {[
               { label: "In-App", enabled: inAppEnabled, days: inAppDaysBefore },
               { label: "SMS", enabled: smsEnabled, days: smsDaysBefore },
@@ -642,19 +784,21 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
         </section>
 
-
         {/* Subscription expiry and renewal campaign preparation belongs with the Master Engine. */}
         <section aria-label="Subscription Expiry and Renewal Actions" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-black text-white">Subscription Expiry &amp; Renewal Actions</h4>
-              <p className="mt-1 text-[10px] text-slate-400">Prepare campaign drafts using these Master Engine settings. Review recipients and message in Broadcast Compose before sending. Nothing is sent automatically.</p>
+              <p className="mt-1 text-[10px] text-slate-400">
+                Auto mode: <strong className="text-slate-200">{renewalMessageMode === 'separate' ? 'Separate Alert + Renewal message' : 'Combined single message'}</strong>
+                {' · '}Renewal link: <strong className="text-slate-200">{includeRenewalLink ? 'Attached' : 'Off'}</strong>. You can also prepare manual broadcast drafts below before sending.
+              </p>
             </div>
             <span className="text-[9px] font-bold text-amber-200">Master Rules</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'expiry'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">Prepare Expiry Reminder</button>
-            <button type="button" onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'renewal'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950">Prepare Renewal Message</button>
+            <button type="button" disabled={!engineEnabled || !(smsEnabled || whatsappEnabled || emailEnabled)} onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'expiry'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'expiry' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40 cursor-pointer">Prepare Expiry Reminder</button>
+            <button type="button" onClick={() => { window.sessionStorage.setItem('master-expiry-pending-campaign', 'renewal'); window.dispatchEvent(new CustomEvent('master-expiry-prepare-campaign', { detail: { action: 'renewal' } })); onSwitchToBroadcast?.(); }} className="rounded-lg bg-emerald-400 px-3 py-2 text-[10px] font-black text-slate-950 cursor-pointer">Prepare Renewal Message</button>
           </div>
         </section>
 
@@ -1417,7 +1561,7 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
         </div>
       </div>
 
-      {/* STEP 5: COLLAPSIBLE TEMPLATE & TOKENS */}
+      {/* STEP 5: EDITABLE MESSAGE TEMPLATES (Combined / Expiry / Usage / Renewal) + LIVE PREVIEW */}
       <div id="master-rule-template" className="scroll-mt-28 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         <button
           type="button"
@@ -1425,19 +1569,19 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           className="w-full p-3.5 sm:p-4 flex items-center justify-between text-left hover:bg-slate-800/40 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2">
-            <span className="text-base">📝</span>
+            <FileText className="w-4 h-4 text-amber-400 shrink-0" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-white">
-                5. Notification Message Template
+                5. Editable Expiry, Usage &amp; Renewal Templates
               </h4>
               <p className="text-[10px] text-slate-400 truncate max-w-lg">
-                Preview: {templateSubject}
+                Mode: {renewalMessageMode === 'separate' ? 'Separate Alert + Renewal' : 'Combined Digest'} · Preview: {templateSubject}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-[10px] text-amber-400 font-bold hidden sm:inline">
-              {isTemplateOpen ? 'Click to Collapse' : 'Click to Customize'}
+              {isTemplateOpen ? 'Click to Collapse' : 'Click to Edit Templates'}
             </span>
             {isTemplateOpen ? (
               <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -1447,85 +1591,178 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           </div>
         </button>
 
-        {isTemplateOpen && (
-          <div className="p-3.5 sm:p-4 pt-0 border-t border-slate-800/80 space-y-3 animate-fadeIn text-xs">
-            {/* Clickable Variable Token Inserters */}
-            <div className="space-y-1.5 pt-2">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Click variable to insert into message template:
-              </label>
-              <div className="flex flex-wrap gap-1.5">
+        {isTemplateOpen && (() => {
+          const currentSubject = activeTemplateTab === 'expiry'
+            ? expiryTemplateSubject
+            : activeTemplateTab === 'usage'
+            ? usageTemplateSubject
+            : activeTemplateTab === 'renewal'
+            ? renewalTemplateSubject
+            : templateSubject;
+          const currentBody = activeTemplateTab === 'expiry'
+            ? expiryTemplateBody
+            : activeTemplateTab === 'usage'
+            ? usageTemplateBody
+            : activeTemplateTab === 'renewal'
+            ? renewalTemplateBody
+            : templateBody;
+          const updateSubject = (val: string) => {
+            if (activeTemplateTab === 'expiry') setExpiryTemplateSubject(val);
+            else if (activeTemplateTab === 'usage') setUsageTemplateSubject(val);
+            else if (activeTemplateTab === 'renewal') setRenewalTemplateSubject(val);
+            else { setTemplatePreset('custom'); setTemplateSubject(val); }
+          };
+          const updateBody = (val: string) => {
+            if (activeTemplateTab === 'expiry') setExpiryTemplateBody(val);
+            else if (activeTemplateTab === 'usage') setUsageTemplateBody(val);
+            else if (activeTemplateTab === 'renewal') setRenewalTemplateBody(val);
+            else { setTemplatePreset('custom'); setTemplateBody(val); }
+          };
+          const resetCurrent = () => {
+            if (activeTemplateTab === 'expiry') { setExpiryTemplateSubject(DEFAULT_EXPIRY_TEMPLATE_SUBJECT); setExpiryTemplateBody(DEFAULT_EXPIRY_TEMPLATE_BODY); }
+            else if (activeTemplateTab === 'usage') { setUsageTemplateSubject(DEFAULT_USAGE_TEMPLATE_SUBJECT); setUsageTemplateBody(DEFAULT_USAGE_TEMPLATE_BODY); }
+            else if (activeTemplateTab === 'renewal') { setRenewalTemplateSubject(DEFAULT_RENEWAL_TEMPLATE_SUBJECT); setRenewalTemplateBody(DEFAULT_RENEWAL_TEMPLATE_BODY); }
+            else { setTemplatePreset('general'); setTemplateSubject(DEFAULT_TEMPLATE_SUBJECT); setTemplateBody(DEFAULT_TEMPLATE_BODY); }
+          };
+          const sampleRenewalUrl = /^https?:\/\//i.test(renewalPath.trim())
+            ? renewalPath.trim()
+            : `https://hybrid-job-portal.vercel.app${renewalPath.trim().startsWith('/') ? renewalPath.trim() : '/' + (renewalPath.trim() || 'dashboard?tab=subscription')}`;
+          const sampleVars: Record<string, string> = {
+            user_name: 'Ahmed Khan',
+            portal_name: 'CareerPak',
+            package_name: 'SMS Alert Monthly Package',
+            usage_percent: '80',
+            remaining_percent: '20',
+            days_elapsed: '24',
+            days_remaining: '6',
+            expiry_date: '2026-12-26',
+            used_quota: '800',
+            total_quota: '1,000',
+            remaining_quota: '200 messages',
+            renewal_url: sampleRenewalUrl
+          };
+          const renderPreview = (raw: string) =>
+            String(raw || '').replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_m, k) => sampleVars[k] ?? `{{${k}}}`);
+          let previewBody = renderPreview(currentBody);
+          if (includeRenewalLink && !previewBody.includes(sampleRenewalUrl)) {
+            previewBody += `\n\nRenew now: ${sampleRenewalUrl}`;
+          }
+          return (
+            <div className="p-3.5 sm:p-4 pt-3 border-t border-slate-800/80 space-y-3 text-xs">
+              {/* Template Category Tabs */}
+              <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2.5">
                 {[
-                  { token: 'user_name', label: 'User Name' },
-                  { token: 'package_name', label: 'Package Name' },
-                  { token: 'usage_percent', label: 'Usage %' },
-                  { token: 'days_remaining', label: 'Days Remaining' },
-                  { token: 'expiry_date', label: 'Expiry Date' },
-                  { token: 'remaining_quota', label: 'Available Quota' },
-                  { token: 'portal_name', label: 'Portal Name' }
-                ].map((item) => (
+                  { id: 'combined' as const, label: 'Combined / Default' },
+                  { id: 'expiry' as const, label: 'Expiry Reminder' },
+                  { id: 'usage' as const, label: 'Usage Quota Alert' },
+                  { id: 'renewal' as const, label: 'Renewal Message' }
+                ].map(tab => (
                   <button
-                    key={item.token}
+                    key={tab.id}
                     type="button"
-                    disabled={!canManagePricing}
-                    onClick={() => insertToken(item.token)}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-300 font-mono text-[11px] font-bold cursor-pointer transition-all"
+                    onClick={() => setActiveTemplateTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      activeTemplateTab === tab.id
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white'
+                    }`}
                   >
-                    + {`{{${item.token}}}`}
+                    {tab.label}
                   </button>
                 ))}
               </div>
-            </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">Reusable template preset</label>
-              <select value={templatePreset} onChange={(event) => {
-                const preset = MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.id === event.target.value);
-                setTemplatePreset(event.target.value);
-                if (preset) { setTemplateSubject(preset.subject); setTemplateBody(preset.body); }
-              }} disabled={!canManagePricing} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs">
-                {MASTER_REMINDER_TEMPLATE_PRESETS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-                <option value="custom">Custom / Current Template</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                Notification Subject / Title:
-              </label>
-              <input
-                type="text"
-                value={templateSubject}
-                onChange={(e) => { setTemplatePreset('custom'); setTemplateSubject(e.target.value); }}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-xs focus:outline-none focus:border-amber-500 font-mono"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-slate-300">
-                  Notification Body Message:
+              {/* Clickable Variable Token Inserters */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Click variable to insert into current message body:
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTemplatePreset('general');
-                    setTemplateSubject(DEFAULT_TEMPLATE_SUBJECT);
-                    setTemplateBody(DEFAULT_TEMPLATE_BODY);
-                  }}
-                  className="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer font-bold"
-                >
-                  Reset to Default Template
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { token: 'user_name', label: 'User Name' },
+                    { token: 'package_name', label: 'Package' },
+                    { token: 'usage_percent', label: 'Used %' },
+                    { token: 'remaining_percent', label: 'Remaining %' },
+                    { token: 'days_elapsed', label: 'Days Elapsed' },
+                    { token: 'days_remaining', label: 'Days Left' },
+                    { token: 'expiry_date', label: 'Expiry Date' },
+                    { token: 'used_quota', label: 'Used Quota' },
+                    { token: 'total_quota', label: 'Total Quota' },
+                    { token: 'remaining_quota', label: 'Left Quota' },
+                    { token: 'renewal_url', label: 'Renewal Link' },
+                    { token: 'portal_name', label: 'Portal' }
+                  ].map((item) => (
+                    <button
+                      key={item.token}
+                      type="button"
+                      disabled={!canManagePricing}
+                      onClick={() => insertToken(item.token)}
+                      className="px-2 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-300 font-mono text-[10px] font-bold cursor-pointer transition-all"
+                    >
+                      + {`{{${item.token}}}`}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <textarea
-                rows={4}
-                value={templateBody}
-                onChange={(e) => { setTemplatePreset('custom'); setTemplateBody(e.target.value); }}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-amber-500 leading-relaxed"
-              />
+
+              {activeTemplateTab === 'combined' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">Reusable template preset</label>
+                  <select value={templatePreset} onChange={(event) => {
+                    const preset = MASTER_REMINDER_TEMPLATE_PRESETS.find(item => item.id === event.target.value);
+                    setTemplatePreset(event.target.value);
+                    if (preset) { setTemplateSubject(preset.subject); setTemplateBody(preset.body); }
+                  }} disabled={!canManagePricing} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs">
+                    {MASTER_REMINDER_TEMPLATE_PRESETS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    <option value="custom">Custom / Current Template</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  Subject / Title ({activeTemplateTab}):
+                </label>
+                <input
+                  type="text"
+                  disabled={!canManagePricing}
+                  value={currentSubject}
+                  onChange={(e) => updateSubject(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-xs focus:outline-none focus:border-amber-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Message Body ({activeTemplateTab}):
+                  </label>
+                  <button
+                    type="button"
+                    onClick={resetCurrent}
+                    className="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer font-bold"
+                  >
+                    Reset to Default
+                  </button>
+                </div>
+                <textarea
+                  rows={5}
+                  disabled={!canManagePricing}
+                  value={currentBody}
+                  onChange={(e) => updateBody(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-amber-500 leading-relaxed"
+                />
+              </div>
+
+              {/* Live Preview Box */}
+              <div className="rounded-xl border border-emerald-500/30 bg-slate-950 p-3 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Live Sample Preview</div>
+                <div className="text-xs font-bold text-white">{renderPreview(currentSubject)}</div>
+                <pre className="whitespace-pre-wrap text-[11px] text-slate-300 font-sans leading-relaxed">{previewBody}</pre>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* STEP 6: BOTTOM ACTION BAR & SIMULATION AUDIT */}

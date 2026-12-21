@@ -280,21 +280,57 @@ function clampDays(value: unknown, fallback: number): number {
 }
 
 
+function resolveReminderProvider(settings: any, channel: 'email' | 'whatsapp' | 'sms'): string | undefined {
+  const providers = settings?.providers || {};
+  const raw = channel === 'email'
+    ? (providers.Email ?? providers.email)
+    : channel === 'whatsapp'
+    ? (providers.WhatsApp ?? providers.whatsapp)
+    : (providers.SMS ?? providers.sms);
+  const clean = String(raw || '').trim();
+  if (!clean || clean === 'system' || clean === 'configured') return undefined;
+  return clean;
+}
+
+function buildRenewalUrl(settings: any): string {
+  const base = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+  const rawPath = String(settings?.renewalPath || '/dashboard?tab=subscription').trim();
+  if (/^https?:\/\//i.test(rawPath)) return rawPath;
+  return `${base}${rawPath.startsWith('/') ? rawPath : '/' + rawPath}`;
+}
+
+function computeSubscriptionElapsedDays(user: any, nowMs: number): number | '' {
+  const start = Date.parse(String(user?.activationDate || user?.subscriptionStartedAt || user?.subscriptionActivatedAt || ''));
+  if (!Number.isFinite(start) || start > nowMs) return '';
+  return Math.max(0, Math.floor((nowMs - start) / 86400000));
+}
+
 function renderMasterReminderCopy(
   settings: any,
   user: any,
   fallbackTitle: string,
   fallbackMessage: string,
-  values: Record<string, string | number> = {}
-): { subject: string; message: string } {
+  values: Record<string, string | number> = {},
+  kind: 'combined' | 'expiry' | 'usage' | 'renewal' = 'combined'
+): { subject: string; message: string; renewalUrl: string } {
+  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+  const renewalUrl = buildRenewalUrl(settings);
+  const usedPctNum = values.usage_percent !== undefined && values.usage_percent !== '' ? Number(values.usage_percent) : NaN;
+  const remainingPct = Number.isFinite(usedPctNum) ? Math.max(0, Math.min(100, Math.round(100 - usedPctNum))) : '';
   const variables: Record<string, string> = {
     user_name: String(user?.name || user?.fullName || 'User'),
     portal_name: String(values.portal_name || 'Hybrid Job Portal'),
     package_name: String(values.package_name || 'your package'),
     usage_percent: String(values.usage_percent ?? ''),
+    remaining_percent: String(values.remaining_percent ?? remainingPct),
+    days_elapsed: String(values.days_elapsed ?? ''),
     days_remaining: String(values.days_remaining ?? ''),
     expiry_date: String(values.expiry_date || ''),
+    used_quota: String(values.used_quota ?? ''),
+    total_quota: String(values.total_quota ?? ''),
     remaining_quota: String(values.remaining_quota ?? ''),
+    renewal_url: renewalUrl,
+    website_url: websiteUrl,
     ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]))
   };
   const render = (raw: unknown, fallback: string) => {
@@ -303,9 +339,28 @@ function renderMasterReminderCopy(
       Object.prototype.hasOwnProperty.call(variables, key) ? variables[key] : ''
     ).trim();
   };
+  const rawSubject = kind === 'expiry'
+    ? (settings?.expiryTemplateSubject || settings?.templateSubject)
+    : kind === 'usage'
+    ? (settings?.usageTemplateSubject || settings?.templateSubject)
+    : kind === 'renewal'
+    ? (settings?.renewalTemplateSubject || '')
+    : settings?.templateSubject;
+  const rawBody = kind === 'expiry'
+    ? (settings?.expiryTemplateBody || settings?.templateBody)
+    : kind === 'usage'
+    ? (settings?.usageTemplateBody || settings?.templateBody)
+    : kind === 'renewal'
+    ? (settings?.renewalTemplateBody || '')
+    : settings?.templateBody;
+  let message = render(rawBody, fallbackMessage).slice(0, 4000) || fallbackMessage;
+  if (settings?.includeRenewalLink !== false && !message.includes(renewalUrl)) {
+    message = `${message}\n\nRenew now: ${renewalUrl}`.slice(0, 4000);
+  }
   return {
-    subject: render(settings?.templateSubject, fallbackTitle).slice(0, 300) || fallbackTitle,
-    message: render(settings?.templateBody, fallbackMessage).slice(0, 4000) || fallbackMessage
+    subject: render(rawSubject, fallbackTitle).slice(0, 300) || fallbackTitle,
+    message,
+    renewalUrl
   };
 }
 
@@ -869,13 +924,38 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
         const expiryKey = new Date(expiry).toISOString();
         if (expiry <= nowMs) continue;
         const expiryDaysRemaining = Math.max(0, Math.ceil((expiry - nowMs) / 86400000));
-        const expiryCopy = renderMasterReminderCopy(settings, user, 'Premium Subscription Expiring Soon', `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s). Renew before expiry to avoid interruption.`, {
+        const expiryDaysElapsed = computeSubscriptionElapsedDays(user, nowMs);
+        const expiryRemainingPercent = getRemainingSubscriptionPercent(user, nowMs);
+        const expiryUsedPercent = expiryRemainingPercent !== null ? Math.max(0, Math.round(100 - expiryRemainingPercent)) : 0;
+        const expiryKind: 'combined' | 'expiry' = settings.renewalMessageMode === 'separate' ? 'expiry' : 'combined';
+        const expiryVars = {
           package_name: String(user.membershipTier || 'Premium') + ' subscription',
-          usage_percent: Math.max(0, 100 - (getRemainingSubscriptionPercent(user, nowMs) ?? 100)),
+          usage_percent: expiryUsedPercent,
+          remaining_percent: expiryRemainingPercent !== null ? Math.round(expiryRemainingPercent) : '',
+          days_elapsed: expiryDaysElapsed,
           days_remaining: expiryDaysRemaining,
           expiry_date: expiryKey.slice(0, 10),
           remaining_quota: 'N/A'
-        });
+        };
+        const expiryCopy = renderMasterReminderCopy(
+          settings,
+          user,
+          'Premium Subscription Expiring Soon',
+          `Your ${String(user.membershipTier || 'Premium')} subscription is due to expire in about ${expiryDaysRemaining} day(s) (${expiryDaysElapsed !== '' ? `${expiryDaysElapsed} day(s) elapsed, ` : ''}${expiryUsedPercent}% used). Renew before expiry to avoid interruption.`,
+          expiryVars,
+          expiryKind
+        );
+        const renewalFollowupEnabled = settings.includeRenewalMessage !== false && settings.renewalMessageMode === 'separate';
+        const renewalCopy = renewalFollowupEnabled
+          ? renderMasterReminderCopy(
+              settings,
+              user,
+              `Renew Your ${String(user.membershipTier || 'Premium')} Package`,
+              `Assalam-o-Alaikum ${String(user.name || 'User')}, renew your ${String(user.membershipTier || 'Premium')} package early to keep uninterrupted access.`,
+              expiryVars,
+              'renewal'
+            )
+          : null;
         const existingTokens: Record<string, string> = { ...(user.subscriptionReminderTokens || {}) };
         let updatedTokens = false;
 
@@ -891,7 +971,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 type: 'warning',
                 channel: 'in-app',
                 eventId: `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${inAppDays}`,
-                metadata: { subscriptionExpiresAt: expiryKey, daysBefore: inAppDays, action: 'renew_subscription' }
+                metadata: { subscriptionExpiresAt: expiryKey, daysBefore: inAppDays, action: 'renew_subscription', renewalUrl: expiryCopy.renewalUrl }
               });
               existingTokens.inApp = token;
               updatedTokens = true;
@@ -906,7 +986,10 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${emailDays}:Email`, allowedChannels: ['Email'] });
                 } else {
-                  await sendAdminReminder(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`, settings.providers?.email);
+                  await sendAdminReminder(user, 'email', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${emailDays}:email`, resolveReminderProvider(settings, 'email'));
+                }
+                if (renewalCopy) {
+                  await sendAdminReminder(user, 'email', renewalCopy.subject, renewalCopy.message, `subscription-renewal-followup:${String(user.id)}:${expiryKey}:${emailDays}:email`, resolveReminderProvider(settings, 'email'));
                 }
                 notified += 1;
               }
@@ -922,7 +1005,10 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${whatsappDays}:WhatsApp`, allowedChannels: ['WhatsApp'] });
                 } else {
-                  await sendAdminReminder(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`, settings.providers?.whatsapp);
+                  await sendAdminReminder(user, 'whatsapp', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`, resolveReminderProvider(settings, 'whatsapp'));
+                }
+                if (renewalCopy) {
+                  await sendAdminReminder(user, 'whatsapp', renewalCopy.subject, renewalCopy.message, `subscription-renewal-followup:${String(user.id)}:${expiryKey}:${whatsappDays}:whatsapp`, resolveReminderProvider(settings, 'whatsapp'));
                 }
                 notified += 1;
               }
@@ -938,7 +1024,10 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 if (transactionalExpiryEnabled) {
                   await sendConfiguredTransactionalEvent(user, 'subscription_expiry', { subject: expiryCopy.subject, message: expiryCopy.message, eventKey: `${expiryKey}:${smsDays}:SMS`, allowedChannels: ['SMS'] });
                 } else {
-                  await sendAdminReminder(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`, settings.providers?.sms);
+                  await sendAdminReminder(user, 'sms', expiryCopy.subject, expiryCopy.message, `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:${smsDays}:sms`, resolveReminderProvider(settings, 'sms'));
+                }
+                if (renewalCopy) {
+                  await sendAdminReminder(user, 'sms', renewalCopy.subject, renewalCopy.message, `subscription-renewal-followup:${String(user.id)}:${expiryKey}:${smsDays}:sms`, resolveReminderProvider(settings, 'sms'));
                 }
                 notified += 1;
               }
@@ -964,22 +1053,42 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
                 const token = `${expiryKey}:remaining:${threshold}`;
                 if (existingTokens[tokenKey] === token) continue;
                 if (item.optedIn && await hasActiveSubscriptionFeature(String(user.id), item.feature)) {
-                  const percentageCopy = renderMasterReminderCopy(settings, user, 'Subscription Renewal Reminder', `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`, {
+                  const pctVars = {
                     package_name: String(user.membershipTier || 'Premium') + ' subscription',
                     usage_percent: Math.round(100 - remainingPercent),
+                    remaining_percent: Math.round(remainingPercent),
+                    days_elapsed: expiryDaysElapsed,
                     days_remaining: Math.max(0, Math.ceil((expiry - nowMs) / 86400000)),
                     expiry_date: expiryKey.slice(0, 10),
                     remaining_quota: 'N/A'
-                  });
+                  };
+                  const percentageCopy = renderMasterReminderCopy(
+                    settings,
+                    user,
+                    'Subscription Renewal Reminder',
+                    `Your ${String(user.membershipTier || 'Premium')} subscription has about ${Math.round(remainingPercent)}% of its term remaining. Renew now to avoid interruption.`,
+                    pctVars,
+                    expiryKind
+                  );
                   const sent = await sendAdminReminder(
                     user,
                     item.channel,
                     percentageCopy.subject,
                     percentageCopy.message,
                     `subscription-expiry-reminder:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`,
-                    settings.providers?.[item.channel]
+                    resolveReminderProvider(settings, item.channel)
                   );
                   if (sent) {
+                    if (renewalCopy) {
+                      await sendAdminReminder(
+                        user,
+                        item.channel,
+                        renewalCopy.subject,
+                        renewalCopy.message,
+                        `subscription-renewal-followup:${String(user.id)}:${expiryKey}:remaining:${threshold}:${item.channel}`,
+                        resolveReminderProvider(settings, item.channel)
+                      );
+                    }
                     notified += 1;
                     existingTokens[tokenKey] = token;
                     updatedTokens = true;
@@ -991,6 +1100,7 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
 
           // Quantity-based reminders use the same authoritative usage counters as quota enforcement.
           // Daily and monthly limits are evaluated independently; missing counters are never guessed.
+          const autoSendUsageSummary = settings.autoSendUsageSummary !== false;
           const quotaThresholds = Array.isArray(settings.quotaPercentTriggers)
             ? settings.quotaPercentTriggers
             : (Array.isArray(settings.percentTriggers) ? settings.percentTriggers : [80, 90, 100]);
@@ -1001,32 +1111,53 @@ export async function runSubscriptionReminderTick(now = new Date()): Promise<{ s
           ];
           const quotaTokens: Record<string, string> = { ...(user.quotaUsageReminderTokens || {}) };
           let quotaTokensChanged = false;
-          for (const snapshot of getQuotaUsageSnapshots(user, now)) {
-            const channel = quotaChannels.find(item => item.feature === snapshot.featureId);
-            if (!channel?.enabled || !channel.optedIn || targetScopes[channel.scope] === false ||
-                (Array.isArray(settings.targetFeatureIds) && !settings.targetFeatureIds.includes(snapshot.featureId)) ||
-                !await hasActiveSubscriptionFeature(String(user.id), snapshot.featureId as SubscriptionFeatureId)) continue;
-            const fallbackRepeatOffset = settings.repeatMode === 'percent'
-              ? Number(settings.repeatIntervalPercent) || 0 : 0;
-            for (const milestone of getQuotaMilestoneStages(snapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, fallbackRepeatOffset)) {
-              const threshold = milestone.threshold;
-              const dayRepeat = settings.repeatMode === 'days' && milestone.repeatOffset === 0;
-              const tokenKey = `${snapshot.featureId}:${snapshot.period}:${snapshot.periodKey}:${threshold}${dayRepeat ? ':days' : `:stage:${milestone.stage}`}`;
-              if (!reminderRepeatIsDue(quotaTokens[tokenKey], milestone.repeatOffset, settings, now)) continue;
-              const label = snapshot.featureId === 'email_alerts' ? 'Email' : snapshot.featureId === 'whatsapp_alerts' ? 'WhatsApp' : 'SMS';
-              const quotaCopy = renderMasterReminderCopy(settings, user, `${label} Package Usage Reminder`, `Your ${label} ${snapshot.period} package has used ${snapshot.used.toLocaleString('en-US')} of ${snapshot.limit.toLocaleString('en-US')} messages (${snapshot.consumedPercent}% consumed). ${snapshot.remaining.toLocaleString('en-US')} messages remain for this ${snapshot.period} period.`, {
-                package_name: `${label} ${snapshot.period} package`, usage_percent: snapshot.consumedPercent,
-                remaining_quota: snapshot.remaining, days_remaining: Math.max(0, Math.ceil((Date.parse(String(user.subscriptionExpiresAt || '')) - now.getTime()) / 86400000)),
-                expiry_date: String(user.subscriptionExpiresAt || '').slice(0, 10)
-              });
-              const eventId = `quota-usage-reminder:${String(user.id)}:${tokenKey}`;
-              const sent = await sendAdminReminder(user, channel.channel, quotaCopy.subject, quotaCopy.message, eventId);
-              if (sent) {
-                quotaTokens[tokenKey] = new Date().toISOString();
-                quotaTokensChanged = true;
-                notified += 1;
-                try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent, eventId: eventId }); }
-                catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription usage event failed:', eventError?.message || eventError); }
+          const usageKind: 'combined' | 'usage' = settings.renewalMessageMode === 'separate' ? 'usage' : 'combined';
+          if (autoSendUsageSummary) {
+            for (const snapshot of getQuotaUsageSnapshots(user, now)) {
+              const channel = quotaChannels.find(item => item.feature === snapshot.featureId);
+              if (!channel?.enabled || !channel.optedIn || targetScopes[channel.scope] === false ||
+                  (Array.isArray(settings.targetFeatureIds) && !settings.targetFeatureIds.includes(snapshot.featureId)) ||
+                  !await hasActiveSubscriptionFeature(String(user.id), snapshot.featureId as SubscriptionFeatureId)) continue;
+              const fallbackRepeatOffset = settings.repeatMode === 'percent'
+                ? Number(settings.repeatIntervalPercent) || 0 : 0;
+              for (const milestone of getQuotaMilestoneStages(snapshot, quotaThresholds, settings.milestoneRepeatOffsets || {}, fallbackRepeatOffset)) {
+                const threshold = milestone.threshold;
+                const dayRepeat = settings.repeatMode === 'days' && milestone.repeatOffset === 0;
+                const tokenKey = `${snapshot.featureId}:${snapshot.period}:${snapshot.periodKey}:${threshold}${dayRepeat ? ':days' : `:stage:${milestone.stage}`}`;
+                if (!reminderRepeatIsDue(quotaTokens[tokenKey], milestone.repeatOffset, settings, now)) continue;
+                const label = snapshot.featureId === 'email_alerts' ? 'Email' : snapshot.featureId === 'whatsapp_alerts' ? 'WhatsApp' : 'SMS';
+                const qVars = {
+                  package_name: `${label} ${snapshot.period} package`,
+                  usage_percent: snapshot.consumedPercent,
+                  remaining_percent: Math.max(0, 100 - Number(snapshot.consumedPercent || 0)),
+                  used_quota: snapshot.used,
+                  total_quota: snapshot.limit,
+                  remaining_quota: snapshot.remaining,
+                  days_elapsed: expiryDaysElapsed,
+                  days_remaining: Math.max(0, Math.ceil((Date.parse(String(user.subscriptionExpiresAt || '')) - now.getTime()) / 86400000)),
+                  expiry_date: String(user.subscriptionExpiresAt || '').slice(0, 10)
+                };
+                const quotaCopy = renderMasterReminderCopy(
+                  settings,
+                  user,
+                  `${label} Package Usage Reminder`,
+                  `Your ${label} ${snapshot.period} package has used ${snapshot.used.toLocaleString('en-US')} of ${snapshot.limit.toLocaleString('en-US')} messages (${snapshot.consumedPercent}% consumed, ${qVars.remaining_percent}% remaining). ${snapshot.remaining.toLocaleString('en-US')} messages remain for this ${snapshot.period} period.`,
+                  qVars,
+                  usageKind
+                );
+                const eventId = `quota-usage-reminder:${String(user.id)}:${tokenKey}`;
+                const sent = await sendAdminReminder(user, channel.channel, quotaCopy.subject, quotaCopy.message, eventId, resolveReminderProvider(settings, channel.channel));
+                if (sent) {
+                  if (renewalFollowupEnabled) {
+                    const qRenewal = renderMasterReminderCopy(settings, user, `Renew Your ${label} Package`, `Renew your ${label} package now to avoid service interruption.`, qVars, 'renewal');
+                    await sendAdminReminder(user, channel.channel, qRenewal.subject, qRenewal.message, `${eventId}:renewal`, resolveReminderProvider(settings, channel.channel));
+                  }
+                  quotaTokens[tokenKey] = new Date().toISOString();
+                  quotaTokensChanged = true;
+                  notified += 1;
+                  try { await triggerUnifiedEvent('subscription.usage.threshold', { userId: String(user.id), featureId: String(snapshot.featureId), usagePercent: snapshot.consumedPercent, eventId: eventId }); }
+                  catch (eventError: any) { console.warn('[Unified Notification Scheduler] Subscription usage event failed:', eventError?.message || eventError); }
+                }
               }
             }
           }

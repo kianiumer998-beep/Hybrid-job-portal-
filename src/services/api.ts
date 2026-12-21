@@ -353,6 +353,16 @@ export const api = {
         body: JSON.stringify({ maxAttempts })
       });
     },
+    async getDisplaySettings() {
+      return safeFetchJson(`${API_BASE}/jobs/display-settings`);
+    },
+    async saveDisplaySettings(moveExpiredJobsToEnd: boolean) {
+      return safeFetchJson(`${API_BASE}/jobs/moderation/display-settings`, {
+        method: 'PATCH',
+        headers: getAuthHeader(),
+        body: JSON.stringify({ moveExpiredJobsToEnd })
+      });
+    },
     async resubmitRejected(id: string, updates: Record<string, any>) {
       return safeFetchJson(`${API_BASE}/jobs/${encodeURIComponent(id)}/resubmit`, {
         method: 'POST',
@@ -585,10 +595,40 @@ export const api = {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify({ providers })
       });
     },
-    async updateSmsJobBroadcastSettings(settings: boolean | { autoSendOnNewLiveJob: boolean; channels?: Array<'Email' | 'WhatsApp' | 'SMS'>; providers?: Record<string, string> }) {
+    async updateSmsJobBroadcastSettings(
+      settings: boolean | {
+        autoSendOnNewLiveJob: boolean;
+        channels?: Array<'Email' | 'WhatsApp' | 'SMS'>;
+        providers?: Record<string, string>;
+        audiences?: string[];
+        scheduleMode?: 'instant' | 'daily_slots' | 'interval';
+        timezone?: string;
+        dailyTimeSlots?: string[];
+        intervalHours?: number;
+        intervalStartTime?: string;
+        onlySameDayJobs?: boolean;
+        includePromoAds?: boolean;
+        promoAdMode?: 'all_active' | 'selected';
+        selectedAdIds?: string[];
+        deliveryFormat?: 'combined' | 'separate';
+        customMessage?: string;
+        maxJobsPerMessage?: number;
+        maxAdsPerMessage?: number;
+      }
+    ) {
       const payload = typeof settings === 'boolean' ? { autoSendOnNewLiveJob: settings } : settings;
       return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings`, {
         method: 'PUT', headers: getAuthHeader(), body: JSON.stringify(payload)
+      });
+    },
+    async getSmsJobBroadcastState() {
+      return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings/state`, {
+        headers: getAuthHeader()
+      });
+    },
+    async runSmsJobBroadcastNow() {
+      return safeFetchJson<any>(`${API_BASE}/pricing/sms-job-broadcast-settings/run-now`, {
+        method: 'POST', headers: getAuthHeader(), body: JSON.stringify({})
       });
     },
     async update(pricingData: any) {

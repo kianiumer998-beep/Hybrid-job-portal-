@@ -88,6 +88,7 @@ import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './util
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
 import { deduplicateJobsList, computeJobsDisplayTotal, retryWithBackoff, readPricingLkgSnapshot, writePricingLkgSnapshot } from './utils/portalResilience';
 import { evaluateBulkJobDeleteOutcome } from './utils/bulkJobDelete';
+import { isClientJobDeadlineExpired } from './utils/adminPaidJobs';
 
 const ADMIN_ROLES = [
   'Super Admin',
@@ -1694,6 +1695,9 @@ export default function App() {
   const [pendingTotalPages, setPendingTotalPages] = useState<number>(1);
   const [isLoadingJobs, setIsLoadingJobs] = useState<boolean>(true);
   const [dbError, setDbError] = useState<string | null>(null);
+  const [jobDisplaySettings, setJobDisplaySettings] = useState<{ moveExpiredJobsToEnd: boolean }>({
+    moveExpiredJobsToEnd: true
+  });
 
   // Fetch jobs from backend Single Source of Truth
   // Filters & Pagination State
@@ -1816,6 +1820,9 @@ export default function App() {
       let errorDesc = '';
 
       if (liveRes && liveRes.success && Array.isArray(liveRes.jobs)) {
+        if (liveRes.jobDisplaySettings && typeof liveRes.jobDisplaySettings.moveExpiredJobsToEnd === 'boolean') {
+          setJobDisplaySettings({ moveExpiredJobsToEnd: liveRes.jobDisplaySettings.moveExpiredJobsToEnd });
+        }
         let accumulatedJobs: Job[] = liveRes.jobs;
         setJobs(accumulatedJobs);
         const reportedTotal = Number(liveRes.total);
@@ -3237,6 +3244,16 @@ export default function App() {
 
       return true;
     }).sort((a, b) => {
+      // 0. Admin-controlled expiry ordering: push expired jobs to the very end
+      //    so live/available jobs ALWAYS appear first regardless of user sort/filter.
+      if (jobDisplaySettings.moveExpiredJobsToEnd !== false) {
+        const expA = isClientJobDeadlineExpired(a) ? 1 : 0;
+        const expB = isClientJobDeadlineExpired(b) ? 1 : 0;
+        if (expA !== expB) {
+          return expA - expB;
+        }
+      }
+
       // 1. Primary Ranking: VIP Bundle > Pinned Top > Featured > Urgent > Future > Standard
       const getPriorityRank = (job: Job): number => {
         let rank = 0;
@@ -3263,7 +3280,7 @@ export default function App() {
       if (filters.sortBy === 'popular') return b.applicationsCount - a.applicationsCount;
       return 0;
     });
-  }, [jobs, filters]);
+  }, [jobs, filters, jobDisplaySettings.moveExpiredJobsToEnd]);
 
   // Profile & Password Handlers (Server-Authoritative via PUT /api/users/:id & POST /api/auth/change-password)
   const handleUpdateProfile = async (
@@ -5507,6 +5524,8 @@ export default function App() {
             onAddJob={handleAddJob}
             onAddPendingJob={handleAddPendingJob}
             onReloadJobs={loadBackendJobs}
+            jobDisplaySettings={jobDisplaySettings}
+            onJobDisplaySettingsChange={(next) => setJobDisplaySettings(next)}
             onBulkAddJobs={handleBulkAddJobs}
             onBulkAddPendingJobs={handleBulkAddPendingJobs}
             onImportBulkJobs={handleImportBulkJobs}

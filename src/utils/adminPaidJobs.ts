@@ -120,7 +120,7 @@ function parseDateMs(raw: unknown): number | null {
   return ts;
 }
 
-function isClientJobDeadlineExpired(job: any, now = Date.now()): boolean {
+export function isClientJobDeadlineExpired(job: any, now = Date.now()): boolean {
   if (!job || typeof job !== 'object') return false;
   if (job.status === 'Expired' || job.isExpired === true) return true;
   if (job.restoredAt && job.isExpired === false && (job.status === 'Approved' || !job.status)) {

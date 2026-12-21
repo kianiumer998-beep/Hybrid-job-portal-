@@ -1,4 +1,5 @@
 import { Database } from '../database';
+import { DEFAULT_AUTO_JOB_BROADCAST_SETTINGS, normalizeAutoJobBroadcastSettings } from '../../services/autoJobBroadcastService';
 import {
   AdPlacement,
   AdDurationUnit,
@@ -207,7 +208,7 @@ function buildAuthoritativeDefaults(): any {
     subscriptionPackages: [],
     subscriptionFeatureCatalog: SUBSCRIPTION_FEATURES.map((feature) => ({ id: feature.id, label: feature.label, enabled: false, pricePkr: 0, durationDays: 30, includedSlots: 0, slotDurationDays: 30, ...(feature.id === 'campaign_credits' ? { campaignCredits: [] } : {}) })),
     subscriptionBundleDiscountPercent: 0,
-    smsJobBroadcastSettings: { autoSendOnNewLiveJob: false, channels: ['SMS'], providers: { Email: 'system', WhatsApp: 'qr-gateway', SMS: 'system' } },
+    smsJobBroadcastSettings: { ...DEFAULT_AUTO_JOB_BROADCAST_SETTINGS },
     subscriptionReminderSettings: {
       enabled: false,
       daysBefore: 3,
@@ -620,19 +621,7 @@ function deepMergePricing(base: any, incoming: any): any {
           : String(base.earlyAccess?.reminderSettings?.customMessage || '').slice(0, 400)
       }
     },
-    smsJobBroadcastSettings: {
-      ...(base.smsJobBroadcastSettings || {}),
-      ...(src.smsJobBroadcastSettings || {}),
-      autoSendOnNewLiveJob: src.smsJobBroadcastSettings?.autoSendOnNewLiveJob === true,
-      channels: Array.isArray(src.smsJobBroadcastSettings?.channels)
-        ? src.smsJobBroadcastSettings.channels.filter((item: unknown) => ['Email', 'WhatsApp', 'SMS'].includes(String(item))).filter((item: string, index: number, list: string[]) => list.indexOf(item) === index)
-        : (Array.isArray(base.smsJobBroadcastSettings?.channels) ? base.smsJobBroadcastSettings.channels : ['SMS']),
-      providers: {
-        Email: ['system', 'resend', 'sendgrid'].includes(String(src.smsJobBroadcastSettings?.providers?.Email)) ? String(src.smsJobBroadcastSettings.providers.Email) : (base.smsJobBroadcastSettings?.providers?.Email || 'system'),
-        WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.smsJobBroadcastSettings?.providers?.WhatsApp)) ? String(src.smsJobBroadcastSettings.providers.WhatsApp) : (base.smsJobBroadcastSettings?.providers?.WhatsApp || 'qr-gateway'),
-        SMS: ['system', 'android-sim', 'twilio'].includes(String(src.smsJobBroadcastSettings?.providers?.SMS)) ? String(src.smsJobBroadcastSettings.providers.SMS) : (base.smsJobBroadcastSettings?.providers?.SMS || 'system')
-      }
-    },
+    smsJobBroadcastSettings: normalizeAutoJobBroadcastSettings(src.smsJobBroadcastSettings, base.smsJobBroadcastSettings),
     subscriptionReminderSettings: {
       ...(base.subscriptionReminderSettings || {}),
       ...(src.subscriptionReminderSettings || {}),
@@ -683,7 +672,44 @@ function deepMergePricing(base: any, incoming: any): any {
         Email: ['system', 'resend', 'sendgrid'].includes(String(src.subscriptionReminderSettings?.providers?.Email)) ? String(src.subscriptionReminderSettings.providers.Email) : (base.subscriptionReminderSettings?.providers?.Email || 'system'),
         WhatsApp: ['system', 'qr-gateway', 'twilio', 'meta-cloud'].includes(String(src.subscriptionReminderSettings?.providers?.WhatsApp)) ? String(src.subscriptionReminderSettings.providers.WhatsApp) : (base.subscriptionReminderSettings?.providers?.WhatsApp || 'qr-gateway'),
         SMS: ['system', 'android-sim', 'twilio'].includes(String(src.subscriptionReminderSettings?.providers?.SMS)) ? String(src.subscriptionReminderSettings.providers.SMS) : (base.subscriptionReminderSettings?.providers?.SMS || 'system')
-      }
+      },
+      autoSendUsageSummary: src.subscriptionReminderSettings?.autoSendUsageSummary !== undefined
+        ? src.subscriptionReminderSettings.autoSendUsageSummary === true
+        : (base.subscriptionReminderSettings?.autoSendUsageSummary !== undefined ? base.subscriptionReminderSettings.autoSendUsageSummary === true : true),
+      includeRenewalMessage: src.subscriptionReminderSettings?.includeRenewalMessage !== undefined
+        ? src.subscriptionReminderSettings.includeRenewalMessage === true
+        : (base.subscriptionReminderSettings?.includeRenewalMessage !== undefined ? base.subscriptionReminderSettings.includeRenewalMessage === true : true),
+      includeRenewalLink: src.subscriptionReminderSettings?.includeRenewalLink !== undefined
+        ? src.subscriptionReminderSettings.includeRenewalLink === true
+        : (base.subscriptionReminderSettings?.includeRenewalLink !== undefined ? base.subscriptionReminderSettings.includeRenewalLink === true : true),
+      renewalMessageMode: src.subscriptionReminderSettings?.renewalMessageMode === 'separate' ? 'separate' : 'combined',
+      renewalPath: typeof src.subscriptionReminderSettings?.renewalPath === 'string' && src.subscriptionReminderSettings.renewalPath.trim()
+        ? src.subscriptionReminderSettings.renewalPath.trim().slice(0, 240)
+        : (typeof base.subscriptionReminderSettings?.renewalPath === 'string' ? base.subscriptionReminderSettings.renewalPath : '/dashboard?tab=subscription'),
+      templateSubject: typeof src.subscriptionReminderSettings?.templateSubject === 'string'
+        ? src.subscriptionReminderSettings.templateSubject.slice(0, 300)
+        : String(base.subscriptionReminderSettings?.templateSubject || ''),
+      templateBody: typeof src.subscriptionReminderSettings?.templateBody === 'string'
+        ? src.subscriptionReminderSettings.templateBody.slice(0, 4000)
+        : String(base.subscriptionReminderSettings?.templateBody || ''),
+      expiryTemplateSubject: typeof src.subscriptionReminderSettings?.expiryTemplateSubject === 'string'
+        ? src.subscriptionReminderSettings.expiryTemplateSubject.slice(0, 300)
+        : String(base.subscriptionReminderSettings?.expiryTemplateSubject || ''),
+      expiryTemplateBody: typeof src.subscriptionReminderSettings?.expiryTemplateBody === 'string'
+        ? src.subscriptionReminderSettings.expiryTemplateBody.slice(0, 4000)
+        : String(base.subscriptionReminderSettings?.expiryTemplateBody || ''),
+      usageTemplateSubject: typeof src.subscriptionReminderSettings?.usageTemplateSubject === 'string'
+        ? src.subscriptionReminderSettings.usageTemplateSubject.slice(0, 300)
+        : String(base.subscriptionReminderSettings?.usageTemplateSubject || ''),
+      usageTemplateBody: typeof src.subscriptionReminderSettings?.usageTemplateBody === 'string'
+        ? src.subscriptionReminderSettings.usageTemplateBody.slice(0, 4000)
+        : String(base.subscriptionReminderSettings?.usageTemplateBody || ''),
+      renewalTemplateSubject: typeof src.subscriptionReminderSettings?.renewalTemplateSubject === 'string'
+        ? src.subscriptionReminderSettings.renewalTemplateSubject.slice(0, 300)
+        : String(base.subscriptionReminderSettings?.renewalTemplateSubject || ''),
+      renewalTemplateBody: typeof src.subscriptionReminderSettings?.renewalTemplateBody === 'string'
+        ? src.subscriptionReminderSettings.renewalTemplateBody.slice(0, 4000)
+        : String(base.subscriptionReminderSettings?.renewalTemplateBody || '')
     },
     adPricingConfig: {
       ...(base.adPricingConfig || {}),

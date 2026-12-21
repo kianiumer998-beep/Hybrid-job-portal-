@@ -199,6 +199,8 @@ interface AdminDashboardProps {
   jobPostingFeeLogs: JobPostingFeeLog[];
   allApplications?: JobApplication[];
   onReloadJobs?: () => Promise<any>;
+  jobDisplaySettings?: { moveExpiredJobsToEnd: boolean };
+  onJobDisplaySettingsChange?: (next: { moveExpiredJobsToEnd: boolean }) => void;
   onApproveJob: (jobId: string) => void;
   onRejectJob: (jobId: string, reason: string) => Promise<any> | any;
   onAddJob: (newJob: Job) => void;
@@ -912,6 +914,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSaveJobPostingPricing,
   allApplications = [],
   onReloadJobs,
+  jobDisplaySettings,
+  onJobDisplaySettingsChange,
   onApproveJob,
   onRejectJob,
   onAddJob,
@@ -1116,7 +1120,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       groupLabel: 'Jobs Management',
       shortNumber: '3',
       label: 'Resubmission & Moderation Policy',
-      description: 'Configure rejected job resubmission limits and jump to moderation queues'
+      description: 'Configure rejected job resubmission limits, expired-job end ordering, and jump to moderation queues'
     },
     {
       id: 'ad-rate-card',
@@ -2131,7 +2135,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [resubmissionSettingsBusy, setResubmissionSettingsBusy] = useState(false);
   const [resubmissionSettingsLoaded, setResubmissionSettingsLoaded] = useState(false);
   const [resubmissionFeedback, setResubmissionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [moveExpiredJobsToEnd, setMoveExpiredJobsToEnd] = useState<boolean>(
+    jobDisplaySettings?.moveExpiredJobsToEnd !== false
+  );
+  const [displaySettingsBusy, setDisplaySettingsBusy] = useState(false);
+  const [displaySettingsLoaded, setDisplaySettingsLoaded] = useState(false);
+  const [displaySettingsFeedback, setDisplaySettingsFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [pendingPortalFilter, setPendingPortalFilter] = useState('');
+
+  useEffect(() => {
+    if (typeof jobDisplaySettings?.moveExpiredJobsToEnd === 'boolean') {
+      setMoveExpiredJobsToEnd(jobDisplaySettings.moveExpiredJobsToEnd);
+    }
+  }, [jobDisplaySettings?.moveExpiredJobsToEnd]);
 
   useEffect(() => {
     let active = true;
@@ -2141,8 +2157,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (Number.isInteger(value) && value >= 0 && value <= 10) setResubmissionMaxAttempts(value);
       setResubmissionSettingsLoaded(true);
     }).catch(() => {});
+    api.jobs.getDisplaySettings().then((result: any) => {
+      if (!active || !result?.success) return;
+      const enabled = result.settings?.moveExpiredJobsToEnd !== false;
+      setMoveExpiredJobsToEnd(enabled);
+      onJobDisplaySettingsChange?.({ moveExpiredJobsToEnd: enabled });
+      setDisplaySettingsLoaded(true);
+    }).catch(() => {
+      if (active) setDisplaySettingsLoaded(true);
+    });
     return () => { active = false; };
   }, []);
+
+  const handleToggleMoveExpiredJobsToEnd = async (nextValue: boolean) => {
+    const previousValue = moveExpiredJobsToEnd;
+    setMoveExpiredJobsToEnd(nextValue);
+    setDisplaySettingsBusy(true);
+    setDisplaySettingsFeedback(null);
+    try {
+      const result: any = await api.jobs.saveDisplaySettings(nextValue);
+      if (!result?.success) throw new Error(result?.message || 'Could not save job display setting.');
+      const savedValue = result.settings?.moveExpiredJobsToEnd !== false;
+      setMoveExpiredJobsToEnd(savedValue);
+      onJobDisplaySettingsChange?.({ moveExpiredJobsToEnd: savedValue });
+      if (onReloadJobs) {
+        void onReloadJobs();
+      }
+      setDisplaySettingsFeedback({
+        type: 'success',
+        message: savedValue
+          ? 'Enabled: Expired jobs now move to the end of listings.'
+          : 'Disabled: Expired jobs follow the default sort order.'
+      });
+      setTimeout(() => setDisplaySettingsFeedback(null), 3500);
+    } catch (error: any) {
+      setMoveExpiredJobsToEnd(previousValue);
+      setDisplaySettingsFeedback({
+        type: 'error',
+        message: error?.message || 'Could not save job display setting.'
+      });
+    } finally {
+      setDisplaySettingsBusy(false);
+    }
+  };
 
   const loadSuspendedAdminJobs = useCallback(async () => {
     setIsLoadingSuspendedJobs(true);
@@ -4608,6 +4665,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   ? 'Changes apply immediately to rejected employer submissions and sync with the Pending Approvals queue.'
                   : 'Loading saved resubmission policy...'}
               </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3 lg:col-span-2">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-100">
+                      Live Jobs Expiry Ordering (Standard Jobs)
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        moveExpiredJobsToEnd
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {moveExpiredJobsToEnd ? 'ENABLED — EXPIRED AT END' : 'DISABLED — DEFAULT ORDER'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    When enabled, active jobs whose apply deadline has not expired always appear first — even when users apply Recent, Salary, or Popular filters — and expired jobs move to the very end of the list.
+                  </p>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer select-none">
+                  <input
+                    id="toggle-move-expired-jobs-end"
+                    type="checkbox"
+                    checked={moveExpiredJobsToEnd}
+                    disabled={displaySettingsBusy || !displaySettingsLoaded}
+                    onChange={(e) => handleToggleMoveExpiredJobsToEnd(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <span className="w-11 h-6 bg-slate-800 border border-slate-700 rounded-full relative transition-colors peer-checked:bg-emerald-500 peer-checked:border-emerald-400 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5 peer-disabled:opacity-50" />
+                  <span className="text-xs font-bold text-slate-200">
+                    {displaySettingsBusy ? 'Saving...' : moveExpiredJobsToEnd ? 'Enabled' : 'Disabled'}
+                  </span>
+                </label>
+              </div>
+              {displaySettingsFeedback && (
+                <div
+                  role="status"
+                  className={`text-[11px] font-bold px-3 py-1.5 rounded-lg border ${
+                    displaySettingsFeedback.type === 'success'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                  }`}
+                >
+                  {displaySettingsFeedback.message}
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
@@ -7627,6 +7735,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* ACTION BUTTONS */}
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={displaySettingsBusy || !displaySettingsLoaded}
+                  onClick={() => handleToggleMoveExpiredJobsToEnd(!moveExpiredJobsToEnd)}
+                  title="Toggle whether expired standard jobs are moved to the end of public job listings"
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 border disabled:opacity-60 ${
+                    moveExpiredJobsToEnd
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25'
+                      : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  <span>{displaySettingsBusy ? 'Saving...' : `Expired at End: ${moveExpiredJobsToEnd ? 'ON' : 'OFF'}`}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={async () => {

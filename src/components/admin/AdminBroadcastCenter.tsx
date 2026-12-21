@@ -597,6 +597,23 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoJobChannels, setAutoJobChannels] = useState({ sms: true, email: false, whatsapp: false });
   const [autoJobProviders, setAutoJobProviders] = useState({ sms: 'system', email: 'system', whatsapp: 'system' });
+  const [autoJobAudiences, setAutoJobAudiences] = useState<string[]>(['active_alert_subscribers']);
+  const [autoJobScheduleMode, setAutoJobScheduleMode] = useState<'instant' | 'daily_slots' | 'interval'>('instant');
+  const [autoJobTimezone, setAutoJobTimezone] = useState('Asia/Karachi');
+  const [autoJobDailySlots, setAutoJobDailySlots] = useState<string[]>(['09:00', '18:00']);
+  const [autoJobNewSlotInput, setAutoJobNewSlotInput] = useState('14:00');
+  const [autoJobIntervalHours, setAutoJobIntervalHours] = useState(12);
+  const [autoJobIntervalStartTime, setAutoJobIntervalStartTime] = useState('09:00');
+  const [autoJobOnlySameDay, setAutoJobOnlySameDay] = useState(true);
+  const [autoJobIncludePromoAds, setAutoJobIncludePromoAds] = useState(false);
+  const [autoJobPromoAdMode, setAutoJobPromoAdMode] = useState<'all_active' | 'selected'>('all_active');
+  const [autoJobSelectedAdIds, setAutoJobSelectedAdIds] = useState<string[]>([]);
+  const [autoJobDeliveryFormat, setAutoJobDeliveryFormat] = useState<'combined' | 'separate'>('combined');
+  const [autoJobCustomMessage, setAutoJobCustomMessage] = useState('');
+  const [autoJobMaxJobs, setAutoJobMaxJobs] = useState(10);
+  const [autoJobMaxAds, setAutoJobMaxAds] = useState(3);
+  const [autoJobRuntimeState, setAutoJobRuntimeState] = useState<any>(null);
+  const [autoJobRunningNow, setAutoJobRunningNow] = useState(false);
   const [autoSmsJobBroadcastSaving, setAutoSmsJobBroadcastSaving] = useState(false);
   const [autoSmsJobBroadcastNotice, setAutoSmsJobBroadcastNotice] = useState('');
   const [expiryRulesSummary, setExpiryRulesSummary] = useState<any>(null);
@@ -639,22 +656,61 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [expiryProviders, setExpiryProviders] = useState<{ sms: string; whatsapp: string; email: string }>({ sms: 'configured', whatsapp: 'configured', email: 'configured' });
   const [expiryProvidersSaving, setExpiryProvidersSaving] = useState(false);
   const [expiryProvidersNotice, setExpiryProvidersNotice] = useState('');
+  const refreshAutoJobBroadcastState = async () => {
+    try {
+      const stateRes = await api.pricing.getSmsJobBroadcastState();
+      if (stateRes?.success && stateRes.state) {
+        setAutoJobRuntimeState(stateRes.state);
+      }
+    } catch { /* non-blocking status refresh */ }
+  };
   const loadAutoSmsJobBroadcast = async () => {
     try {
       const result = await api.pricing.get();
       const broadcastSettings = result?.pricing?.smsJobBroadcastSettings || {};
       setAutoSmsJobBroadcast(broadcastSettings.autoSendOnNewLiveJob === true);
-      const configuredChannels = Array.isArray(broadcastSettings.channels) ? broadcastSettings.channels : ['SMS'];
+      const configuredChannels = Array.isArray(broadcastSettings.channels)
+        ? broadcastSettings.channels.map((c: any) => String(c || '').toLowerCase())
+        : (broadcastSettings.channels && typeof broadcastSettings.channels === 'object'
+            ? (['sms', 'email', 'whatsapp'].filter(k => broadcastSettings.channels[k] === true))
+            : ['sms']);
       setAutoJobChannels({
-        sms: configuredChannels.includes('SMS'),
-        email: configuredChannels.includes('Email'),
-        whatsapp: configuredChannels.includes('WhatsApp')
+        sms: configuredChannels.includes('sms'),
+        email: configuredChannels.includes('email'),
+        whatsapp: configuredChannels.includes('whatsapp')
       });
       setAutoJobProviders({
-        sms: broadcastSettings.providers?.SMS || 'android-sim',
-        email: broadcastSettings.providers?.Email || 'system',
-        whatsapp: broadcastSettings.providers?.WhatsApp || 'system'
+        sms: broadcastSettings.providers?.SMS || broadcastSettings.providers?.sms || 'system',
+        email: broadcastSettings.providers?.Email || broadcastSettings.providers?.email || 'system',
+        whatsapp: broadcastSettings.providers?.WhatsApp || broadcastSettings.providers?.whatsapp || 'system'
       });
+      setAutoJobAudiences(
+        Array.isArray(broadcastSettings.audiences) && broadcastSettings.audiences.length > 0
+          ? broadcastSettings.audiences
+          : ['active_alert_subscribers']
+      );
+      setAutoJobScheduleMode(
+        broadcastSettings.scheduleMode === 'daily_slots' || broadcastSettings.scheduleMode === 'interval'
+          ? broadcastSettings.scheduleMode
+          : 'instant'
+      );
+      setAutoJobTimezone(String(broadcastSettings.timezone || 'Asia/Karachi'));
+      setAutoJobDailySlots(
+        Array.isArray(broadcastSettings.dailyTimeSlots) && broadcastSettings.dailyTimeSlots.length > 0
+          ? broadcastSettings.dailyTimeSlots
+          : ['09:00', '18:00']
+      );
+      setAutoJobIntervalHours(Number(broadcastSettings.intervalHours) || 12);
+      setAutoJobIntervalStartTime(String(broadcastSettings.intervalStartTime || '09:00'));
+      setAutoJobOnlySameDay(broadcastSettings.onlySameDayJobs !== false);
+      setAutoJobIncludePromoAds(broadcastSettings.includePromoAds === true);
+      setAutoJobPromoAdMode(broadcastSettings.promoAdMode === 'selected' ? 'selected' : 'all_active');
+      setAutoJobSelectedAdIds(Array.isArray(broadcastSettings.selectedAdIds) ? broadcastSettings.selectedAdIds : []);
+      setAutoJobDeliveryFormat(broadcastSettings.deliveryFormat === 'separate' ? 'separate' : 'combined');
+      setAutoJobCustomMessage(String(broadcastSettings.customMessage || ''));
+      setAutoJobMaxJobs(Number(broadcastSettings.maxJobsPerMessage) || 10);
+      setAutoJobMaxAds(broadcastSettings.maxAdsPerMessage !== undefined ? Number(broadcastSettings.maxAdsPerMessage) : 3);
+      void refreshAutoJobBroadcastState();
       const rules = result?.pricing?.subscriptionReminderSettings || {};
       setExpiryRulesSummary({
         enabled: rules.enabled === true,
@@ -665,26 +721,72 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         whatsapp: { enabled: rules.whatsappEnabled === true, daysBefore: Number(rules.whatsappDaysBefore || rules.daysBefore || 3) }
       });
       setExpiryProviders({ sms: rules.providers?.SMS === 'system' || !rules.providers?.SMS ? 'configured' : rules.providers.SMS, whatsapp: rules.providers?.WhatsApp === 'system' || !rules.providers?.WhatsApp ? 'configured' : rules.providers.WhatsApp, email: rules.providers?.Email === 'system' || !rules.providers?.Email ? 'configured' : rules.providers.Email });
-    } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job SMS setting.'); }
+    } catch { setAutoSmsJobBroadcastNotice('Could not load automatic job broadcast settings.'); }
   };
   const saveAutoSmsJobBroadcast = async () => {
     setAutoSmsJobBroadcastSaving(true); setAutoSmsJobBroadcastNotice('');
     try {
-      const channels = autoSmsJobBroadcast
-        ? ([
-            autoJobChannels.sms ? 'SMS' : null,
-            autoJobChannels.email ? 'Email' : null,
-            autoJobChannels.whatsapp ? 'WhatsApp' : null
-          ].filter(Boolean) as Array<'SMS' | 'Email' | 'WhatsApp'>)
-        : [];
+      const channels = ([
+        autoJobChannels.sms ? 'SMS' : null,
+        autoJobChannels.email ? 'Email' : null,
+        autoJobChannels.whatsapp ? 'WhatsApp' : null
+      ].filter(Boolean) as Array<'SMS' | 'Email' | 'WhatsApp'>);
+      if (autoSmsJobBroadcast && channels.length === 0) {
+        throw new Error('Select at least one delivery channel before enabling auto-broadcast.');
+      }
       const providers = { SMS: autoJobProviders.sms, Email: autoJobProviders.email, WhatsApp: autoJobProviders.whatsapp };
-      const result = await api.pricing.updateSmsJobBroadcastSettings({ autoSendOnNewLiveJob: autoSmsJobBroadcast, channels, providers });
+      const result = await api.pricing.updateSmsJobBroadcastSettings({
+        autoSendOnNewLiveJob: autoSmsJobBroadcast,
+        channels,
+        providers,
+        audiences: autoJobAudiences.length > 0 ? autoJobAudiences : ['active_alert_subscribers'],
+        scheduleMode: autoJobScheduleMode,
+        timezone: autoJobTimezone,
+        dailyTimeSlots: autoJobDailySlots,
+        intervalHours: autoJobIntervalHours,
+        intervalStartTime: autoJobIntervalStartTime,
+        onlySameDayJobs: autoJobOnlySameDay,
+        includePromoAds: autoJobIncludePromoAds,
+        promoAdMode: autoJobPromoAdMode,
+        selectedAdIds: autoJobSelectedAdIds,
+        deliveryFormat: autoJobDeliveryFormat,
+        customMessage: autoJobCustomMessage,
+        maxJobsPerMessage: autoJobMaxJobs,
+        maxAdsPerMessage: autoJobMaxAds
+      });
       if (!result?.success) throw new Error(result?.message || 'Could not save automatic job broadcast settings.');
-      const savedChannels = result.smsJobBroadcastSettings?.channels || channels;
+      const saved = result.smsJobBroadcastSettings || {};
+      const savedChannels = Array.isArray(saved.channels) ? saved.channels : channels;
+      setAutoSmsJobBroadcast(saved.autoSendOnNewLiveJob === true);
       setAutoJobChannels({ sms: savedChannels.includes('SMS'), email: savedChannels.includes('Email'), whatsapp: savedChannels.includes('WhatsApp') });
-      setAutoSmsJobBroadcastNotice(autoSmsJobBroadcast ? 'Automatic new-live-job broadcast settings saved.' : 'Automatic new-live-job broadcast is OFF.');
+      if (Array.isArray(saved.dailyTimeSlots)) setAutoJobDailySlots(saved.dailyTimeSlots);
+      if (Array.isArray(saved.audiences)) setAutoJobAudiences(saved.audiences);
+      if (result.state) setAutoJobRuntimeState(result.state);
+      else void refreshAutoJobBroadcastState();
+      setAutoSmsJobBroadcastNotice(
+        saved.autoSendOnNewLiveJob
+          ? `Saved! Auto-broadcast active (${saved.scheduleMode === 'daily_slots' ? `${(saved.dailyTimeSlots || []).length} daily slot(s)` : saved.scheduleMode === 'interval' ? `every ${saved.intervalHours || 12}h` : 'instant'}).`
+          : 'Automatic new-live-job broadcast is OFF.'
+      );
     } catch (error: any) { setAutoSmsJobBroadcastNotice(error?.message || 'Could not save setting.'); }
     finally { setAutoSmsJobBroadcastSaving(false); }
+  };
+  const runAutoJobBroadcastNow = async () => {
+    if (!window.confirm('Run the New Job Auto-Broadcast digest now using your currently saved settings? Eligible opted-in recipients will receive unsent approved jobs (and any enabled ads/custom note).')) return;
+    setAutoJobRunningNow(true); setAutoSmsJobBroadcastNotice('');
+    try {
+      const res = await api.pricing.runSmsJobBroadcastNow();
+      if (!res?.success) throw new Error(res?.message || 'Could not run digest now.');
+      if (res.state) setAutoJobRuntimeState(res.state);
+      const r = res.result || {};
+      setAutoSmsJobBroadcastNotice(
+        r.skipped
+          ? (r.reason || 'Run skipped: nothing pending to send.')
+          : `Sent digest: ${r.jobsIncluded || 0} job(s)${r.adsIncluded ? ` + ${r.adsIncluded} ad(s)` : ''} → ${r.eligible || 0} recipient(s) (${r.queuedOrSent || 0} accepted/queued, ${r.failed || 0} failed).`
+      );
+    } catch (error: any) {
+      setAutoSmsJobBroadcastNotice(error?.message || 'Failed to trigger digest run.');
+    } finally { setAutoJobRunningNow(false); }
   };
   const saveExpiryProviders = async () => {
     setExpiryProvidersSaving(true); setExpiryProvidersNotice('');
@@ -3256,142 +3358,510 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
               <UnifiedNotificationSchedulerPanel onNotice={setScheduleNotice} initialScheduleRequest={centralHistoryScheduleRequest} onScheduleRequestHandled={token => setCentralHistoryScheduleRequest(current => current?.token === token ? null : current)} />
             )}
 
-            {/* 2. Automatic Broadcast for New Live Jobs (interlinked toggles -> channels -> providers) */}
-            {scheduleSection === 'auto-jobs' && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-white">Automatic Broadcast for New Live Jobs</div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Send newly approved jobs through selected channels to eligible, opted-in active package holders.
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer shrink-0 min-h-[40px]">
-                    <input
-                      aria-label="Enable automatic new job broadcast"
-                      type="checkbox"
-                      checked={autoSmsJobBroadcast}
-                      onChange={e => setAutoSmsJobBroadcast(e.target.checked)}
-                      className="w-4 h-4 accent-emerald-400 shrink-0"
-                    />
-                    <span className={`text-xs font-semibold whitespace-nowrap ${autoSmsJobBroadcast ? 'text-emerald-300' : 'text-slate-400'}`}>
-                      {autoSmsJobBroadcast ? 'Enabled' : 'Disabled'}
-                    </span>
-                  </label>
-                </div>
-
-                {!autoSmsJobBroadcast ? (
-                  <p className="text-xs text-slate-500">
-                    Turn on the switch above to select delivery channels and providers for newly approved jobs.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    <div>
-                      <span className="block text-xs font-semibold text-slate-300 mb-2">
-                        Step 1: Select delivery channels
+            {/* 2. Automatic Broadcast for New Live Jobs (Channels -> Audiences -> Schedule -> Ads & Limits -> Run/Save) */}
+            {scheduleSection === 'auto-jobs' && (() => {
+              const audienceOptions = [
+                { key: 'active_alert_subscribers', label: 'Active Alert Package Holders', hint: 'Email / SMS / WhatsApp alert plans' },
+                { key: 'subscribed_members', label: 'All Subscribed / Paid Members', hint: 'Active paid package users' },
+                { key: 'all_users', label: 'All Registered Users', hint: 'Consent-verified portal users' },
+                { key: 'new_incomplete_profiles', label: 'New / Incomplete Profiles', hint: 'Recently joined or missing CV/phone' },
+                { key: 'job_seekers', label: 'Job Seekers Only', hint: 'Candidate accounts' },
+                { key: 'employers', label: 'Employers / Posters', hint: 'Company & job poster accounts' },
+                { key: 'unpaid_expired', label: 'Unpaid / Expired Users', hint: 'Free tier or expired packages' },
+                { key: 'govt_seekers', label: 'Government Job Seekers', hint: 'Govt / BPS tagged candidates' },
+                { key: 'overseas_gulf', label: 'Overseas / Gulf Candidates', hint: 'Gulf / UAE / Saudi / UK targets' }
+              ];
+              const activeApprovedAds = safeAds.filter((ad: any) => String(ad?.status || '').toLowerCase() === 'active' && (!ad?.approvalStatus || String(ad.approvalStatus).toLowerCase() === 'approved'));
+              const toggleAudience = (key: string) => {
+                setAutoJobAudiences(prev => {
+                  const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+                  return next.length > 0 ? next : prev;
+                });
+              };
+              const addDailySlot = () => {
+                const match = autoJobNewSlotInput.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+                if (!match) return;
+                const clean = `${match[1].padStart(2, '0')}:${match[2]}`;
+                setAutoJobDailySlots(prev => prev.includes(clean) ? prev : [...prev, clean].sort().slice(0, 6));
+              };
+              const removeDailySlot = (slot: string) => {
+                setAutoJobDailySlots(prev => prev.length > 1 ? prev.filter(s => s !== slot) : prev);
+              };
+              const toggleSelectedAd = (adId: string) => {
+                setAutoJobSelectedAdIds(prev => prev.includes(adId) ? prev.filter(id => id !== adId) : [...prev, adId].slice(0, 20));
+              };
+              return (
+                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5 space-y-5">
+                  {/* Header + Master Toggle */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-white">Automatic Broadcast for New Live Jobs</div>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Send newly approved jobs instantly or in daily scheduled batches across multiple channels, target audiences, and optional promotional ads.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 cursor-pointer shrink-0 min-h-[40px]">
+                      <input
+                        aria-label="Enable automatic new job broadcast"
+                        type="checkbox"
+                        checked={autoSmsJobBroadcast}
+                        onChange={e => setAutoSmsJobBroadcast(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-400 shrink-0"
+                      />
+                      <span className={`text-xs font-semibold whitespace-nowrap ${autoSmsJobBroadcast ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        {autoSmsJobBroadcast ? 'Enabled' : 'Disabled'}
                       </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {(['sms', 'email', 'whatsapp'] as const).map(key => {
-                          const label = key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp';
-                          const active = autoJobChannels[key];
-                          return (
-                            <label
-                              key={key}
-                              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold cursor-pointer min-h-[44px] transition-colors ${
-                                active
+                    </label>
+                  </div>
+
+                  {/* Live Runtime Status Strip */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs tabular-nums">
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Pending Unsent Jobs</div>
+                      <div className="text-sm font-bold text-white mt-0.5">{autoJobRuntimeState?.pendingTodayJobsCount ?? '—'}</div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Schedule Mode</div>
+                      <div className="text-sm font-bold text-emerald-300 mt-0.5">
+                        {autoJobScheduleMode === 'daily_slots'
+                          ? `${autoJobDailySlots.length} Daily Slot${autoJobDailySlots.length === 1 ? '' : 's'}`
+                          : autoJobScheduleMode === 'interval'
+                          ? `Every ${autoJobIntervalHours}h`
+                          : 'Instant'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Next Scheduled Run</div>
+                      <div className="text-[11px] font-semibold text-slate-200 mt-1 truncate">
+                        {autoJobRuntimeState?.nextSlotLabel || (autoJobScheduleMode === 'instant' ? 'On next approved job' : 'Not scheduled')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2.5">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Active Promo Ads</div>
+                      <div className="text-sm font-bold text-amber-300 mt-0.5">{activeApprovedAds.length}</div>
+                    </div>
+                  </div>
+
+                  {!autoSmsJobBroadcast ? (
+                    <p className="text-xs text-slate-400 rounded-lg border border-dashed border-slate-800 bg-slate-900/40 px-3.5 py-3">
+                      Turn on the switch above to configure channels, target audiences, daily time slots, promotional ads, and message limits for newly approved jobs.
+                    </p>
+                  ) : (
+                    <div className="space-y-5">
+                      {/* STEP 1: Multi-Channel & Providers */}
+                      <div className="space-y-3 border-b border-slate-800/80 pb-4">
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-300">
+                          01. Delivery Channels &amp; Providers
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {(['sms', 'email', 'whatsapp'] as const).map(key => {
+                            const label = key === 'sms' ? 'SMS' : key === 'email' ? 'Email' : 'WhatsApp';
+                            const active = autoJobChannels[key];
+                            return (
+                              <label
+                                key={key}
+                                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold cursor-pointer min-h-[42px] transition-colors ${
+                                  active
+                                    ? 'border-emerald-400/70 bg-emerald-500/15 text-white'
+                                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={active}
+                                  onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))}
+                                  className="h-4 w-4 accent-emerald-400 shrink-0"
+                                />
+                                <span>{label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        {enabledAutoChannelCount > 0 ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                            {autoJobChannels.sms && (
+                              <label className="block text-xs text-slate-300">
+                                SMS Provider
+                                <select
+                                  value={autoJobProviders.sms}
+                                  onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                >
+                                  <option value="system">Use configured gateway</option>
+                                  <option value="android-sim">Android SIM Gateway</option>
+                                  <option value="twilio">Twilio</option>
+                                </select>
+                              </label>
+                            )}
+                            {autoJobChannels.email && (
+                              <label className="block text-xs text-slate-300">
+                                Email Provider
+                                <select
+                                  value={autoJobProviders.email}
+                                  onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                >
+                                  <option value="system">Use configured gateway (SMTP)</option>
+                                  <option value="resend">Resend</option>
+                                  <option value="sendgrid">SendGrid</option>
+                                </select>
+                              </label>
+                            )}
+                            {autoJobChannels.whatsapp && (
+                              <label className="block text-xs text-slate-300">
+                                WhatsApp Provider
+                                <select
+                                  value={autoJobProviders.whatsapp}
+                                  onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                >
+                                  <option value="system">Use configured gateway</option>
+                                  <option value="meta-cloud">Meta Cloud</option>
+                                  <option value="twilio">Twilio</option>
+                                  <option value="qr-gateway">QR Gateway</option>
+                                </select>
+                              </label>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-amber-300">Select at least one channel above to continue.</p>
+                        )}
+                      </div>
+
+                      {/* STEP 2: Target Audiences */}
+                      <div className="space-y-2.5 border-b border-slate-800/80 pb-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-bold uppercase tracking-wide text-slate-300">
+                            02. Target Audience (Who Should Receive Broadcasts)
+                          </div>
+                          <span className="text-[11px] text-slate-400 tabular-nums">{autoJobAudiences.length} segment(s) selected</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {audienceOptions.map(opt => {
+                            const selected = autoJobAudiences.includes(opt.key);
+                            return (
+                              <label
+                                key={opt.key}
+                                className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'border-emerald-400/60 bg-emerald-500/10 text-white'
+                                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selected}
+                                  onChange={() => toggleAudience(opt.key)}
+                                  className="mt-0.5 h-3.5 w-3.5 accent-emerald-400 shrink-0"
+                                />
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-semibold leading-tight">{opt.label}</span>
+                                  <span className="block text-[10px] text-slate-400 mt-0.5">{opt.hint}</span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* STEP 3: Schedule & Timing */}
+                      <div className="space-y-3 border-b border-slate-800/80 pb-4">
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-300">
+                          03. Schedule &amp; Delivery Timing
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {[
+                            { id: 'instant' as const, title: 'Instant on Publish', desc: 'Send immediately when a job goes live' },
+                            { id: 'daily_slots' as const, title: 'Daily Fixed Time Slots', desc: 'Send unsent jobs at 1–6 chosen times daily' },
+                            { id: 'interval' as const, title: 'Recurring Interval', desc: 'Every 6h / 12h / custom hours' }
+                          ].map(mode => (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => setAutoJobScheduleMode(mode.id)}
+                              className={`text-left rounded-lg border p-3 transition-colors cursor-pointer ${
+                                autoJobScheduleMode === mode.id
                                   ? 'border-emerald-400/70 bg-emerald-500/15 text-white'
                                   : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                               }`}
                             >
+                              <div className="text-xs font-bold">{mode.title}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">{mode.desc}</div>
+                            </button>
+                          ))}
+                        </div>
+
+                        {autoJobScheduleMode !== 'instant' && (
+                          <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3.5 space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                              <label className="block text-xs text-slate-300">
+                                Timezone
+                                <select
+                                  value={autoJobTimezone}
+                                  onChange={e => setAutoJobTimezone(e.target.value)}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                >
+                                  <option value="Asia/Karachi">Asia/Karachi (PKT · UTC+5)</option>
+                                  <option value="Asia/Dubai">Asia/Dubai (GST · UTC+4)</option>
+                                  <option value="Asia/Riyadh">Asia/Riyadh (AST · UTC+3)</option>
+                                  <option value="Europe/London">Europe/London (GMT/BST)</option>
+                                  <option value="UTC">UTC</option>
+                                </select>
+                              </label>
+                              {autoJobScheduleMode === 'interval' && (
+                                <>
+                                  <label className="block text-xs text-slate-300">
+                                    Repeat Every (Hours)
+                                    <select
+                                      value={autoJobIntervalHours}
+                                      onChange={e => setAutoJobIntervalHours(Number(e.target.value) || 12)}
+                                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                    >
+                                      <option value={4}>Every 4 hours</option>
+                                      <option value={6}>Every 6 hours</option>
+                                      <option value={8}>Every 8 hours</option>
+                                      <option value={12}>Every 12 hours</option>
+                                      <option value={24}>Every 24 hours (Daily)</option>
+                                    </select>
+                                  </label>
+                                  <label className="block text-xs text-slate-300">
+                                    First Daily Run Time
+                                    <input
+                                      type="time"
+                                      value={autoJobIntervalStartTime}
+                                      onChange={e => setAutoJobIntervalStartTime(e.target.value || '09:00')}
+                                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none tabular-nums"
+                                    />
+                                  </label>
+                                </>
+                              )}
+                            </div>
+
+                            {autoJobScheduleMode === 'daily_slots' && (
+                              <div className="space-y-2">
+                                <div className="text-[11px] font-semibold text-slate-300">Daily Broadcast Time Slots (max 6)</div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {autoJobDailySlots.map(slot => (
+                                    <span
+                                      key={slot}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-200 tabular-nums"
+                                    >
+                                      <span>{slot}</span>
+                                      {autoJobDailySlots.length > 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => removeDailySlot(slot)}
+                                          className="text-emerald-300/80 hover:text-white cursor-pointer"
+                                          aria-label={`Remove ${slot} slot`}
+                                        >
+                                          ×
+                                        </button>
+                                      )}
+                                    </span>
+                                  ))}
+                                  {autoJobDailySlots.length < 6 && (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <input
+                                        type="time"
+                                        value={autoJobNewSlotInput}
+                                        onChange={e => setAutoJobNewSlotInput(e.target.value)}
+                                        className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white tabular-nums"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={addDailySlot}
+                                        className="rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                                      >
+                                        + Add Time
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
                               <input
                                 type="checkbox"
-                                checked={active}
-                                onChange={e => setAutoJobChannels(prev => ({ ...prev, [key]: e.target.checked }))}
-                                className="h-4 w-4 accent-emerald-400 shrink-0"
+                                checked={autoJobOnlySameDay}
+                                onChange={e => setAutoJobOnlySameDay(e.target.checked)}
+                                className="h-3.5 w-3.5 accent-emerald-400"
                               />
-                              <span>{label}</span>
+                              <span>Include only today&apos;s newly approved jobs that have not been sent yet (prevents duplicates)</span>
                             </label>
-                          );
-                        })}
+                          </div>
+                        )}
                       </div>
-                    </div>
 
-                    {enabledAutoChannelCount > 0 ? (
-                      <div className="border-t border-slate-800 pt-4">
-                        <span className="block text-xs font-semibold text-slate-300 mb-2">
-                          Step 2: Choose provider for each enabled channel
-                        </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          {autoJobChannels.sms && (
-                            <label className="block text-xs text-slate-300">
-                              SMS Provider
-                              <select
-                                value={autoJobProviders.sms}
-                                onChange={e => setAutoJobProviders(p => ({ ...p, sms: e.target.value }))}
-                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                              >
-                                <option value="system">Use configured gateway</option>
-                                <option value="android-sim">Android SIM Gateway</option>
-                                <option value="twilio">Twilio</option>
-                              </select>
-                            </label>
-                          )}
-                          {autoJobChannels.email && (
-                            <label className="block text-xs text-slate-300">
-                              Email Provider
-                              <select
-                                value={autoJobProviders.email}
-                                onChange={e => setAutoJobProviders(p => ({ ...p, email: e.target.value }))}
-                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                              >
-                                <option value="system">Use configured gateway (SMTP)</option>
-                                <option value="resend">Resend</option>
-                                <option value="sendgrid">SendGrid</option>
-                              </select>
-                            </label>
-                          )}
-                          {autoJobChannels.whatsapp && (
-                            <label className="block text-xs text-slate-300">
-                              WhatsApp Provider
-                              <select
-                                value={autoJobProviders.whatsapp}
-                                onChange={e => setAutoJobProviders(p => ({ ...p, whatsapp: e.target.value }))}
-                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
-                              >
-                                <option value="system">Use configured gateway</option>
-                                <option value="meta-cloud">Meta Cloud</option>
-                                <option value="twilio">Twilio</option>
-                                <option value="qr-gateway">QR Gateway</option>
-                              </select>
-                            </label>
-                          )}
+                      {/* STEP 4: Promotional Ads, Custom Note & Bundle Format */}
+                      <div className="space-y-3 border-b border-slate-800/80 pb-4">
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-300">
+                          04. Promotional Ads, Custom Message &amp; Limits
                         </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          <label className="block text-xs text-slate-300">
+                            Message Format
+                            <select
+                              value={autoJobDeliveryFormat}
+                              onChange={e => setAutoJobDeliveryFormat(e.target.value === 'separate' ? 'separate' : 'combined')}
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                            >
+                              <option value="combined">Combined Digest (All jobs &amp; ads in 1 message)</option>
+                              <option value="separate">Separate Messages (Jobs first, then ads/note)</option>
+                            </select>
+                          </label>
+                          <label className="block text-xs text-slate-300">
+                            Max Jobs Per Broadcast
+                            <input
+                              type="number"
+                              min={1}
+                              max={25}
+                              value={autoJobMaxJobs}
+                              onChange={e => setAutoJobMaxJobs(Math.max(1, Math.min(25, Number(e.target.value) || 10)))}
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white tabular-nums focus:border-emerald-400 focus:outline-none"
+                            />
+                          </label>
+                          <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200 cursor-pointer sm:mt-5">
+                            <input
+                              type="checkbox"
+                              checked={autoJobIncludePromoAds}
+                              onChange={e => setAutoJobIncludePromoAds(e.target.checked)}
+                              className="h-4 w-4 accent-amber-400 shrink-0"
+                            />
+                            <span className="font-semibold">Include Promotional Ads</span>
+                          </label>
+                        </div>
+
+                        {autoJobIncludePromoAds && (
+                          <div className="rounded-lg border border-amber-500/30 bg-amber-950/15 p-3.5 space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <label className="block text-xs text-slate-300">
+                                Ad Selection Mode
+                                <select
+                                  value={autoJobPromoAdMode}
+                                  onChange={e => setAutoJobPromoAdMode(e.target.value === 'selected' ? 'selected' : 'all_active')}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                                >
+                                  <option value="all_active">Auto-include latest active approved ads</option>
+                                  <option value="selected">Choose specific active ads manually</option>
+                                </select>
+                              </label>
+                              <label className="block text-xs text-slate-300">
+                                Max Ads Per Broadcast
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  value={autoJobMaxAds}
+                                  onChange={e => setAutoJobMaxAds(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white tabular-nums focus:border-amber-400 focus:outline-none"
+                                />
+                              </label>
+                            </div>
+                            {autoJobPromoAdMode === 'selected' && (
+                              <div className="space-y-1.5">
+                                <div className="text-[11px] font-semibold text-amber-200">
+                                  Select ads to attach ({autoJobSelectedAdIds.length} chosen · {activeApprovedAds.length} active available)
+                                </div>
+                                {activeApprovedAds.length === 0 ? (
+                                  <p className="text-[11px] text-slate-400">No active approved promotional ads available right now.</p>
+                                ) : (
+                                  <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                                    {activeApprovedAds.map((ad: any) => {
+                                      const id = String(ad.id || '');
+                                      const checked = autoJobSelectedAdIds.includes(id);
+                                      return (
+                                        <label
+                                          key={id}
+                                          className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] cursor-pointer ${
+                                            checked ? 'border-amber-400/60 bg-amber-500/15 text-white' : 'border-slate-800 bg-slate-950 text-slate-300'
+                                          }`}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => toggleSelectedAd(id)}
+                                            className="accent-amber-400 shrink-0"
+                                          />
+                                          <span className="truncate">{ad.title || ad.headline || ad.companyName || id}</span>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <label className="block text-xs text-slate-300">
+                          Optional Custom Notification / Note (max 500 chars)
+                          <textarea
+                            rows={2}
+                            maxLength={500}
+                            value={autoJobCustomMessage}
+                            onChange={e => setAutoJobCustomMessage(e.target.value)}
+                            placeholder="Optional short announcement, deadline reminder, or campaign note included with broadcasts..."
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                          />
+                        </label>
+                        {autoJobChannels.sms && autoJobScheduleMode !== 'instant' && (
+                          <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                            Channel limit note: Long combined digests split into multiple SMS segments automatically on carriers. Email and WhatsApp display multi-job and ad digests cleanly in one formatted message.
+                          </p>
+                        )}
                       </div>
-                    ) : (
-                      <p className="text-xs text-amber-300">
-                        Select at least one channel above to configure its provider and send new-job broadcasts.
+
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Consent, SMS opt-out list, active entitlement checks (for alert package segments), gateway readiness, and duplicate job protection remain strictly enforced across every run.
                       </p>
-                    )}
+                    </div>
+                  )}
 
-                    <p className="text-[11px] text-amber-300/90 leading-relaxed">
-                      Consent, active package entitlement, gateway readiness, and duplicate protection remain enforced. Android Assisted requires user action.
-                    </p>
+                  {/* Last Run Summary */}
+                  {autoJobRuntimeState?.lastRunSummary && (
+                    <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong className="text-slate-100">Last run:</strong> {autoJobRuntimeState.lastRunSummary}
+                      </span>
+                      {autoJobRuntimeState.lastRunAt && (
+                        <span className="text-slate-500 tabular-nums">{new Date(autoJobRuntimeState.lastRunAt).toLocaleString()}</span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Footer Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                    <div className="text-xs text-emerald-300 min-h-[16px]">{autoSmsJobBroadcastNotice || ''}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { void refreshAutoJobBroadcastState(); }}
+                        className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold min-h-[40px] cursor-pointer"
+                      >
+                        Refresh Status
+                      </button>
+                      <button
+                        type="button"
+                        disabled={autoJobRunningNow || autoSmsJobBroadcastSaving}
+                        onClick={() => { void runAutoJobBroadcastNow(); }}
+                        className="px-3.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-bold disabled:opacity-40 min-h-[40px] cursor-pointer"
+                      >
+                        {autoJobRunningNow ? 'Running…' : 'Run Digest Now'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={autoSmsJobBroadcastSaving}
+                        onClick={saveAutoSmsJobBroadcast}
+                        className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400 disabled:opacity-40 min-h-[40px] cursor-pointer"
+                      >
+                        {autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}
+                      </button>
+                    </div>
                   </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
-                  <div className="text-xs text-emerald-300">{autoSmsJobBroadcastNotice || ''}</div>
-                  <button
-                    type="button"
-                    disabled={autoSmsJobBroadcastSaving}
-                    onClick={saveAutoSmsJobBroadcast}
-                    className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400 disabled:opacity-40 min-h-[40px]"
-                  >
-                    {autoSmsJobBroadcastSaving ? 'Saving…' : 'Save Auto Setting'}
-                  </button>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* 3. Smart Profile & CV Reminders */}
             {scheduleSection === 'reminders' && (

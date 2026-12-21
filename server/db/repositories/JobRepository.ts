@@ -47,6 +47,7 @@ export interface JobFilterOptions {
   scraperSourceId?: string;
   status?: string;
   visibility?: string;
+  moveExpiredJobsToEnd?: boolean;
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
 }
 
@@ -351,6 +352,11 @@ export class JobRepository {
 
       // Deterministic sort with _id / id tie-breaker
       processedJobs.sort((a, b) => {
+        if (filter.moveExpiredJobsToEnd === true) {
+          const expA = a.isExpired === true ? 1 : 0;
+          const expB = b.isExpired === true ? 1 : 0;
+          if (expA !== expB) return expA - expB;
+        }
         if (filter.sortBy === 'salary-high') {
           const sA = a.salaryNumericMin || 0;
           const sB = b.salaryNumericMin || 0;
@@ -637,6 +643,13 @@ export class JobRepository {
       cursor = cursor.allowDiskUse(true);
     }
 
+    const shouldMoveExpiredToEnd =
+      filter.moveExpiredJobsToEnd === true &&
+      filter.includeExpired === true &&
+      !filter.status;
+    const activeDocIds: any[] = [];
+    const expiredDocIds: any[] = [];
+
     const processDoc = (doc: any) => {
       const normalized = applySubscriptionPostingSlotExpiry(normalizeMongoJob(doc));
       const isSusp = Boolean(normalized.isSuspended || normalized.status === 'Suspended');
@@ -662,10 +675,18 @@ export class JobRepository {
       }
 
       if (matchesStatus) {
-        const currentIndex = total;
-        total++;
-        if (currentIndex >= skip && pageDocumentIds.length < limit && doc._id !== undefined && doc._id !== null) {
-          pageDocumentIds.push(doc._id);
+        if (shouldMoveExpiredToEnd) {
+          if (doc._id !== undefined && doc._id !== null) {
+            if (evaluated.isExpired === true) expiredDocIds.push(doc._id);
+            else activeDocIds.push(doc._id);
+          }
+          total++;
+        } else {
+          const currentIndex = total;
+          total++;
+          if (currentIndex >= skip && pageDocumentIds.length < limit && doc._id !== undefined && doc._id !== null) {
+            pageDocumentIds.push(doc._id);
+          }
         }
       }
     };
@@ -722,6 +743,12 @@ export class JobRepository {
         }
       }
     }
+    if (shouldMoveExpiredToEnd) {
+      const orderedDocIds = [...activeDocIds, ...expiredDocIds];
+      total = orderedDocIds.length;
+      pageDocumentIds.push(...orderedDocIds.slice(skip, skip + limit));
+    }
+
     let paginatedJobs: any[] = [];
     if (pageDocumentIds.length > 0) {
       const hydrationCursor: any = jobsColl.find(

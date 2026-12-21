@@ -139,6 +139,10 @@ jobRouter.get('/', async (req, res) => {
         ? rawStatus.trim()
         : undefined;
 
+    const jobDisplaySettings = await SystemSettingsRepository.getJobDisplaySettings().catch(() => ({
+      moveExpiredJobsToEnd: true
+    }));
+
     const result = await JobRepository.getAll({
       earlyAccessPolicy: { config: pricing?.earlyAccess, isPremium: hasEarlyAccess },
       search,
@@ -156,6 +160,7 @@ jobRouter.get('/', async (req, res) => {
       includeSuspended: isPrivilegedUser && includeSuspended === 'true',
       status: safeAdminStatus,
       paidCategory: safePaidCategory,
+      moveExpiredJobsToEnd: jobDisplaySettings.moveExpiredJobsToEnd,
       page: parsedPage,
       limit: parsedLimit
     });
@@ -193,6 +198,7 @@ jobRouter.get('/', async (req, res) => {
       success: true,
       ...result,
       totalPages: result.totalPages ?? Math.max(1, Math.ceil((result.total || 0) / parsedLimit)),
+      jobDisplaySettings,
       ...(pricingDegraded ? { pricingDegraded: true } : {}),
       jobs: sanitizedJobs
     });
@@ -481,6 +487,40 @@ jobRouter.get('/moderation/resubmission-settings', requireAdminPermission('jobs.
     res.json({ success: true, settings });
   } catch (err: any) {
     res.status(503).json({ success: false, message: err.message || 'Could not load resubmission settings.' });
+  }
+});
+
+jobRouter.get('/display-settings', async (_req: any, res: any) => {
+  try {
+    const settings = await SystemSettingsRepository.getJobDisplaySettings();
+    res.json({ success: true, settings });
+  } catch (err: any) {
+    res.status(503).json({ success: false, message: err.message || 'Could not load job display settings.' });
+  }
+});
+
+jobRouter.patch('/moderation/display-settings', requireAdminPermission('jobs.manage'), async (req: any, res: any) => {
+  try {
+    if (typeof req.body?.moveExpiredJobsToEnd !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'moveExpiredJobsToEnd must be a boolean.' });
+    }
+    const saved = await SystemSettingsRepository.saveJobDisplaySettings({
+      moveExpiredJobsToEnd: req.body.moveExpiredJobsToEnd
+    });
+    const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
+      user: req.user?.name || req.user?.email || 'Administrator',
+      role: req.user?.role || 'Admin',
+      action: 'Job Display Settings Updated',
+      target: saved.moveExpiredJobsToEnd ? 'Move expired jobs to end: ENABLED' : 'Move expired jobs to end: DISABLED',
+      status: 'Success'
+    }, 'PATCH /api/jobs/moderation/display-settings');
+    res.json({
+      success: true,
+      settings: saved,
+      ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
+    });
+  } catch (err: any) {
+    res.status(503).json({ success: false, message: err.message || 'Could not save job display settings.' });
   }
 });
 

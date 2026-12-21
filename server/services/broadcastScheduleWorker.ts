@@ -10,6 +10,7 @@ import { allowsBroadcastRecipientConsentOverride, matchesBroadcastAudienceFilter
 import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 import { processDueTransactionalMessages } from './transactionalMessageService';
+import { processScheduledNewJobBroadcast } from './autoJobBroadcastService';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
 let tickRunning = false;
@@ -200,6 +201,7 @@ export async function processDueBroadcastSchedules(now = new Date()): Promise<nu
   try {
     // Bound each tick so broadcast processing cannot starve the portal's other schedulers.
     processed += await processDueTransactionalMessages(now).catch((error: any) => { console.error('[Transactional Message Scheduler] Tick failed:', error?.message || error); return 0; });
+    processed += await processScheduledNewJobBroadcast(now).catch((error: any) => { console.error('[Auto Job Broadcast Scheduler] Tick failed:', error?.message || error); return 0; });
     for (let i = 0; i < 5; i++) {
       const schedule = await BroadcastScheduleRepository.claimDue(now);
       if (!schedule) break;

@@ -5,6 +5,11 @@ import { getQuotaUsageSnapshots, getQuotaMilestoneStages, getCampaignCreditUsage
 import { getRemainingSubscriptionPercent, normalizePercentThresholds } from '../services/subscriptionExpiryReminderPolicy';
 import { requireAdminPermission, requireAuth } from '../auth/authManager';
 import { dispatchEarlyAccessReminderNow, runSubscriptionReminderTick } from '../services/subscriptionReminderScheduler';
+import {
+  getAutoJobBroadcastRuntimeState,
+  normalizeAutoJobBroadcastSettings,
+  runAutoJobBroadcastDigest
+} from '../services/autoJobBroadcastService';
 
 export const pricingRouter = Router();
 const cvAiRecentRequests = new Map<string, number[]>();
@@ -285,41 +290,42 @@ pricingRouter.put('/subscription-reminder-providers', requireAdminPermission('se
   }
 });
 
+pricingRouter.get('/sms-job-broadcast-settings/state', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    const state = await getAutoJobBroadcastRuntimeState();
+    return res.json({ success: true, state });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not load auto-broadcast status.' });
+  }
+});
+
+pricingRouter.post('/sms-job-broadcast-settings/run-now', requireAdminPermission('settings.manage'), async (_req, res) => {
+  try {
+    const result = await runAutoJobBroadcastDigest({ force: true, triggerSource: 'manual_run' });
+    const state = await getAutoJobBroadcastRuntimeState();
+    return res.json({ success: true, result, state });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || 'Could not run auto-broadcast digest now.' });
+  }
+});
+
 pricingRouter.put('/sms-job-broadcast-settings', requireAdminPermission('settings.manage'), async (req, res) => {
   try {
     const current = await PricingRepository.get();
-    const previous = current.smsJobBroadcastSettings || {};
-    const enabled = req.body?.autoSendOnNewLiveJob === true;
-    const allowed = {
-      sms: ['disabled', 'twilio'],
-      whatsapp: ['meta-cloud', 'twilio', 'qr-gateway', 'android-assisted'],
-      email: ['smtp', 'resend', 'sendgrid']
+    const previous = normalizeAutoJobBroadcastSettings(current.smsJobBroadcastSettings);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const merged = normalizeAutoJobBroadcastSettings({ ...previous, ...body }, previous);
+    const wantsEnabled = body.autoSendOnNewLiveJob !== undefined ? body.autoSendOnNewLiveJob === true : previous.autoSendOnNewLiveJob;
+    const anyChannelEnabled = merged.channels.length > 0;
+    const finalSettings = {
+      ...merged,
+      autoSendOnNewLiveJob: wantsEnabled && anyChannelEnabled
     };
-    const requestedChannels = req.body?.channels;
-    const requestedProviders = req.body?.providers;
-    const channels = requestedChannels && typeof requestedChannels === 'object'
-      ? { sms: requestedChannels.sms === true, email: requestedChannels.email === true, whatsapp: requestedChannels.whatsapp === true }
-      : (previous.channels || { sms: enabled, email: false, whatsapp: false });
-    const providers = requestedProviders && typeof requestedProviders === 'object'
-      ? {
-          sms: String(requestedProviders.sms || previous.providers?.sms || 'disabled'),
-          email: String(requestedProviders.email || previous.providers?.email || 'smtp'),
-          whatsapp: String(requestedProviders.whatsapp || previous.providers?.whatsapp || 'meta-cloud')
-        }
-      : (previous.providers || { sms: 'disabled', email: 'smtp', whatsapp: 'meta-cloud' });
-    for (const channel of ['sms', 'email', 'whatsapp'] as const) {
-      if (!allowed[channel].includes(providers[channel])) return res.status(400).json({ success: false, message: 'Unsupported ' + channel.toUpperCase() + ' provider.' });
-    }
-    const anyChannelEnabled = channels.sms || channels.email || channels.whatsapp;
     const updated = await PricingRepository.update({
-      smsJobBroadcastSettings: {
-        ...previous,
-        autoSendOnNewLiveJob: requestedChannels ? anyChannelEnabled && req.body?.autoSendOnNewLiveJob !== false : enabled,
-        channels,
-        providers
-      }
+      smsJobBroadcastSettings: finalSettings
     });
-    return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings });
+    const state = await getAutoJobBroadcastRuntimeState().catch(() => null);
+    return res.json({ success: true, smsJobBroadcastSettings: updated.smsJobBroadcastSettings, state });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error?.message || 'Could not save automatic job broadcast settings.' });
   }

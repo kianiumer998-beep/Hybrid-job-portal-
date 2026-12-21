@@ -437,4 +437,33 @@ export class SystemSettingsRepository {
     return verified;
   }
 
+  static async getJobDisplaySettings(): Promise<JobDisplaySettings> {
+    const raw = await this.getSetting<Partial<JobDisplaySettings>>(
+      JOB_DISPLAY_SETTINGS_KEY,
+      DEFAULT_JOB_DISPLAY_SETTINGS
+    );
+    return {
+      moveExpiredJobsToEnd: raw?.moveExpiredJobsToEnd !== false
+    };
+  }
+
+  static async saveJobDisplaySettings(
+    settings: Partial<JobDisplaySettings>
+  ): Promise<JobDisplaySettings> {
+    const sanitized: JobDisplaySettings = {
+      moveExpiredJobsToEnd: settings?.moveExpiredJobsToEnd !== false
+    };
+    return this.saveSetting<JobDisplaySettings>(JOB_DISPLAY_SETTINGS_KEY, sanitized);
+  }
 }
+
+export interface JobDisplaySettings {
+  moveExpiredJobsToEnd: boolean;
+}
+
+export const JOB_DISPLAY_SETTINGS_KEY = 'job_display_settings';
+
+export const DEFAULT_JOB_DISPLAY_SETTINGS: JobDisplaySettings = {
+  moveExpiredJobsToEnd: true
+};
+

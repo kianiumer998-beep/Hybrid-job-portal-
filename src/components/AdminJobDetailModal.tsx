@@ -447,6 +447,11 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
 
   const isEmployerUnpaid = posterUser.paymentStatus === 'Unpaid' || posterUser.membershipStatus === 'Unpaid' || posterUser.membershipStatus === 'Revoked';
 
+  // Find fee log associated with this job title/user
+  const feeLog = (feeLogs || []).find(
+    f => f && f.jobTitle && (f.jobTitle.toLowerCase() === (job.title || '').toLowerCase() || f.userId === posterUser.id)
+  );
+
   // Paid listing lifecycle: use only persisted timestamps; never infer approval dates.
   const jobRecord = job as Job & Record<string, any>;
   const paidListing = Boolean(
@@ -490,10 +495,6 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
       : `${Math.floor(validityRemainingMs / 86400000)}d ${Math.floor((validityRemainingMs % 86400000) / 3600000)}h remaining`;
   const isJobSuspended = job.status === 'Suspended' || job.isSuspended;
 
-  // Find fee log associated with this job title/user
-  const feeLog = (feeLogs || []).find(
-    f => f && f.jobTitle && (f.jobTitle.toLowerCase() === (job.title || '').toLowerCase() || f.userId === posterUser.id)
-  );
   const hasExtractionInspectorData = isScraped || Boolean(
     job.applicationStartDate || job.deadlineDate || job.expiryDate || job.applicationUrl ||
     job.originalApplyUrl || job.sourceUrl || job.pdfSourceUrl || job.extractionSourceType || job.extractionMethod || job.scraperBatchId

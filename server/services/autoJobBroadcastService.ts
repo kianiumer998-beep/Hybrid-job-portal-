@@ -920,7 +920,7 @@ async function acquireAutoBroadcastRunLock(): Promise<null | (() => Promise<void
     if (released) return;
     const beatAt = new Date();
     void locks.updateOne(
-      { _id: LOCK_ID, ownerToken },
+      { _id: LOCK_ID, ownerToken } as any,
       { $set: { heartbeatAt: beatAt, leaseUntil: new Date(beatAt.getTime() + LOCK_LEASE_MS), updatedAt: beatAt } }
     ).catch(error => console.error('[AutoJobBroadcast] Lease heartbeat failed:', error?.message || error));
   }, LOCK_HEARTBEAT_MS);
@@ -931,7 +931,7 @@ async function acquireAutoBroadcastRunLock(): Promise<null | (() => Promise<void
     released = true;
     clearInterval(heartbeat);
     await locks.updateOne(
-      { _id: LOCK_ID, ownerToken },
+      { _id: LOCK_ID, ownerToken } as any,
       { $set: { leaseUntil: new Date(0), releasedAt: new Date(), updatedAt: new Date() }, $unset: { ownerToken: '' } }
     );
   };

@@ -436,6 +436,7 @@ export async function isPersonEligibleForAutoBroadcast(
 
 export function buildAutoBroadcastFingerprint(input: {
   dateKey: string;
+  runKey: string;
   jobIds: string[];
   adIds: string[];
   customMessage: string;
@@ -445,6 +446,7 @@ export function buildAutoBroadcastFingerprint(input: {
 }): string {
   return createHash('sha256').update(JSON.stringify({
     dateKey: input.dateKey,
+    runKey: input.runKey,
     jobs: [...input.jobIds].sort(),
     ads: [...input.adIds].sort(),
     customMessage: input.customMessage,
@@ -725,6 +727,8 @@ export async function runAutoJobBroadcastDigest(options: {
   // idempotency key on every retry and could duplicate already accepted deliveries.
   const fingerprint = buildAutoBroadcastFingerprint({
     dateKey,
+    // Slot identity is stable across retries but distinct between scheduled slots.
+    runKey: slotKey || 'manual',
     jobIds: pendingJobs.map(j => String(j.id)),
     adIds: promoAds.map(a => String(a.id || '')),
     customMessage: settings.customMessage,

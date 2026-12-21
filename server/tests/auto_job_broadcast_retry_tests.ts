@@ -37,8 +37,8 @@ assert(!shouldCommitAutoBroadcastRun({ eligible: 0, queuedOrSent: 0, failed: 0 }
 assert(!shouldCommitAutoBroadcastRun({ eligible: 2, queuedOrSent: 1, failed: 1 }), 'Partial failure must remain retryable.');
 assert(!shouldCommitAutoBroadcastRun({ eligible: 2, queuedOrSent: 0, failed: 0 }), 'No accepted deliveries must remain retryable.');
 
-console.log('[PASS] Auto job broadcast retry policy tests passed.');
-
 assert(getAutoBroadcastRecipientPhone({ whatsappNumber: '+923001112233', phone: '03001112233' }, 'whatsapp') === '+923001112233', 'WhatsApp must prefer the dedicated WhatsApp number.');
 assert(getAutoBroadcastRecipientPhone({ phoneNumber: '03001112233' }, 'whatsapp') === '03001112233', 'WhatsApp must fall back to the account phone number.');
 assert(getAutoBroadcastRecipientPhone({ phone: '03001112233' }, 'sms') === '03001112233', 'SMS must continue using the account phone number.');
+
+console.log('[PASS] Auto job broadcast retry and recipient-routing tests passed.');

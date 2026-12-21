@@ -213,6 +213,31 @@ export type PlacementImageLayoutKey =
 
 export type CreativeImageMode = 'left' | 'right' | 'top' | 'background' | 'hidden';
 export type CreativeImageFit = 'contain' | 'cover';
+export type CreativeImageAspectRatio = 'auto' | '16/9' | '4/3' | '3/2' | '1/1' | '4/5' | '21/9';
+export type PlacementViewport = 'desktop' | 'mobile';
+
+export const ALLOWED_IMAGE_ASPECT_RATIOS: ReadonlyArray<CreativeImageAspectRatio> = [
+  'auto',
+  '16/9',
+  '4/3',
+  '3/2',
+  '1/1',
+  '4/5',
+  '21/9'
+];
+
+export interface ResponsiveImageLayoutOverride {
+  enabled?: boolean;
+  layoutMode?: CreativeImageMode;
+  imagePercent?: number; // 15 to 70
+  imageFit?: CreativeImageFit;
+  imageAspectPreset?: 'auto' | 'compact' | 'balanced' | 'tall';
+  imageAspectRatio?: CreativeImageAspectRatio;
+  imageHeightPx?: number | null; // Optional explicit height in px (60 to 600); null uses preset/auto
+  backgroundOverlayOpacity?: number; // 20 to 95
+  imageFocalPosition?: 'center' | 'top' | 'bottom';
+  frameStyle?: 'clean' | 'glass' | 'bordered';
+}
 
 export interface PlacementImageLayoutConfig {
   enabled?: boolean;
@@ -220,9 +245,26 @@ export interface PlacementImageLayoutConfig {
   imagePercent: number; // 15 to 70 (% allocated to image vs 100 - imagePercent % written content)
   imageFit: CreativeImageFit; // 'contain' shows full image without cropping; 'cover' fills frame
   imageAspectPreset?: 'auto' | 'compact' | 'balanced' | 'tall';
+  imageAspectRatio?: CreativeImageAspectRatio;
+  imageHeightPx?: number | null;
   backgroundOverlayOpacity?: number; // 20 to 95 (% dark gradient overlay in background mode)
   imageFocalPosition?: 'center' | 'top' | 'bottom';
   frameStyle?: 'clean' | 'glass' | 'bordered';
+  desktop?: ResponsiveImageLayoutOverride;
+  mobile?: ResponsiveImageLayoutOverride;
+}
+
+export interface ResolvedPlacementImageLayout {
+  enabled: boolean;
+  layoutMode: CreativeImageMode;
+  imagePercent: number;
+  imageFit: CreativeImageFit;
+  imageAspectPreset: 'auto' | 'compact' | 'balanced' | 'tall';
+  imageAspectRatio: CreativeImageAspectRatio;
+  imageHeightPx: number | null;
+  backgroundOverlayOpacity: number;
+  imageFocalPosition: 'center' | 'top' | 'bottom';
+  frameStyle: 'clean' | 'glass' | 'bordered';
 }
 
 export const DEFAULT_PLACEMENT_IMAGE_LAYOUTS: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig> = {
@@ -300,24 +342,76 @@ export const DEFAULT_PLACEMENT_IMAGE_LAYOUTS: Record<PlacementImageLayoutKey, Pl
 
 export function resolvePlacementImageLayout(
   layouts: Partial<Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>> | undefined,
-  placement: PlacementImageLayoutKey
-): Required<PlacementImageLayoutConfig> {
+  placement: PlacementImageLayoutKey,
+  viewport?: PlacementViewport
+): ResolvedPlacementImageLayout {
   const defaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS[placement];
   const saved = layouts?.[placement];
-  const rawPercent = Number(saved?.imagePercent ?? defaults.imagePercent);
+  const vpOverride = viewport ? saved?.[viewport] : undefined;
+
+  const pick = <T,>(key: keyof ResponsiveImageLayoutOverride): T | undefined => {
+    if (vpOverride && vpOverride[key] !== undefined) return vpOverride[key] as T;
+    if (saved && (saved as any)[key] !== undefined) return (saved as any)[key] as T;
+    return (defaults as any)[key] as T | undefined;
+  };
+
+  const rawPercent = Number(pick<number>('imagePercent') ?? defaults.imagePercent);
   const clampedPercent = Number.isFinite(rawPercent) ? Math.min(70, Math.max(15, Math.round(rawPercent))) : defaults.imagePercent;
-  const rawOverlay = Number(saved?.backgroundOverlayOpacity ?? defaults.backgroundOverlayOpacity ?? 68);
+  const rawOverlay = Number(pick<number>('backgroundOverlayOpacity') ?? defaults.backgroundOverlayOpacity ?? 68);
   const clampedOverlay = Number.isFinite(rawOverlay) ? Math.min(95, Math.max(20, Math.round(rawOverlay))) : 68;
 
+  const rawAspectRatio = pick<CreativeImageAspectRatio>('imageAspectRatio');
+  const imageAspectRatio: CreativeImageAspectRatio =
+    rawAspectRatio && ALLOWED_IMAGE_ASPECT_RATIOS.includes(rawAspectRatio) ? rawAspectRatio : 'auto';
+
+  const rawHeightPx = pick<number | null>('imageHeightPx');
+  let imageHeightPx: number | null = null;
+  if (rawHeightPx !== null && rawHeightPx !== undefined && rawHeightPx !== 0) {
+    const parsed = Number(rawHeightPx);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      imageHeightPx = Math.min(600, Math.max(60, Math.round(parsed)));
+    }
+  }
+
+  const rawEnabled = pick<boolean>('enabled');
+  const rawMode = pick<CreativeImageMode>('layoutMode');
+  const layoutMode: CreativeImageMode =
+    rawMode === 'left' || rawMode === 'right' || rawMode === 'top' || rawMode === 'background' || rawMode === 'hidden'
+      ? rawMode
+      : defaults.layoutMode;
+
+  const rawFit = pick<CreativeImageFit>('imageFit');
+  const imageFit: CreativeImageFit = rawFit === 'cover' || rawFit === 'contain' ? rawFit : defaults.imageFit;
+
+  const rawAspectPreset = pick<'auto' | 'compact' | 'balanced' | 'tall'>('imageAspectPreset');
+  const imageAspectPreset =
+    rawAspectPreset === 'auto' || rawAspectPreset === 'compact' || rawAspectPreset === 'balanced' || rawAspectPreset === 'tall'
+      ? rawAspectPreset
+      : defaults.imageAspectPreset || 'balanced';
+
+  const rawFocal = pick<'center' | 'top' | 'bottom'>('imageFocalPosition');
+  const imageFocalPosition =
+    rawFocal === 'center' || rawFocal === 'top' || rawFocal === 'bottom'
+      ? rawFocal
+      : defaults.imageFocalPosition || 'center';
+
+  const rawFrameStyle = pick<'clean' | 'glass' | 'bordered'>('frameStyle');
+  const frameStyle =
+    rawFrameStyle === 'clean' || rawFrameStyle === 'glass' || rawFrameStyle === 'bordered'
+      ? rawFrameStyle
+      : defaults.frameStyle || 'glass';
+
   return {
-    enabled: saved?.enabled !== undefined ? saved.enabled !== false : defaults.enabled !== false,
-    layoutMode: saved?.layoutMode || defaults.layoutMode,
+    enabled: rawEnabled !== undefined ? rawEnabled !== false : defaults.enabled !== false,
+    layoutMode,
     imagePercent: clampedPercent,
-    imageFit: saved?.imageFit || defaults.imageFit,
-    imageAspectPreset: saved?.imageAspectPreset || defaults.imageAspectPreset || 'balanced',
+    imageFit,
+    imageAspectPreset,
+    imageAspectRatio,
+    imageHeightPx,
     backgroundOverlayOpacity: clampedOverlay,
-    imageFocalPosition: saved?.imageFocalPosition || defaults.imageFocalPosition || 'center',
-    frameStyle: saved?.frameStyle || defaults.frameStyle || 'glass'
+    imageFocalPosition,
+    frameStyle
   };
 }
 
@@ -460,21 +554,24 @@ export type PlacementContentMode = 'image-only' | 'text-only' | 'image-text';
 
 export type PlacementImageFrameMode = 'inset' | 'full-bleed';
 
+export type PlacementDesktopGridColumns = 1 | 2;
+
 export interface PlacementCardSettings {
   contentMode?: PlacementContentMode;
   imageFrameMode?: PlacementImageFrameMode;
   desktopMinHeightPx?: number | null;
   mobileMinHeightPx?: number | null;
+  desktopGridColumns?: PlacementDesktopGridColumns;
 }
 
 export const DEFAULT_PLACEMENT_CARD_SETTINGS: Record<PlacementImageLayoutKey, Required<PlacementCardSettings>> = {
-  'top-header': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'feed-inline': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'popup-modal': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'toast-float': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  sidebar: { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'promo-discount-banner': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null },
-  'dynamic-announcement-card': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null }
+  'top-header': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 1 },
+  'feed-inline': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 1 },
+  'popup-modal': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 1 },
+  'toast-float': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 1 },
+  sidebar: { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 1 },
+  'promo-discount-banner': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 2 },
+  'dynamic-announcement-card': { contentMode: 'image-text', imageFrameMode: 'inset', desktopMinHeightPx: null, mobileMinHeightPx: null, desktopGridColumns: 2 }
 };
 
 export function resolvePlacementCardSettings(
@@ -482,17 +579,22 @@ export function resolvePlacementCardSettings(
   placement: PlacementImageLayoutKey
 ): Required<PlacementCardSettings> {
   const saved = settings?.[placement];
+  const defaults = DEFAULT_PLACEMENT_CARD_SETTINGS[placement];
   const normalizeHeight = (value: number | null | undefined) => {
     if (value === null || value === undefined || value === 0) return null;
     const parsed = Number(value);
     return Number.isFinite(parsed) ? Math.min(720, Math.max(80, Math.round(parsed))) : null;
   };
   const mode = saved?.contentMode;
+  const rawCols = saved?.desktopGridColumns;
+  const desktopGridColumns: PlacementDesktopGridColumns =
+    rawCols === 1 || rawCols === 2 ? rawCols : defaults.desktopGridColumns;
   return {
     contentMode: mode === 'image-only' || mode === 'text-only' || mode === 'image-text' ? mode : 'image-text',
     imageFrameMode: saved?.imageFrameMode === 'full-bleed' ? 'full-bleed' : 'inset',
     desktopMinHeightPx: normalizeHeight(saved?.desktopMinHeightPx),
-    mobileMinHeightPx: normalizeHeight(saved?.mobileMinHeightPx)
+    mobileMinHeightPx: normalizeHeight(saved?.mobileMinHeightPx),
+    desktopGridColumns
   };
 }
 

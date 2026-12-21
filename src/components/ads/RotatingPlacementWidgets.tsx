@@ -20,7 +20,8 @@ import {
   PlacementBackgroundLayer,
   PlacementImageBox,
   getPlacementContentRowClass,
-  getSplitContainerVars
+  getSplitContainerVars,
+  usePlacementViewport
 } from './PlacementImageFrame';
 import { CustomLandingCard } from '../../types/landing';
 import { getRotatedItems, getVisibleWindow, getNextStepSize } from '../../utils/adRotation';
@@ -59,11 +60,18 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   textLimits,
   previewViewport
 }) => {
+  const activeViewport = usePlacementViewport(previewViewport);
   const effectivePromoImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'promo-discount-banner': imageLayout } : { 'promo-discount-banner': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['promo-discount-banner'] },
-    'promo-discount-banner'
+    'promo-discount-banner',
+    activeViewport
   );
   const promoCardSettings = resolvePlacementCardSettings({ 'promo-discount-banner': cardSettings }, 'promo-discount-banner');
+  const promoDesktopCols = promoCardSettings.desktopGridColumns === 1 ? 1 : 2;
+  const promoGridClass =
+    promoDesktopCols === 1 || previewViewport === 'mobile'
+      ? 'grid-cols-1'
+      : 'grid-cols-1 lg:grid-cols-2';
   const showPromoText = promoCardSettings.contentMode !== 'image-only';
   const showPromoImage = effectivePromoImageLayout.enabled && effectivePromoImageLayout.layoutMode !== 'hidden' && promoCardSettings.contentMode !== 'text-only';
   const promoRule = adOpportunityDisplay?.adPlacements?.['promo-discount-banner'];
@@ -159,7 +167,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseLeave={() => setIsPaused(false)}
     >
       {showPromoCategoryCta && promoCtaPosition === 'top' && renderPromoOpportunityRow()}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+      <div className={`grid ${promoGridClass} gap-3 items-stretch`}>
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
@@ -193,7 +201,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       </div>
 
       {visiblePaidAds.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+        <div className={`grid ${promoGridClass} gap-3 items-stretch`}>
           {visiblePaidAds.map((ad) => {
             const hasImage = showPromoImage && Boolean(ad.imageUrl);
             const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');
@@ -220,7 +228,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
             return (
               <div
                 key={ad.id}
-                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
+                style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (activeViewport === 'mobile' ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
                 className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
@@ -356,11 +364,16 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
   textLimits,
   previewViewport
 }) => {
+  const activeViewport = usePlacementViewport(previewViewport);
   const effectiveAnnouncementLayout = resolvePlacementImageLayout(
     imageLayout ? { 'dynamic-announcement-card': imageLayout } : { 'dynamic-announcement-card': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['dynamic-announcement-card'] },
-    'dynamic-announcement-card'
+    'dynamic-announcement-card',
+    activeViewport
   );
   const announcementCardSettings = resolvePlacementCardSettings({ 'dynamic-announcement-card': cardSettings }, 'dynamic-announcement-card');
+  const annDesktopCols = announcementCardSettings.desktopGridColumns === 1 ? 1 : 2;
+  const annIsTwoColDesktop = annDesktopCols === 2 && previewViewport !== 'mobile';
+  const annGridClass = annIsTwoColDesktop ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1';
   const showAnnouncementText = announcementCardSettings.contentMode !== 'image-only';
   const showAnnouncementImage = effectiveAnnouncementLayout.enabled && effectiveAnnouncementLayout.layoutMode !== 'hidden' && announcementCardSettings.contentMode !== 'text-only';
   const annRule = adOpportunityDisplay?.adPlacements?.['dynamic-announcement-card'];
@@ -470,11 +483,11 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
       onMouseLeave={() => setIsPaused(false)}
     >
       {showAnnCategoryCta && annCtaPosition === 'top' && renderAnnOpportunityRow()}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 items-stretch">
+      <div className={`grid ${annGridClass} gap-2.5 sm:gap-3 items-stretch`}>
         {activeCards.map((card, index) => (
           <div
             key={card.id}
-            className={`min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r ${card.bgGradient || 'from-slate-900 to-indigo-950'} border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${index === activeCards.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop && visiblePaidAds.length === 0 ? 'md:col-span-2' : ''}`}
+            className={`min-w-0 p-3 sm:p-4 rounded-xl bg-gradient-to-r ${card.bgGradient || 'from-slate-900 to-indigo-950'} border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${annIsTwoColDesktop && index === activeCards.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop && visiblePaidAds.length === 0 ? 'md:col-span-2' : ''}`}
           >
             <div className="min-w-0 space-y-1.5">
               {card.imageUrl && (
@@ -544,8 +557,8 @@ export const RotatingAnnouncementCardsSection: React.FC<RotatingAnnouncementCard
           return (
             <div
               key={`${ad.id}-${idx}`}
-              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
-              className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
+              style={{ ...getSplitContainerVars(effectiveAnnouncementLayout.imagePercent), minHeight: (activeViewport === 'mobile' ? announcementCardSettings.mobileMinHeightPx : announcementCardSettings.desktopMinHeightPx) || undefined }}
+              className={`relative overflow-hidden min-w-0 ${announcementCardSettings.contentMode === 'image-only' && announcementCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-3 sm:p-4'} rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 border border-white/10 text-white flex flex-col justify-between gap-3 shadow-lg ${annIsTwoColDesktop && idx === visiblePaidAds.length - 1 && (activeCards.length + visiblePaidAds.length) % 2 === 1 && !effectiveShowPromoDesktop ? 'md:col-span-2' : ''}`}
             >
               {showAnnouncementImage && (
                 <PlacementBackgroundLayer
@@ -691,9 +704,11 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
   textLimits,
   previewViewport
 }) => {
+  const activeViewport = usePlacementViewport(previewViewport);
   const effectiveSidebarImageLayout = resolvePlacementImageLayout(
     imageLayout ? { sidebar: imageLayout } : { sidebar: DEFAULT_PLACEMENT_IMAGE_LAYOUTS.sidebar },
-    'sidebar'
+    'sidebar',
+    activeViewport
   );
   const sidebarCardSettings = resolvePlacementCardSettings({ sidebar: cardSettings }, 'sidebar');
   const showSidebarText = sidebarCardSettings.contentMode !== 'image-only';
@@ -851,7 +866,7 @@ export const RotatingSidebarAds: React.FC<RotatingSidebarAdsProps> = ({
           <div
             key={`${ad.id}-${idx}`}
             onClick={() => handleAction(ad)}
-            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
+            style={{ ...getSplitContainerVars(effectiveSidebarImageLayout.imagePercent), minHeight: (activeViewport === 'mobile' ? sidebarCardSettings.mobileMinHeightPx : sidebarCardSettings.desktopMinHeightPx) || undefined }}
             className={`relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 ${sidebarCardSettings.contentMode === 'image-only' && sidebarCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl hover:border-indigo-400/60 transition-all cursor-pointer group space-y-2.5`}
           >
             {showSidebarImage && (

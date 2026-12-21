@@ -7,6 +7,7 @@ import {
   DEFAULT_POPUP_APPEARANCE,
   PlacementRotationConfig,
   PlacementImageLayoutConfig,
+  PlacementViewport,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   isAdCurrentlyRunning,
@@ -20,7 +21,8 @@ import {
 import {
   PlacementBackgroundLayer,
   PlacementImageBox,
-  getSplitContainerVars
+  getSplitContainerVars,
+  usePlacementViewport
 } from './PlacementImageFrame';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ExternalLink, ArrowRight, ShieldCheck, CheckCircle2, Layers, ChevronRight } from 'lucide-react';
@@ -40,6 +42,7 @@ interface PopupAdModalProps {
   textLimits?: CampaignCustomizationConfig['textLimits'];
   cardSettings?: PlacementCardSettings;
   previewMode?: boolean;
+  previewViewport?: PlacementViewport;
 }
 
 const DEFAULT_POPUP_SETTINGS: PopupDisplaySettings = {
@@ -64,11 +67,14 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
   adOpportunityDisplay,
   textLimits,
   cardSettings,
-  previewMode = false
+  previewMode = false,
+  previewViewport
 }) => {
+  const activeViewport = usePlacementViewport(previewViewport);
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'popup-modal': imageLayout } : { 'popup-modal': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['popup-modal'] },
-    'popup-modal'
+    'popup-modal',
+    activeViewport
   );
   const popupCardSettings = resolvePlacementCardSettings({ 'popup-modal': cardSettings }, 'popup-modal');
   const showPopupText = popupCardSettings.contentMode !== 'image-only';
@@ -352,7 +358,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
               return (
                 <div
                   key={ad.id}
-                  style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
+                  style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (activeViewport === 'mobile' ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
                   className={`relative bg-slate-900 border ${style.border} rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
                     isSideSplit
                       ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`
@@ -470,7 +476,7 @@ export const PopupAdModal: React.FC<PopupAdModalProps> = ({
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (typeof window !== 'undefined' && window.innerWidth < 640 ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
+        style={{ ...getSplitContainerVars(effectiveImageLayout.imagePercent), minHeight: (activeViewport === 'mobile' ? popupCardSettings.mobileMinHeightPx : popupCardSettings.desktopMinHeightPx) || undefined }}
         className={`relative w-full ${widthClass} bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl transition-all flex ${
           isSideSplit
             ? `${effectiveImageLayout.layoutMode === 'right' ? 'flex-row-reverse' : 'flex-row'} items-stretch`

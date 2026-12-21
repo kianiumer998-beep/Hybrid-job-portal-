@@ -8,6 +8,8 @@ import {
   FeedInlineAdSettings,
   PlacementImageLayoutConfig,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  ResolvedPlacementImageLayout,
+  resolvePlacementImageLayout,
   AdOpportunityWithinCardPosition,
   CampaignCustomizationConfig,
   PlacementCardSettings,
@@ -18,7 +20,8 @@ import {
   PlacementBackgroundLayer,
   PlacementImageBox,
   getPlacementContentRowClass,
-  getSplitContainerVars
+  getSplitContainerVars,
+  usePlacementViewport
 } from './PlacementImageFrame';
 import { Sparkles, ExternalLink, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 
@@ -93,17 +96,8 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   const gradient = themeGradients[ad.theme] || themeGradients.emerald;
   const btnStyle = buttonThemes[ad.theme] || buttonThemes.emerald;
 
-  const [isMobile, setIsMobile] = React.useState<boolean>(() => previewViewport ? previewViewport === 'mobile' : typeof window !== 'undefined' ? window.innerWidth < 640 : false);
-
-  React.useEffect(() => {
-    if (previewViewport) {
-      setIsMobile(previewViewport === 'mobile');
-      return;
-    }
-    const handleResize = () => setIsMobile(window.innerWidth < 640);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [previewViewport]);
+  const activeViewport = usePlacementViewport(previewViewport);
+  const isMobile = activeViewport === 'mobile';
 
   const targetWidth = isMobile
     ? (bannerDimensions?.mobileWidth && bannerDimensions.mobileWidth !== '100%' ? bannerDimensions.mobileWidth : undefined)
@@ -130,15 +124,18 @@ export const InlineFeedAd: React.FC<InlineFeedAdProps> = ({
   const ctaAlignClass = feedCardAppearance?.ctaAlignment === 'left' ? 'justify-start' : feedCardAppearance?.ctaAlignment === 'center' ? 'justify-center' : 'justify-end';
 
   const feedDefaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS['feed-inline'];
-  const effectiveImageLayout: Required<PlacementImageLayoutConfig> = {
-    enabled: imageLayout?.enabled !== undefined ? imageLayout.enabled !== false : true,
-    layoutMode: imageLayout?.layoutMode || feedCardAppearance?.imagePosition || feedDefaults.layoutMode,
-    imagePercent: Math.min(70, Math.max(15, Math.round(Number(imageLayout?.imagePercent ?? feedDefaults.imagePercent)))),
-    imageFit: imageLayout?.imageFit || feedDefaults.imageFit,
-    imageAspectPreset: imageLayout?.imageAspectPreset || feedDefaults.imageAspectPreset || 'balanced',
-    backgroundOverlayOpacity: Math.min(95, Math.max(20, Math.round(Number(imageLayout?.backgroundOverlayOpacity ?? feedDefaults.backgroundOverlayOpacity ?? 68)))),
-    imageFocalPosition: imageLayout?.imageFocalPosition || feedDefaults.imageFocalPosition || 'center',
-    frameStyle: imageLayout?.frameStyle || feedDefaults.frameStyle || 'glass'
+  const vpOverride = imageLayout?.[activeViewport];
+  const resolvedFeedLayout = resolvePlacementImageLayout(
+    imageLayout ? { 'feed-inline': imageLayout } : { 'feed-inline': feedDefaults },
+    'feed-inline',
+    activeViewport
+  );
+  const hasExplicitFeedMode = vpOverride?.layoutMode !== undefined || imageLayout?.layoutMode !== undefined;
+  const effectiveImageLayout: ResolvedPlacementImageLayout = {
+    ...resolvedFeedLayout,
+    layoutMode: hasExplicitFeedMode
+      ? resolvedFeedLayout.layoutMode
+      : (feedCardAppearance?.imagePosition || resolvedFeedLayout.layoutMode)
   };
   const effectiveShowImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && showImage;
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';

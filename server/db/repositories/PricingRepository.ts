@@ -809,14 +809,42 @@ function deepMergePricing(base: any, incoming: any): any {
         const baseLayouts = base.campaignCustomizationConfig?.placementImageLayouts || {};
         const srcLayouts = src.campaignCustomizationConfig?.placementImageLayouts || {};
         for (const key of Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS) as PlacementImageLayoutKey[]) {
+          const baseEntry = baseLayouts[key] || {};
+          const srcEntry = srcLayouts[key] || {};
+          const hasDesktop = Boolean(baseEntry.desktop || srcEntry.desktop);
+          const hasMobile = Boolean(baseEntry.mobile || srcEntry.mobile);
           mergedLayouts[key] = {
             ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS[key],
-            ...(baseLayouts[key] || {}),
-            ...(srcLayouts[key] || {})
+            ...baseEntry,
+            ...srcEntry,
+            ...(hasDesktop
+              ? { desktop: { ...(baseEntry.desktop || {}), ...(srcEntry.desktop || {}) } }
+              : {}),
+            ...(hasMobile
+              ? { mobile: { ...(baseEntry.mobile || {}), ...(srcEntry.mobile || {}) } }
+              : {})
           };
         }
         return mergedLayouts;
-      })()
+      })(),
+      ...(base.campaignCustomizationConfig?.placementCardSettings || src.campaignCustomizationConfig?.placementCardSettings
+        ? {
+            placementCardSettings: (() => {
+              const mergedCards: Record<string, any> = {};
+              const baseCards = base.campaignCustomizationConfig?.placementCardSettings || {};
+              const srcCards = src.campaignCustomizationConfig?.placementCardSettings || {};
+              for (const key of Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS) as PlacementImageLayoutKey[]) {
+                if (baseCards[key] || srcCards[key]) {
+                  mergedCards[key] = {
+                    ...(baseCards[key] || {}),
+                    ...(srcCards[key] || {})
+                  };
+                }
+              }
+              return mergedCards;
+            })()
+          }
+        : {})
     },
     addons: {
       ...(base.addons || {}),
@@ -1147,6 +1175,9 @@ export class PricingRepository {
             }
           }
         }
+        if (cfg.desktopGridColumns !== undefined && cfg.desktopGridColumns !== 1 && cfg.desktopGridColumns !== 2) {
+          throw new Error(`placementCardSettings.${key}.desktopGridColumns must be 1 or 2`);
+        }
       }
     }
 
@@ -1156,42 +1187,62 @@ export class PricingRepository {
         throw new Error('campaignCustomizationConfig.placementImageLayouts must be an object');
       }
       const allowedLayoutKeys = new Set(Object.keys(DEFAULT_PLACEMENT_IMAGE_LAYOUTS));
-      for (const [key, cfg] of Object.entries(layouts) as Array<[string, any]>) {
-        if (!allowedLayoutKeys.has(key)) {
-          throw new Error(`Invalid placementImageLayouts key: ${key}`);
-        }
+      const allowedAspectRatios = new Set(['auto', '16/9', '4/3', '3/2', '1/1', '4/5', '21/9']);
+      const validateLayoutFields = (cfg: any, pathPrefix: string) => {
         if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
-          throw new Error(`placementImageLayouts.${key} must be an object`);
+          throw new Error(`${pathPrefix} must be an object`);
         }
         if (cfg.enabled !== undefined && typeof cfg.enabled !== 'boolean') {
-          throw new Error(`placementImageLayouts.${key}.enabled must be a boolean`);
+          throw new Error(`${pathPrefix}.enabled must be a boolean`);
         }
         if (cfg.layoutMode !== undefined && !['left', 'right', 'top', 'background', 'hidden'].includes(String(cfg.layoutMode))) {
-          throw new Error(`placementImageLayouts.${key}.layoutMode must be left, right, top, background, or hidden`);
+          throw new Error(`${pathPrefix}.layoutMode must be left, right, top, background, or hidden`);
         }
         if (cfg.imagePercent !== undefined) {
           const pct = Number(cfg.imagePercent);
           if (!Number.isFinite(pct) || pct < 15 || pct > 70) {
-            throw new Error(`placementImageLayouts.${key}.imagePercent must be between 15 and 70`);
+            throw new Error(`${pathPrefix}.imagePercent must be between 15 and 70`);
           }
         }
         if (cfg.imageFit !== undefined && !['contain', 'cover'].includes(String(cfg.imageFit))) {
-          throw new Error(`placementImageLayouts.${key}.imageFit must be contain or cover`);
+          throw new Error(`${pathPrefix}.imageFit must be contain or cover`);
         }
         if (cfg.imageAspectPreset !== undefined && !['auto', 'compact', 'balanced', 'tall'].includes(String(cfg.imageAspectPreset))) {
-          throw new Error(`placementImageLayouts.${key}.imageAspectPreset must be auto, compact, balanced, or tall`);
+          throw new Error(`${pathPrefix}.imageAspectPreset must be auto, compact, balanced, or tall`);
+        }
+        if (cfg.imageAspectRatio !== undefined && !allowedAspectRatios.has(String(cfg.imageAspectRatio))) {
+          throw new Error(`${pathPrefix}.imageAspectRatio must be auto, 16/9, 4/3, 3/2, 1/1, 4/5, or 21/9`);
+        }
+        if (cfg.imageHeightPx !== undefined && cfg.imageHeightPx !== null) {
+          const h = Number(cfg.imageHeightPx);
+          if (!Number.isFinite(h) || h < 60 || h > 600) {
+            throw new Error(`${pathPrefix}.imageHeightPx must be null or between 60 and 600`);
+          }
         }
         if (cfg.backgroundOverlayOpacity !== undefined) {
           const opacity = Number(cfg.backgroundOverlayOpacity);
           if (!Number.isFinite(opacity) || opacity < 20 || opacity > 95) {
-            throw new Error(`placementImageLayouts.${key}.backgroundOverlayOpacity must be between 20 and 95`);
+            throw new Error(`${pathPrefix}.backgroundOverlayOpacity must be between 20 and 95`);
           }
         }
         if (cfg.imageFocalPosition !== undefined && !['center', 'top', 'bottom'].includes(String(cfg.imageFocalPosition))) {
-          throw new Error(`placementImageLayouts.${key}.imageFocalPosition must be center, top, or bottom`);
+          throw new Error(`${pathPrefix}.imageFocalPosition must be center, top, or bottom`);
         }
         if (cfg.frameStyle !== undefined && !['clean', 'glass', 'bordered'].includes(String(cfg.frameStyle))) {
-          throw new Error(`placementImageLayouts.${key}.frameStyle must be clean, glass, or bordered`);
+          throw new Error(`${pathPrefix}.frameStyle must be clean, glass, or bordered`);
+        }
+      };
+
+      for (const [key, cfg] of Object.entries(layouts) as Array<[string, any]>) {
+        if (!allowedLayoutKeys.has(key)) {
+          throw new Error(`Invalid placementImageLayouts key: ${key}`);
+        }
+        validateLayoutFields(cfg, `placementImageLayouts.${key}`);
+        if (cfg.desktop !== undefined) {
+          validateLayoutFields(cfg.desktop, `placementImageLayouts.${key}.desktop`);
+        }
+        if (cfg.mobile !== undefined) {
+          validateLayoutFields(cfg.mobile, `placementImageLayouts.${key}.mobile`);
         }
       }
     }

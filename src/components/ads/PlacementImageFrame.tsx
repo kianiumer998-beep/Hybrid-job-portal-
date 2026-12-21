@@ -1,18 +1,62 @@
 import React from 'react';
 import {
+  CreativeImageAspectRatio,
   CreativeImageMode,
   PlacementImageLayoutConfig,
   PlacementImageLayoutKey,
+  PlacementViewport,
+  ResolvedPlacementImageLayout,
   resolvePlacementImageLayout
 } from '../../types/ad';
 
+export function usePlacementViewport(previewViewport?: PlacementViewport): PlacementViewport {
+  const [viewport, setViewport] = React.useState<PlacementViewport>(() => {
+    if (previewViewport) return previewViewport;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 767px)').matches ? 'mobile' : 'desktop';
+    }
+    return 'desktop';
+  });
+
+  React.useEffect(() => {
+    if (previewViewport) {
+      setViewport(previewViewport);
+      return;
+    }
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setViewport(mq.matches ? 'mobile' : 'desktop');
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, [previewViewport]);
+
+  return previewViewport || viewport;
+}
+
+export function getImageAspectRatioStyle(ratio?: CreativeImageAspectRatio): string | undefined {
+  if (!ratio || ratio === 'auto') return undefined;
+  const parts = ratio.split('/');
+  if (parts.length !== 2) return undefined;
+  const w = Number(parts[0]);
+  const h = Number(parts[1]);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return undefined;
+  return `${w} / ${h}`;
+}
+
 export function getEffectiveImageLayout(
   placement: PlacementImageLayoutKey,
-  imageLayout?: PlacementImageLayoutConfig
-): Required<PlacementImageLayoutConfig> {
+  imageLayout?: PlacementImageLayoutConfig,
+  viewport?: PlacementViewport
+): ResolvedPlacementImageLayout {
   return resolvePlacementImageLayout(
     imageLayout ? { [placement]: imageLayout } : undefined,
-    placement
+    placement,
+    viewport
   );
 }
 
@@ -36,7 +80,7 @@ export function getPlacementContentRowClass(
 
 export function getMediaHeightClass(
   placement: PlacementImageLayoutKey,
-  layout: Required<PlacementImageLayoutConfig>
+  layout: ResolvedPlacementImageLayout
 ): string {
   const aspect = layout.imageAspectPreset || 'balanced';
   const isTop = layout.layoutMode === 'top';
@@ -112,7 +156,7 @@ export function getObjectPositionClass(focal?: 'center' | 'top' | 'bottom'): str
 interface PlacementBackgroundLayerProps {
   imageUrl?: string;
   alt?: string;
-  layout: Required<PlacementImageLayoutConfig>;
+  layout: ResolvedPlacementImageLayout;
 }
 
 export const PlacementBackgroundLayer: React.FC<PlacementBackgroundLayerProps> = ({
@@ -149,7 +193,7 @@ export interface PlacementImageBoxProps {
   imageUrl?: string;
   alt: string;
   placement: PlacementImageLayoutKey;
-  layout: Required<PlacementImageLayoutConfig>;
+  layout: ResolvedPlacementImageLayout;
   roundedClass?: string;
   className?: string;
   maxHeight?: number | string;
@@ -177,7 +221,12 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
   }
 
   const formattedMaxHeight = typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight;
-  const heightClass = formattedMaxHeight ? '' : getMediaHeightClass(placement, layout);
+  const aspectRatioStyle = formattedMaxHeight ? undefined : getImageAspectRatioStyle(layout.imageAspectRatio);
+  const explicitHeightPx =
+    !formattedMaxHeight && typeof layout.imageHeightPx === 'number' && layout.imageHeightPx >= 60
+      ? `${Math.min(600, Math.round(layout.imageHeightPx))}px`
+      : undefined;
+  const heightClass = formattedMaxHeight || explicitHeightPx || aspectRatioStyle ? '' : getMediaHeightClass(placement, layout);
   const frameClass = getFrameStyleClasses(layout.frameStyle);
   const isSideSplit = layout.layoutMode === 'left' || layout.layoutMode === 'right';
   const clampedPct = Math.min(70, Math.max(15, Math.round(Number(layout.imagePercent) || 25)));
@@ -192,7 +241,11 @@ export const PlacementImageBox: React.FC<PlacementImageBoxProps> = ({
           flexShrink: 0,
           minWidth: 0
         }
-      : {}),
+      : {
+          maxWidth: '100%'
+        }),
+    ...(aspectRatioStyle ? { aspectRatio: aspectRatioStyle } : {}),
+    ...(explicitHeightPx ? { height: explicitHeightPx } : {}),
     ...(formattedMaxHeight
       ? {
           height: formattedMaxHeight,

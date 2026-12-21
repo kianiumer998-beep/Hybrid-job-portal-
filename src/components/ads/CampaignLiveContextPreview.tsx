@@ -328,8 +328,9 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
       createdAt: campaign?.createdAt || '1970-01-01T00:00:00.000Z'
     };
     const currentPreviewPage = (activePreviewPage === 'all' ? 'jobs' : activePreviewPage) as AdTargetPage;
+    const previewViewport = deviceViewport === 'mobile' ? 'mobile' : 'desktop';
     const selectedImageLayout = isVisualPlacement
-      ? resolvePlacementImageLayout(placementImageLayouts, placement as PlacementImageLayoutKey)
+      ? placementImageLayouts?.[placement as PlacementImageLayoutKey]
       : undefined;
 
     // Use the same production renderer for the placements whose live components
@@ -419,6 +420,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             adOpportunityDisplay={adOpportunityDisplay}
             textLimits={textLimits}
             cardSettings={cardSettings || undefined}
+            previewViewport={previewViewport}
           />
         </div>
       );
@@ -437,6 +439,7 @@ export const CampaignLiveContextPreview: React.FC<CampaignLiveContextPreviewProp
             onAdClick={() => undefined}
             textLimits={textLimits}
             cardSettings={cardSettings || undefined}
+            previewViewport={previewViewport}
           />
         </div>
       );

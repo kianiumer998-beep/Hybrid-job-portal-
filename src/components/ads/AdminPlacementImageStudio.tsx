@@ -1,13 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ALLOWED_IMAGE_ASPECT_RATIOS,
   Advertisement,
+  CreativeImageAspectRatio,
   CreativeImageFit,
   CreativeImageMode,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  PlacementDesktopGridColumns,
   PlacementImageLayoutConfig,
   PlacementImageLayoutKey,
   PlacementCardSettings,
   PlacementContentMode,
+  PlacementViewport,
+  ResponsiveImageLayoutOverride,
   resolvePlacementImageLayout,
   resolvePlacementCardSettings
 } from '../../types/ad';
@@ -20,15 +25,19 @@ import {
 } from './PlacementImageFrame';
 import {
   Check,
+  Copy,
   Eye,
   Image as ImageIcon,
   Layers,
   Layout,
+  LayoutGrid,
+  Monitor,
   PanelLeft,
   PanelRight,
   PanelTop,
   RefreshCw,
   Sliders,
+  Smartphone,
   Sparkles,
   Square
 } from 'lucide-react';
@@ -131,6 +140,34 @@ interface AdminPlacementImageStudioProps {
 }
 
 const SPLIT_PRESETS = [20, 25, 30, 40, 50] as const;
+const GRID_SUPPORTED_PLACEMENTS: ReadonlyArray<PlacementImageLayoutKey> = [
+  'promo-discount-banner',
+  'dynamic-announcement-card'
+];
+const ASPECT_RATIO_LABELS: Record<CreativeImageAspectRatio, string> = {
+  auto: 'Auto (Natural)',
+  '16/9': '16:9 (Wide Banner)',
+  '4/3': '4:3 (Standard)',
+  '3/2': '3:2 (Landscape)',
+  '1/1': '1:1 (Square)',
+  '4/5': '4:5 (Portrait)',
+  '21/9': '21:9 (Ultrawide)'
+};
+
+function formatCompactSummary(cfg: ReturnType<typeof resolvePlacementImageLayout>): string {
+  if (!cfg.enabled || cfg.layoutMode === 'hidden') return 'Hidden';
+  const mode =
+    cfg.layoutMode === 'left'
+      ? `Left ${cfg.imagePercent}%`
+      : cfg.layoutMode === 'right'
+      ? `Right ${cfg.imagePercent}%`
+      : cfg.layoutMode === 'top'
+      ? 'Top'
+      : `BG ${cfg.backgroundOverlayOpacity}%`;
+  const ratio = cfg.imageAspectRatio !== 'auto' ? ` · ${cfg.imageAspectRatio}` : '';
+  const height = cfg.imageHeightPx ? ` · ${cfg.imageHeightPx}px` : '';
+  return `${mode} · ${cfg.imageFit}${ratio}${height}`;
+}
 
 export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps> = ({
   layouts,
@@ -145,13 +182,51 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
 }) => {
   const [selectedPlacement, setSelectedPlacement] = useState<PlacementImageLayoutKey>('feed-inline');
   const [previewSampleKind, setPreviewSampleKind] = useState<'wide' | 'portrait' | 'live'>('wide');
-  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [previewViewport, setPreviewViewport] = useState<PlacementViewport>('desktop');
+  const [editingViewport, setEditingViewport] = useState<PlacementViewport>('desktop');
 
   const currentMeta = PLACEMENTS.find((p) => p.id === selectedPlacement) || PLACEMENTS[0];
-  const currentConfig = resolvePlacementImageLayout(layouts, selectedPlacement);
+  const desktopConfig = resolvePlacementImageLayout(layouts, selectedPlacement, 'desktop');
+  const mobileConfig = resolvePlacementImageLayout(layouts, selectedPlacement, 'mobile');
+  const currentConfig = editingViewport === 'mobile' ? mobileConfig : desktopConfig;
+  const previewConfig = previewViewport === 'mobile' ? mobileConfig : desktopConfig;
   const currentCardSettings = resolvePlacementCardSettings(cardSettings, selectedPlacement);
   const textPercent = 100 - currentConfig.imagePercent;
+  const previewTextPercent = 100 - previewConfig.imagePercent;
   const imageSpec = getCampaignImageSpec(selectedPlacement);
+  const supportsDesktopGrid = GRID_SUPPORTED_PLACEMENTS.includes(selectedPlacement);
+  const currentDesktopGridCols: PlacementDesktopGridColumns =
+    currentCardSettings.desktopGridColumns === 1 ? 1 : 2;
+
+  const setViewportBoth = (vp: PlacementViewport) => {
+    setEditingViewport(vp);
+    setPreviewViewport(vp);
+  };
+
+  const updateViewportLayout = (patch: ResponsiveImageLayoutOverride) => {
+    onChangeLayout(selectedPlacement, {
+      [editingViewport]: patch
+    });
+  };
+
+  const handleCopyOppositeViewport = () => {
+    const sourceCfg = editingViewport === 'desktop' ? desktopConfig : mobileConfig;
+    const targetVp: PlacementViewport = editingViewport === 'desktop' ? 'mobile' : 'desktop';
+    onChangeLayout(selectedPlacement, {
+      [targetVp]: {
+        enabled: sourceCfg.enabled,
+        layoutMode: sourceCfg.layoutMode,
+        imagePercent: sourceCfg.imagePercent,
+        imageFit: sourceCfg.imageFit,
+        imageAspectPreset: sourceCfg.imageAspectPreset,
+        imageAspectRatio: sourceCfg.imageAspectRatio,
+        imageHeightPx: sourceCfg.imageHeightPx,
+        backgroundOverlayOpacity: sourceCfg.backgroundOverlayOpacity,
+        imageFocalPosition: sourceCfg.imageFocalPosition,
+        frameStyle: sourceCfg.frameStyle
+      }
+    });
+  };
 
   const liveSampleAd = useMemo(
     () =>
@@ -171,8 +246,36 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
     const next: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig> = {
       ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS
     };
+    const desktopSnapshot: ResponsiveImageLayoutOverride = {
+      enabled: desktopConfig.enabled,
+      layoutMode: desktopConfig.layoutMode,
+      imagePercent: desktopConfig.imagePercent,
+      imageFit: desktopConfig.imageFit,
+      imageAspectPreset: desktopConfig.imageAspectPreset,
+      imageAspectRatio: desktopConfig.imageAspectRatio,
+      imageHeightPx: desktopConfig.imageHeightPx,
+      backgroundOverlayOpacity: desktopConfig.backgroundOverlayOpacity,
+      imageFocalPosition: desktopConfig.imageFocalPosition,
+      frameStyle: desktopConfig.frameStyle
+    };
+    const mobileSnapshot: ResponsiveImageLayoutOverride = {
+      enabled: mobileConfig.enabled,
+      layoutMode: mobileConfig.layoutMode,
+      imagePercent: mobileConfig.imagePercent,
+      imageFit: mobileConfig.imageFit,
+      imageAspectPreset: mobileConfig.imageAspectPreset,
+      imageAspectRatio: mobileConfig.imageAspectRatio,
+      imageHeightPx: mobileConfig.imageHeightPx,
+      backgroundOverlayOpacity: mobileConfig.backgroundOverlayOpacity,
+      imageFocalPosition: mobileConfig.imageFocalPosition,
+      frameStyle: mobileConfig.frameStyle
+    };
     for (const p of PLACEMENTS) {
-      next[p.id] = { ...currentConfig };
+      next[p.id] = {
+        ...desktopConfig,
+        desktop: { ...desktopSnapshot },
+        mobile: { ...mobileSnapshot }
+      };
     }
     onReplaceAllLayouts(next);
   };
@@ -225,8 +328,9 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
     }
   ];
 
-  const isSideSplit = currentConfig.layoutMode === 'left' || currentConfig.layoutMode === 'right';
-  const showPreviewMedia = currentConfig.enabled && currentConfig.layoutMode !== 'hidden';
+  const isPreviewSideSplit = previewConfig.layoutMode === 'left' || previewConfig.layoutMode === 'right';
+  const showPreviewMedia = previewConfig.enabled && previewConfig.layoutMode !== 'hidden';
+  const previewUsesTwoColGrid = supportsDesktopGrid && previewViewport === 'desktop' && currentDesktopGridCols === 2;
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-5 text-white">
@@ -271,7 +375,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
       {/* Placement Tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {PLACEMENTS.map((p) => {
-          const cfg = resolvePlacementImageLayout(layouts, p.id);
+          const cfg = resolvePlacementImageLayout(layouts, p.id, editingViewport);
           const isActive = selectedPlacement === p.id;
           return (
             <button
@@ -316,7 +420,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                   type="checkbox"
                   checked={currentConfig.enabled && currentConfig.layoutMode !== 'hidden'}
                   onChange={(e) =>
-                    onChangeLayout(selectedPlacement, {
+                    updateViewportLayout({
                       enabled: e.target.checked,
                       layoutMode: e.target.checked
                         ? currentConfig.layoutMode === 'hidden'
@@ -327,8 +431,63 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                   }
                   className="w-4 h-4 accent-indigo-400 cursor-pointer"
                 />
-                <span>{currentConfig.enabled && currentConfig.layoutMode !== 'hidden' ? 'Image Enabled' : 'Image Hidden'}</span>
+                <span>
+                  {editingViewport === 'mobile' ? 'Mobile ' : 'Desktop '}
+                  {currentConfig.enabled && currentConfig.layoutMode !== 'hidden' ? 'Image Enabled' : 'Image Hidden'}
+                </span>
               </label>
+            </div>
+
+            {/* Independent Desktop & Mobile Viewport Switcher */}
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewportBoth('desktop')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      editingViewport === 'desktop'
+                        ? 'bg-indigo-500 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>Desktop Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewportBoth('mobile')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      editingViewport === 'mobile'
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Mobile Settings</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyOppositeViewport}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3 text-indigo-300" />
+                  <span>Copy {editingViewport === 'desktop' ? 'Desktop → Mobile' : 'Mobile → Desktop'}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10px]">
+                <div className={`rounded-lg px-2.5 py-1.5 border font-mono ${editingViewport === 'desktop' ? 'border-indigo-400/50 bg-indigo-500/10 text-indigo-100' : 'border-slate-800 bg-slate-900/60 text-slate-400'}`}>
+                  <strong className="text-white">Desktop:</strong> {formatCompactSummary(desktopConfig)}
+                </div>
+                <div className={`rounded-lg px-2.5 py-1.5 border font-mono ${editingViewport === 'mobile' ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-100' : 'border-slate-800 bg-slate-900/60 text-slate-400'}`}>
+                  <strong className="text-white">Mobile:</strong> {formatCompactSummary(mobileConfig)}
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Editing <strong className={editingViewport === 'mobile' ? 'text-emerald-300' : 'text-indigo-300'}>{editingViewport === 'mobile' ? 'Mobile (< 768px)' : 'Desktop / Tablet (≥ 768px)'}</strong> only — changing one device never overwrites the other.
+              </p>
             </div>
 
             <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-3">
@@ -359,6 +518,36 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                 </label>
               </div>
               <p className="text-[10px] text-slate-400">Existing placements default to Image + Text. Text Only disables image use. Image Frame / Spacing independently controls inset (padded) or full-bleed image display for Image Only and Image + Text.</p>
+
+              {supportsDesktopGrid && (
+                <div className="pt-2.5 border-t border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <div className="text-[11px] font-black text-emerald-200 flex items-center gap-1.5">
+                      <LayoutGrid className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Desktop Grid Layout</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Choose 1 or 2 columns on desktop. Mobile always renders 1 column for clean readability.
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1 gap-1 shrink-0">
+                    {([1, 2] as const).map((cols) => (
+                      <button
+                        key={cols}
+                        type="button"
+                        onClick={() => onChangeCardSettings(selectedPlacement, { desktopGridColumns: cols })}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black transition-colors cursor-pointer ${
+                          currentDesktopGridCols === cols
+                            ? 'bg-emerald-500 text-slate-950 shadow'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {cols === 1 ? '1 Column' : '2 Columns'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 1. Layout Mode */}
@@ -375,7 +564,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                       key={opt.id}
                       type="button"
                       onClick={() =>
-                        onChangeLayout(selectedPlacement, {
+                        updateViewportLayout({
                           layoutMode: opt.id,
                           enabled: opt.id !== 'hidden'
                         })
@@ -444,7 +633,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                         step={5}
                         value={currentConfig.imagePercent}
                         onChange={(e) =>
-                          onChangeLayout(selectedPlacement, {
+                          updateViewportLayout({
                             imagePercent: Math.min(70, Math.max(15, Number(e.target.value) || 25))
                           })
                         }
@@ -458,7 +647,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                           max={70}
                           value={currentConfig.imagePercent}
                           onChange={(e) =>
-                            onChangeLayout(selectedPlacement, {
+                            updateViewportLayout({
                               imagePercent: Math.min(70, Math.max(15, Math.round(Number(e.target.value) || 25)))
                             })
                           }
@@ -473,7 +662,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                         <button
                           key={pct}
                           type="button"
-                          onClick={() => onChangeLayout(selectedPlacement, { imagePercent: pct })}
+                          onClick={() => updateViewportLayout({ imagePercent: pct })}
                           className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
                             currentConfig.imagePercent === pct
                               ? 'bg-emerald-500 text-slate-950 border-emerald-400'
@@ -494,7 +683,7 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                       step={5}
                       value={currentConfig.backgroundOverlayOpacity}
                       onChange={(e) =>
-                        onChangeLayout(selectedPlacement, {
+                        updateViewportLayout({
                           backgroundOverlayOpacity: Math.min(95, Math.max(20, Number(e.target.value) || 70))
                         })
                       }
@@ -509,60 +698,114 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
               </div>
             )}
 
-            {/* 3. Image Framing, Height & Fit */}
+            {/* 3. Image Framing, Aspect Ratio, Height & Fit */}
             {currentConfig.layoutMode !== 'hidden' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 block">Image Crop / Fit Mode</label>
-                  <select
-                    value={currentConfig.imageFit}
-                    onChange={(e) =>
-                      onChangeLayout(selectedPlacement, { imageFit: e.target.value as CreativeImageFit })
-                    }
-                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
-                  >
-                    <option value="contain">Full Image (No Crop — Recommended)</option>
-                    <option value="cover">Fill Frame (Edge-to-Edge Cover)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 block">Media Frame Height</label>
-                  <select
-                    value={currentConfig.imageAspectPreset}
-                    onChange={(e) =>
-                      onChangeLayout(selectedPlacement, { imageAspectPreset: e.target.value as any })
-                    }
-                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
-                  >
-                    <option value="compact">Compact</option>
-                    <option value="balanced">Balanced (Default)</option>
-                    <option value="tall">Tall Showcase</option>
-                    <option value="auto">Auto</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 block">
-                    {currentConfig.imageFit === 'cover' ? 'Cover Focal Point' : 'Media Frame Style'}
-                  </label>
-                  {currentConfig.imageFit === 'cover' ? (
+              <div className="space-y-3 pt-2 border-t border-slate-800/80">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-300 block">Image Crop / Fit Mode</label>
                     <select
-                      value={currentConfig.imageFocalPosition}
+                      value={currentConfig.imageFit}
                       onChange={(e) =>
-                        onChangeLayout(selectedPlacement, { imageFocalPosition: e.target.value as any })
+                        updateViewportLayout({ imageFit: e.target.value as CreativeImageFit })
                       }
                       className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
                     >
-                      <option value="center">Center</option>
-                      <option value="top">Top (Preserve Heads/Logos)</option>
-                      <option value="bottom">Bottom</option>
+                      <option value="contain">Full Image (No Crop — Recommended)</option>
+                      <option value="cover">Fill Frame (Edge-to-Edge Cover)</option>
                     </select>
-                  ) : (
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-300 block">Media Frame Height</label>
+                    <select
+                      value={currentConfig.imageAspectPreset}
+                      onChange={(e) =>
+                        updateViewportLayout({ imageAspectPreset: e.target.value as 'auto' | 'compact' | 'balanced' | 'tall' })
+                      }
+                      className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      <option value="compact">Compact</option>
+                      <option value="balanced">Balanced (Default)</option>
+                      <option value="tall">Tall Showcase</option>
+                      <option value="auto">Auto</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-300 block">Image Aspect Ratio</label>
+                    <select
+                      value={currentConfig.imageAspectRatio}
+                      onChange={(e) =>
+                        updateViewportLayout({ imageAspectRatio: e.target.value as CreativeImageAspectRatio })
+                      }
+                      className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      {ALLOWED_IMAGE_ASPECT_RATIOS.map((ratio) => (
+                        <option key={ratio} value={ratio}>{ASPECT_RATIO_LABELS[ratio]}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-slate-300">Image Height (px)</label>
+                      <label className="inline-flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={currentConfig.imageHeightPx === null}
+                          onChange={(e) =>
+                            updateViewportLayout({ imageHeightPx: e.target.checked ? null : 180 })
+                          }
+                          className="accent-indigo-400"
+                        />
+                        <span>Auto</span>
+                      </label>
+                    </div>
+                    {currentConfig.imageHeightPx === null ? (
+                      <div className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2 text-xs text-slate-400">
+                        Auto (uses preset / aspect ratio)
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={60}
+                          max={600}
+                          step={10}
+                          value={currentConfig.imageHeightPx}
+                          onChange={(e) =>
+                            updateViewportLayout({
+                              imageHeightPx: Math.min(600, Math.max(60, Math.round(Number(e.target.value) || 180)))
+                            })
+                          }
+                          aria-label="Image explicit height in pixels"
+                          className="flex-1 min-w-0 accent-indigo-400 cursor-pointer"
+                        />
+                        <input
+                          type="number"
+                          min={60}
+                          max={600}
+                          value={currentConfig.imageHeightPx}
+                          onChange={(e) =>
+                            updateViewportLayout({
+                              imageHeightPx: Math.min(600, Math.max(60, Math.round(Number(e.target.value) || 180)))
+                            })
+                          }
+                          className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-xs font-mono font-black text-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-300 block">Media Frame Style</label>
                     <select
                       value={currentConfig.frameStyle}
                       onChange={(e) =>
-                        onChangeLayout(selectedPlacement, { frameStyle: e.target.value as any })
+                        updateViewportLayout({ frameStyle: e.target.value as 'clean' | 'glass' | 'bordered' })
                       }
                       className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
                     >
@@ -570,6 +813,23 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                       <option value="bordered">Solid Bordered Frame</option>
                       <option value="clean">Clean Minimal Frame</option>
                     </select>
+                  </div>
+
+                  {currentConfig.imageFit === 'cover' && (
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-bold text-slate-300 block">Cover Focal Point</label>
+                      <select
+                        value={currentConfig.imageFocalPosition}
+                        onChange={(e) =>
+                          updateViewportLayout({ imageFocalPosition: e.target.value as 'center' | 'top' | 'bottom' })
+                        }
+                        className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <option value="center">Center</option>
+                        <option value="top">Top (Preserve Heads/Logos)</option>
+                        <option value="bottom">Bottom</option>
+                      </select>
+                    </div>
                   )}
                 </div>
               </div>
@@ -636,80 +896,116 @@ export const AdminPlacementImageStudio: React.FC<AdminPlacementImageStudioProps>
                 <span className="block text-indigo-200/80 mt-0.5">{imageSpec.guidance} The same artwork scales for desktop and mobile.</span>
               </div>
             )}
-            <div className="flex items-center justify-end gap-1">
-              {(['desktop', 'mobile'] as const).map((viewport) => (
-                <button key={viewport} type="button" onClick={() => setPreviewViewport(viewport)}
-                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold ${previewViewport === viewport ? 'bg-indigo-500 text-white border-indigo-400' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
-                  {viewport === 'desktop' ? 'Desktop Preview' : 'Mobile Preview'}
-                </button>
-              ))}
-            </div>
-            <div
-              style={{ ...getSplitContainerVars(currentConfig.imagePercent), maxWidth: previewViewport === 'mobile' ? 360 : '100%', marginInline: 'auto', minHeight: (previewViewport === 'mobile' ? currentCardSettings.mobileMinHeightPx : currentCardSettings.desktopMinHeightPx) || undefined }}
-              className={`group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 ${currentCardSettings.contentMode === 'image-only' && currentCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4'} shadow-xl`}
-            >
-              {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && (
-                <PlacementBackgroundLayer
-                  imageUrl={previewImageUrl}
-                  alt="Preview creative"
-                  layout={currentConfig}
-                />
-              )}
-
-              <div
-                className={`relative z-10 ${getPlacementContentRowClass(
-                  currentConfig.layoutMode,
-                  isSideSplit ? 'gap-3 sm:gap-4' : 'gap-3'
-                )}`}
-              >
-                {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && currentConfig.layoutMode !== 'background' && (
-                  <PlacementImageBox
-                    imageUrl={previewImageUrl}
-                    alt="Sample advertiser creative"
-                    placement={selectedPlacement}
-                    layout={currentConfig}
-                    frameMode={currentCardSettings.imageFrameMode}
-                    bleedInsetPx={currentCardSettings.contentMode === 'image-only' ? 0 : 16}
-                    roundedClass="rounded-xl"
-                  />
-                )}
-
-                <div className={`${isSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2 text-left`}>
-                  {currentCardSettings.contentMode !== 'image-only' && (
-                  <>
-                  <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    <span>{liveSampleAd?.badgeText || 'Sponsored Campaign'}</span>
-                  </span>
-                  <h5 className="text-sm sm:text-base font-black text-white leading-snug">
-                    {liveSampleAd?.headline || 'Senior Software & Govt Recruitment Drive 2026'}
-                  </h5>
-                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
-                    {liveSampleAd?.bodyText ||
-                      'Full-width or split creative renders cleanly with crisp typography and balanced visual proportion.'}
-                  </p>
-                  <div className="pt-1">
-                    <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-[11px] font-black text-slate-950 shadow">
-                      {liveSampleAd?.ctaText || 'Apply / Explore'} →
-                    </span>
-                  </div>
-                  </>
-                  )}
-                </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-400 font-semibold">
+                {supportsDesktopGrid
+                  ? previewViewport === 'mobile'
+                    ? 'Grid: 1 Column (Mobile always stacked)'
+                    : `Grid: ${currentDesktopGridCols} ${currentDesktopGridCols === 1 ? 'Column' : 'Columns'} (Desktop)`
+                  : `Showing ${previewViewport} layout`}
+              </span>
+              <div className="flex items-center justify-end gap-1">
+                {(['desktop', 'mobile'] as const).map((viewport) => (
+                  <button
+                    key={viewport}
+                    type="button"
+                    onClick={() => setViewportBoth(viewport)}
+                    className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                      previewViewport === viewport
+                        ? viewport === 'mobile'
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-indigo-500 text-white border-indigo-400'
+                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    {viewport === 'desktop' ? 'Desktop Preview' : 'Mobile Preview'}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] text-slate-400 flex items-center justify-between gap-2">
+            <div
+              style={{ maxWidth: previewViewport === 'mobile' ? 360 : '100%', marginInline: 'auto' }}
+              className={`grid gap-2.5 ${previewUsesTwoColGrid ? 'grid-cols-2' : 'grid-cols-1'}`}
+            >
+              {(supportsDesktopGrid ? [0, 1] : [0]).map((cardIdx) => (
+                <div
+                  key={cardIdx}
+                  style={{
+                    ...getSplitContainerVars(previewConfig.imagePercent),
+                    minHeight: (previewViewport === 'mobile' ? currentCardSettings.mobileMinHeightPx : currentCardSettings.desktopMinHeightPx) || undefined
+                  }}
+                  className={`group relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-indigo-950/80 ${currentCardSettings.contentMode === 'image-only' && currentCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : previewUsesTwoColGrid ? 'p-3' : 'p-4'} shadow-xl`}
+                >
+                  {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && (
+                    <PlacementBackgroundLayer
+                      imageUrl={previewImageUrl}
+                      alt="Preview creative"
+                      layout={previewConfig}
+                    />
+                  )}
+
+                  <div
+                    className={`relative z-10 ${getPlacementContentRowClass(
+                      previewConfig.layoutMode,
+                      isPreviewSideSplit ? 'gap-3 sm:gap-4' : 'gap-3'
+                    )}`}
+                  >
+                    {showPreviewMedia && currentCardSettings.contentMode !== 'text-only' && previewConfig.layoutMode !== 'background' && (
+                      <PlacementImageBox
+                        imageUrl={previewImageUrl}
+                        alt="Sample advertiser creative"
+                        placement={selectedPlacement}
+                        layout={previewConfig}
+                        frameMode={currentCardSettings.imageFrameMode}
+                        bleedInsetPx={currentCardSettings.contentMode === 'image-only' ? 0 : 16}
+                        roundedClass="rounded-xl"
+                      />
+                    )}
+
+                    <div className={`${isPreviewSideSplit ? 'flex-1 min-w-0' : 'flex-1 min-w-0 w-full'} space-y-2 text-left`}>
+                      {currentCardSettings.contentMode !== 'image-only' && (
+                      <>
+                      <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        <span>{cardIdx === 0 ? (liveSampleAd?.badgeText || 'Sponsored Campaign') : 'Featured Notice'}</span>
+                      </span>
+                      <h5 className={`${previewUsesTwoColGrid ? 'text-xs' : 'text-sm sm:text-base'} font-black text-white leading-snug`}>
+                        {cardIdx === 0
+                          ? (liveSampleAd?.headline || 'Senior Software & Govt Recruitment Drive 2026')
+                          : 'Verified Partner Campaign Slot 2'}
+                      </h5>
+                      <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
+                        {cardIdx === 0
+                          ? (liveSampleAd?.bodyText || 'Full-width or split creative renders cleanly with crisp typography and balanced visual proportion.')
+                          : 'Matches exact desktop/mobile grid & image layout rules configured above.'}
+                      </p>
+                      <div className="pt-1">
+                        <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[10px] font-black text-slate-950 shadow">
+                          {cardIdx === 0 ? (liveSampleAd?.ctaText || 'Apply / Explore') : 'Learn More'} →
+                        </span>
+                      </div>
+                      </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
               <span>
-                Mode: <strong className="text-white uppercase">{currentConfig.layoutMode}</strong> · Fit:{' '}
-                <strong className="text-emerald-300">{currentConfig.imageFit === 'contain' ? 'Contain (Full)' : 'Cover (Fill)'}</strong>
+                <strong className="text-white uppercase">{previewViewport}</strong> · Mode: <strong className="text-white uppercase">{previewConfig.layoutMode}</strong> · Fit:{' '}
+                <strong className="text-emerald-300">{previewConfig.imageFit === 'contain' ? 'Contain (Full)' : 'Cover (Fill)'}</strong>
+                {previewConfig.imageAspectRatio !== 'auto' && <> · Ratio: <strong className="text-amber-300">{previewConfig.imageAspectRatio}</strong></>}
+                {previewConfig.imageHeightPx && <> · H: <strong className="text-sky-300">{previewConfig.imageHeightPx}px</strong></>}
               </span>
               <span className="font-mono text-indigo-300">
-                {currentConfig.layoutMode === 'left' || currentConfig.layoutMode === 'right'
-                  ? `${currentConfig.imagePercent}% / ${textPercent}%`
-                  : currentConfig.layoutMode === 'background'
-                  ? `Scrim ${currentConfig.backgroundOverlayOpacity}%`
-                  : currentConfig.layoutMode === 'top'
+                {previewConfig.layoutMode === 'left' || previewConfig.layoutMode === 'right'
+                  ? `${previewConfig.imagePercent}% / ${previewTextPercent}%`
+                  : previewConfig.layoutMode === 'background'
+                  ? `Scrim ${previewConfig.backgroundOverlayOpacity}%`
+                  : previewConfig.layoutMode === 'top'
                   ? 'Top Band'
                   : 'Hidden'}
               </span>

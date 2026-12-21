@@ -5,6 +5,7 @@ import {
   PlacementRotationConfig,
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
   PlacementImageLayoutConfig,
+  PlacementViewport,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
   resolvePlacementImageLayout,
   isAdCurrentlyRunning,
@@ -19,7 +20,8 @@ import {
   PlacementBackgroundLayer,
   PlacementImageBox,
   getPlacementContentRowClass,
-  getSplitContainerVars
+  getSplitContainerVars,
+  usePlacementViewport
 } from './PlacementImageFrame';
 import { getRotatedItems } from '../../utils/adRotation';
 import { X, ArrowRight, Zap, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -36,6 +38,7 @@ interface ToastNotificationAdProps {
   rotationSettings?: PlacementRotationConfig;
   textLimits?: CampaignCustomizationConfig['textLimits'];
   cardSettings?: PlacementCardSettings;
+  previewViewport?: PlacementViewport;
 }
 
 export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
@@ -49,11 +52,14 @@ export const ToastNotificationAd: React.FC<ToastNotificationAdProps> = ({
   onNavigateTab,
   rotationSettings = DEFAULT_PLACEMENT_ROTATION_CONFIG,
   textLimits,
-  cardSettings
+  cardSettings,
+  previewViewport
 }) => {
+  const activeViewport = usePlacementViewport(previewViewport);
   const effectiveImageLayout = resolvePlacementImageLayout(
     imageLayout ? { 'toast-float': imageLayout } : { 'toast-float': DEFAULT_PLACEMENT_IMAGE_LAYOUTS['toast-float'] },
-    'toast-float'
+    'toast-float',
+    activeViewport
   );
   const toastCardSettings = resolvePlacementCardSettings({ 'toast-float': cardSettings }, 'toast-float');
   const showToastText = toastCardSettings.contentMode !== 'image-only';

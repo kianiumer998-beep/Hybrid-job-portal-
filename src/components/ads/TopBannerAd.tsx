@@ -12,6 +12,8 @@ import {
   DEFAULT_PLACEMENT_ROTATION_CONFIG,
   PlacementImageLayoutConfig,
   DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
+  ResolvedPlacementImageLayout,
+  resolvePlacementImageLayout,
   isAdCurrentlyRunning,
   AdOpportunityDisplayConfig,
   AdOpportunityWithinCardPosition,
@@ -24,7 +26,8 @@ import {
   PlacementBackgroundLayer,
   PlacementImageBox,
   getPlacementContentRowClass,
-  getSplitContainerVars
+  getSplitContainerVars,
+  usePlacementViewport
 } from './PlacementImageFrame';
 import { getRotatedItems, getVisibleWindow, getNextStepSize } from '../../utils/adRotation';
 import {
@@ -87,17 +90,8 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isMobile, setIsMobile] = useState<boolean>(() => previewViewport ? previewViewport === 'mobile' : typeof window !== 'undefined' ? window.innerWidth < 640 : false);
-
-  useEffect(() => {
-    if (previewViewport) {
-      setIsMobile(previewViewport === 'mobile');
-      return;
-    }
-    const handleResize = () => setIsMobile(window.innerWidth < 640);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [previewViewport]);
+  const activeViewport = usePlacementViewport(previewViewport);
+  const isMobile = activeViewport === 'mobile';
 
   // Demo fallback ad if no active banner is available
   const demoBannerAd: Advertisement = useMemo(() => ({
@@ -368,19 +362,27 @@ export const TopBannerAd: React.FC<TopBannerAdProps> = ({
   const textAlignClass = bannerAppearance?.textAlignment === 'center' ? 'text-center' : bannerAppearance?.textAlignment === 'right' ? 'text-right' : 'text-left';
 
   const topDefaults = DEFAULT_PLACEMENT_IMAGE_LAYOUTS['top-header'];
-  const rawLayoutMode = imageLayout?.layoutMode || (bannerAppearance?.imagePosition === 'right' ? 'right' : bannerAppearance?.imagePosition === 'top' ? 'top' : topDefaults.layoutMode);
+  const vpOverride = imageLayout?.[activeViewport];
+  const resolvedTopLayout = resolvePlacementImageLayout(
+    imageLayout ? { 'top-header': imageLayout } : { 'top-header': topDefaults },
+    'top-header',
+    activeViewport
+  );
+  const hasExplicitEnabled = vpOverride?.enabled !== undefined || imageLayout?.enabled !== undefined;
+  const hasExplicitMode = vpOverride?.layoutMode !== undefined || imageLayout?.layoutMode !== undefined;
+  const hasExplicitFit = vpOverride?.imageFit !== undefined || imageLayout?.imageFit !== undefined;
+
+  const rawLayoutMode = hasExplicitMode
+    ? resolvedTopLayout.layoutMode
+    : (bannerAppearance?.imagePosition === 'right' ? 'right' : bannerAppearance?.imagePosition === 'top' ? 'top' : resolvedTopLayout.layoutMode);
   // In compact heights, force side-by-side (left) so image doesn't stack vertically and cause clipping
   const effectiveLayoutMode = (isMicro || isCompact) && rawLayoutMode === 'top' ? 'left' : rawLayoutMode;
 
-  const effectiveImageLayout: Required<PlacementImageLayoutConfig> = {
-    enabled: imageLayout?.enabled !== undefined ? imageLayout.enabled !== false : (bannerAppearance?.showBannerImage !== false),
+  const effectiveImageLayout: ResolvedPlacementImageLayout = {
+    ...resolvedTopLayout,
+    enabled: hasExplicitEnabled ? resolvedTopLayout.enabled : (bannerAppearance?.showBannerImage !== false),
     layoutMode: effectiveLayoutMode,
-    imagePercent: Math.min(70, Math.max(15, Math.round(Number(imageLayout?.imagePercent ?? topDefaults.imagePercent)))),
-    imageFit: imageLayout?.imageFit || bannerAppearance?.imageFit || topDefaults.imageFit,
-    imageAspectPreset: imageLayout?.imageAspectPreset || topDefaults.imageAspectPreset || 'compact',
-    backgroundOverlayOpacity: Math.min(95, Math.max(20, Math.round(Number(imageLayout?.backgroundOverlayOpacity ?? topDefaults.backgroundOverlayOpacity ?? 70)))),
-    imageFocalPosition: imageLayout?.imageFocalPosition || topDefaults.imageFocalPosition || 'center',
-    frameStyle: imageLayout?.frameStyle || topDefaults.frameStyle || 'glass'
+    imageFit: hasExplicitFit ? resolvedTopLayout.imageFit : (bannerAppearance?.imageFit || resolvedTopLayout.imageFit)
   };
   const showCreativeImage = effectiveImageLayout.enabled && effectiveImageLayout.layoutMode !== 'hidden' && topCardSettings.contentMode !== 'text-only';
   const isSideSplit = effectiveImageLayout.layoutMode === 'left' || effectiveImageLayout.layoutMode === 'right';

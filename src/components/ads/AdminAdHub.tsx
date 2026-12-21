@@ -585,17 +585,24 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
 
   const applyLegacyImageSync = (
     previous: CampaignCustomizationConfig,
-    nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>
+    nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig>,
+    options?: { skipLegacySync?: boolean }
   ): CampaignCustomizationConfig => {
-    const topLayout = nextLayouts['top-header'];
-    const feedLayout = nextLayouts['feed-inline'];
+    if (options?.skipLegacySync) {
+      return {
+        ...previous,
+        placementImageLayouts: nextLayouts
+      };
+    }
+    const topLayout = resolvePlacementImageLayout(nextLayouts, 'top-header', 'desktop');
+    const feedLayout = resolvePlacementImageLayout(nextLayouts, 'feed-inline', 'desktop');
     const prevBanner = previous.bannerAppearance || DEFAULT_BANNER_APPEARANCE;
     const prevFeed = previous.feedCardAppearance || DEFAULT_FEED_CARD_APPEARANCE;
 
     return {
       ...previous,
       placementImageLayouts: nextLayouts,
-      bannerAppearance: topLayout
+      bannerAppearance: nextLayouts['top-header']
         ? {
             ...prevBanner,
             showBannerImage: topLayout.enabled && topLayout.layoutMode !== 'hidden',
@@ -606,7 +613,7 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
             imageFit: topLayout.imageFit
           }
         : previous.bannerAppearance,
-      feedCardAppearance: feedLayout
+      feedCardAppearance: nextLayouts['feed-inline']
         ? {
             ...prevFeed,
             imagePosition:
@@ -623,16 +630,37 @@ export const AdminAdHub: React.FC<AdminAdHubProps> = ({
     updates: Partial<PlacementImageLayoutConfig>
   ) => {
     setEditableCampaignConfig((previous) => {
-      const currentLayout = resolvePlacementImageLayout(previous.placementImageLayouts, placement);
+      const existingRaw = previous.placementImageLayouts?.[placement] || DEFAULT_PLACEMENT_IMAGE_LAYOUTS[placement];
+      const { desktop: desktopPatch, mobile: mobilePatch, ...topLevelPatch } = updates;
+      const hasTopLevelUpdates = Object.keys(topLevelPatch).length > 0;
+      const mergedEntry: PlacementImageLayoutConfig = {
+        ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS[placement],
+        ...existingRaw,
+        ...topLevelPatch,
+        ...(existingRaw.desktop || desktopPatch
+          ? {
+              desktop: {
+                ...(existingRaw.desktop || {}),
+                ...(desktopPatch || {})
+              }
+            }
+          : {}),
+        ...(existingRaw.mobile || mobilePatch
+          ? {
+              mobile: {
+                ...(existingRaw.mobile || {}),
+                ...(mobilePatch || {})
+              }
+            }
+          : {})
+      };
       const nextLayouts: Record<PlacementImageLayoutKey, PlacementImageLayoutConfig> = {
         ...DEFAULT_PLACEMENT_IMAGE_LAYOUTS,
         ...(previous.placementImageLayouts || {}),
-        [placement]: {
-          ...currentLayout,
-          ...updates
-        }
+        [placement]: mergedEntry
       };
-      return applyLegacyImageSync(previous, nextLayouts);
+      const isMobileOnlyUpdate = Boolean(mobilePatch) && !desktopPatch && !hasTopLevelUpdates;
+      return applyLegacyImageSync(previous, nextLayouts, { skipLegacySync: isMobileOnlyUpdate });
     });
   };
 

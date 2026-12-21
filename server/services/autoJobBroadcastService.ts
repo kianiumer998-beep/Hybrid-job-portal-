@@ -441,6 +441,7 @@ export function buildAutoBroadcastFingerprint(input: {
   customMessage: string;
   deliveryFormat: AutoBroadcastDeliveryFormat;
   channels: AutoBroadcastChannelName[];
+  packets?: Array<{ kind: string; subject: string; rawBody: string }>;
 }): string {
   return createHash('sha256').update(JSON.stringify({
     dateKey: input.dateKey,
@@ -448,7 +449,14 @@ export function buildAutoBroadcastFingerprint(input: {
     ads: [...input.adIds].sort(),
     customMessage: input.customMessage,
     deliveryFormat: input.deliveryFormat,
-    channels: [...input.channels].sort()
+    channels: [...input.channels].sort(),
+    // Include rendered source content so edits to an existing job/ad are not
+    // incorrectly suppressed by an id-only idempotency key.
+    packets: (input.packets || []).map(packet => ({
+      kind: packet.kind,
+      subject: packet.subject,
+      rawBody: packet.rawBody
+    }))
   })).digest('hex').slice(0, 32);
 }
 
@@ -570,21 +578,35 @@ async function resolveSelectedAds(settings: AutoJobBroadcastSettings): Promise<a
 async function findPendingJobsForBroadcast(settings: AutoJobBroadcastSettings, sentJobIds: string[], now = new Date()): Promise<any[]> {
   const sentSet = new Set(sentJobIds);
   const localTodayKey = getLocalDateParts(now, settings.timezone).dateKey;
-  const result = await JobRepository.getAll({ page: 1, limit: 300, status: 'Approved' }).catch(() => ({ jobs: [] }));
-  const jobs = Array.isArray(result?.jobs) ? result.jobs : [];
-  return jobs
-    .filter((job: any) => {
+  const pending: any[] = [];
+  const pageSize = 300;
+  let page = 1;
+  let totalPages = 1;
+
+  // Walk beyond the first page when its jobs have already been sent. A fixed
+  // first-page query permanently starved all later jobs once the first 300
+  // records were tracked as sent.
+  while (page <= totalPages && pending.length < settings.maxJobsPerMessage) {
+    const result = await JobRepository.getAll({ page, limit: pageSize, status: 'Approved' });
+    const jobs = Array.isArray(result?.jobs) ? result.jobs : [];
+    totalPages = Math.max(1, Number(result?.totalPages) || Math.ceil((Number(result?.total) || jobs.length) / pageSize) || 1);
+    for (const job of jobs) {
       const id = String(job?.id || '').trim();
-      if (!id || sentSet.has(id)) return false;
-      if (job.status !== 'Approved') return false;
+      if (!id || sentSet.has(id) || job.status !== 'Approved') continue;
       const publishedMs = getJobPublishedTimestamp(job);
       if (settings.onlySameDayJobs) {
-        if (!Number.isFinite(publishedMs)) return false;
+        if (!Number.isFinite(publishedMs)) continue;
         const jobDateKey = getLocalDateParts(new Date(publishedMs), settings.timezone).dateKey;
-        if (jobDateKey !== localTodayKey) return false;
+        if (jobDateKey !== localTodayKey) continue;
       }
-      return true;
-    })
+      pending.push(job);
+      if (pending.length >= settings.maxJobsPerMessage) break;
+    }
+    if (!jobs.length) break;
+    page += 1;
+  }
+
+  return pending
     .sort((a: any, b: any) => getJobPublishedTimestamp(b) - getJobPublishedTimestamp(a))
     .slice(0, settings.maxJobsPerMessage);
 }
@@ -707,7 +729,8 @@ export async function runAutoJobBroadcastDigest(options: {
     adIds: promoAds.map(a => String(a.id || '')),
     customMessage: settings.customMessage,
     deliveryFormat: settings.deliveryFormat,
-    channels: settings.channels
+    channels: settings.channels,
+    packets
   });
   const websiteUrl = getFrontendBaseUrl();
   const providerOverrides = {

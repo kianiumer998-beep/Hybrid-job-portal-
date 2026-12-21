@@ -14,7 +14,8 @@ const base = {
   adIds: ['ad-1'],
   customMessage: 'Career update',
   deliveryFormat: 'combined' as const,
-  channels: ['SMS', 'Email'] as const
+  channels: ['SMS', 'Email'] as const,
+  packets: [{ kind: 'combined', subject: 'New Jobs', rawBody: 'Job A details' }]
 };
 
 const first = buildAutoBroadcastFingerprint({ ...base, channels: [...base.channels] });
@@ -31,6 +32,11 @@ const changedPayload = buildAutoBroadcastFingerprint({
   channels: [...base.channels]
 });
 assert(first !== changedPayload, 'A changed job set must produce a different fingerprint.');
+const changedContent = buildAutoBroadcastFingerprint({
+  ...base,
+  packets: [{ kind: 'combined', subject: 'Updated Jobs', rawBody: 'Updated Job A details' }]
+});
+assert(first !== changedContent, 'Changed message content must produce a different fingerprint even when record IDs are unchanged.');
 
 assert(shouldCommitAutoBroadcastRun({ eligible: 3, queuedOrSent: 3, failed: 0 }), 'Fully accepted run should be committed.');
 assert(!shouldCommitAutoBroadcastRun({ eligible: 0, queuedOrSent: 0, failed: 0 }), 'Empty audience must remain retryable.');

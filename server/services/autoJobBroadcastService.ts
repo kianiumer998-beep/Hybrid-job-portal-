@@ -429,6 +429,32 @@ export async function isPersonEligibleForAutoBroadcast(
   return false;
 }
 
+export function buildAutoBroadcastFingerprint(input: {
+  dateKey: string;
+  jobIds: string[];
+  adIds: string[];
+  customMessage: string;
+  deliveryFormat: AutoBroadcastDeliveryFormat;
+  channels: AutoBroadcastChannelName[];
+}): string {
+  return createHash('sha256').update(JSON.stringify({
+    dateKey: input.dateKey,
+    jobs: [...input.jobIds].sort(),
+    ads: [...input.adIds].sort(),
+    customMessage: input.customMessage,
+    deliveryFormat: input.deliveryFormat,
+    channels: [...input.channels].sort()
+  })).digest('hex').slice(0, 32);
+}
+
+export function shouldCommitAutoBroadcastRun(result: {
+  eligible: number;
+  queuedOrSent: number;
+  failed: number;
+}): boolean {
+  return result.eligible > 0 && result.queuedOrSent > 0 && result.failed === 0;
+}
+
 export function getJobPublishedTimestamp(job: any): number {
   const candidates = [job?.approvedAt, job?.publishedAt, job?.liveAt, job?.updatedAt, job?.createdAt, job?.postedAt, job?.datePosted];
   for (const raw of candidates) {
@@ -670,17 +696,14 @@ export async function runAutoJobBroadcastDigest(options: {
   // Keep the delivery identity stable across scheduler retries and manual retries
   // for the same daily payload. Including the slot/trigger here would create a new
   // idempotency key on every retry and could duplicate already accepted deliveries.
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify({
-      dateKey,
-      jobs: pendingJobs.map(j => String(j.id)).sort(),
-      ads: promoAds.map(a => String(a.id || '')).sort(),
-      customMessage: settings.customMessage,
-      deliveryFormat: settings.deliveryFormat,
-      channels: [...settings.channels].sort()
-    }))
-    .digest('hex')
-    .slice(0, 32);
+  const fingerprint = buildAutoBroadcastFingerprint({
+    dateKey,
+    jobIds: pendingJobs.map(j => String(j.id)),
+    adIds: promoAds.map(a => String(a.id || '')),
+    customMessage: settings.customMessage,
+    deliveryFormat: settings.deliveryFormat,
+    channels: settings.channels
+  });
   const websiteUrl = getFrontendBaseUrl();
   const providerOverrides = {
     sms: settings.providers.SMS && settings.providers.SMS !== 'system' ? settings.providers.SMS : undefined,
@@ -762,7 +785,7 @@ export async function runAutoJobBroadcastDigest(options: {
     }
   }
 
-  const completeDelivery = eligible > 0 && queuedOrSent > 0 && failed === 0;
+  const completeDelivery = shouldCommitAutoBroadcastRun({ eligible, queuedOrSent, failed });
   const summary = `Dispatched ${pendingJobs.length} job(s)${promoAds.length ? ` + ${promoAds.length} ad(s)` : ''} to ${eligible} eligible recipient(s): ${queuedOrSent} accepted/queued, ${failed} failed.`;
   // Never mark jobs or a schedule slot complete when nobody was eligible or any
   // delivery failed. This keeps failed/empty runs retryable instead of silently

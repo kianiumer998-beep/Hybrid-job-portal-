@@ -376,6 +376,11 @@ export async function recordInstantBroadcastSentJob(jobId: string, now = new Dat
   }
 }
 
+export function getAutoBroadcastRecipientPhone(person: any, channel: 'sms' | 'whatsapp'): string {
+  if (channel === 'whatsapp') return String(person?.whatsappNumber || person?.phone || person?.phoneNumber || '').trim();
+  return String(person?.phone || person?.phoneNumber || '').trim();
+}
+
 export function isNewOrIncompleteProfile(user: any): boolean {
   if (!user) return false;
   const hasPhone = Boolean(String(user.phone || user.phoneNumber || '').trim());
@@ -727,7 +732,7 @@ export async function runAutoJobBroadcastDigest(options: {
     if (channels.email && hasEmailBroadcastConsent(user) && String(user.email || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'email', nowMs)) {
       userChannels.push('email');
     }
-    if (channels.whatsapp && hasWhatsAppBroadcastConsent(user) && String(user.whatsappNumber || user.phone || '').trim() && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'whatsapp', nowMs)) {
+    if (channels.whatsapp && hasWhatsAppBroadcastConsent(user) && getAutoBroadcastRecipientPhone(user, 'whatsapp') && await isPersonEligibleForAutoBroadcast(user, settings.audiences, 'user', 'whatsapp', nowMs)) {
       userChannels.push('whatsapp');
     }
     if (!userChannels.length) continue;
@@ -739,8 +744,11 @@ export async function runAutoJobBroadcastDigest(options: {
       for (const packet of packets) {
         const rendered = renderBroadcastMessage(ch, packet.rawBody, recipientName, websiteUrl);
         try {
+          const deliveryUser = ch === 'whatsapp'
+            ? { ...user, phone: getAutoBroadcastRecipientPhone(user, 'whatsapp') }
+            : user;
           const ok = await sendConfiguredPremiumAlert(
-            user,
+            deliveryUser,
             ch,
             packet.subject,
             rendered.text,

@@ -159,11 +159,11 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       onMouseLeave={() => setIsPaused(false)}
     >
       {showPromoCategoryCta && promoCtaPosition === 'top' && renderPromoOpportunityRow()}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
       {activeBanners.map((banner) => (
         <div
           key={banner.id}
-          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col items-start justify-between gap-3 border border-white/20 h-full`}
+          className={`relative min-w-0 overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r ${banner.bgGradient || 'from-amber-600 via-rose-600 to-indigo-700'} text-white shadow-xl shadow-amber-500/10 flex flex-col items-start justify-between gap-3 border border-white/20 h-full`}
         >
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
@@ -193,7 +193,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
       </div>
 
       {visiblePaidAds.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
           {visiblePaidAds.map((ad) => {
             const hasImage = showPromoImage && Boolean(ad.imageUrl);
             const isSideSplit = hasImage && (effectivePromoImageLayout.layoutMode === 'left' || effectivePromoImageLayout.layoutMode === 'right');
@@ -221,7 +221,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
               <div
                 key={ad.id}
                 style={{ ...getSplitContainerVars(effectivePromoImageLayout.imagePercent), minHeight: (previewViewport === 'mobile' || (previewViewport !== 'desktop' && typeof window !== 'undefined' && window.innerWidth < 640) ? promoCardSettings.mobileMinHeightPx : promoCardSettings.desktopMinHeightPx) || undefined }}
-                className={`relative overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
+                className={`relative min-w-0 overflow-hidden rounded-2xl ${promoCardSettings.contentMode === 'image-only' && promoCardSettings.imageFrameMode === 'full-bleed' ? 'p-0' : 'p-4 sm:p-5'} bg-gradient-to-r from-rose-700 via-amber-600 to-indigo-700 text-white shadow-xl border border-white/20 transition-all`}
               >
                 {showPromoImage && (
                   <PlacementBackgroundLayer

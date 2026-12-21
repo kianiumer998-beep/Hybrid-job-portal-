@@ -448,8 +448,10 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
   const isEmployerUnpaid = posterUser.paymentStatus === 'Unpaid' || posterUser.membershipStatus === 'Unpaid' || posterUser.membershipStatus === 'Revoked';
 
   // Find fee log associated with this job title/user
+  const normalizedJobTitle = String(job.title || '').trim().toLowerCase();
   const feeLog = (feeLogs || []).find(
-    f => f && f.jobTitle && (f.jobTitle.toLowerCase() === (job.title || '').toLowerCase() || f.userId === posterUser.id)
+    f => f && f.jobTitle && f.userId === posterUser.id &&
+      String(f.jobTitle).trim().toLowerCase() === normalizedJobTitle
   );
 
   // Paid listing lifecycle: use only persisted timestamps; never infer approval dates.
@@ -467,8 +469,10 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
   );
   const submittedAtRaw = jobRecord.submittedAt || jobRecord.createdAt || jobRecord.postedAt;
   const approvedAtRaw = jobRecord.approvedAt || jobRecord.approvalDate || jobRecord.approvedOn || jobRecord.moderationApprovedAt;
-  const validityStartRaw = jobRecord.subscriptionSlotUsedAt || jobRecord.validityStartAt || jobRecord.paidListingStartedAt || submittedAtRaw;
-  const validityEndRaw = jobRecord.subscriptionSlotExpiresAt || jobRecord.paidListingExpiresAt || jobRecord.validUntil || jobRecord.expiryDate;
+  // Submission is not the same as paid validity activation. Keep missing boundaries explicit.
+  const validityStartRaw = jobRecord.subscriptionSlotUsedAt || jobRecord.validityStartAt || jobRecord.paidListingStartedAt;
+  // Job expiry/deadline fields describe the advertised vacancy, not necessarily the paid placement term.
+  const validityEndRaw = jobRecord.subscriptionSlotExpiresAt || jobRecord.paidListingExpiresAt || jobRecord.validUntil;
   const parseLifecycleDate = (value: unknown): number | null => {
     if (!value || typeof value !== 'string') return null;
     const parsed = new Date(value).getTime();

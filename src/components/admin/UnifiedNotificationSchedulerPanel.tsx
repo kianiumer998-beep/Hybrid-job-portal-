@@ -198,8 +198,10 @@ const parseSpecificDatesLocal = (value: any, timezone: string): string[] => {
     .filter(Boolean);
 };
 
-export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message: string) => void }> = ({
+export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message: string) => void; initialScheduleRequest?: { id: string; mode: 'edit' | 'duplicate'; token: number } | null; onScheduleRequestHandled?: (token: number) => void }> = ({
   onNotice,
+  initialScheduleRequest,
+  onScheduleRequestHandled,
 }) => {
   const [form, setForm] = useState<any>(blank());
   const [rows, setRows] = useState<any[]>([]);
@@ -222,6 +224,7 @@ export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message: 
   const [showMembershipFilters, setShowMembershipFilters] = useState(false);
   const [listSearch, setListSearch] = useState('');
   const [listStatusFilter, setListStatusFilter] = useState<string>('all');
+  const [handledScheduleRequestToken, setHandledScheduleRequestToken] = useState<number | null>(null);
 
   const load = async () => {
     const r = await api.broadcasts.getUnifiedSchedules();
@@ -417,6 +420,21 @@ export const UnifiedNotificationSchedulerPanel: React.FC<{ onNotice?: (message: 
     });
     setPanelView('builder');
   };
+
+  useEffect(() => {
+    if (!initialScheduleRequest || !rows.length || handledScheduleRequestToken === initialScheduleRequest.token) return;
+    const target = rows.find(item => String(item.id) === String(initialScheduleRequest.id));
+    if (!target) {
+      setError('Requested schedule was not found in the latest scheduler list. Refresh the schedule list and try again.');
+      setHandledScheduleRequestToken(initialScheduleRequest.token);
+      onScheduleRequestHandled?.(initialScheduleRequest.token);
+      return;
+    }
+    loadRowIntoForm(target, initialScheduleRequest.mode === 'duplicate');
+    setHandledScheduleRequestToken(initialScheduleRequest.token);
+    onScheduleRequestHandled?.(initialScheduleRequest.token);
+    onNotice?.(initialScheduleRequest.mode === 'duplicate' ? 'Schedule copy loaded in the Scheduler Builder. Review the timing and audience, then save.' : 'Schedule loaded in the Scheduler Builder. Review all fields before updating.');
+  }, [initialScheduleRequest, rows, handledScheduleRequestToken, onNotice, onScheduleRequestHandled]);
 
   const action = async (
     id: string,

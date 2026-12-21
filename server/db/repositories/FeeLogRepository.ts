@@ -141,7 +141,10 @@ export class FeeLogRepository {
    * Fetches all active, non-archived fee logs.
    * Authoritative transactions from PaymentRepository take precedence.
    */
-  static async getAllFeeLogs(): Promise<JobPostingFeeLog[]> {
+  static async getAllFeeLogs(maxRecords?: number): Promise<JobPostingFeeLog[]> {
+    const boundedLimit = Number.isSafeInteger(maxRecords) && Number(maxRecords) > 0
+      ? Math.min(10000, Number(maxRecords))
+      : undefined;
     if (!isTest()) {
       if (!isMongoConfigured()) {
         throw new Error('MongoDB is not configured. Persistent Fee Logs require MongoDB.');
@@ -151,7 +154,7 @@ export class FeeLogRepository {
     // 1. Fetch authoritative transactions from PaymentRepository
     let allTransactions: any[] = [];
     try {
-      allTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false });
+      allTransactions = await PaymentRepository.getAllAsync(undefined, { includeProofScreenshot: false }, boundedLimit);
     } catch (err: any) {
       if (!isTest()) {
         throw new Error(`Failed to load authoritative transactions: ${err?.message || err}`);
@@ -159,6 +162,9 @@ export class FeeLogRepository {
       allTransactions = [];
     }
 
+    // Reaching the underlying transaction window means older job-fee records may exist
+    // beyond this read, even when non-fee transactions reduce the mapped row count.
+    let sourceReadCapped = Boolean(boundedLimit && allTransactions.length >= boundedLimit);
     const jobPostingTransactions = allTransactions.filter(isJobPostingTransaction);
     const txMappedLogs: JobPostingFeeLog[] = jobPostingTransactions.map(mapTransactionToFeeLog);
 
@@ -174,27 +180,9 @@ export class FeeLogRepository {
       }
     }
 
-    // 2. Fetch archived IDs
+    // Archived IDs are loaded only after bounded candidate IDs are known.
+    // This avoids scanning the entire archive collection for Central History reads.
     const archivedIdSet = new Set<string>();
-    if (isTest()) {
-      for (const id of testArchivedFeeLogIds) {
-        archivedIdSet.add(id);
-      }
-    } else {
-      try {
-        const archivedColl = await getArchivedFeeLogsCollection();
-        const archivedDocs = await withMongoTimeout(
-          archivedColl.find({}).toArray(),
-          10000,
-          'fetch archived fee logs'
-        );
-        for (const doc of archivedDocs) {
-          if (doc.logId) archivedIdSet.add(String(doc.logId));
-        }
-      } catch (err: any) {
-        throw new Error(`MongoDB archived_fee_logs query failed: ${err?.message || err}`);
-      }
-    }
 
     // Helper to check if an ID or normalized ID is archived
     const isArchived = (id: string, altId?: string) => {
@@ -217,17 +205,50 @@ export class FeeLogRepository {
     } else {
       try {
         const legacyColl = await getLegacyFeeLogsCollection();
+        let legacyCursor = legacyColl.find(
+          { isArchived: { $ne: true } },
+          { maxTimeMS: 10000 }
+        ).sort({ dateTime: -1, _id: -1 });
+        if (boundedLimit) legacyCursor = legacyCursor.limit(boundedLimit + 1);
         const legacyDocs = await withMongoTimeout(
-          legacyColl.find({ isArchived: { $ne: true } }).toArray(),
+          legacyCursor.toArray(),
           10000,
           'fetch legacy fee logs'
         );
+        if (boundedLimit && legacyDocs.length > boundedLimit) sourceReadCapped = true;
         legacyLogs = legacyDocs.map((doc) => {
           const { _id, isArchived: _, importedAt: __, importedBy: ___, ...safe } = doc;
           return safe as JobPostingFeeLog;
         });
       } catch (err: any) {
         throw new Error(`MongoDB legacy_fee_logs query failed: ${err?.message || err}`);
+      }
+    }
+
+    // Query only archived IDs relevant to this read window. Full Fee Log screen
+    // retains its historical unbounded behavior; Central History passes a strict cap.
+    if (isTest()) {
+      for (const id of testArchivedFeeLogIds) archivedIdSet.add(id);
+    } else {
+      try {
+        const candidateIds = [
+          ...txMappedLogs.map(log => String(log.id || '')),
+          ...legacyLogs.map(log => String(log.id || ''))
+        ].filter(Boolean);
+        if (candidateIds.length) {
+          const normalizedIds = Array.from(new Set(candidateIds.flatMap(id =>
+            id.startsWith('log-') ? [id, id.slice(4)] : [id, 'log-' + id]
+          )));
+          const archivedColl = await getArchivedFeeLogsCollection();
+          const archivedDocs = await withMongoTimeout(
+            archivedColl.find({ logId: { $in: normalizedIds } }, { maxTimeMS: 10000 }).toArray(),
+            10000,
+            'fetch relevant archived fee logs'
+          );
+          for (const doc of archivedDocs) if (doc.logId) archivedIdSet.add(String(doc.logId));
+        }
+      } catch (err: any) {
+        throw new Error(`MongoDB archived_fee_logs query failed: ${err?.message || err}`);
       }
     }
 
@@ -260,14 +281,16 @@ export class FeeLogRepository {
       deduplicatedLogs.push(log);
     }
 
-    // 6. Sort by date descending
+    // 6. Sort by date descending and apply the strict history read cap.
     deduplicatedLogs.sort((a, b) => {
       const dateA = new Date(a.dateTime).getTime() || 0;
       const dateB = new Date(b.dateTime).getTime() || 0;
       return dateB - dateA;
     });
 
-    return deduplicatedLogs;
+    const output = boundedLimit ? deduplicatedLogs.slice(0, boundedLimit) : deduplicatedLogs;
+    if (boundedLimit) Object.defineProperty(output, 'capped', { value: sourceReadCapped || deduplicatedLogs.length > boundedLimit, enumerable: false });
+    return output;
   }
 
   /**

@@ -335,22 +335,30 @@ export class PaymentRepository {
     return txs;
   }
 
-  static async getAllAsync(userId?: string, options?: { includeProofScreenshot?: boolean }): Promise<any[]> {
+  static async getAllAsync(userId?: string, options?: { includeProofScreenshot?: boolean }, maxRecords?: number): Promise<any[]> {
     const includeProof = options?.includeProofScreenshot !== false;
-    if (isPureInMemoryTest()) return this.getAll(userId, options);
+    const boundedLimit = Number.isSafeInteger(maxRecords) && Number(maxRecords) > 0
+      ? Math.min(10000, Number(maxRecords))
+      : undefined;
+    if (isPureInMemoryTest()) {
+      const records = this.getAll(userId, options);
+      return boundedLimit ? records.slice(0, boundedLimit) : records;
+    }
     if (isMongoActive()) {
       try {
         const coll = await getTransactionsCollection();
         const query = userId ? { userId: String(userId) } : {};
         if (!includeProof && !isMockMongoActive()) {
           let cursor = coll.find(query, { maxTimeMS: 12000, projection: { _id: 0, proofScreenshotUrl: 0 } }).sort({ createdAt: -1 });
+          if (boundedLimit) cursor = cursor.limit(boundedLimit);
           if (typeof (cursor as any).allowDiskUse === 'function') {
             cursor = (cursor as any).allowDiskUse(true);
           }
-          const proofCursor = coll.find(
+          let proofCursor = coll.find(
             { ...query, proofScreenshotUrl: { $type: 'string', $ne: '' } },
             { maxTimeMS: 12000, projection: { _id: 0, id: 1 } }
           );
+          if (boundedLimit) proofCursor = proofCursor.limit(boundedLimit);
           const [docs, proofDocs] = await Promise.all([
             withMongoTimeout<any[]>(cursor.toArray(), 15000, 'transactions list', {
               cursor,
@@ -374,6 +382,7 @@ export class PaymentRepository {
         }
 
         let cursor = coll.find(query, { maxTimeMS: 12000 }).sort({ createdAt: -1 });
+        if (boundedLimit) cursor = cursor.limit(boundedLimit);
         if (typeof (cursor as any).allowDiskUse === 'function') {
           cursor = (cursor as any).allowDiskUse(true);
         }

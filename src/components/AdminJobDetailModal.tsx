@@ -446,6 +446,48 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
   } as UserAccount;
 
   const isEmployerUnpaid = posterUser.paymentStatus === 'Unpaid' || posterUser.membershipStatus === 'Unpaid' || posterUser.membershipStatus === 'Revoked';
+
+  // Paid listing lifecycle: use only persisted timestamps; never infer approval dates.
+  const jobRecord = job as Job & Record<string, any>;
+  const paidListing = Boolean(
+    jobRecord.paymentStatus === 'Paid' ||
+    jobRecord.subscriptionSlotFeatureId ||
+    jobRecord.subscriptionSlotExpiresAt ||
+    jobRecord.subscriptionSlotUsedAt ||
+    jobRecord.priorityTier ||
+    jobRecord.vipBundle ||
+    jobRecord.isPinnedTop ||
+    jobRecord.isFutureJob ||
+    feeLog
+  );
+  const submittedAtRaw = jobRecord.submittedAt || jobRecord.createdAt || jobRecord.postedAt;
+  const approvedAtRaw = jobRecord.approvedAt || jobRecord.approvalDate || jobRecord.approvedOn || jobRecord.moderationApprovedAt;
+  const validityStartRaw = jobRecord.subscriptionSlotUsedAt || jobRecord.validityStartAt || jobRecord.paidListingStartedAt || submittedAtRaw;
+  const validityEndRaw = jobRecord.subscriptionSlotExpiresAt || jobRecord.paidListingExpiresAt || jobRecord.validUntil || jobRecord.expiryDate;
+  const parseLifecycleDate = (value: unknown): number | null => {
+    if (!value || typeof value !== 'string') return null;
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const formatLifecycleDate = (value: unknown): string => {
+    const parsed = parseLifecycleDate(value);
+    return parsed === null ? 'Not recorded' : new Date(parsed).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Karachi' });
+  };
+  const validityStartMs = parseLifecycleDate(validityStartRaw);
+  const validityEndMs = parseLifecycleDate(validityEndRaw);
+  const nowMs = Date.now();
+  const validityTotalDays = validityStartMs !== null && validityEndMs !== null && validityEndMs >= validityStartMs
+    ? Math.ceil((validityEndMs - validityStartMs) / 86400000)
+    : null;
+  const validityElapsedDays = validityStartMs !== null
+    ? Math.max(0, Math.floor((Math.min(nowMs, validityEndMs ?? nowMs) - validityStartMs) / 86400000))
+    : null;
+  const validityRemainingMs = validityEndMs !== null ? validityEndMs - nowMs : null;
+  const validityRemainingLabel = validityRemainingMs === null
+    ? 'Not recorded'
+    : validityRemainingMs <= 0
+      ? 'Expired'
+      : `${Math.floor(validityRemainingMs / 86400000)}d ${Math.floor((validityRemainingMs % 86400000) / 3600000)}h remaining`;
   const isJobSuspended = job.status === 'Suspended' || job.isSuspended;
 
   // Find fee log associated with this job title/user
@@ -470,6 +512,7 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
     { id: 'admin-job-source', label: 'Source', visible: Boolean(job.sourceUrl || job.scrapedSourceDomain || job.scrapedAt) },
     { id: 'admin-job-poster', label: 'Poster', visible: true },
     { id: 'admin-job-fee', label: 'Fee', visible: true },
+    { id: 'admin-job-paid-lifecycle', label: 'Paid Validity', visible: paidListing },
     { id: 'admin-job-location', label: 'Location', visible: true },
     { id: 'admin-job-extraction', label: 'Extraction', visible: hasExtractionInspectorData },
     { id: 'admin-job-description', label: 'Description', visible: true },
@@ -806,6 +849,52 @@ export const AdminJobDetailModal: React.FC<AdminJobDetailModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* PAID JOB SUBMISSION, APPROVAL & VALIDITY TIMELINE */}
+          {paidListing && (
+            <section id="admin-job-paid-lifecycle" className="scroll-mt-3 p-4 bg-indigo-500/10 border border-indigo-500/30 rounded-2xl space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-indigo-200">Paid Job Timeline &amp; Validity</h3>
+                  <p className="text-[11px] text-slate-400">Dates are taken from the saved job record and payment log.</p>
+                </div>
+                <span className={validityRemainingMs !== null && validityRemainingMs <= 0 ? 'px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-[10px] font-bold' : 'px-2 py-1 rounded-lg bg-indigo-500/20 text-indigo-200 text-[10px] font-bold'}>
+                  {validityRemainingMs !== null && validityRemainingMs <= 0 ? 'VALIDITY EXPIRED' : job.status === 'Pending' ? 'PENDING REVIEW' : 'PAID LISTING'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {[
+                  { label: 'Submitted Date', value: formatLifecycleDate(submittedAtRaw) },
+                  { label: 'Approved Date', value: formatLifecycleDate(approvedAtRaw) },
+                  { label: 'Validity Start', value: formatLifecycleDate(validityStartRaw) },
+                  { label: 'Validity End', value: formatLifecycleDate(validityEndRaw) },
+                  { label: 'Total Validity', value: validityTotalDays === null ? 'Not recorded' : `${validityTotalDays} days` },
+                  { label: 'Time Elapsed', value: validityElapsedDays === null ? 'Not recorded' : `${validityElapsedDays} days` },
+                  { label: 'Time Remaining', value: validityRemainingLabel },
+                  { label: 'Payment Status', value: jobRecord.paymentStatus || feeLog?.status || 'Not recorded' }
+                ].map(item => (
+                  <div key={item.label} className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 min-w-0">
+                    <span className="block text-[10px] uppercase font-bold tracking-wide text-slate-500">{item.label}</span>
+                    <span className="block mt-1 text-xs font-semibold text-white break-words">{item.value}</span>
+                  </div>
+                ))}
+              </div>
+              {validityStartMs !== null && validityEndMs !== null && validityEndMs > validityStartMs && (
+                <div>
+                  <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+                    <span>Validity used</span>
+                    <span>{Math.min(100, Math.max(0, Math.round(((nowMs - validityStartMs) / (validityEndMs - validityStartMs)) * 100)))}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-full rounded-full bg-indigo-400" style={{ width: `${Math.min(100, Math.max(0, ((nowMs - validityStartMs) / (validityEndMs - validityStartMs)) * 100))}%` }} />
+                  </div>
+                </div>
+              )}
+              {!approvedAtRaw && (
+                <p className="text-[10px] text-amber-300">Approval timestamp is not stored for this record, so no approval date is assumed.</p>
+              )}
+            </section>
+          )}
 
           {/* PER-JOB FEE STATUS */}
           {feeLog ? (

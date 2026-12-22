@@ -6,6 +6,7 @@ const raw = [
   '',
   'Here are the latest updates selected for you:',
   'Welcome to Hybrid Job Portal, CareerPak and Hire Job.',
+  'Legacy alias: HybridJobs.pk',
   '',
   'JOB OPPORTUNITIES',
   '',
@@ -24,6 +25,7 @@ const rendered = renderBroadcastMessage('whatsapp', raw, 'Test Candidate', 'http
 assert.match(rendered.text, /Hello Test Candidate,/);
 assert.match(rendered.text, /JOB MARKAZ/i, 'outgoing messages use the new brand');
 assert.match(rendered.text, /Welcome to Job Markaz, Job Markaz and Job Markaz\./i, 'all former portal names are normalized');
+assert.match(rendered.text, /Legacy alias: Job Markaz/i, 'legacy .pk brand alias is normalized');
 assert.ok(!/CAREERPAK|CAREER\s*PAK|HYBRIDJOBS|HYBRID\s*JOB\s*PORTAL|HIRE\s*JOB/i.test(rendered.text), 'legacy brand labels must not leak');
 assert.match(rendered.text, /1\. SDO \/ Jr\. Engineers/);
 assert.match(rendered.text, /2\. Personal Assistant to Faculty Member \/ Research Officer \(BPS-16\)/);

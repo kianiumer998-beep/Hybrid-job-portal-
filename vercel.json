@@ -4,6 +4,22 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/remote-jobs",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/remote"
+    },
+    {
+      "source": "/government-jobs",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/government"
+    },
+    {
+      "source": "/jobs/city/:city",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-city/:city"
+    },
+    {
+      "source": "/jobs/category/:slug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
+    },
+    {
       "source": "/jobs/:id",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-job/:id"
     },

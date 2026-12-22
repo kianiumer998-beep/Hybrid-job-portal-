@@ -542,7 +542,7 @@ export function buildAdminSnapshotPayload(input: SnapshotBuildInput): SystemSnap
   return {
     snapshotVersion: BACKUP_SNAPSHOT_SCHEMA_VERSION,
     createdAt,
-    platformName: 'CareerPak & Global Work Portal',
+    platformName: 'Job Markaz & Global Work Portal',
     manifest,
     totalJobs: safeJobs.length,
     totalPendingJobs: safePendingJobs.length,
@@ -939,7 +939,7 @@ export const AdminDataBackupHub: React.FC<AdminDataBackupHubProps> = ({
     });
 
     const dateStamp = new Date().toISOString().substring(0, 10);
-    const filename = `careerpak_selected_admin_data_snapshot_${dateStamp}.json`;
+    const filename = `jobmarkaz_selected_admin_data_snapshot_${dateStamp}.json`;
     triggerBlobDownload(JSON.stringify(snapshot, null, 2), 'application/json;charset=utf-8;', filename);
     setExportNoticeMessage(
       `Downloaded selected admin data snapshot (${filename}) with ${snapshot.totalPaymentTransactions} payment transactions, ${snapshot.totalFeeLogs} fee logs, and ${snapshot.totalUsers} sanitized user records.`
@@ -949,7 +949,7 @@ export const AdminDataBackupHub: React.FC<AdminDataBackupHubProps> = ({
   // Selected Admin Data Snapshot JSON Download (requires explicit sensitive data warning confirmation)
   const handleDownloadFullSnapshot = () => {
     const dateStamp = new Date().toISOString().substring(0, 10);
-    const filename = `careerpak_selected_admin_data_snapshot_${dateStamp}.json`;
+    const filename = `jobmarkaz_selected_admin_data_snapshot_${dateStamp}.json`;
     setPendingExportConfirmation({
       title: 'Confirm Sensitive Admin Data Snapshot Export',
       filename,
@@ -980,14 +980,14 @@ export const AdminDataBackupHub: React.FC<AdminDataBackupHubProps> = ({
       j.postedAt,
       j.sourceUrl ?? ''
     ]);
-    const filename = `careerpak_jobs_export_${new Date().toISOString().substring(0, 10)}.csv`;
+    const filename = `jobmarkaz_jobs_export_${new Date().toISOString().substring(0, 10)}.csv`;
     downloadCsv(filename, headers, rows);
     setExportNoticeMessage(`Downloaded jobs CSV export (${filename}) with ${rows.length} job record(s).`);
   };
 
   // Export Users to CSV (requires sensitive data confirmation)
   const handleExportUsersCsv = () => {
-    const filename = `careerpak_users_export_${new Date().toISOString().substring(0, 10)}.csv`;
+    const filename = `jobmarkaz_users_export_${new Date().toISOString().substring(0, 10)}.csv`;
     setPendingExportConfirmation({
       title: 'Confirm User Personal Data CSV Export',
       filename,
@@ -1013,7 +1013,7 @@ export const AdminDataBackupHub: React.FC<AdminDataBackupHubProps> = ({
 
   // Export Financial Ledger (Fee Logs) to CSV (requires sensitive data confirmation)
   const handleExportRevenueCsv = () => {
-    const filename = `careerpak_financial_revenue_ledger_${new Date().toISOString().substring(0, 10)}.csv`;
+    const filename = `jobmarkaz_financial_revenue_ledger_${new Date().toISOString().substring(0, 10)}.csv`;
     setPendingExportConfirmation({
       title: 'Confirm Financial Fee Ledger CSV Export',
       filename,
@@ -1262,7 +1262,7 @@ export const AdminDataBackupHub: React.FC<AdminDataBackupHubProps> = ({
               </p>
               
               <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-[11px] font-mono space-y-1 text-slate-300">
-                <div>📦 File: careerpak_selected_admin_data_snapshot_YYYY-MM-DD.json</div>
+                <div>📦 File: jobmarkaz_selected_admin_data_snapshot_YYYY-MM-DD.json</div>
                 <div>🧬 Schema: {BACKUP_SNAPSHOT_SCHEMA_VERSION} (Blob Export + Manifest)</div>
                 <div>💳 Payment Transactions: {safePaymentTransactions.length} | Fee Logs: {safeFeeLogs.length}</div>
                 <div>🔒 User Auth Sanitization: Passwords, hashes, salts &amp; tokens stripped</div>

@@ -148,7 +148,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
   const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
   const [transactionalSendAt, setTransactionalSendAt] = useState('');
-  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
+  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Job Markaz.');
   const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
   const [transactionalTestChannel, setTransactionalTestChannel] = useState<'Email' | 'WhatsApp' | 'SMS'>('Email');
   const [transactionalTestProvider, setTransactionalTestProvider] = useState('system');
@@ -229,7 +229,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   };
 
   const personalizePreviewText = (text: string, recipientName?: string) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk';
     return String(text || '')
       .replace(/\{\{\s*candidate_name\s*\}\}/gi, String(recipientName || 'Candidate').trim() || 'Candidate')
       .replace(/\{\{\s*website_url\s*\}\}/gi, origin);
@@ -2345,7 +2345,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
                       {transactionalBody
                         .replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate')
-                        .replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app')
+                        .replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk')
                         .replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}
                     </p>
                   </div>
@@ -6266,7 +6266,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       type="email"
                       value={smtpSenderEmail}
                       onChange={(e) => setSmtpSenderEmail(e.target.value)}
-                      placeholder="alerts@hybridjobs.pk"
+                      placeholder="alerts@jobmarkaz.pk"
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono"
                     />
                   </div>

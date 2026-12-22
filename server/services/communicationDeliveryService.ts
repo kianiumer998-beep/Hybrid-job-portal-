@@ -4,6 +4,7 @@ import { getMongoDb } from '../db/mongodb';
 import { encryptSensitiveSmsPayload } from './phoneOtpSecurity';
 import { getWhatsAppQrGatewayStatus, sendWhatsAppViaQr } from './whatsappQrGateway';
 import { getSmsOperationsPolicy, getSmsCountryAllowlist, isSmsCountryAllowed, isSmsNumberOptedOut, normalizeSmsE164, reserveSmsRateSlot, releaseSmsRateSlot, SmsRateReservation } from './smsOperationsPolicy';
+import { JOB_MARKAZ_NAME } from './brandIdentity';
 
 type DeliveryChannel = 'email' | 'whatsapp' | 'sms';
 
@@ -458,7 +459,7 @@ export async function sendProviderTestMessage(channel: DeliveryChannel, recipien
   const cleanRecipient = String(recipient || '').trim();
   if (!cleanRecipient || !String(message || '').trim()) return { ok: false, provider: 'disabled', error: 'A recipient and message are required.' };
   const testUser = channel === 'email' ? { email: cleanRecipient } : { phone: cleanRecipient };
-  return deliverChannelMessageWithDetails(testUser, channel, String(subject || 'Hybrid Job Portal provider test').slice(0, 120), String(message).slice(0, 1500));
+  return deliverChannelMessageWithDetails(testUser, channel, String(subject || JOB_MARKAZ_NAME + ' provider test').slice(0, 120), String(message).slice(0, 1500));
 }
 
 /** Applies the paid subscription quota around a real provider delivery. Failed provider

@@ -5705,7 +5705,7 @@ export default function App() {
                           <RotatingPromoBannersSection
                             key="section-promo"
                             ads={paidPromoAds}
-                            activeBanners={activeBanners}
+                            activeBanners={promoPlacementEnabled ? activeBanners : []}
                             rotationSettings={promoOpt?.rotationSettings}
                             maxConcurrentSlots={promoOpt?.maxConcurrentSlots ?? 1}
                             showAdOpportunity={promoPlacementEnabled && !isAdsLoading}

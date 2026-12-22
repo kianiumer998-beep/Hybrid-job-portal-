@@ -5128,7 +5128,8 @@ export default function App() {
     />
   ) : null;
 
-  const topSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
+  // Do not render seeded landing/ad defaults before the authoritative admin pricing config is resolved.
+  const topSectionEnabled = isPricingReady && landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
   const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
   const topHeaderOpportunityEnabled =
     topSectionEnabled &&
@@ -5146,7 +5147,8 @@ export default function App() {
     miniBarEnabled && miniBarLocations.includes('top-header') && miniBarShowYourAdHere && !isTopHeaderInlineSynced;
 
   const renderMiniBarAt = (location: MiniBarDisplayLocation) => {
-    if (!miniBarEnabled || !miniBarLocations.includes(location)) return null;
+    // Wait for admin placement settings and the first ad inventory response; this prevents default/fallback content flashing on initial load.
+    if (!isPricingReady || isAdsLoading || !miniBarEnabled || !miniBarLocations.includes(location)) return null;
     if (isTopHeaderInlineSynced && (location === 'top-header' || location === 'below-top-header')) return null;
     return (
       <MiniBarTicker
@@ -5422,7 +5424,7 @@ export default function App() {
 
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
-      {topSectionEnabled && (
+      {topSectionEnabled && !isAdsLoading && (
         <TopBannerAd
           ads={advertisements}
           currentPage={activeTab}
@@ -5623,7 +5625,7 @@ export default function App() {
             {activeTab === 'jobs' && (
               <div className="space-y-3 sm:space-y-4">
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
-                {(landingConfig.sections || [])
+                {(isPricingReady ? (landingConfig.sections || []) : [])
                   .filter((sec) => sec.isEnabled)
                   .sort((a, b) => a.order - b.order)
                   .map((section) => {
@@ -6148,6 +6150,7 @@ export default function App() {
         bottomShowcaseSlot={
           !showAdminView &&
           activeTab === 'jobs' &&
+          isPricingReady &&
           bottomShowcaseConfig.enabled &&
           bottomShowcaseItems.length > 0 ? (
             <LandingBottomShowcase

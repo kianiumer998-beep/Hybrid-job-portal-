@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository, SystemSettingsRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
-import { JOB_MARKAZ_NAME } from '../services/brandIdentity';
 import { getSmsOperationsPolicy, getSmsOperationsReport, listSmsOptOuts, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
 
 export const communicationProviderRouter = Router();

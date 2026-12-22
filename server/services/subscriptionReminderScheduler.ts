@@ -314,7 +314,7 @@ function renderMasterReminderCopy(
   values: Record<string, string | number> = {},
   kind: 'combined' | 'expiry' | 'usage' | 'renewal' = 'combined'
 ): { subject: string; message: string; renewalUrl: string } {
-  const websiteUrl = String(process.env.FRONTEND_URL || 'https://jobmarkaz.pk').replace(/\/+$/, '');
+  const websiteUrl = getPublicWebsiteUrl();
   const renewalUrl = buildRenewalUrl(settings);
   const usedPctNum = values.usage_percent !== undefined && values.usage_percent !== '' ? Number(values.usage_percent) : NaN;
   const remainingPct = Number.isFinite(usedPctNum) ? Math.max(0, Math.min(100, Math.round(100 - usedPctNum))) : '';

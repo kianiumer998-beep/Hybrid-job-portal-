@@ -123,15 +123,15 @@ function isLocalLoopbackHost(host: string): boolean {
 // 3) Validated request-derived origin (never trusting arbitrary raw X-Forwarded-Host or Render backend host)
 // 4) http://localhost:3000 only for genuine local development; otherwise empty string for domain-neutral paths
 async function resolveRequestBaseUrl(req: any): Promise<string> {
+  // Production canonical domain is fixed to Job Markaz; legacy environment and
+  // admin SEO values must not override the registered production host.
+  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
+    return 'https://jobmarkaz.pk';
+  }
+
   const configuredBase = normalizeHttpBaseUrl(process.env.SITE_BASE_URL);
   if (configuredBase) {
     return configuredBase;
-  }
-
-  // Job Markaz is the production canonical brand/domain. Keep this ahead of
-  // legacy admin SEO values so old preview domains cannot leak into sitemaps.
-  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
-    return 'https://jobmarkaz.pk';
   }
 
   const seoConfig = await SeoRepository.getConfig();

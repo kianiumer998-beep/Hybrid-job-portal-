@@ -262,6 +262,16 @@ function matchesSeoCategory(job: any, slug: string): boolean {
 }
 
 function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string): string {
+  const origin = new URL(canonicalUrl).origin;
+  const breadcrumbJsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: origin + '/' },
+      { '@type': 'ListItem', position: 2, name: 'Jobs', item: origin + '/jobs' },
+      { '@type': 'ListItem', position: 3, name: headingLabel, item: canonicalUrl }
+    ]
+  }).replace(/</g, '\\u003c');
   const jobCards = jobs.map(job => {
     const jobUrl = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
     const applyUrl = '/?jobId=' + encodeURIComponent(String(job.id || ''));
@@ -269,7 +279,7 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
     const excerpt = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
     return `<article style="padding:16px 0;border-bottom:1px solid #e2e8f0"><h2 style="margin:0 0 6px;font-size:18px"><a href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#475569">${escapeXml(job.company || 'Employer not specified')} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#334155">${escapeXml(excerpt)}</p><a href="${escapeXml(applyUrl)}">View details and apply</a></article>`;
   }).join('');
-  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(title)}</title><meta name="description" content="${escapeXml(description)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(title)}"><meta property="og:description" content="${escapeXml(description)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="font-family:Arial,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#0f172a"><header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header><nav aria-label="Breadcrumb" style="margin:18px 0;color:#64748b"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><h1>${escapeXml(title)}</h1><p style="color:#475569;line-height:1.7">${escapeXml(description)}</p><p>${jobs.length} current matching opportunities are listed below. Check each vacancy for eligibility and its application deadline.</p><main>${jobCards}</main><footer style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><a href="/jobs">Browse all jobs on Job Markaz</a></footer></body></html>`;
+  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(title)}</title><meta name="description" content="${escapeXml(description)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(title)}"><meta property="og:description" content="${escapeXml(description)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="font-family:Arial,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#0f172a"><header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header><nav aria-label="Breadcrumb" style="margin:18px 0;color:#64748b"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><h1>${escapeXml(title)}</h1><p style="color:#475569;line-height:1.7">${escapeXml(description)}</p><p>${jobs.length} current matching opportunities are listed below. Check each vacancy for eligibility and its application deadline.</p><main>${jobCards}</main><footer style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><a href="/jobs">Browse all jobs on Job Markaz</a></footer></body></html>`;
 }
 
 async function getPublicSeoJobs(): Promise<any[]> {
@@ -565,6 +575,16 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
       : '';
 
+    const breadcrumbJsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl + '/' },
+        { '@type': 'ListItem', position: 2, name: 'Jobs', item: baseUrl + '/jobs' },
+        { '@type': 'ListItem', position: 3, name: job.title, item: canonicalUrl }
+      ]
+    }).replace(/</g, '\\u003c');
+
     const html = `<!DOCTYPE html>
 <html lang="en-PK">
 <head>
@@ -575,6 +595,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="${escapeXml(canonicalUrl)}">
   ${jobPostingJsonLd ? `<script type="application/ld+json">${jobPostingJsonLd}</script>` : ''}
+  <script type="application/ld+json">${breadcrumbJsonLd}</script>
   <meta property="og:site_name" content="Job Markaz">
   <meta property="og:title" content="${escapeXml(pageTitle)}">
   <meta property="og:description" content="${escapeXml(metaDesc)}">

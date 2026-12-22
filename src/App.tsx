@@ -5905,7 +5905,7 @@ export default function App() {
                             onPaidAdCta={handleAdClick}
                             onNavigateTab={setActiveTab}
                             isLoading={isLoadingJobs}
-                            showAdOpportunity={feedOpt?.isEnabled === true}
+                            showAdOpportunity={feedOpt?.isEnabled === true && !isAdsLoading}
                             onJobsCta={(tierId) => {
                               const tierNames: Record<string, string> = {
                                 vip: 'VIP Ultimate Job Placement',

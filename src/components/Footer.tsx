@@ -61,10 +61,10 @@ export const Footer: React.FC<FooterProps> = ({
               <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
                 <Briefcase className="w-4 h-4" />
               </div>
-              <span className="font-extrabold text-base text-white">HybridJobs<span className="text-emerald-400">.pk</span></span>
+              <span className="font-extrabold text-base text-white">Job Markaz</span>
             </div>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Automated Hybrid & Remote Jobs Portal for Pakistan & Global Talent. Multi-level province, city, and district level sorting.
+              Pakistan’s job and career destination. Discover trusted opportunities across government, private, remote and development sectors — all in one markaz.
             </p>
           </div>
 

@@ -167,7 +167,7 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="pt-6 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between text-slate-500 text-[11px] gap-2">
           
           <div className="flex items-center space-x-2">
-            <span>© 2026 HybridJobs Portal. All rights reserved.</span>
+            <span>© 2026 Job Markaz. All rights reserved.</span>
             
             {/* HIDDEN SECRET CLICK TRIGGER (Click 5 times on copyright symbol or lock) */}
             <span

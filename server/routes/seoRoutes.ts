@@ -414,7 +414,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       '@type': 'JobPosting',
       title: job.title,
       description: job.description || metaDescription,
-      datePosted: (job.datePosted || job.scrapedAt || job.createdAt || '').substring(0, 10) || undefined
+      datePosted: (job.datePosted || '').substring(0, 10) || undefined
     };
 
     // Valid identifier if available
@@ -453,16 +453,23 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
         };
       }
     } else if (job.city || job.province) {
-      // Only emit jobLocation if factual city or province exists
-      jsonLd.jobLocation = {
-        '@type': 'Place',
-        address: {
-          '@type': 'PostalAddress',
-          ...(job.city ? { addressLocality: job.city } : {}),
-          ...(job.province ? { addressRegion: job.province } : {}),
-          addressCountry: job.region === 'US' ? 'US' : job.region === 'UK' ? 'GB' : job.region === 'UAE' ? 'AE' : 'PK'
-        }
+      // Only emit a location when both the locality and country can be represented factually.
+      const countryCodes: Record<string, string> = {
+        Pakistan: 'PK', US: 'US', UK: 'GB', UAE: 'AE',
+        'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU'
       };
+      const countryCode = countryCodes[String(job.region || 'Pakistan')];
+      if (countryCode) {
+        jsonLd.jobLocation = {
+          '@type': 'Place',
+          address: {
+            '@type': 'PostalAddress',
+            ...(job.city ? { addressLocality: job.city } : {}),
+            ...(job.province ? { addressRegion: job.province } : {}),
+            addressCountry: countryCode
+          }
+        };
+      }
     }
 
     // Hiring organization: only if genuine company exists
@@ -505,7 +512,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const pageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const metaDesc = cleanDesc.slice(0, 160) || `Apply online for ${job.title} at ${job.company}.`;
-    const rawPostedDate = job.datePosted || job.scrapedAt || job.createdAt;
+    const rawPostedDate = job.datePosted;
     const postedDate = rawPostedDate && !Number.isNaN(new Date(rawPostedDate).getTime())
       ? new Date(rawPostedDate).toISOString().slice(0, 10)
       : '';

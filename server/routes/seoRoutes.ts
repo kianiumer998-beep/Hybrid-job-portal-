@@ -128,6 +128,12 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
     return configuredBase;
   }
 
+  // Job Markaz is the production canonical brand/domain. Keep this ahead of
+  // legacy admin SEO values so old preview domains cannot leak into sitemaps.
+  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
+    return 'https://jobmarkaz.pk';
+  }
+
   const seoConfig = await SeoRepository.getConfig();
   const seoConfigBase = normalizeHttpBaseUrl(seoConfig?.canonicalUrl);
   if (seoConfigBase && !isRenderBackendHost(new URL(seoConfigBase).host)) {

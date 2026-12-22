@@ -447,7 +447,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
     const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
-    const pageTitle = `${job.title} at ${job.company} - ${locationStr} | Career Portal`;
+    const pageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const metaDesc = cleanDesc.slice(0, 160) || `Apply online for ${job.title} at ${job.company}.`;
 

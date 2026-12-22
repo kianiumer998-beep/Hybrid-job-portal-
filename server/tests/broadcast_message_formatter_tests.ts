@@ -5,6 +5,7 @@ const raw = [
   'Hello {{candidate_name}},',
   '',
   'Here are the latest updates selected for you:',
+  'Welcome to Hybrid Job Portal, CareerPak and Hire Job.',
   '',
   'JOB OPPORTUNITIES',
   '',

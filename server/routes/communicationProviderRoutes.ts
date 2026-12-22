@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { CommunicationProviderRepository, AuditRepository, SubscriptionUsageRepository, SystemSettingsRepository } from '../db/repositories';
 import { requireAdminPermission } from '../auth/authManager';
 import { sendProviderTestMessage } from '../services/communicationDeliveryService';
+import { JOB_MARKAZ_NAME } from '../services/brandIdentity';
 import { getSmsOperationsPolicy, getSmsOperationsReport, listSmsOptOuts, saveSmsOperationsPolicy, setSmsOptOut } from '../services/smsOperationsPolicy';
 
 export const communicationProviderRouter = Router();
@@ -142,7 +143,7 @@ communicationProviderRouter.post('/inbound/sms', async (req: any, res) => {
       if (!saved) return res.status(400).type('text/xml').send('<Response><Message>We could not process this phone number.</Message></Response>');
       reply = 'Your SMS opt-out has been cleared. Promotional alerts still require SMS alerts to be enabled in your account.';
     } else if (keyword === 'HELP') {
-      reply = 'Hybrid Job Portal SMS support: reply STOP to unsubscribe or START to re-enable. Contact support for help.';
+      reply = 'Job Markaz SMS support: reply STOP to unsubscribe or START to re-enable. Contact support for help.';
     }
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).type('text/xml').send('<Response><Message>' + reply + '</Message></Response>');
@@ -312,8 +313,8 @@ communicationProviderRouter.post('/test', requireAdminPermission('settings.manag
     return res.status(429).json({ success: false, message: 'Please wait 30 seconds before sending another provider test.' });
   }
   providerTestLastSentAt.set(adminKey, Date.now());
-  const subject = 'Hybrid Job Portal — Provider Test';
-  const message = 'This is a test message from Hybrid Job Portal. Your selected communication provider accepted this test.';
+  const subject = 'Job Markaz — Provider Test';
+  const message = 'This is a test message from Job Markaz. Your selected communication provider accepted this test.';
   try {
     const delivery = await sendProviderTestMessage(channel as 'email' | 'whatsapp' | 'sms', recipient, subject, message);
     const maskedRecipient = channel === 'email'

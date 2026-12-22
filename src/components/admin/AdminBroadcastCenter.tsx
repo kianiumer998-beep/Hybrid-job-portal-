@@ -6266,7 +6266,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       type="email"
                       value={smtpSenderEmail}
                       onChange={(e) => setSmtpSenderEmail(e.target.value)}
-                      placeholder="alerts@jobmarkaz.pk"
+                      placeholder="Enter verified sender email address"
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono"
                     />
                   </div>

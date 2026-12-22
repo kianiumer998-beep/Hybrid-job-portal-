@@ -15,6 +15,7 @@ import {
   recordInstantBroadcastSentJob
 } from './autoJobBroadcastService';
 import { renderBroadcastMessage } from './broadcastMessageFormatter';
+import { getPublicWebsiteUrl } from './brandIdentity';
 
 
 function normalizeAlertValues(value: unknown): string[] {
@@ -79,8 +80,7 @@ export async function dispatchPremiumInstantJobAlerts(job: any): Promise<{ match
   let matchedUsers = 0;
   let deliveredChannels = 0;
   const [users, channelFlags, pricing] = await Promise.all([UserRepository.getAllAsync(), FeatureFlagsRepository.getFlags(), PricingRepository.get()]);
-  let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
-  while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
+  const frontendBaseUrl = getPublicWebsiteUrl();
   const jobUrl = frontendBaseUrl + '/jobs/' + encodeURIComponent(String(job.slug || job.id));
   const priorityLabel = job?.vipBundle === true || job?.priorityTier === 'vip_bundle' ? 'VIP JOB' : job?.urgent === true || job?.priorityTier === 'urgent' ? 'URGENT JOB' : job?.featured === true || String(job?.priorityTier || '').includes('featured') ? 'FEATURED JOB' : '';
   const message = [
@@ -158,8 +158,7 @@ export async function dispatchAllSmsPackageJobAlert(job: any): Promise<{ eligibl
     UserRepository.getAllAsync().catch((error: any) => { console.error('[All Job Alerts] Could not load portal accounts:', error?.message || error); return []; }),
     channels.sms && channelFlags.enableSmsAlerts === true ? SubscriberRepository.getAllSubscribers().catch((error: any) => { console.error('[All Job Alerts] Could not load SMS package subscribers:', error?.message || error); return []; }) : Promise.resolve([])
   ]);
-  let frontendBaseUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
-  while (frontendBaseUrl.endsWith('/')) frontendBaseUrl = frontendBaseUrl.slice(0, -1);
+  const frontendBaseUrl = getPublicWebsiteUrl();
   const packets = buildAutoBroadcastMessages({
     jobs: [job],
     ads: [],

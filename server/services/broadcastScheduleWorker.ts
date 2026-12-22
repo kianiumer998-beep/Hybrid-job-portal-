@@ -11,6 +11,7 @@ import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
 import { processDueTransactionalMessages } from './transactionalMessageService';
 import { processScheduledNewJobBroadcast } from './autoJobBroadcastService';
+import { getPublicWebsiteUrl, normalizeLegacyBrandText } from './brandIdentity';
 
 let task: ReturnType<typeof cron.schedule> | null = null;
 let tickRunning = false;
@@ -95,11 +96,11 @@ async function dispatchScheduledCampaign(campaignId: string): Promise<{ complete
       result = { ok: false, provider: 'consent', error: row.channel + ' recipient has not opted in.' };
     } else {
       const name = String(person.name || row.recipientName || 'Candidate');
-      const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
-      const subject = String(campaign.subject || campaign.title).replace(/\{\{\s*candidate_name\s*\}\}/gi, name);
-      const message = String(campaign.messageBody || '')
+      const websiteUrl = getPublicWebsiteUrl();
+      const subject = normalizeLegacyBrandText(String(campaign.subject || campaign.title).replace(/\{\{\s*candidate_name\s*\}\}/gi, name));
+      const message = normalizeLegacyBrandText(String(campaign.messageBody || '')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, name)
-        .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
+        .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl));
 
       result = await deliverChannelMessageWithDetails(
         person, row.channel.toLowerCase() as 'email' | 'whatsapp' | 'sms',

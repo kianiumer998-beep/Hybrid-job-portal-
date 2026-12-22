@@ -153,7 +153,7 @@ export const MODAL_INVENTORY: ModalDefinition[] = [
     filePath: 'src/components/CountrySelectionModal.tsx',
     description: 'Welcome and regional/language selection modal for new portal visitors.',
     fields: [
-      { key: 'title', label: 'Welcome Title', type: 'input', defaultValue: 'Welcome to Hybrid Job Portal', placeholder: 'Welcome...' },
+      { key: 'title', label: 'Welcome Title', type: 'input', defaultValue: 'Welcome to Job Markaz', placeholder: 'Welcome...' },
       { key: 'subtitle', label: 'Instructions Subtitle', type: 'input', defaultValue: 'Select your country / region to view localized vacancies and currency.', placeholder: 'Instructions...' },
       { key: 'ctaText', label: 'Confirmation Button Label', type: 'input', defaultValue: 'Continue to Job Portal', placeholder: 'Continue...' }
     ]
@@ -1084,7 +1084,7 @@ export const AdminModalContentManager: React.FC = () => {
                     <div>
                       <div className="flex items-center space-x-1.5">
                         <h4 className="text-xs font-black text-white">
-                          {getPreviewValue('title', 'Welcome to Hybrid Job Portal')}
+                          {getPreviewValue('title', 'Welcome to Job Markaz')}
                         </h4>
                         <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                           Step 1

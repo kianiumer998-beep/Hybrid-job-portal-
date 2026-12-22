@@ -523,15 +523,22 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
         jobPosting.applicantLocationRequirements = { '@type': 'Country', name: job.region };
       }
     } else if (job.city || job.province) {
-      jobPosting.jobLocation = {
-        '@type': 'Place',
-        address: {
-          '@type': 'PostalAddress',
-          ...(job.city ? { addressLocality: job.city } : {}),
-          ...(job.province ? { addressRegion: job.province } : {}),
-          addressCountry: 'PK'
-        }
+      const countryCodes: Record<string, string> = {
+        Pakistan: 'PK', US: 'US', UK: 'GB', UAE: 'AE',
+        'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU'
       };
+      const countryCode = countryCodes[String(job.region || 'Pakistan')];
+      if (countryCode) {
+        jobPosting.jobLocation = {
+          '@type': 'Place',
+          address: {
+            '@type': 'PostalAddress',
+            ...(job.city ? { addressLocality: job.city } : {}),
+            ...(job.province ? { addressRegion: job.province } : {}),
+            addressCountry: countryCode
+          }
+        };
+      }
     }
     const employmentTypes: Record<string, string> = {
       'Full-time': 'FULL_TIME',

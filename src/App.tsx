@@ -963,6 +963,10 @@ export default function App() {
     const normalizedLegacyLanding: LandingPageConfig = {
       ...DEFAULT_LANDING_PAGE_CONFIG,
       ...lpRaw,
+      // Never resurrect seeded/sample announcement cards when the backend has no saved cards.
+      customCards: Array.isArray(lpRaw.customCards) ? lpRaw.customCards : [],
+      showLandingPromoCardDesktop: lpRaw.showLandingPromoCardDesktop === true,
+      showLandingPromoCardMobile: lpRaw.showLandingPromoCardMobile === true,
       categoryPostingFees: syncedCategoryFees,
       exemptUserEmails: syncedExemptEmails,
       isFreeAllPostings: syncedFreeAll,
@@ -5103,7 +5107,7 @@ export default function App() {
     );
   };
 
-  const renderInlineMiniBar = (keySuffix: string) => miniBarEnabled ? (
+  const renderInlineMiniBar = (keySuffix: string) => isPricingReady && !isAdsLoading && miniBarEnabled ? (
     <MiniBarTicker
       key={`mini-bar-inline-${keySuffix}`}
       ads={advertisements}
@@ -5128,10 +5132,12 @@ export default function App() {
     />
   ) : null;
 
-  const topSectionEnabled = landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
+  // Do not render seeded landing/ad defaults before the authoritative admin pricing config is resolved.
+  const topSectionEnabled = isPricingReady && landingConfig.sections.find((section) => section.id === 'top-sponsor-ads')?.isEnabled !== false;
   const topHeaderCfg = campaignConfig.placementOptions.find((o) => o.id === 'top-header');
   const topHeaderOpportunityEnabled =
     topSectionEnabled &&
+    !isAdsLoading &&
     topHeaderCfg?.isEnabled === true &&
     campaignConfig.adOpportunityDisplay?.adPlacements?.['top-header']?.enabled !== false;
   const topHeaderCategoryEligible =
@@ -5146,7 +5152,8 @@ export default function App() {
     miniBarEnabled && miniBarLocations.includes('top-header') && miniBarShowYourAdHere && !isTopHeaderInlineSynced;
 
   const renderMiniBarAt = (location: MiniBarDisplayLocation) => {
-    if (!miniBarEnabled || !miniBarLocations.includes(location)) return null;
+    // Wait for admin placement settings and the first ad inventory response; this prevents default/fallback content flashing on initial load.
+    if (!isPricingReady || isAdsLoading || !miniBarEnabled || !miniBarLocations.includes(location)) return null;
     if (isTopHeaderInlineSynced && (location === 'top-header' || location === 'below-top-header')) return null;
     return (
       <MiniBarTicker
@@ -5422,7 +5429,7 @@ export default function App() {
 
       {/* Top Header Sticky Announcement / Banner Ad. The landing customizer's
           section visibility switch controls this global paid placement. */}
-      {topSectionEnabled && (
+      {topSectionEnabled && !isAdsLoading && (
         <TopBannerAd
           ads={advertisements}
           currentPage={activeTab}
@@ -5430,7 +5437,7 @@ export default function App() {
           onNavigateTab={setActiveTab}
           showDemoCardIfEmpty={topHeaderOpportunityEnabled}
           suppressEmptyPlaceholder={miniBarShowsTopHeaderYourAdHere}
-          isEnabled={topHeaderCfg?.isEnabled !== false}
+          isEnabled={topHeaderCfg?.isEnabled === true}
           bannerDimensions={campaignConfig.bannerDimensions}
           bannerAppearance={campaignConfig.bannerAppearance}
           bannerBehavior={campaignConfig.bannerBehavior}
@@ -5623,7 +5630,7 @@ export default function App() {
             {activeTab === 'jobs' && (
               <div className="space-y-3 sm:space-y-4">
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
-                {(landingConfig.sections || [])
+                {(isPricingReady ? (landingConfig.sections || []) : [])
                   .filter((sec) => sec.isEnabled)
                   .sort((a, b) => a.order - b.order)
                   .map((section) => {
@@ -5698,10 +5705,10 @@ export default function App() {
                           <RotatingPromoBannersSection
                             key="section-promo"
                             ads={paidPromoAds}
-                            activeBanners={activeBanners}
+                            activeBanners={promoPlacementEnabled ? activeBanners : []}
                             rotationSettings={promoOpt?.rotationSettings}
                             maxConcurrentSlots={promoOpt?.maxConcurrentSlots ?? 1}
-                            showAdOpportunity={promoPlacementEnabled}
+                            showAdOpportunity={promoPlacementEnabled && !isAdsLoading}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['promo-discount-banner']}
                             cardSettings={campaignConfig.placementCardSettings?.['promo-discount-banner']}
@@ -5801,7 +5808,7 @@ export default function App() {
                             showPromoMobile={showPromoMobile}
                             rotationSettings={annOpt?.rotationSettings}
                             maxConcurrentSlots={annOpt?.maxConcurrentSlots ?? 2}
-                            showAdOpportunity={announcementPlacementEnabled}
+                            showAdOpportunity={announcementPlacementEnabled && !isAdsLoading}
                             adOpportunityDisplay={campaignConfig.adOpportunityDisplay}
                             imageLayout={campaignConfig.placementImageLayouts?.['dynamic-announcement-card']}
                             cardSettings={campaignConfig.placementCardSettings?.['dynamic-announcement-card']}
@@ -5819,7 +5826,7 @@ export default function App() {
                     if (section.id === 'jobs-feed') {
                       const feedOpt = campaignConfig.placementOptions.find((o) => o.id === 'feed-inline');
                       const sidebarOpt = campaignConfig.placementOptions.find((o) => o.id === 'sidebar');
-                      const sidebarEnabled = sidebarOpt?.isEnabled !== false;
+                      const sidebarEnabled = sidebarOpt?.isEnabled === true;
                       const hasSidebarAds = sidebarEnabled && advertisements.some(
                         (ad) =>
                           isAdCurrentlyRunning(ad) &&
@@ -5881,7 +5888,7 @@ export default function App() {
                             postsPerPage={postsPerPage}
                             onPageChange={setCurrentPage}
                             onPostsPerPageChange={handlePostsPerPageChange}
-                            ads={feedOpt?.isEnabled !== false ? advertisements : []}
+                            ads={feedOpt?.isEnabled === true && !isAdsLoading ? advertisements : []}
                             feedInlineSettings={campaignConfig.feedInlineSettings}
                             bannerDimensions={campaignConfig.bannerDimensions}
                             feedCardAppearance={campaignConfig.feedCardAppearance}
@@ -5898,7 +5905,7 @@ export default function App() {
                             onPaidAdCta={handleAdClick}
                             onNavigateTab={setActiveTab}
                             isLoading={isLoadingJobs}
-                            showAdOpportunity={feedOpt?.isEnabled === true}
+                            showAdOpportunity={feedOpt?.isEnabled === true && !isAdsLoading}
                             onJobsCta={(tierId) => {
                               const tierNames: Record<string, string> = {
                                 vip: 'VIP Ultimate Job Placement',
@@ -6148,6 +6155,7 @@ export default function App() {
         bottomShowcaseSlot={
           !showAdminView &&
           activeTab === 'jobs' &&
+          isPricingReady &&
           bottomShowcaseConfig.enabled &&
           bottomShowcaseItems.length > 0 ? (
             <LandingBottomShowcase
@@ -6410,8 +6418,8 @@ export default function App() {
         <PopupAdModal
           ads={advertisements}
           currentPage={activeTab}
-          isEnabled={campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.isEnabled !== false}
-          showAdOpportunity={campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.isEnabled === true}
+          isEnabled={isPricingReady && !isAdsLoading && campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.isEnabled === true}
+          showAdOpportunity={isPricingReady && !isAdsLoading && campaignConfig.placementOptions.find((o) => o.id === 'popup-modal')?.isEnabled === true}
           popupSettings={campaignConfig.popupSettings}
           popupAppearance={campaignConfig.popupAppearance}
           imageLayout={campaignConfig.placementImageLayouts?.['popup-modal']}
@@ -6428,8 +6436,8 @@ export default function App() {
       <ToastNotificationAd
         ads={advertisements}
         currentPage={activeTab}
-        isEnabled={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled !== false}
-        showAdOpportunity={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled === true}
+        isEnabled={isPricingReady && !isAdsLoading && campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled === true}
+        showAdOpportunity={isPricingReady && !isAdsLoading && campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.isEnabled === true}
         imageLayout={campaignConfig.placementImageLayouts?.['toast-float']}
         cardSettings={campaignConfig.placementCardSettings?.['toast-float']}
         rotationSettings={campaignConfig.placementOptions.find((o) => o.id === 'toast-float')?.rotationSettings}

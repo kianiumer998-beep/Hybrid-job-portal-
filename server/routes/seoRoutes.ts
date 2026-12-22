@@ -450,35 +450,82 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const pageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const metaDesc = cleanDesc.slice(0, 160) || `Apply online for ${job.title} at ${job.company}.`;
+    const rawPostedDate = job.datePosted || job.scrapedAt || job.createdAt;
+    const postedDate = rawPostedDate && !Number.isNaN(new Date(rawPostedDate).getTime())
+      ? new Date(rawPostedDate).toISOString().slice(0, 10)
+      : '';
+    const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
+    const deadlineDate = rawDeadline && !Number.isNaN(new Date(rawDeadline).getTime())
+      ? new Date(rawDeadline).toISOString().slice(0, 10)
+      : '';
+    const jobPosting: Record<string, any> = {
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      title: job.title,
+      description: cleanDesc || metaDesc
+    };
+    if (postedDate) jobPosting.datePosted = postedDate;
+    if (deadlineDate) jobPosting.validThrough = deadlineDate;
+    if (job.company && String(job.company).trim()) {
+      jobPosting.hiringOrganization = { '@type': 'Organization', name: job.company };
+    }
+    if (job.jobType === 'Remote') {
+      jobPosting.jobLocationType = 'TELECOMMUTE';
+      if (job.region && job.region !== 'Global') {
+        jobPosting.applicantLocationRequirements = { '@type': 'Country', name: job.region };
+      }
+    } else if (job.city || job.province) {
+      jobPosting.jobLocation = {
+        '@type': 'Place',
+        address: {
+          '@type': 'PostalAddress',
+          ...(job.city ? { addressLocality: job.city } : {}),
+          ...(job.province ? { addressRegion: job.province } : {}),
+          addressCountry: 'PK'
+        }
+      };
+    }
+    const employmentTypes: Record<string, string> = {
+      'Full-time': 'FULL_TIME',
+      'Part-time': 'PART_TIME',
+      Contract: 'CONTRACTOR',
+      Internship: 'INTERN'
+    };
+    if (job.jobType && employmentTypes[job.jobType]) jobPosting.employmentType = employmentTypes[job.jobType];
+    const jobPostingJsonLd = postedDate && (job.jobType === 'Remote' || job.city || job.province)
+      ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
+      : '';
 
     const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="en-PK">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeXml(pageTitle)}</title>
   <meta name="description" content="${escapeXml(metaDesc)}">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="${escapeXml(canonicalUrl)}">
-  <!-- OpenGraph -->
+  ${jobPostingJsonLd ? `<script type="application/ld+json">${jobPostingJsonLd}</script>` : ''}
+  <meta property="og:site_name" content="Job Markaz">
   <meta property="og:title" content="${escapeXml(pageTitle)}">
   <meta property="og:description" content="${escapeXml(metaDesc)}">
   <meta property="og:url" content="${escapeXml(canonicalUrl)}">
   <meta property="og:type" content="article">
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="${escapeXml(pageTitle)}">
   <meta name="twitter:description" content="${escapeXml(metaDesc)}">
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #1e293b;">
+  <header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header>
   <h1>${escapeXml(job.title)}</h1>
   <h3>Company: <strong>${escapeXml(job.company)}</strong></h3>
-  <p><strong>Location:</strong> ${escapeXml(locationStr)} | <strong>Job Type:</strong> ${escapeXml(job.jobType || 'Full-time')}</p>
+  <p><strong>Location:</strong> ${escapeXml(locationStr)} | <strong>Job Type:</strong> ${escapeXml(job.jobType || 'Not specified')}</p>
   <p><strong>Salary:</strong> ${escapeXml(job.salary || 'Salary not disclosed')}</p>
-  ${job.isExpired ? '<div style="background:#fef2f2; color:#b91c1c; padding:12px; border-radius:8px; margin:16px 0;"><strong>EXPIRED:</strong> The deadline for this job posting has passed.</div>' : ''}
   <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
   <h2>Description</h2>
   <div>${escapeXml(cleanDesc)}</div>
   <p style="margin-top: 32px;">
-    <a href="/jobs/${job.slug || job.id}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">View Interactive Job Page & Apply</a>
+    <a href="/?jobId=${encodeURIComponent(String(job.id || ''))}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">View Job & Apply on Job Markaz</a>
   </p>
 </body>
 </html>`;

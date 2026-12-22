@@ -325,7 +325,7 @@ export const LegalDisclaimerModal: React.FC<LegalDisclaimerModalProps> = ({
                 <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-center">
                   <Mail className="w-5 h-5 text-emerald-400 mx-auto" />
                   <div className="text-xs font-bold text-white">Official Support Email</div>
-                  <div className="text-[11px] text-slate-400 font-mono">support@hybridjobs.pk</div>
+                  <div className="text-[11px] text-slate-400 font-mono">Use the contact form below</div>
                   <div className="text-[10px] text-emerald-400 font-semibold">Avg reply: &lt; 2 Hours</div>
                 </div>
 
@@ -339,7 +339,7 @@ export const LegalDisclaimerModal: React.FC<LegalDisclaimerModalProps> = ({
                 <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-center">
                   <ShieldAlert className="w-5 h-5 text-rose-400 mx-auto" />
                   <div className="text-xs font-bold text-white">Trust & Fraud Escalation</div>
-                  <div className="text-[11px] text-slate-400 font-mono">compliance@hybridjobs.pk</div>
+                  <div className="text-[11px] text-slate-400 font-mono">Submit a report using the form below</div>
                   <div className="text-[10px] text-rose-400 font-semibold">Priority Triage Desk</div>
                 </div>
 
@@ -468,7 +468,7 @@ export const LegalDisclaimerModal: React.FC<LegalDisclaimerModalProps> = ({
         <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
             <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>HybridJobs.pk operates under international trust and cybersecurity guidelines.</span>
+            <span>Job Markaz operates under international trust and cybersecurity guidelines.</span>
           </div>
 
           <button

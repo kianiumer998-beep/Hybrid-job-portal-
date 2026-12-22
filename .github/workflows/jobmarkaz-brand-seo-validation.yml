@@ -1,0 +1,39 @@
+name: Job Markaz Brand and SEO Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'server.ts'
+      - 'server/routes/seoRoutes.ts'
+      - 'server/services/broadcastMessageFormatter.ts'
+      - 'server/tests/broadcast_message_formatter_tests.ts'
+      - 'src/components/**'
+      - 'src/data/mockAdminSuiteData.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/jobmarkaz-brand-seo-validation.yml'
+  push:
+    branches: [feat/jobmarkaz-brand-seo-migration-2026-12-22]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Broadcast message formatter regression test
+        run: npm run test:broadcast-message-formatter

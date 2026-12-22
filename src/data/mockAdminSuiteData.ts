@@ -9,10 +9,10 @@ import {
 } from '../types/adminSuite';
 
 export const INITIAL_SITE_SEO_CONFIG: SiteSeoConfig = {
-  siteTitle: 'Hybrid Remote Jobs & CV Builder',
-  tagline: 'Hybrid Remote Jobs Portal with Multi-Level Region Filtering & ATS CV Builder',
-  metaDescription: 'Hybrid Remote Jobs Portal with multi-level region filtering, country selector, automated ATS CV builder, multi-channel advertisement campaign engine, and admin dashboard.',
-  metaKeywords: ['Hybrid Jobs', 'Remote Jobs', 'ATS CV Builder', 'Job Portal', 'Verified Careers'],
+  siteTitle: 'Job Markaz | Latest Jobs in Pakistan & Career Opportunities',
+  tagline: 'Your Career. Your Next Opportunity. One Markaz.',
+  metaDescription: 'Find the latest government, private, remote, NGO, UN and development-sector jobs in Pakistan. Explore trusted vacancies, career opportunities and build your professional CV with Job Markaz.',
+  metaKeywords: ['Job Markaz', 'Jobs in Pakistan', 'Latest Jobs in Pakistan', 'Government Jobs', 'Private Jobs', 'Remote Jobs', 'Development Jobs', 'NGO Jobs', 'UN Jobs', 'Career Opportunities', 'CV Builder'],
   canonicalUrl: '',
   ogImageUrl: '',
   twitterHandle: '',

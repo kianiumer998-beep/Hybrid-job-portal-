@@ -391,14 +391,16 @@ async function deliverToUserChannels(params: {
   requireSubscribedAlerts?: boolean;
 }): Promise<{ inApp: number; email: number; whatsapp: number; sms: number }> {
   const { user, title, message, type, eventId, metadata, channels, channelFlags, requireSubscribedAlerts } = params;
+  const safeTitle = normalizeLegacyBrandText(title);
+  const safeMessage = normalizeLegacyBrandText(message);
   const result = { inApp: 0, email: 0, whatsapp: 0, sms: 0 };
   if (!user?.id) return result;
 
   if (channels.inApp) {
     await NotificationRepository.createAsync({
       userId: String(user.id),
-      title,
-      message,
+      title: safeTitle,
+      message: safeMessage,
       type,
       channel: 'in-app',
       eventId,
@@ -409,21 +411,21 @@ async function deliverToUserChannels(params: {
 
   if (channels.email && channelFlags?.enableEmailAlerts === true && String(user.email || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.emailAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'email_alerts'));
-    if (allowed && await sendAdminReminder(user, 'email', title, message, `${eventId}:email`)) {
+    if (allowed && await sendAdminReminder(user, 'email', safeTitle, safeMessage, `${eventId}:email`)) {
       result.email += 1;
     }
   }
 
   if (channels.whatsapp && channelFlags?.enableWhatsAppAlerts === true && String(user.whatsappNumber || user.phone || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.whatsappAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'whatsapp_alerts'));
-    if (allowed && await sendAdminReminder(user, 'whatsapp', title, message, `${eventId}:whatsapp`)) {
+    if (allowed && await sendAdminReminder(user, 'whatsapp', safeTitle, safeMessage, `${eventId}:whatsapp`)) {
       result.whatsapp += 1;
     }
   }
 
   if (channels.sms && channelFlags?.enableSmsAlerts === true && String(user.phone || user.whatsappNumber || '').trim()) {
     const allowed = !requireSubscribedAlerts || (user.smsAlertsEnabled === true && await hasActiveSubscriptionFeature(String(user.id), 'sms_alerts'));
-    if (allowed && await sendAdminReminder(user, 'sms', title, message, `${eventId}:sms`)) {
+    if (allowed && await sendAdminReminder(user, 'sms', safeTitle, safeMessage, `${eventId}:sms`)) {
       result.sms += 1;
     }
   }

@@ -11,6 +11,7 @@ import {
 import { hasActiveSubscriptionFeature, resolveSubscriptionPackage } from './subscriptionEntitlements';
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { getTransactionalMessageConfig, sendConfiguredTransactionalEvent } from './transactionalMessageService';
+import { getPublicWebsiteUrl, normalizeLegacyBrandText } from './brandIdentity';
 
 // Admin-operated reminders are informational system messages, not customer package usage.
 // Deliver directly through the configured gateway without reserving or consuming user quota.
@@ -293,7 +294,7 @@ function resolveReminderProvider(settings: any, channel: 'email' | 'whatsapp' | 
 }
 
 function buildRenewalUrl(settings: any): string {
-  const base = String(process.env.FRONTEND_URL || 'https://jobmarkaz.pk').replace(/\/+$/, '');
+  const base = getPublicWebsiteUrl();
   const rawPath = String(settings?.renewalPath || '/dashboard?tab=subscription').trim();
   if (/^https?:\/\//i.test(rawPath)) return rawPath;
   return `${base}${rawPath.startsWith('/') ? rawPath : '/' + rawPath}`;
@@ -335,9 +336,9 @@ function renderMasterReminderCopy(
   };
   const render = (raw: unknown, fallback: string) => {
     const source = typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
-    return source.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_match, key) =>
+    return normalizeLegacyBrandText(source.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_match, key) =>
       Object.prototype.hasOwnProperty.call(variables, key) ? variables[key] : ''
-    ).trim();
+    )).trim();
   };
   const rawSubject = kind === 'expiry'
     ? (settings?.expiryTemplateSubject || settings?.templateSubject)

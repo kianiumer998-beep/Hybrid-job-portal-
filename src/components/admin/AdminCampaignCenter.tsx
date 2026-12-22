@@ -259,7 +259,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
   const [formAutoCloseDelay, setFormAutoCloseDelay] = useState(0);
   const [formDurationUnit, setFormDurationUnit] = useState<AdDurationUnit>('days');
   const [formDurationValue, setFormDurationValue] = useState<number>(1);
-  const [formSmsSenderId, setFormSmsSenderId] = useState('HybridJobsPK');
+  const [formSmsSenderId, setFormSmsSenderId] = useState('JobMarkaz');
   const [formSmsAudience, setFormSmsAudience] = useState<
     'All Registered Users' | 'Pro Subscribers Only' | 'Job Seekers' | 'Employers'
   >('All Registered Users');
@@ -487,7 +487,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     setFormTheme('emerald');
     setFormDismissable(true);
     setFormAutoCloseDelay(0);
-    setFormSmsSenderId('HybridJobsPK');
+    setFormSmsSenderId('JobMarkaz');
     setFormSmsAudience('All Registered Users');
     setIsEditorOpen(true);
   };
@@ -511,7 +511,7 @@ export const AdminCampaignCenter: React.FC<AdminCampaignCenterProps> = ({
     setFormTheme(ad.theme || 'emerald');
     setFormDismissable(ad.dismissable !== false);
     setFormAutoCloseDelay(ad.autoCloseDelay || 0);
-    setFormSmsSenderId(ad.smsSenderId || 'HybridJobsPK');
+    setFormSmsSenderId(ad.smsSenderId || 'JobMarkaz');
     setFormSmsAudience(ad.smsAudience || 'All Registered Users');
     setIsEditorOpen(true);
   };

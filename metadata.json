@@ -1,6 +1,8 @@
 {
-  "name": "Hybrid Remote Jobs & CV Builder",
-  "description": "Hybrid Remote Jobs Portal with multi-level region filtering, subscription alerts, interactive automated CV builder, multi-channel advertisement campaign engine, scraped job audit history ledger, and secret admin dashboard.",
+  "name": "Job Markaz — Pakistan Jobs & CV Builder",
+  "description": "Job Markaz is a Pakistan-focused career platform for government, private, development-sector, remote and overseas jobs, with employer tools, a professional CV builder, subscriptions and multi-channel job alerts.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

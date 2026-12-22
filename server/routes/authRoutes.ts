@@ -553,7 +553,7 @@ authRouter.post('/register', async (req, res) => {
       const welcomeEventId = `welcome-registration:${String(newUser.id)}`;
       await NotificationRepository.createAsync({
         userId: String(newUser.id),
-        title: 'Welcome to CareerPak',
+        title: 'Welcome to Job Markaz',
         message: 'Your account is ready. Complete your profile and set your job preferences to receive relevant opportunities.',
         type: 'success',
         channel: 'in-app',
@@ -576,15 +576,15 @@ authRouter.post('/register', async (req, res) => {
           const flags = await FeatureFlagsRepository.getFlags();
           if (flags.enableEmailAlerts === true && String(newUser.email || '').trim()) {
             await deliverChannelMessageWithDetails(
-              newUser, 'email', 'Welcome to CareerPak',
+              newUser, 'email', 'Welcome to Job Markaz',
               'Welcome! Your account is ready. Complete your profile and set your job preferences to discover relevant opportunities.',
               welcomeEventId + ':email'
             );
           }
           if (newUser.smsAlertsEnabled === true && flags.enableSmsAlerts === true && String(newUser.phone || '').trim()) {
             await deliverChannelMessageWithDetails(
-              newUser, 'sms', 'Welcome to CareerPak',
-              'Welcome! Your CareerPak account is ready. Manage your SMS preferences anytime from your account settings. Reply STOP to opt out.',
+              newUser, 'sms', 'Welcome to Job Markaz',
+              'Welcome! Your Job Markaz account is ready. Manage your SMS preferences anytime from your account settings. Reply STOP to opt out.',
               welcomeEventId + ':sms'
             );
           }

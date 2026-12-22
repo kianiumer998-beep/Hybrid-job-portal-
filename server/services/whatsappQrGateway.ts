@@ -116,7 +116,7 @@ async function connectSocketInternal(){
  logQrDiagnostic('wa_version_selected',{version:version?.join('.')||'baileys_package_default',source:version?'whatsapp_sw_js':'baileys_package_default'});
  const auth=await authState();
  logQrDiagnostic('auth_state_ready');
- const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Hybrid Job Portal','Chrome','1.0.0'],markOnlineOnConnect:false,...(version?{version}:{})});
+ const wa=makeWASocket({auth:auth.state,printQRInTerminal:false,logger:pino({level:'silent'}),browser:['Job Markaz','Chrome','1.0.0'],markOnlineOnConnect:false,...(version?{version}:{})});
  socket=wa;
  wa.ev.on('creds.update',()=>{void auth.saveCreds().catch((e:any)=>{logQrDiagnostic('credentials_persist_failed',{error:safeDiagnosticError(e)});lastError='Could not persist WhatsApp session credentials.';});});
  wa.ev.on('connection.update',async(update:any)=>{

@@ -60,6 +60,8 @@ async function startServer() {
   const normalizeOrigin = (value?: string) => (value || '').trim().replace(/\/+$/, '');
   const trustedOrigins = new Set<string>(
     [
+      'https://jobmarkaz.pk',
+      'https://www.jobmarkaz.pk',
       'https://hybrid-job-portal.vercel.app',
       'http://localhost:3000',
       'http://localhost:5173',
@@ -169,7 +171,7 @@ async function startServer() {
 
   // API Route: Healthcheck
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', service: 'Hybrid Job & CV Portal API', uptime: process.uptime() });
+    res.json({ status: 'ok', service: 'Job Markaz API', uptime: process.uptime() });
   });
 
   // API Route: Feature Flags (Backward Compatible)
@@ -301,7 +303,7 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Hybrid Job & CV Portal production server running on http://0.0.0.0:${PORT}`);
+    console.log(`🚀 Job Markaz production server running on http://0.0.0.0:${PORT}`);
     // Defer background schedulers until the HTTP port is bound and ready
     initScraperScheduler();
     initSubscriptionReminderScheduler();

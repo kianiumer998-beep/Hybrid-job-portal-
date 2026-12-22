@@ -9,6 +9,7 @@ import {
 } from '../db/repositories';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
 import { renderBroadcastMessage } from './broadcastMessageFormatter';
+import { getPublicWebsiteUrl } from './brandIdentity';
 import { matchesBroadcastTargetAudience } from './broadcastTargetPolicy';
 import { deliverChannelMessageWithDetails, sendConfiguredPremiumAlert } from './communicationDeliveryService';
 import {
@@ -505,9 +506,7 @@ export function getJobPublishedTimestamp(job: any): number {
 }
 
 function getFrontendBaseUrl(): string {
-  let base = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app');
-  while (base.endsWith('/')) base = base.slice(0, -1);
-  return base;
+  return getPublicWebsiteUrl();
 }
 
 function phoneKey(value: unknown): string {
@@ -562,14 +561,14 @@ export function buildAutoBroadcastMessages(options: {
     if (jobLines.length > 0) {
       packets.push({
         kind: 'jobs',
-        subject: `${options.jobs.length} New Job Update${options.jobs.length === 1 ? '' : 's'} — Hybrid Job Portal`,
+        subject: `${options.jobs.length} New Job Update${options.jobs.length === 1 ? '' : 's'} — Job Markaz`,
         rawBody: [`Hello {{candidate_name}},`, `${options.jobs.length} new job opportunit${options.jobs.length === 1 ? 'y is' : 'ies are'} now live:`, '', ...jobLines].join('\n').trim()
       });
     }
     if (promoLines.length > 0) {
       packets.push({
         kind: 'promo',
-        subject: 'Featured Updates & Announcements — Hybrid Job Portal',
+        subject: 'Featured Updates & Announcements — Job Markaz',
         rawBody: [`Hello {{candidate_name}},`, '', ...promoLines].join('\n').trim()
       });
     }

@@ -1,3 +1,5 @@
+import { normalizeLegacyBrandText } from './brandIdentity';
+
 export type BroadcastRenderChannel = 'sms' | 'whatsapp' | 'email';
 
 function escapeHtml(value: string): string {
@@ -10,9 +12,9 @@ function linkifyHtml(value: string): string {
 }
 
 function personalize(body: string, name: string, websiteUrl: string): string {
-  return String(body || '')
+  return normalizeLegacyBrandText(String(body || '')
     .replace(/\{\{\s*candidate_name\s*\}\}/gi, name || 'there')
-    .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
+    .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl));
 }
 
 export function renderBroadcastMessage(
@@ -29,9 +31,9 @@ export function renderBroadcastMessage(
     .replace(/\\r/g, '\n')
     .replace(/\r\n?/g, '\n')
     .trim();
-  const body = channel === 'email' || /^CAREERPAK\b/i.test(personalizedBody)
+  const body = channel === 'email' || /^JOB MARKAZ\b/i.test(personalizedBody)
     ? personalizedBody
-    : 'CAREERPAK\n\n' + personalizedBody;
+    : 'JOB MARKAZ\n\n' + personalizedBody;
   const lines = body.split('\n').map(line => line.trim()).filter((line, index, all) => line || (index > 0 && all[index - 1] !== ''));
   if (channel === 'sms') {
     const text = lines
@@ -43,7 +45,7 @@ export function renderBroadcastMessage(
   }
   if (channel === 'whatsapp') {
     const text = lines.map(line => {
-      if (/^(JOB OPPORTUNITIES|ANNOUNCEMENTS & OFFERS|IMPORTANT UPDATE|JOB DETAILS|CAREERPAK(?:\s*\|[^]*)?|CAREER OPPORTUNITY)$/i.test(line)) return '*' + line + '*';
+      if (/^(JOB OPPORTUNITIES|ANNOUNCEMENTS & OFFERS|IMPORTANT UPDATE|JOB DETAILS|JOB MARKAZ(?:\s*\|[^]*)?|CAREER OPPORTUNITY)$/i.test(line)) return '*' + line + '*';
       if (/^\d+[.)]\s+/.test(line)) return '*' + line + '*';
       if (/^(Job title|Position|Company|Organization|Location|Job Type|Category|Salary|Education|Experience|Description|Apply before|Apply link|View job details):/i.test(line)) {
         const at = line.indexOf(':');
@@ -69,6 +71,6 @@ export function renderBroadcastMessage(
     if (/^https?:\/\//i.test(line)) return '<p style="margin:12px 0">' + linkifyHtml(line) + '</p>';
     return '<p style="margin:8px 0;color:#334155;font-size:14px;line-height:1.65">' + linkifyHtml(line) + '</p>';
   }).filter(Boolean).join('');
-  const html = '<!doctype html><html><body style="margin:0;padding:24px 10px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif"><div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden"><div style="padding:22px 26px;background:linear-gradient(120deg,#0f172a,#1d4ed8);color:#ffffff"><div style="font-size:21px;font-weight:800;letter-spacing:.4px">CAREERPAK</div><div style="margin-top:5px;font-size:12px;color:#dbeafe">Career opportunities and important updates</div></div><div style="padding:22px 26px">' + sections + '</div><div style="padding:16px 26px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px;line-height:1.6">You are receiving this message from CareerPak.<br><a href="' + escapeHtml(websiteUrl) + '" style="color:#2563eb;text-decoration:none;font-weight:700">Visit CareerPak</a></div></div></body></html>';
+  const html = '<!doctype html><html><body style="margin:0;padding:24px 10px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif"><div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden"><div style="padding:22px 26px;background:linear-gradient(120deg,#0f172a,#1d4ed8);color:#ffffff"><div style="font-size:21px;font-weight:800;letter-spacing:.4px">JOB MARKAZ</div><div style="margin-top:5px;font-size:12px;color:#dbeafe">Career opportunities and important updates</div></div><div style="padding:22px 26px">' + sections + '</div><div style="padding:16px 26px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px;line-height:1.6">You are receiving this message from Job Markaz.<br><a href="' + escapeHtml(websiteUrl) + '" style="color:#2563eb;text-decoration:none;font-weight:700">Visit Job Markaz</a></div></div></body></html>';
   return { text: body, html };
 }

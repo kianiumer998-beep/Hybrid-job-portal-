@@ -3,6 +3,7 @@ import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 import { FeatureFlagsRepository, UserRepository } from '../db/repositories';
 import { SystemSettingsRepository } from '../db/repositories/SystemSettingsRepository';
 import { deliverChannelMessageWithDetails, getCommunicationChannelReadiness } from './communicationDeliveryService';
+import { getPublicWebsiteUrl, normalizeLegacyBrandText } from './brandIdentity';
 
 export type TransactionalChannel = 'Email' | 'WhatsApp' | 'SMS';
 export type TransactionalPurpose = 'account' | 'security' | 'service' | 'subscription' | 'payment';
@@ -99,11 +100,11 @@ export async function saveTransactionalMessageConfig(input: any): Promise<any> {
 }
 
 function renderTemplate(template: string, user: any, message: string): string {
-  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
-  return String(template || '')
+  const websiteUrl = getPublicWebsiteUrl();
+  return normalizeLegacyBrandText(String(template || '')
     .replace(/\{\{\s*candidate_name\s*\}\}/gi, String(user?.name || 'there'))
     .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl)
-    .replace(/\{\{\s*message\s*\}\}/gi, message);
+    .replace(/\{\{\s*message\s*\}\}/gi, message));
 }
 
 function providerOverride(channel: TransactionalChannel, selected: string): string | undefined {

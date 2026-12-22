@@ -1,4 +1,4 @@
-// Centralized Production API Service for Hybrid Job Portal
+// Centralized Production API Service for Job Markaz
 import type { BroadcastCampaign, SafeCommunicationProviderConfig, UpdateCommunicationProviderPayload } from '../types/adminSuite';
 import type { CustomFormField, JobPostingFeeLog, Subscriber } from '../types/job';
 import { resolveCampaignMediaUrl as resolveMediaUrlImpl } from '../utils/portalResilience';
@@ -8,7 +8,7 @@ export function resolveCampaignMediaUrl(rawUrl?: string | null, apiBaseOverride?
 }
 
 /**
- * Deterministic API base resolution for HybridJobs.
+ * Deterministic API base resolution for Job Markaz.
  * - In all standard browser environments (development, preview, incognito mode, custom domains):
  *   defaults to '/api' so it accesses the unified Express backend on the same origin without CORS issues.
  * - If an explicit backend URL is provided via VITE_API_BASE_URL or window.__BACKEND_URL__, uses that.

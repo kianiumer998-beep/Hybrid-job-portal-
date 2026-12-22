@@ -127,7 +127,7 @@ export const INITIAL_ACTIVITY_LOGS: ActivityLogItem[] = [
     actorName: 'Security Firewall',
     actorRole: 'System',
     ipAddress: '185.220.101.5',
-    metadata: { targetEmail: 'admin@hybridjobs.pk', attempts: 5, action: 'Throttled' }
+    metadata: { targetEmail: 'admin@example.com', attempts: 5, action: 'Throttled' }
   },
   {
     id: 'log-008',

@@ -148,7 +148,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [transactionalChannels, setTransactionalChannels] = useState<Array<'Email' | 'WhatsApp' | 'SMS'>>(['Email']);
   const [transactionalProviders, setTransactionalProviders] = useState<any>({ Email: 'system', WhatsApp: 'system', SMS: 'system' });
   const [transactionalSendAt, setTransactionalSendAt] = useState('');
-  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Hybrid Job Portal.');
+  const [transactionalTestMessage, setTransactionalTestMessage] = useState('This is a test message from Job Markaz.');
   const [transactionalTestRecipient, setTransactionalTestRecipient] = useState('');
   const [transactionalTestChannel, setTransactionalTestChannel] = useState<'Email' | 'WhatsApp' | 'SMS'>('Email');
   const [transactionalTestProvider, setTransactionalTestProvider] = useState('system');
@@ -229,7 +229,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   };
 
   const personalizePreviewText = (text: string, recipientName?: string) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk';
     return String(text || '')
       .replace(/\{\{\s*candidate_name\s*\}\}/gi, String(recipientName || 'Candidate').trim() || 'Candidate')
       .replace(/\{\{\s*website_url\s*\}\}/gi, origin);
@@ -593,7 +593,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
   const [manualContactsConsent, setManualContactsConsent] = useState(false);
   const [includeRecipientGreeting, setIncludeRecipientGreeting] = useState(true);
   const [includeBrandSignature, setIncludeBrandSignature] = useState(true);
-  const [brandSignature, setBrandSignature] = useState('CareerPak Support Team');
+  const [brandSignature, setBrandSignature] = useState('Job Markaz Support Team');
   const [autoSmsJobBroadcast, setAutoSmsJobBroadcast] = useState(false);
   const [autoJobChannels, setAutoJobChannels] = useState({ sms: true, email: false, whatsapp: false });
   const [autoJobProviders, setAutoJobProviders] = useState({ sms: 'system', email: 'system', whatsapp: 'system' });
@@ -2345,7 +2345,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
                       {transactionalBody
                         .replace(/\{\{\s*candidate_name\s*\}\}/gi, safeUsers.find((u: any) => transactionalSelectedUsers.includes(String(u.id)))?.name || 'Candidate')
-                        .replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://hybrid-job-portal.vercel.app')
+                        .replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk')
                         .replace(/\{\{\s*message\s*\}\}/gi, transactionalDescription)}
                     </p>
                   </div>
@@ -3214,7 +3214,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                     Add professional closing / signature
                   </label>
                   {includeBrandSignature && (
-                    <input value={brandSignature} onChange={(e) => setBrandSignature(e.target.value)} maxLength={80} placeholder="CareerPak Support Team" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-[11px] text-white" />
+                    <input value={brandSignature} onChange={(e) => setBrandSignature(e.target.value)} maxLength={80} placeholder="Job Markaz Support Team" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-[11px] text-white" />
                   )}
                   <p className="text-[10px] leading-relaxed text-slate-500">The recipient name and signature are applied at dispatch time. Email gets a branded HTML layout; WhatsApp gets readable formatting; SMS stays compact plain text.</p>
                 </div>
@@ -3267,9 +3267,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                   CP
                 </div>
                 <div>
-                  <div className="font-bold text-white text-[11px]">CareerPak Alerts</div>
+                  <div className="font-bold text-white text-[11px]">Job Markaz Alerts</div>
                   <div className="text-[9px] text-slate-500 font-mono">
-                    {channel === 'WhatsApp' ? 'WhatsApp Business' : channel === 'SMS' ? 'SMS Gateway' : 'alerts@careerpak.com'}
+                    {channel === 'WhatsApp' ? 'WhatsApp Business' : channel === 'SMS' ? 'SMS Gateway' : 'alerts@jobmarkaz.pk.com'}
                   </div>
                 </div>
               </div>
@@ -3282,9 +3282,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
 
               <div className="text-slate-300 whitespace-pre-wrap text-[11px] leading-relaxed max-h-[32rem] overflow-y-auto">
                 {messageBody ? (() => {
-                  let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, includeRecipientGreeting ? 'Ahmad Khan' : 'there').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://careerpak.com');
+                  let preview = messageBody.replace(/\{\{\s*candidate_name\s*\}\}/gi, includeRecipientGreeting ? 'Ahmad Khan' : 'there').replace(/\{\{\s*website_url\s*\}\}/gi, typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk.com');
                   if (includeRecipientGreeting && !/\{\{\s*candidate_name\s*\}\}/i.test(messageBody) && !/^hello\b/i.test(preview)) preview = 'Hello Ahmad Khan,\n\n' + preview;
-                  if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\n\nBest wishes,\n' + brandSignature.trim() + '\nCareerPak';
+                  if (includeBrandSignature && brandSignature.trim() && !preview.toLowerCase().includes(brandSignature.trim().toLowerCase())) preview += '\n\nBest wishes,\n' + brandSignature.trim() + '\nJob Markaz';
                   return preview;
                 })() : (
                   <span className="text-slate-600 italic">Message preview will appear here...</span>
@@ -5142,11 +5142,11 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
         const smsSegSize = isUnicodeBody ? 70 : 160;
         const smsSegments = templateBody.length ? Math.ceil(templateBody.length / smsSegSize) : 0;
         const starterItems = [
-          { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'CAREERPAK | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
-          { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'CAREERPAK | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
-          { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'CAREERPAK | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
-          { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'CAREERPAK | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
-          { name: 'General Notification', category: 'General', subject: 'Important Update from CareerPak', body: 'CAREERPAK | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit CareerPak: {{website_url}}' },
+          { name: 'New Job Alert', category: 'Jobs', subject: 'New Job Opportunity', body: 'JOB MARKAZ | NEW JOB OPPORTUNITY\n\nHello {{candidate_name}},\n\nA new opportunity matching your interests is available. The selected job details and direct application link will appear below.\n\nExplore more opportunities: {{website_url}}' },
+          { name: 'Ad Announcement', category: 'Ads', subject: 'Important Announcement', body: 'JOB MARKAZ | ANNOUNCEMENT\n\nHello {{candidate_name}},\n\nWe have an important update or offer to share with you. Please review the selected announcement and use its link for full details.\n\nVisit: {{website_url}}' },
+          { name: 'Subscription Renewal', category: 'Subscription', subject: 'Subscription Renewal Reminder', body: 'JOB MARKAZ | SUBSCRIPTION REMINDER\n\nHello {{candidate_name}},\n\nThis is a friendly reminder about your subscription. Please sign in to review your plan status and renewal options.\n\nManage your account: {{website_url}}' },
+          { name: 'Service Update', category: 'Service', subject: 'Important Service Update', body: 'JOB MARKAZ | SERVICE UPDATE\n\nHello {{candidate_name}},\n\nWe would like to share an important service update. Please review the information and follow any instructions provided.\n\nMore information: {{website_url}}' },
+          { name: 'General Notification', category: 'General', subject: 'Important Update from Job Markaz', body: 'JOB MARKAZ | IMPORTANT UPDATE\n\nHello {{candidate_name}},\n\nWe are contacting you with an important update. Please read the message below carefully:\n\n[Write your notification here]\n\nVisit Job Markaz: {{website_url}}' },
         ];
 
         return (
@@ -5493,7 +5493,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           type="button"
                           onClick={() => handleApplyTemplate({
                             subject: '🎯 Top 50 New Jobs This Week: FPSC, WAPDA, Tech & Gulf Vacancies',
-                            body: 'Hello {{candidate_name}},\n\nOver 250+ new jobs were posted this week across Pakistan and Overseas. Check out the top featured openings matched to your profile:\n\n1. FPSC Assistant Director (BPS-17) - Ministry of Energy\n2. Senior Full Stack Engineer (Remote - $4,500/mo)\n3. WAPDA Junior Civil Engineers (50+ Vacancies)\n\nApply directly on CareerPak!',
+                            body: 'Hello {{candidate_name}},\n\nOver 250+ new jobs were posted this week across Pakistan and Overseas. Check out the top featured openings matched to your profile:\n\n1. FPSC Assistant Director (BPS-17) - Ministry of Energy\n2. Senior Full Stack Engineer (Remote - $4,500/mo)\n3. WAPDA Junior Civil Engineers (50+ Vacancies)\n\nApply directly on Job Markaz!',
                             channel: 'Email',
                             audience: 'Job Seekers Only'
                           })}
@@ -5574,7 +5574,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                           type="button"
                           onClick={() => handleApplyTemplate({
                             subject: 'SMS Flash Job Alert',
-                            body: 'Hi {{candidate_name}}, 25+ new FPSC & Provincial BPS-17 jobs open now. Apply before deadline on CareerPak!',
+                            body: 'Hi {{candidate_name}}, 25+ new FPSC & Provincial BPS-17 jobs open now. Apply before deadline on Job Markaz!',
                             channel: 'SMS',
                             audience: 'Subscribed Members'
                           })}
@@ -6266,7 +6266,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
                       type="email"
                       value={smtpSenderEmail}
                       onChange={(e) => setSmtpSenderEmail(e.target.value)}
-                      placeholder="alerts@hybridjobs.pk"
+                      placeholder="Enter verified sender email address"
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono"
                     />
                   </div>

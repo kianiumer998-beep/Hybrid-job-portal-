@@ -12,6 +12,7 @@ import { matchesBroadcastTargetAudience } from '../services/broadcastTargetPolic
 import { BroadcastRecipientRepository, BroadcastRecipientStatus } from '../db/repositories/BroadcastRecipientRepository';
 import { BroadcastScheduleRepository } from '../db/repositories/BroadcastScheduleRepository';
 import { renderBroadcastMessage } from '../services/broadcastMessageFormatter';
+import { getPublicWebsiteUrl, normalizeLegacyBrandText } from '../services/brandIdentity';
 import {
   createTransactionalMessage,
   getTransactionalDeliveryReport,
@@ -708,9 +709,9 @@ broadcastRouter.post('/:campaignId/dispatch', requireAdminPermission('settings.m
       processedCount++;
       const person = await BroadcastRecipientRepository.resolveRecipientPerson(row, personById.get(row.subscriberId));
       const displayName = String(person?.name || row.recipientName || 'Candidate').trim();
-      const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
-        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
-      const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+      const personalizedSubject = normalizeLegacyBrandText(String(campaign.subject || campaign.title || 'Portal Update')
+        .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName));
+      const websiteUrl = getPublicWebsiteUrl();
       const personalizedBody = String(campaign.messageBody || '')
         .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
         .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);
@@ -901,9 +902,9 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
     const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, channel, subscriberId);
 
     const displayName = String(person?.name || claimedRow.recipientName || 'Candidate').trim();
-    const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
-      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
-    const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+    const personalizedSubject = normalizeLegacyBrandText(String(campaign.subject || campaign.title || 'Portal Update')
+      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName));
+    const websiteUrl = getPublicWebsiteUrl();
     const personalizedBody = String(campaign.messageBody || '')
       .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)
       .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl);

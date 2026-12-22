@@ -796,7 +796,7 @@ export class Database {
         user: 'System Admin',
         role: 'Super Admin',
         action: 'System Bootstrapped',
-        target: 'Hybrid Job Portal Database Engine',
+        target: 'Job Markaz Database Engine',
         status: 'Success'
       }
     ]);

@@ -5,6 +5,7 @@ import { UserRepository, NotificationRepository, FeatureFlagsRepository } from '
 import { deliverChannelMessageWithDetails } from './communicationDeliveryService';
 import { hasEmailBroadcastConsent, hasSmsBroadcastConsent, hasWhatsAppBroadcastConsent } from './smsConsentPolicy';
 import { SubscriberRepository } from '../db/repositories/SubscriberRepository';
+import { getPublicWebsiteUrl, normalizeLegacyBrandText } from './brandIdentity';
 
 export type SmartScheduleChannel = 'in-app' | 'email' | 'sms' | 'whatsapp';
 export type SmartScheduleFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'custom' | 'specific_dates';
@@ -162,8 +163,8 @@ export function matchesSmartScheduleAudience(user: any, audience: any): boolean 
   return true;
 }
 function render(template: string, user: any, context: any = {}): string {
-  const website = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
-  return template
+  const website = getPublicWebsiteUrl();
+  return normalizeLegacyBrandText(template
     .replace(/\{\{\s*(candidate_name|user_name)\s*\}\}/gi, clean(user.name || 'User', 120))
     .replace(/\{\{\s*website_url\s*\}\}/gi, website)
     .replace(/\{\{\s*user_email\s*\}\}/gi, clean(user.email, 180))
@@ -175,7 +176,7 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*days_remaining\s*\}\}/gi, context.daysRemaining === undefined ? '' : String(context.daysRemaining))
     .replace(/\{\{\s*expiry_date\s*\}\}/gi, clean(context.expiryDate, 40))
     .replace(/\{\{\s*feature_id\s*\}\}/gi, clean(context.featureId, 80))
-    .replace(/\{\{\s*usage_percent\s*\}\}/gi, context.usagePercent === undefined ? '' : String(context.usagePercent))
+    .replace(/\{\{\s*usage_percent\s*\}\}/gi, context.usagePercent === undefined ? '' : String(context.usagePercent)));
 }
 function zonedParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {

@@ -24,7 +24,7 @@ export interface WhatsAppSupportConfig {
 export const DEFAULT_WHATSAPP_CONFIG: WhatsAppSupportConfig = {
   enabled: false,
   phoneNumber: '',
-  defaultMessage: 'Hello! I need assistance regarding job applications and career alerts on HybridJobs.pk.',
+  defaultMessage: 'Hello! I need assistance regarding job applications and career alerts on Job Markaz.',
   agentName: 'Ayesha (Career Advisor)',
   supportHoursText: 'Online • 9:00 AM - 9:00 PM PKT',
   position: 'bottom-right',

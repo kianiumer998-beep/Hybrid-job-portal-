@@ -89,13 +89,13 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="flex items-center space-x-1.5 sm:space-x-2">
                 <span className="font-extrabold text-base sm:text-xl tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent">
-                  HybridJobs<span className="text-emerald-400">.pk</span>
+                  Job Markaz
                 </span>
                 <span className="hidden min-[420px]:inline-flex text-[9px] sm:text-[10px] uppercase tracking-wider font-semibold px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                   Global & PK
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-400 hidden sm:block">Automated Remote Portal & CV Engine</p>
+              <p className="text-[10px] sm:text-xs text-slate-400 hidden sm:block">Pakistan Jobs & Career Platform</p>
             </div>
           </div>
 

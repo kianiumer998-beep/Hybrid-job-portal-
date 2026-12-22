@@ -4,6 +4,26 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/remote-jobs",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/remote"
+    },
+    {
+      "source": "/government-jobs",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/government"
+    },
+    {
+      "source": "/jobs/city/:city",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-city/:city"
+    },
+    {
+      "source": "/jobs/category/:slug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
+    },
+    {
+      "source": "/jobs/:id",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-job/:id"
+    },
+    {
       "source": "/assets/(.*)",
       "destination": "/assets/$1"
     },
@@ -22,6 +42,19 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.jobmarkaz.pk"
+        }
+      ],
+      "destination": "https://jobmarkaz.pk/:path*",
+      "permanent": true
     }
   ]
 }

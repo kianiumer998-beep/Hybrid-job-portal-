@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { normalizeLegacyBrandText } from '../services/brandIdentity';
 import path from 'path';
 import { Database } from '../db/database';
 import { AuditRepository, PaymentRepository, PricingRepository, UserRepository, NotificationRepository } from '../db/repositories';
@@ -272,7 +273,7 @@ function createCvPdf(lines: string[], watermarkText?: string, watermarkOpacity: 
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objects[2] = '<< /Type /Pages /Kids [' + pageIds.map((id) => id + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>';
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-  objects[4] = '<< /Producer (Hybrid Job Portal CV Export) >>';
+  objects[4] = '<< /Producer (Job Markaz CV Export) >>';
   objects[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
   pages.forEach((page, index) => {
     const pageId = pageIds[index];
@@ -363,7 +364,7 @@ userRouter.post('/cv/export/:format', requireAuth, async (req: any, res) => {
     } else if (hasConfiguredPackageQuota) {
       return res.status(403).json({ success: false, message: 'Your active CV package export quota has been used up.' });
     }
-    const watermark = noWatermark ? undefined : String(template.watermarkText || settings.watermarkText || 'Hybrid Job Portal');
+    const watermark = noWatermark ? undefined : normalizeLegacyBrandText(template.watermarkText || settings.watermarkText || 'Job Markaz');
     const safeName = String(cvData.personalInfo?.fullName || 'candidate-cv').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'candidate-cv';
     if (action === 'ats') {
       const lines = buildCvExportLines(cvData, watermark);

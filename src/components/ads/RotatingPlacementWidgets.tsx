@@ -71,7 +71,7 @@ export const RotatingPromoBannersSection: React.FC<RotatingPaidPromoAdsProps> = 
   const promoGridClass =
     promoDesktopCols === 1 || previewViewport === 'mobile'
       ? 'grid-cols-1'
-      : 'grid-cols-1 lg:grid-cols-2';
+      : 'grid-cols-1 md:grid-cols-2';
   const showPromoText = promoCardSettings.contentMode !== 'image-only';
   const showPromoImage = effectivePromoImageLayout.enabled && effectivePromoImageLayout.layoutMode !== 'hidden' && promoCardSettings.contentMode !== 'text-only';
   const promoRule = adOpportunityDisplay?.adPlacements?.['promo-discount-banner'];

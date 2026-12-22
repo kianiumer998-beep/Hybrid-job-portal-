@@ -175,8 +175,8 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*job_id\s*\}\}/gi, clean(context.jobId, 120))
     .replace(/\{\{\s*days_remaining\s*\}\}/gi, context.daysRemaining === undefined ? '' : String(context.daysRemaining))
     .replace(/\{\{\s*expiry_date\s*\}\}/gi, clean(context.expiryDate, 40))
-    .replace(/\{\{\s*feature_id\s*\}\}/gi, clean(context.featureId, 80)))
-    .replace(/\{\{\s*usage_percent\s*\}\}/gi, context.usagePercent === undefined ? '' : String(context.usagePercent))
+    .replace(/\{\{\s*feature_id\s*\}\}/gi, clean(context.featureId, 80))
+    .replace(/\{\{\s*usage_percent\s*\}\}/gi, context.usagePercent === undefined ? '' : String(context.usagePercent)));
 }
 function zonedParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {

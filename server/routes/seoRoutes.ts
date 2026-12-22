@@ -227,6 +227,56 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
   return '';
 }
 
+const SEO_CATEGORIES = [
+  { slug: 'government', title: 'Government Jobs in Pakistan', description: 'Explore current public-sector vacancies, federal and provincial recruitment, and government career opportunities in Pakistan.', pattern: /government|public sector|federal|provincial|fpsc|ppsc|spsc|kppsc|bps|civil service/i },
+  { slug: 'private', title: 'Private Jobs in Pakistan', description: 'Browse private-sector and corporate vacancies from employers across Pakistan.', pattern: /private|corporate|company|sales|marketing|operations/i },
+  { slug: 'remote', title: 'Remote and Online Jobs', description: 'Find remote, online and work-from-home opportunities with location requirements shown on each listing.', pattern: /remote|work.?from.?home|online|telecommute/i },
+  { slug: 'development', title: 'Development Sector Jobs', description: 'Find development-sector roles in programmes, community services, research, projects and humanitarian work.', pattern: /development sector|development project|humanitarian|donor funded|programme officer|project officer/i },
+  { slug: 'ngo', title: 'NGO Jobs in Pakistan', description: 'Explore vacancies with non-governmental and non-profit organizations working across Pakistan.', pattern: /\bngo\b|non.?governmental|non.?profit|not.?for.?profit|charity/i },
+  { slug: 'un', title: 'United Nations and International Organization Jobs', description: 'Browse opportunities associated with the United Nations and international organizations.', pattern: /united nations|\bundp\b|\bunicef\b|\bunhcr\b|\bwho\b|\bwfp\b|\bfao\b|\bilo\b|\bunesco\b/i },
+  { slug: 'armed-forces', title: 'Army, Navy and Air Force Jobs', description: 'Explore recruitment and civilian career opportunities in Pakistan Army, Navy and Air Force.', pattern: /army|navy|air force|armed forces|defen[cs]e|military/i },
+  { slug: 'banking', title: 'Banking Jobs in Pakistan', description: 'Find banking, branch operations, finance, audit and financial-services opportunities.', pattern: /bank|banking|finance|financial services|microfinance/i },
+  { slug: 'teaching', title: 'Teaching and Education Jobs', description: 'Browse teaching, lecturer, academic, school, college and university opportunities.', pattern: /teach|teacher|lecturer|professor|education|school|college|university|academic/i },
+  { slug: 'healthcare', title: 'Healthcare and Medical Jobs', description: 'Explore healthcare, medical, nursing, hospital, clinical and public-health vacancies.', pattern: /health|medical|hospital|nurs|doctor|clinical|pharma|pharmacy|public health/i },
+  { slug: 'engineering', title: 'Engineering Jobs in Pakistan', description: 'Find engineering, technical, maintenance and infrastructure career opportunities.', pattern: /engineer|engineering|technician|technical|mechanical|electrical|civil works/i },
+  { slug: 'it', title: 'IT and Software Jobs', description: 'Browse information technology, software, data, cybersecurity, networking and digital roles.', pattern: /information technology|\bit\b|software|developer|programmer|cyber|network|data analyst|artificial intelligence|\bai\b/i },
+  { slug: 'overseas', title: 'Overseas Jobs for Pakistani Candidates', description: 'Explore international vacancies and review each listing for its actual country and applicant requirements.', pattern: /overseas|international|abroad|foreign employment/i }
+] as const;
+
+const SEO_CITIES = ['lahore', 'karachi', 'islamabad', 'rawalpindi', 'faisalabad', 'peshawar', 'quetta', 'multan', 'sialkot'] as const;
+
+function getSeoJobText(job: any): string {
+  const tags = Array.isArray(job.tags) ? job.tags.join(' ') : '';
+  return [job.title, job.company, job.description, job.jobCategory, job.category, job.govtCategory, job.department, job.jobType, job.region, tags]
+    .filter(Boolean).join(' ').toLowerCase();
+}
+
+function matchesSeoCategory(job: any, slug: string): boolean {
+  const config = SEO_CATEGORIES.find(item => item.slug === slug);
+  if (!config) return false;
+  if (slug === 'government' && job.jobCategory === 'Government Sector') return true;
+  if (slug === 'private' && job.jobCategory === 'Private Corporate') return true;
+  if (slug === 'remote' && (job.jobType === 'Remote' || job.jobCategory === 'International Remote')) return true;
+  if (slug === 'overseas' && job.region && !['Pakistan', 'Global'].includes(String(job.region))) return true;
+  return config.pattern.test(getSeoJobText(job));
+}
+
+function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string): string {
+  const jobCards = jobs.map(job => {
+    const jobUrl = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
+    const applyUrl = '/?jobId=' + encodeURIComponent(String(job.id || ''));
+    const location = [job.city, job.province, job.region].filter(Boolean).join(', ');
+    const excerpt = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    return `<article style="padding:16px 0;border-bottom:1px solid #e2e8f0"><h2 style="margin:0 0 6px;font-size:18px"><a href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#475569">${escapeXml(job.company || 'Employer not specified')} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#334155">${escapeXml(excerpt)}</p><a href="${escapeXml(applyUrl)}">View details and apply</a></article>`;
+  }).join('');
+  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(title)}</title><meta name="description" content="${escapeXml(description)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(title)}"><meta property="og:description" content="${escapeXml(description)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="font-family:Arial,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#0f172a"><header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header><nav aria-label="Breadcrumb" style="margin:18px 0;color:#64748b"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><h1>${escapeXml(title)}</h1><p style="color:#475569;line-height:1.7">${escapeXml(description)}</p><p>${jobs.length} current matching opportunities are listed below. Check each vacancy for eligibility and its application deadline.</p><main>${jobCards}</main><footer style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><a href="/jobs">Browse all jobs on Job Markaz</a></footer></body></html>`;
+}
+
+async function getPublicSeoJobs(): Promise<any[]> {
+  const { jobs } = await JobRepository.getAll({ status: 'Approved', limit: 1000, includeExpired: false });
+  return (jobs || []).filter((job: any) => isJobEligibleForPublicSeo(job));
+}
+
 // 1. Authoritative Dynamic XML Sitemap Generator (Excludes Expired, Duplicate, Rejected, Suspended)
 seoRouter.get('/sitemap.xml', async (req, res) => {
   try {
@@ -241,19 +291,17 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       lastmod?: string;
     }
 
+    const seoJobs = (activeApprovedJobs || []).filter((job: any) => isJobEligibleForPublicSeo(job));
     const staticPages: SitemapEntry[] = [
       { url: '/', priority: '1.0', changefreq: 'hourly' },
-      { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
-      { url: '/government-jobs', priority: '0.9', changefreq: 'daily' },
-      { url: '/remote-jobs', priority: '0.8', changefreq: 'daily' },
-      { url: '/pakistan-jobs', priority: '0.8', changefreq: 'daily' }
+      { url: '/jobs', priority: '0.9', changefreq: 'hourly' }
     ];
-
-    const cityPages: SitemapEntry[] = ['lahore', 'karachi', 'islamabad', 'rawalpindi', 'faisalabad', 'peshawar', 'quetta', 'multan', 'sialkot'].map(c => ({
-      url: `/jobs/city/${c}`,
-      priority: '0.8',
-      changefreq: 'daily'
-    }));
+    const categoryPages: SitemapEntry[] = SEO_CATEGORIES
+      .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
+      .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
+    const cityPages: SitemapEntry[] = SEO_CITIES
+      .filter(city => seoJobs.filter(job => String(job.city || '').trim().toLowerCase() === city).length >= 3)
+      .map(city => ({ url: `/jobs/city/${city}`, priority: '0.8', changefreq: 'daily' }));
 
     const jobEntries: SitemapEntry[] = (activeApprovedJobs || [])
       .filter((j: any) => isJobEligibleForPublicSeo(j))
@@ -264,7 +312,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
         changefreq: 'daily'
       }));
 
-    const allUrls: SitemapEntry[] = [...staticPages, ...cityPages, ...jobEntries];
+    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...jobEntries];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -534,6 +582,45 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     res.send(html);
   } catch (err: any) {
     res.status(500).send('Error rendering job page');
+  }
+});
+
+// Crawlable category landing pages are emitted only when real inventory is available.
+seoRouter.get('/public-category/:slug', async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').toLowerCase();
+    const category = SEO_CATEGORIES.find(item => item.slug === slug);
+    if (!category) return res.status(404).send('Category not found');
+    const jobs = (await getPublicSeoJobs()).filter(job => matchesSeoCategory(job, slug));
+    if (jobs.length < 3) {
+      res.setHeader('X-Robots-Tag', 'noindex,follow');
+      return res.status(404).send('This category does not currently have enough active vacancies to publish a useful landing page.');
+    }
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(renderSeoLandingPage(category.title, category.description, `${baseUrl}/jobs/category/${slug}`, jobs, category.title));
+  } catch {
+    return res.status(500).send('Error rendering category page');
+  }
+});
+
+// City landing pages are emitted only when at least three active approved vacancies exist.
+seoRouter.get('/public-city/:city', async (req, res) => {
+  try {
+    const city = String(req.params.city || '').toLowerCase();
+    if (!(SEO_CITIES as readonly string[]).includes(city)) return res.status(404).send('City not found');
+    const jobs = (await getPublicSeoJobs()).filter(job => String(job.city || '').trim().toLowerCase() === city);
+    if (jobs.length < 3) {
+      res.setHeader('X-Robots-Tag', 'noindex,follow');
+      return res.status(404).send('This city does not currently have enough active vacancies to publish a useful landing page.');
+    }
+    const title = `Latest Jobs in ${city.charAt(0).toUpperCase() + city.slice(1)}`;
+    const description = `Explore current job vacancies in ${city.charAt(0).toUpperCase() + city.slice(1)}. Review employer, location and application details on Job Markaz.`;
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(renderSeoLandingPage(title, description, `${baseUrl}/jobs/city/${city}`, jobs, title));
+  } catch {
+    return res.status(500).send('Error rendering city page');
   }
 });
 

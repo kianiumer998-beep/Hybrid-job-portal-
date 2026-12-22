@@ -322,12 +322,16 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       .map(city => ({ url: `/jobs/city/${city}`, priority: '0.8', changefreq: 'daily' }));
 
     const jobEntries: SitemapEntry[] = (activeApprovedJobs || [])
-      .map((j: any) => ({
-        url: `/jobs/${j.slug || j.id}`,
-        lastmod: j.updatedAt || j.createdAt || j.scrapedAt || new Date().toISOString(),
-        priority: j.featured ? '0.9' : '0.7',
-        changefreq: 'daily'
-      }));
+      .map((j: any) => {
+        const modifiedValue = j.updatedAt || j.createdAt || j.scrapedAt;
+        const modifiedDate = modifiedValue ? new Date(modifiedValue) : null;
+        return {
+          url: `/jobs/${encodeURIComponent(String(j.slug || j.id))}`,
+          lastmod: modifiedDate && !Number.isNaN(modifiedDate.getTime()) ? modifiedDate.toISOString().slice(0, 10) : undefined,
+          priority: j.featured ? '0.9' : '0.7',
+          changefreq: 'daily'
+        };
+      });
 
     const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...jobEntries];
 
@@ -335,7 +339,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${allUrls.map(u => `  <url>
     <loc>${escapeXml(baseUrl + u.url)}</loc>
-    ${u.lastmod ? `<lastmod>${escapeXml(u.lastmod.substring(0, 10))}</lastmod>` : ''}
+    ${u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ''}
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`).join('\n')}

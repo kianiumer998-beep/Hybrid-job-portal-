@@ -275,7 +275,7 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
 async function getPublicSeoJobs(): Promise<any[]> {
   const pageSize = 1000;
   const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit: pageSize, includeExpired: false });
-  const totalPages = Math.min(50, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / pageSize)));
+  const totalPages = Math.min(49, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / pageSize)));
   const remainingPages = await Promise.all(
     Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
       JobRepository.getAll({ status: 'Approved', page: index + 2, limit: pageSize, includeExpired: false })

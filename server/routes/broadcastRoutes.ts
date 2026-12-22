@@ -902,8 +902,8 @@ broadcastRouter.post('/:campaignId/recipients/:subscriberId/dispatch', requireAd
     const consentOverrideAllowed = allowsBroadcastRecipientConsentOverride(audienceFilters, channel, subscriberId);
 
     const displayName = String(person?.name || claimedRow.recipientName || 'Candidate').trim();
-    const personalizedSubject = String(campaign.subject || campaign.title || 'Portal Update')
-      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName);
+    const personalizedSubject = normalizeLegacyBrandText(String(campaign.subject || campaign.title || 'Portal Update')
+      .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName));
     const websiteUrl = getPublicWebsiteUrl();
     const personalizedBody = String(campaign.messageBody || '')
       .replace(/\{\{\s*candidate_name\s*\}\}/gi, displayName)

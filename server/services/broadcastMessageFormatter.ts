@@ -14,7 +14,7 @@ function personalize(body: string, name: string, websiteUrl: string): string {
     .replace(/\{\{\s*candidate_name\s*\}\}/gi, name || 'there')
     .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl)
     // Legacy saved drafts are normalized at send time so old brand labels do not leak.
-    .replace(/\b(?:CAREER\s*PAK|CAREERPAK|HYBRID\s*JOBS?(?:\.PK)?|HYBRID\s*JOB\s*PORTAL|HIRE\s*JOB)\b/gi, 'Job Markaz');
+    .replace(/\b(?:CAREER\s*PAK|CAREERPAK|HYBRID\s*JOB\s*PORTAL|HYBRID\s*JOBS?(?:\.PK)?|HIRE\s*JOB)\b/gi, 'Job Markaz');
 }
 
 export function renderBroadcastMessage(

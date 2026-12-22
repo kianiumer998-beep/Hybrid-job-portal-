@@ -21,6 +21,8 @@ const raw = [
 
 const rendered = renderBroadcastMessage('whatsapp', raw, 'Test Candidate', 'https://jobmarkaz.pk');
 assert.match(rendered.text, /Hello Test Candidate,/);
+assert.match(rendered.text, /JOB MARKAZ/i, 'outgoing messages use the new brand');
+assert.ok(!/CAREERPAK|CAREER\s*PAK|HYBRIDJOBS/i.test(rendered.text), 'legacy brand labels must not leak');
 assert.match(rendered.text, /1\. SDO \/ Jr\. Engineers/);
 assert.match(rendered.text, /2\. Personal Assistant to Faculty Member \/ Research Officer \(BPS-16\)/);
 assert.match(rendered.text, /Full-length job description must remain available/);

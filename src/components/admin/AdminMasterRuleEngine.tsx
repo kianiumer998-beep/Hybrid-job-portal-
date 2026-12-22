@@ -1626,10 +1626,10 @@ export const AdminMasterRuleEngine: React.FC<AdminMasterRuleEngineProps> = ({
           };
           const sampleRenewalUrl = /^https?:\/\//i.test(renewalPath.trim())
             ? renewalPath.trim()
-            : `https://hybrid-job-portal.vercel.app${renewalPath.trim().startsWith('/') ? renewalPath.trim() : '/' + (renewalPath.trim() || 'dashboard?tab=subscription')}`;
+            : `https://jobmarkaz.pk${renewalPath.trim().startsWith('/') ? renewalPath.trim() : '/' + (renewalPath.trim() || 'dashboard?tab=subscription')}`;
           const sampleVars: Record<string, string> = {
             user_name: 'Ahmed Khan',
-            portal_name: 'CareerPak',
+            portal_name: 'Job Markaz',
             package_name: 'SMS Alert Monthly Package',
             usage_percent: '80',
             remaining_percent: '20',

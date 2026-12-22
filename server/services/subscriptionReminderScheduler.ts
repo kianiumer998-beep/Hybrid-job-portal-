@@ -293,7 +293,7 @@ function resolveReminderProvider(settings: any, channel: 'email' | 'whatsapp' | 
 }
 
 function buildRenewalUrl(settings: any): string {
-  const base = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+  const base = String(process.env.FRONTEND_URL || 'https://jobmarkaz.pk').replace(/\/+$/, '');
   const rawPath = String(settings?.renewalPath || '/dashboard?tab=subscription').trim();
   if (/^https?:\/\//i.test(rawPath)) return rawPath;
   return `${base}${rawPath.startsWith('/') ? rawPath : '/' + rawPath}`;
@@ -313,13 +313,13 @@ function renderMasterReminderCopy(
   values: Record<string, string | number> = {},
   kind: 'combined' | 'expiry' | 'usage' | 'renewal' = 'combined'
 ): { subject: string; message: string; renewalUrl: string } {
-  const websiteUrl = String(process.env.FRONTEND_URL || 'https://hybrid-job-portal.vercel.app').replace(/\/+$/, '');
+  const websiteUrl = String(process.env.FRONTEND_URL || 'https://jobmarkaz.pk').replace(/\/+$/, '');
   const renewalUrl = buildRenewalUrl(settings);
   const usedPctNum = values.usage_percent !== undefined && values.usage_percent !== '' ? Number(values.usage_percent) : NaN;
   const remainingPct = Number.isFinite(usedPctNum) ? Math.max(0, Math.min(100, Math.round(100 - usedPctNum))) : '';
   const variables: Record<string, string> = {
     user_name: String(user?.name || user?.fullName || 'User'),
-    portal_name: String(values.portal_name || 'Hybrid Job Portal'),
+    portal_name: String(values.portal_name || 'Job Markaz'),
     package_name: String(values.package_name || 'your package'),
     usage_percent: String(values.usage_percent ?? ''),
     remaining_percent: String(values.remaining_percent ?? remainingPct),

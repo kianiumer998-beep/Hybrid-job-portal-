@@ -568,7 +568,7 @@ export function buildAutoBroadcastMessages(options: {
     if (promoLines.length > 0) {
       packets.push({
         kind: 'promo',
-        subject: 'Featured Updates & Announcements — Hybrid Job Portal',
+        subject: 'Featured Updates & Announcements — Job Markaz',
         rawBody: [`Hello {{candidate_name}},`, '', ...promoLines].join('\n').trim()
       });
     }

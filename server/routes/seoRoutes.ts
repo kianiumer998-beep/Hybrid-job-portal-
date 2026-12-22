@@ -273,15 +273,23 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
 }
 
 async function getPublicSeoJobs(): Promise<any[]> {
-  const { jobs } = await JobRepository.getAll({ status: 'Approved', limit: 1000, includeExpired: false });
-  return (jobs || []).filter((job: any) => isJobEligibleForPublicSeo(job));
+  const pageSize = 1000;
+  const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit: pageSize, includeExpired: false });
+  const totalPages = Math.min(50, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / pageSize)));
+  const remainingPages = await Promise.all(
+    Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+      JobRepository.getAll({ status: 'Approved', page: index + 2, limit: pageSize, includeExpired: false })
+    )
+  );
+  const allJobs = [...(first.jobs || []), ...remainingPages.flatMap(page => page.jobs || [])];
+  return allJobs.filter((job: any) => isJobEligibleForPublicSeo(job));
 }
 
 // 1. Authoritative Dynamic XML Sitemap Generator (Excludes Expired, Duplicate, Rejected, Suspended)
 seoRouter.get('/sitemap.xml', async (req, res) => {
   try {
     // Only include non-expired, approved, non-suspended jobs
-    const { jobs: activeApprovedJobs } = await JobRepository.getAll({ limit: 1000, includeExpired: false });
+    const activeApprovedJobs = await getPublicSeoJobs();
     const baseUrl = await resolveRequestBaseUrl(req);
 
     interface SitemapEntry {
@@ -291,7 +299,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       lastmod?: string;
     }
 
-    const seoJobs = (activeApprovedJobs || []).filter((job: any) => isJobEligibleForPublicSeo(job));
+    const seoJobs = activeApprovedJobs;
     const staticPages: SitemapEntry[] = [
       { url: '/', priority: '1.0', changefreq: 'hourly' },
       { url: '/jobs', priority: '0.9', changefreq: 'hourly' }
@@ -304,7 +312,6 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       .map(city => ({ url: `/jobs/city/${city}`, priority: '0.8', changefreq: 'daily' }));
 
     const jobEntries: SitemapEntry[] = (activeApprovedJobs || [])
-      .filter((j: any) => isJobEligibleForPublicSeo(j))
       .map((j: any) => ({
         url: `/jobs/${j.slug || j.id}`,
         lastmod: j.updatedAt || j.createdAt || j.scrapedAt || new Date().toISOString(),

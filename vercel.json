@@ -4,6 +4,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/jobs/:id",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-job/:id"
+    },
+    {
       "source": "/assets/(.*)",
       "destination": "/assets/$1"
     },

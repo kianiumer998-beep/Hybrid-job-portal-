@@ -150,7 +150,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
       atsTextExportEnabled: true, atsTextExportPkr: 0,
       premiumAiOptimizerPkr: 500, unlimitedTemplatesPkr: 1000,
       freeDesignLimit: 2, freeCvLimit: 1, premiumCvLimit: 10, watermarkEnabled: true, watermarkFreeOnly: true,
-      watermarkText: 'Hybrid Job Portal', watermarkOpacity: 0.16,
+      watermarkText: 'Job Markaz', watermarkOpacity: 0.16,
       templates: [
         { id: 'modern', name: 'Modern Clean', enabled: true, free: true, pricePkr: 0 },
         { id: 'executive', name: 'Executive Dark Sidebar', enabled: true, free: false, pricePkr: 300 },
@@ -3411,7 +3411,7 @@ export const AdminPricingController: React.FC<AdminPricingControllerProps> = ({
             ].map((item) => <label key={item.field} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-slate-300"><span>{item.label}</span><input type="checkbox" checked={pricing.cvBuilder?.[item.field] !== false} onChange={(e) => updateNested('cvBuilder', item.field, e.target.checked)} className="h-4 w-4" /></label>)}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="text-xs text-slate-400">Watermark text / website branding<input type="text" maxLength={80} value={pricing.cvBuilder?.watermarkText || 'Hybrid Job Portal'} onChange={(e) => updateNested('cvBuilder', 'watermarkText', e.target.value)} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
+            <label className="text-xs text-slate-400">Watermark text / website branding<input type="text" maxLength={80} value={pricing.cvBuilder?.watermarkText || 'Job Markaz'} onChange={(e) => updateNested('cvBuilder', 'watermarkText', e.target.value)} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="text-xs text-slate-400">Watermark opacity (0.05–0.35)<input type="number" min="0.05" max="0.35" step="0.01" value={pricing.cvBuilder?.watermarkOpacity ?? 0.16} onChange={(e) => updateNested('cvBuilder', 'watermarkOpacity', Math.max(0.05, Math.min(0.35, Number(e.target.value) || 0.16)))} className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
           </div>
           <div className="space-y-3"><div><h4 className="text-sm font-bold text-white">Individual CV Design Controls</h4><p className="text-[11px] text-slate-400">Enable/hide each design, mark it free or premium and set its individual price.</p></div>

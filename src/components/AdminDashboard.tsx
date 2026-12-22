@@ -8633,7 +8633,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {filteredSubscribers.map((s) => {
                       const isSelected = selectedSubscriberIds.includes(s.id);
                       const cleanPhone = (s.phone || '').replace(/[^0-9]/g, '');
-                      const whatsappLink = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Assalam-o-Alaikum ${s.name}! Your CareerPak job alerts subscription is active.`)}`;
+                      const whatsappLink = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Assalam-o-Alaikum ${s.name}! Your Job Markaz job alerts subscription is active.`)}`;
 
                       return (
                         <tr

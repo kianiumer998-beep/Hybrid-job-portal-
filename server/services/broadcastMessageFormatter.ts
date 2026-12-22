@@ -1,3 +1,5 @@
+import { normalizeLegacyBrandText } from './brandIdentity';
+
 export type BroadcastRenderChannel = 'sms' | 'whatsapp' | 'email';
 
 function escapeHtml(value: string): string {
@@ -10,11 +12,9 @@ function linkifyHtml(value: string): string {
 }
 
 function personalize(body: string, name: string, websiteUrl: string): string {
-  return String(body || '')
+  return normalizeLegacyBrandText(String(body || '')
     .replace(/\{\{\s*candidate_name\s*\}\}/gi, name || 'there')
-    .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl)
-    // Legacy saved drafts are normalized at send time so old brand labels do not leak.
-    .replace(/\b(?:CAREER\s*PAK|CAREERPAK|HYBRID\s*JOB\s*PORTAL|HYBRID\s*JOBS?(?:\.PK)?|HIRE\s*JOB)\b/gi, 'Job Markaz');
+    .replace(/\{\{\s*website_url\s*\}\}/gi, websiteUrl));
 }
 
 export function renderBroadcastMessage(

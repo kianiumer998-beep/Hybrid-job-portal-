@@ -64,7 +64,7 @@ export const Footer: React.FC<FooterProps> = ({
               <span className="font-extrabold text-base text-white">Job Markaz</span>
             </div>
             <p className="text-slate-400 text-xs leading-relaxed">
-              Pakistan’s job and career destination. Discover trusted opportunities across government, private, remote and development sectors — all in one markaz.
+              Your Career. Your Next Opportunity. One Markaz. Discover trusted opportunities across government, private, remote and development sectors.
             </p>
           </div>
 

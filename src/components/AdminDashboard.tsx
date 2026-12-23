@@ -3614,11 +3614,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     try {
       setIsSubmittingJob(true);
-      await onAddJob(createdJob);
-      alert(resolvedStatus === 'Approved' ? `Job "${title}" published to Live Portal.` : `Job "${title}" saved in Pending Review.`);
+      const createResult: any = await onAddJob(createdJob);
+      const actualStatus = createResult?.job?.status || createResult?.status || resolvedStatus;
+      alert(actualStatus === 'Approved'
+        ? `Job "${title}" published to Live Portal.`
+        : actualStatus === 'Suspended'
+        ? `Job "${title}" saved as Suspended.`
+        : `Job "${title}" saved in Pending Review${createResult?.job?.isDuplicate ? ' because a possible duplicate was detected' : ''}.`);
       setTitle('');
       setCompany('');
       setDescription('');
+      setApplicationStartDate('');
+      setDeadlineDate('');
+      setExpiryDate('');
+      setPriorityTier('standard');
+      setIsFutureJob(false);
+      setFutureIntakeDate('');
+      setCustomJobStatus('Pending');
       setAdminTab('jobs');
     } catch (err: any) {
       alert(`Failed to save job: ${err?.message || 'Server error'}`);

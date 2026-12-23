@@ -823,6 +823,14 @@ function mergeDetailIntoListing(
     merged.requirements = Array.from(reqSet);
   }
 
+  const benefitSet = new Set<string>(listing.benefits || []);
+  if (detail.benefits && detail.benefits.length > 0) {
+    for (const benefit of detail.benefits) benefitSet.add(benefit);
+  }
+  if (benefitSet.size > 0) {
+    merged.benefits = Array.from(benefitSet);
+  }
+
   // 6. Structured metadata extensions
   if (detail.vacancies && detail.vacancies > 0) {
     merged.pdfTotalVacanciesInCase = detail.vacancies;

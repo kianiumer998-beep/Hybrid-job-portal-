@@ -7,12 +7,12 @@ export interface SeoLandingContentInput {
 }
 
 const clean = (value: unknown): string => String(value ?? '')
-  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
-  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
   .replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/gi, ' ')
   .replace(/&amp;/gi, '&')
-  .replace(/\\s+/g, ' ')
+  .replace(/\s+/g, ' ')
   .trim();
 
 function topValues(jobs: any[], getter: (job: any) => unknown, limit = 4): string[] {

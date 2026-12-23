@@ -1281,7 +1281,7 @@ export class JobRepository {
     if (process.env.IS_TEST === 'true' || !isMongoConfigured()) {
       const live = Database.getJobs().find((j: any) => j.id === id);
       if (live) {
-        if (updates?.status === 'Pending') {
+        if (updates?.status === 'Pending' || (!updates?.status && live.status === 'Pending')) {
           const pendingJob = { ...live, ...updates, status: 'Pending', updatedAt: new Date().toISOString() };
           Database.deleteJob(id);
           const allPending = Database.getPendingJobs().filter((j: any) => j.id !== id);
@@ -1323,7 +1323,7 @@ export class JobRepository {
       // Demoting a Live job must move it into the Pending collection, not leave a
       // status=Pending record stranded in the Live collection. Hide it from public
       // listings first, persist the full pending copy, then remove the live copy.
-      if (safeUpdates.status === 'Pending') {
+      if (safeUpdates.status === 'Pending' || (!safeUpdates.status && existingLive.status === 'Pending')) {
         const pendingDoc = normalizeMongoJob({
           ...existingLive,
           ...safeUpdates,

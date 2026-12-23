@@ -1,9 +1,10 @@
 process.env.IS_TEST = 'true';
 
 import assert from 'node:assert/strict';
-import { extractHtmlSemanticJobs } from '../../src/services/scraperService';
+async function run() {
+  const { extractHtmlSemanticJobs } = await import('../../src/services/scraperService');
 
-const listingHtml = `
+  const listingHtml = `
   <html><body>
     <h2>Current Opportunities</h2>
     <table>
@@ -45,4 +46,10 @@ assert.equal(jobs[0].deadlineDate, '05 Jan 2027', 'source closing date should be
 assert.equal(jobs[0].status, 'Pending', 'manual ADB extraction must remain pending when auto approval is off');
 assert.equal(jobs[0].isGovtJob, false, 'ADB international organization roles must not be mislabeled as government jobs');
 
-console.log('Manual scraper duplicate-safety / ADB extraction tests passed.');
+  console.log('Manual scraper duplicate-safety / ADB extraction tests passed.');
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

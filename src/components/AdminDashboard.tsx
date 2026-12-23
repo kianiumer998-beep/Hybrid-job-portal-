@@ -5946,6 +5946,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               Company: <span className="text-white font-semibold">{pJob.company}</span> • Location: <span className="text-emerald-400 font-semibold">{pJob.city ? `${pJob.city}, ${pJob.province}` : pJob.region}</span> • Salary: {pJob.salary}
                             </p>
                             {(pJob.scrapedAt || pJob.scrapedTime) && <p className="text-[10px] text-slate-500 mt-1 font-mono truncate">Scraped: {String(pJob.scrapedAt || '').replace('T', ' ').slice(0, 16)}{pJob.scrapedTime ? ` • ${pJob.scrapedTime}` : ''}</p>}
+                            {((pJob as any).isDuplicate || (pJob as any).duplicateCheckFailed) && <p className="text-[10px] text-amber-300 mt-1 truncate">Possible duplicate — {(pJob as any).duplicateMatchReason || 'Review this record before approval.'}</p>}
 
                             {pJob.pdfCaseNumber && (
                               <p className="text-[11px] font-mono text-amber-300 mt-0.5">

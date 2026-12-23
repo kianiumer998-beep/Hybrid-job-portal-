@@ -5949,7 +5949,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <p className="text-xs text-slate-400 mt-1">
                               Company: <span className="text-white font-semibold">{pJob.company}</span> • Location: <span className="text-emerald-400 font-semibold">{pJob.city ? `${pJob.city}, ${pJob.province}` : pJob.region}</span> • Salary: {pJob.salary}
                             </p>
-                            {(pJob.scrapedAt || pJob.scrapedTime) && <p className="text-[10px] text-slate-500 mt-1 font-mono truncate">Scraped: {String(pJob.scrapedAt || '').replace('T', ' ').slice(0, 16)}{pJob.scrapedTime ? ` • ${pJob.scrapedTime}` : ''}</p>}
+                            {(pJob.scrapedAt || pJob.scrapedTime) && <p className="text-[10px] text-slate-500 mt-1 font-mono truncate">Scraped: {(pJob.scrapedAt ? String(pJob.scrapedAt).slice(0, 10) : 'Date unavailable')}{pJob.scrapedTime ? ` • ${pJob.scrapedTime}` : ''}</p>}
                             {((pJob as any).isDuplicate || (pJob as any).duplicateCheckFailed) && <p className="text-[10px] text-amber-300 mt-1 truncate">Possible duplicate — {(pJob as any).duplicateMatchReason || 'Review this record before approval.'}</p>}
 
                             {pJob.pdfCaseNumber && (
@@ -8377,7 +8377,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span>{j.title}</span>
                               <Eye className="w-3.5 h-3.5 text-amber-400 opacity-80" />
                             </div>
-                            {(j.scrapedAt || j.scrapedTime) && <div className="text-[9px] text-slate-500 font-mono mt-0.5 truncate">Scraped: {String(j.scrapedAt || '').replace('T', ' ').slice(0, 16)}{j.scrapedTime ? ` • ${j.scrapedTime}` : ''}</div>}
+                            {(j.scrapedAt || j.scrapedTime) && <div className="text-[9px] text-slate-500 font-mono mt-0.5 truncate">Scraped: {(j.scrapedAt ? String(j.scrapedAt).slice(0, 10) : 'Date unavailable')}{j.scrapedTime ? ` • ${j.scrapedTime}` : ''}</div>}
                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
                               <span className="text-[10px] text-slate-400">{j.jobCategory || 'Corporate'}</span>
                               {paidInfo.isPaid && (

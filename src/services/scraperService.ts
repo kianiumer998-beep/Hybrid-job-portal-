@@ -1504,7 +1504,7 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
         extractedJobs.push({
           id: `adb-${sourceJobId}`,
           title,
-          company: config.name || 'Asian Development Bank',
+          company: 'Asian Development Bank',
           jobType: 'On-site',
           region: 'Global',
           city: location || undefined,
@@ -1523,7 +1523,7 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
           status: config.autoApprove ? 'Approved' : 'Pending',
           sourceUrl: detailUrl,
           sourceJobId,
-          sourcePortal: config.name || 'Asian Development Bank',
+          sourcePortal: 'Asian Development Bank',
           extractionMethod: 'adb_table_row',
           scrapeRunId: options.runId,
           scrapedAt: new Date().toISOString(),

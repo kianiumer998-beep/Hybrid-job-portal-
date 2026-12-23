@@ -1280,7 +1280,17 @@ export class JobRepository {
   static async update(id: string, updates: any): Promise<any | null> {
     if (process.env.IS_TEST === 'true' || !isMongoConfigured()) {
       const live = Database.getJobs().find((j: any) => j.id === id);
-      if (live) return Database.updateJob(id, updates);
+      if (live) {
+        if (updates?.status === 'Pending') {
+          const pendingJob = { ...live, ...updates, status: 'Pending', updatedAt: new Date().toISOString() };
+          Database.deleteJob(id);
+          const allPending = Database.getPendingJobs().filter((j: any) => j.id !== id);
+          allPending.unshift(pendingJob);
+          Database.savePendingJobs(allPending);
+          return pendingJob;
+        }
+        return Database.updateJob(id, updates);
+      }
       const pending = Database.getPendingJobs().find((j: any) => j.id === id);
       if (pending) {
         const safe = { ...updates };
@@ -1309,6 +1319,46 @@ export class JobRepository {
     const existingLive = await jobsColl.findOne({ id });
     if (existingLive) {
       safeUpdates = JobRepository.applyLocationProtection(safeUpdates, existingLive);
+
+      // Demoting a Live job must move it into the Pending collection, not leave a
+      // status=Pending record stranded in the Live collection. Hide it from public
+      // listings first, persist the full pending copy, then remove the live copy.
+      if (safeUpdates.status === 'Pending') {
+        const pendingDoc = normalizeMongoJob({
+          ...existingLive,
+          ...safeUpdates,
+          id,
+          status: 'Pending',
+          updatedAt: new Date().toISOString()
+        });
+        const hiddenLive = await jobsColl.updateOne(
+          { id },
+          { $set: { status: 'Pending', updatedAt: pendingDoc.updatedAt } }
+        );
+        if (!hiddenLive?.acknowledged || Number(hiddenLive.matchedCount || 0) < 1) {
+          throw new Error(`Could not safely demote live job ${id}; no live record was updated.`);
+        }
+        try {
+          const pendingWrite = await pendingColl.updateOne({ id }, { $set: pendingDoc }, { upsert: true });
+          if (!pendingWrite?.acknowledged) throw new Error(`Pending copy for job ${id} was not acknowledged.`);
+        } catch (pendingError) {
+          // Restore the prior live status if the pending copy could not be saved.
+          try {
+            await jobsColl.updateOne({ id }, { $set: { status: existingLive.status || 'Approved', updatedAt: existingLive.updatedAt || new Date().toISOString() } });
+          } catch (restoreError) {
+            console.error(`[JobRepository] Failed to restore live status after pending move failed for ${id}:`, restoreError);
+          }
+          throw pendingError;
+        }
+        const liveDelete = await jobsColl.deleteOne({ id });
+        if (!liveDelete?.acknowledged || Number(liveDelete.deletedCount || 0) < 1) {
+          // The Pending copy is authoritative; leave any remaining Live copy hidden.
+          await jobsColl.updateOne({ id }, { $set: { status: 'Pending', updatedAt: pendingDoc.updatedAt } });
+          console.warn(`[JobRepository] Pending copy saved for ${id}, but the old Live copy could not be removed; it remains status=Pending.`);
+        }
+        return pendingDoc;
+      }
+
       const updatedLive = await jobsColl.findOneAndUpdate(
         { id },
         { $set: safeUpdates },

@@ -400,10 +400,12 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
     const scaleStr = job.govtScale ? ` (${job.govtScale})` : '';
 
-    const metaTitle = `${job.title}${scaleStr} at ${job.company} - ${locationStr} | Apply Online`;
+    const generatedMetaTitle = `${job.title}${scaleStr} at ${job.company} - ${locationStr} | Apply Online`;
+    const metaTitle = String(job.seoTitle || generatedMetaTitle).slice(0, 120);
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const excerpt = cleanDesc.slice(0, 160);
-    const metaDescription = excerpt ? `${excerpt}... Apply for ${cleanTitle} at ${job.company}.` : `Apply online for ${cleanTitle} at ${job.company} in ${locationStr}.`;
+    const generatedMetaDescription = excerpt ? `${excerpt}... Apply for ${cleanTitle} at ${job.company}.` : `Apply online for ${cleanTitle} at ${job.company} in ${locationStr}.`;
+    const metaDescription = String(job.seoDescription || generatedMetaDescription).slice(0, 320);
 
     // FACTUAL SALARY: Only emit baseSalary if genuine numeric values exist
     let baseSalary: any = undefined;
@@ -528,9 +530,14 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
     const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
-    const pageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
+    const generatedPageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
+    const pageTitle = String(job.seoTitle || generatedPageTitle).slice(0, 120);
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    const metaDesc = cleanDesc.slice(0, 160) || `Apply online for ${job.title} at ${job.company}.`;
+    const generatedMetaDesc = cleanDesc.slice(0, 160) || `Apply online for ${job.title} at ${job.company}.`;
+    const metaDesc = String(job.seoDescription || generatedMetaDesc).slice(0, 320);
+    const metaKeywords = Array.isArray(job.seoKeywords)
+      ? job.seoKeywords.filter((value: unknown) => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean).slice(0, 20).join(', ')
+      : '';
     const rawPostedDate = job.datePosted;
     const postedDate = rawPostedDate && !Number.isNaN(new Date(rawPostedDate).getTime())
       ? new Date(rawPostedDate).toISOString().slice(0, 10)
@@ -601,6 +608,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeXml(pageTitle)}</title>
   <meta name="description" content="${escapeXml(metaDesc)}">
+  ${metaKeywords ? `<meta name="keywords" content="${escapeXml(metaKeywords)}">` : ''}
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="${escapeXml(canonicalUrl)}">
   ${jobPostingJsonLd ? `<script type="application/ld+json">${jobPostingJsonLd}</script>` : ''}

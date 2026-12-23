@@ -937,7 +937,8 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-slate-300">Application Deadline</label>
+                <label className="font-bold text-slate-300">Application Deadline (Optional)</label>
+                <p className="text-[10px] text-slate-500">Agar original job ad mein deadline nahi di gayi, is field ko blank chhor dein. Listing expiry alag control hota hai.</p>
                 <input
                   type="date"
                   value={formData.deadlineDate || ''}

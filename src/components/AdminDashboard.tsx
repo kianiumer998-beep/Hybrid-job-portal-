@@ -3203,7 +3203,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [customProvince, setCustomProvince] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [customDistrict, setCustomDistrict] = useState('');
-  const [customJobStatus, setCustomJobStatus] = useState<'Approved' | 'Pending' | 'Suspended'>('Approved');
+  const [customJobStatus, setCustomJobStatus] = useState<'Approved' | 'Pending' | 'Suspended'>('Pending');
+  const [applicationStartDate, setApplicationStartDate] = useState('');
+  const [deadlineDate, setDeadlineDate] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [priorityTier, setPriorityTier] = useState<'standard' | 'urgent' | 'featured' | 'featured_top' | 'vip_bundle'>('standard');
+  const [isFutureJob, setIsFutureJob] = useState(false);
+  const [futureIntakeDate, setFutureIntakeDate] = useState('');
 
   // Benefits & Contact details
   const [selectedBenefits, setSelectedBenefits] = useState<string[]>(['Health Insurance', 'Flexible Working Hours']);
@@ -3555,7 +3561,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const resolvedProvince = isManualOverrideMode && customProvince.trim() ? customProvince.trim() : (region === 'Pakistan' ? province : undefined);
     const resolvedCity = isManualOverrideMode && customCity.trim() ? customCity.trim() : (region === 'Pakistan' ? city : undefined);
     const resolvedDistrict = isManualOverrideMode && customDistrict.trim() ? customDistrict.trim() : (region === 'Pakistan' ? district : undefined);
-    const resolvedStatus = isManualOverrideMode ? customJobStatus : 'Approved';
+    const resolvedStatus = customJobStatus;
 
     const createdJob: Job = {
       id: 'job-' + Date.now(),
@@ -3576,7 +3582,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       requirements: requirementsInput ? requirementsInput.split('\n').filter(Boolean) : ['Proven domain experience'],
       benefits: selectedBenefits.length > 0 ? selectedBenefits : ['Flexible working hours'],
       postedAt: 'Just now',
-      featured: true,
+      featured: priorityTier === 'featured' || priorityTier === 'featured_top' || priorityTier === 'vip_bundle',
+      urgent: priorityTier === 'urgent' || priorityTier === 'vip_bundle',
+      isPinnedTop: priorityTier === 'featured_top' || priorityTier === 'vip_bundle',
+      isFutureJob,
+      futureIntakeDate: isFutureJob ? futureIntakeDate : undefined,
+      priorityTier,
+      applicationStartDate: applicationStartDate || undefined,
+      deadlineDate: deadlineDate || undefined,
+      expiryDate: expiryDate || undefined,
       applicationsCount: 0,
       status: resolvedStatus,
       isSuspended: resolvedStatus === 'Suspended',
@@ -3601,7 +3615,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       setIsSubmittingJob(true);
       await onAddJob(createdJob);
-      alert(`Job "${title}" published directly to Live Portal!`);
+      alert(resolvedStatus === 'Approved' ? `Job "${title}" published to Live Portal.` : `Job "${title}" saved in Pending Review.`);
       setTitle('');
       setCompany('');
       setDescription('');
@@ -7005,10 +7019,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div>
               <h3 className="text-lg font-black text-amber-400 flex items-center space-x-2">
                 <Plus className="w-5 h-5 text-amber-400" />
-                <span>Post Job Directly to Live Portal (Admin Mode)</span>
+                <span>Post Job (Admin Mode)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Bypasses verification queues and immediately publishes with verified Admin badges.
+                New jobs are Pending by default. Admin can explicitly choose Live or Suspended before saving.
               </p>
             </div>
           </div>
@@ -7408,6 +7422,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {/* APPLICATION DATES */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Application Start Date</label>
+                <input type="date" value={applicationStartDate} onChange={(e) => setApplicationStartDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Application Deadline</label>
+                <input type="date" value={deadlineDate} onChange={(e) => setDeadlineDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Expiry Date</label>
+                <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+            </div>
+
+            {/* PRIORITY / PAID PLACEMENT */}
+            <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Placement Category</label>
+                <select value={priorityTier} onChange={(e) => setPriorityTier(e.target.value as typeof priorityTier)} className="w-full sm:max-w-md px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-bold">
+                  <option value="standard">Standard (Default)</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="featured">Featured</option>
+                  <option value="featured_top">Pinned Top</option>
+                  <option value="vip_bundle">VIP Bundle</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-cyan-300 cursor-pointer">
+                <input type="checkbox" checked={isFutureJob} onChange={(e) => setIsFutureJob(e.target.checked)} className="w-4 h-4 rounded" />
+                Future Opportunity (off by default)
+              </label>
+              {isFutureJob && <div>
+                <label className="block text-xs font-bold text-cyan-300 mb-1">Future Intake / Batch Date</label>
+                <input type="text" value={futureIntakeDate} onChange={(e) => setFutureIntakeDate(e.target.value)} placeholder="e.g. March 2027 batch" className="w-full sm:max-w-md px-3 py-2 bg-slate-900 border border-cyan-500/30 rounded-lg text-white text-xs" />
+              </div>}
+            </div>
+
             {/* SALARY & CURRENCY */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -7508,7 +7560,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             className="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/20 cursor-pointer flex items-center justify-center space-x-2"
           >
             <Send className="w-4 h-4 text-slate-950" />
-            <span>{isSubmittingJob ? 'Saving Job to Database...' : 'Publish Job Directly to Live Portal'}</span>
+            <span>{isSubmittingJob ? 'Saving Job to Database...' : (customJobStatus === 'Approved' ? 'Save & Publish Job Live' : customJobStatus === 'Suspended' ? 'Save Suspended Job' : 'Save Job to Pending Queue')}</span>
           </button>
         </form>
       )}

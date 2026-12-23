@@ -156,14 +156,14 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
   if (!isOpen || (!job && selectedJobs.length === 0)) return null;
 
   const handleAddTag = () => {
-    if (tagInput.trim() && !formData.tags.includes(tagInput.trim())) {
-      setFormData(prev => ({ ...prev, tags: [...prev.tags, tagInput.trim()] }));
+    if (tagInput.trim() && !(formData.tags || []).includes(tagInput.trim())) {
+      setFormData(prev => ({ ...prev, tags: [...(prev.tags || []), tagInput.trim()], tagMode: 'manual' }));
       setTagInput('');
     }
   };
 
   const handleRemoveTag = (tagToRemove: string) => {
-    setFormData(prev => ({ ...prev, tags: prev.tags.filter(t => t !== tagToRemove) }));
+    setFormData(prev => ({ ...prev, tags: (prev.tags || []).filter(t => t !== tagToRemove), tagMode: 'manual' }));
   };
 
   const handleCityChange = (newCityText: string) => {

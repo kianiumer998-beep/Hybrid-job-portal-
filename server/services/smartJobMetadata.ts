@@ -86,9 +86,11 @@ export function generateSmartSeoDescription(job: Record<string, any>): string {
 
 export function applySmartJobMetadata<T extends Record<string, any>>(job: T): T {
   const suppliedTags = uniqueText(Array.isArray(job.tags) ? job.tags : [], 20);
+  const isAutomatedSource = job.sourceType === 'scraped' || job.sourceType === 'user_posted' ||
+    job.isScraped === true || Boolean(job.scraperSourceId || job.scrapedAt || job.scraperRunType);
   const tagMode = job.tagMode === 'auto' || job.tagMode === 'manual'
     ? job.tagMode
-    : (suppliedTags.length ? 'manual' : 'auto');
+    : (isAutomatedSource || !suppliedTags.length ? 'auto' : 'manual');
   const tags = tagMode === 'manual' ? suppliedTags : generateSmartJobTags(job);
 
   const seoMode = job.seoMode === 'manual' ? 'manual' : 'auto';

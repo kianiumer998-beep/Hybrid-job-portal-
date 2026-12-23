@@ -30,6 +30,15 @@ assert.ok(tags.includes('BPS-17'));
 assert.ok(tags.includes('Islamabad'));
 assert.ok(tags.length <= 10);
 
+const scrapedAuto = applySmartJobMetadata({
+  ...baseJob,
+  sourceType: 'scraped',
+  tags: ['Unverified Old Tag']
+});
+assert.equal(scrapedAuto.tagMode, 'auto');
+assert.ok(!scrapedAuto.tags.includes('Unverified Old Tag'));
+assert.ok(scrapedAuto.tags.includes('Government Jobs'));
+
 const seoTitle = generateSmartSeoTitle(baseJob);
 assert.ok(seoTitle.includes('Assistant Director'));
 assert.ok(seoTitle.includes('JobMarkaz'));

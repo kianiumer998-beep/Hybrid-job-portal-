@@ -1477,7 +1477,7 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
   // row, then let the shared detail-page enricher fetch the individual /careers/{id} page.
   try {
     const parsedCurrentUrl = new URL(currentUrl);
-    const isAdbCurrentOpportunities = /(^|\\.)adb\\.org$/i.test(parsedCurrentUrl.hostname) && /current-opportunities/i.test(parsedCurrentUrl.pathname);
+    const isAdbCurrentOpportunities = /(^|\.)adb\.org$/i.test(parsedCurrentUrl.hostname) && /current-opportunities/i.test(parsedCurrentUrl.pathname);
     if (isAdbCurrentOpportunities) {
       $('table tr').each((_, row) => {
         if (extractedJobs.length >= 100) return;
@@ -1488,19 +1488,19 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
         if (!href) return;
         const detailUrl = resolveUrl(href, currentUrl);
         let sourceJobId = '';
-        try { sourceJobId = new URL(detailUrl).pathname.match(/\\/careers\\/(\\d+)/i)?.[1] || ''; } catch {}
+        try { sourceJobId = new URL(detailUrl).pathname.match(/\/careers\/(\d+)/i)?.[1] || ''; } catch {}
         if (!sourceJobId) return;
 
-        const titleCell = cells.eq(0).text().replace(/\\s+/g, ' ').trim();
-        const linkedTitle = link.text().replace(/\\s+/g, ' ').trim();
-        const title = (linkedTitle || titleCell).replace(/\\s*\\/\\s*\\d{5,}\\s*$/, '').trim();
+        const titleCell = cells.eq(0).text().replace(/\s+/g, ' ').trim();
+        const linkedTitle = link.text().replace(/\s+/g, ' ').trim();
+        const title = (linkedTitle || titleCell).replace(/\s*\/\s*\d{5,}\s*$/, '').trim();
         if (title.length < 3 || title.length > 180) return;
 
-        const grade = cells.eq(1).text().replace(/\\s+/g, ' ').trim();
-        const department = cells.eq(2).text().replace(/\\s+/g, ' ').trim();
-        const location = cells.eq(3).text().replace(/\\s+/g, ' ').trim();
-        const postingDate = cells.eq(4).text().replace(/\\s+/g, ' ').trim();
-        const closingDate = cells.eq(5).text().replace(/\\s+/g, ' ').trim();
+        const grade = cells.eq(1).text().replace(/\s+/g, ' ').trim();
+        const department = cells.eq(2).text().replace(/\s+/g, ' ').trim();
+        const location = cells.eq(3).text().replace(/\s+/g, ' ').trim();
+        const postingDate = cells.eq(4).text().replace(/\s+/g, ' ').trim();
+        const closingDate = cells.eq(5).text().replace(/\s+/g, ' ').trim();
         extractedJobs.push({
           id: `adb-${sourceJobId}`,
           title,

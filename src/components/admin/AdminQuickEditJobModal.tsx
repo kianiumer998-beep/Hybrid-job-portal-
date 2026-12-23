@@ -223,7 +223,7 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
     const updatedJob: Job = {
       ...formData,
       country: resolvedCountry,
-      status: job?.status === 'Pending' && formData.status === 'Approved' ? 'Pending' : formData.status,
+      status: formData.status,
       isManuallyCorrected: changedFields.length > 0,
       manuallyCorrectedAt: changedFields.length > 0 ? now : formData.manuallyCorrectedAt,
       isLocationConfirmed: hasLocationChanged ? true : (job?.isLocationConfirmed || false),
@@ -240,8 +240,20 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
     };
     try {
       setIsSubmitting(true);
-      await onSaveJob(updatedJob);
-      onClose();
+      // Pending -> Live must use the existing moderation approval workflow.
+      // A plain update intentionally keeps Pending records out of the Live collection.
+      if (job?.status === 'Pending' && formData.status === 'Approved') {
+        if (!onSaveAndApproveJob) {
+          throw new Error('Approval workflow is unavailable for this job. It remains Pending.');
+        }
+        const approvalResult = await onSaveAndApproveJob(updatedJob);
+        if (approvalResult && typeof approvalResult === 'object' && 'success' in approvalResult && !(approvalResult as any).success) {
+          throw new Error((approvalResult as any).message || 'Job approval was not confirmed. The job remains Pending.');
+        }
+      } else {
+        await onSaveJob(updatedJob);
+        onClose();
+      }
     } catch (err: any) {
       console.error('Error saving job:', err);
       alert(`Error saving job: ${err?.message || 'Operation failed'}`);

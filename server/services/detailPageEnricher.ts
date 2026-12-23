@@ -823,12 +823,22 @@ function mergeDetailIntoListing(
     merged.requirements = Array.from(reqSet);
   }
 
-  const benefitSet = new Set<string>(listing.benefits || []);
-  if (detail.benefits && detail.benefits.length > 0) {
-    for (const benefit of detail.benefits) benefitSet.add(benefit);
+  // Keep the new benefit-list merge scoped to ADB detail pages so existing
+  // enrichment behavior for every other scraper source remains unchanged.
+  let isAdbListing = false;
+  try {
+    isAdbListing = normalizeHostName(new URL(String(listing.sourceUrl || '')).hostname) === 'adb.org';
+  } catch {
+    isAdbListing = false;
   }
-  if (benefitSet.size > 0) {
-    merged.benefits = Array.from(benefitSet);
+  if (isAdbListing) {
+    const benefitSet = new Set<string>(listing.benefits || []);
+    if (detail.benefits && detail.benefits.length > 0) {
+      for (const benefit of detail.benefits) benefitSet.add(benefit);
+    }
+    if (benefitSet.size > 0) {
+      merged.benefits = Array.from(benefitSet);
+    }
   }
 
   // 6. Structured metadata extensions

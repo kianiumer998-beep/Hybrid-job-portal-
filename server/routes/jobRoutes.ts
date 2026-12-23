@@ -840,6 +840,23 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     }
 
     if (targetJob && !force) {
+      const hasExplicitDuplicateMarker = Boolean(
+        targetJob.isDuplicate === true ||
+        targetJob.duplicateCheckFailed === true ||
+        targetJob.duplicateOfJobId
+      );
+      if (hasExplicitDuplicateMarker) {
+        return res.status(409).json({
+          success: false,
+          isDuplicate: true,
+          duplicateCheckFailed: targetJob.duplicateCheckFailed === true,
+          duplicateOfJobId: targetJob.duplicateOfJobId,
+          message: targetJob.duplicateCheckFailed
+            ? 'Approval blocked: duplicate verification previously failed. Review this record and confirm it is unique before taking an explicit override action.'
+            : 'Approval blocked: this record is already marked as a duplicate. Use Keep Original + Delete Duplicate or Overwrite Original in the Scraper Duplicate Review queue.'
+        });
+      }
+
       if (isScrapedJob(targetJob)) {
         const missingFields = calculateJobMissingFields(targetJob);
         if (missingFields.length > 0) {

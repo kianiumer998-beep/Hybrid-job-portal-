@@ -63,10 +63,12 @@ export function generateSmartSeoTitle(job: Record<string, any>): string {
   const title = cleanText(job.title);
   const company = cleanText(job.company);
   const location = cleanText(job.city || job.country || job.region);
-  const parts = [title, company ? 'at ' + company : '', location ? '| ' + location : '', '| JobMarkaz']
-    .filter(Boolean);
-  const candidate = parts.join(' ').replace(/\s+/g, ' ').trim();
-  return candidate.length > 70 ? candidate.slice(0, 67).trimEnd() + '...' : candidate;
+  const context = [title, company ? 'at ' + company : '', location ? '| ' + location : '']
+    .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  const suffix = ' | JobMarkaz';
+  if (context.length + suffix.length <= 70) return context + suffix;
+  const available = Math.max(8, 70 - suffix.length - 3);
+  return context.slice(0, available).trimEnd() + '...' + suffix;
 }
 
 export function generateSmartSeoDescription(job: Record<string, any>): string {

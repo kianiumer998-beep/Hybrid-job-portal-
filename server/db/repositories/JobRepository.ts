@@ -2575,8 +2575,9 @@ export class JobRepository {
       if (attempts >= safeMaxAttempts) return { job: null, reason: 'limit_reached' };
       const now = new Date().toISOString();
       const history = Array.isArray(existing.moderationHistory) ? existing.moderationHistory : [];
+      const metadataUpdates = withSmartJobMetadata(existing, safeUpdates);
       pending[index] = {
-        ...existing, ...safeUpdates, id: existing.id, submittedByUserId: safeUserId,
+        ...existing, ...metadataUpdates, id: existing.id, submittedByUserId: safeUserId,
         status: 'Pending', rejectionReason: '', resubmissionCount: attempts + 1,
         moderationHistory: [...history, { action: 'resubmitted', reason: existing.rejectionReason || '', at: now, attempt: attempts + 1, submittedByUserId: safeUserId }],
         updatedAt: now, resubmittedAt: now
@@ -2593,6 +2594,7 @@ export class JobRepository {
     }
     const attempts = Number(existing.resubmissionCount || 0);
     if (attempts >= safeMaxAttempts) return { job: null, reason: 'limit_reached' };
+    const metadataUpdates = withSmartJobMetadata(existing, safeUpdates);
     const now = new Date().toISOString();
     const historyEntry = {
       action: 'resubmitted',
@@ -2613,7 +2615,7 @@ export class JobRepository {
         ]
       },
       {
-        $set: { ...safeUpdates, status: 'Pending', rejectionReason: '', resubmissionCount: attempts + 1, resubmittedAt: now, updatedAt: now },
+        $set: { ...metadataUpdates, status: 'Pending', rejectionReason: '', resubmissionCount: attempts + 1, resubmittedAt: now, updatedAt: now },
         $push: { moderationHistory: historyEntry }
       } as any,
       { returnDocument: 'after' }

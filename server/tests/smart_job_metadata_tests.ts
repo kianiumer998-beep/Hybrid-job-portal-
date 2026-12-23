@@ -32,6 +32,25 @@ assert.equal(tags[0], 'Government Jobs');
 assert.equal(tags[1], 'BPS-17');
 assert.ok(tags.length <= 10);
 
+// A normal sentence containing the word "who" must not classify an unrelated role as NGO.
+const unrelatedWhoText = generateSmartJobTags({
+  title: 'Customer Support Officer',
+  company: 'Example Services',
+  description: 'The person who joins will support customer operations.',
+  jobCategory: 'Private Corporate'
+});
+assert.ok(!unrelatedWhoText.includes('Development & NGO'));
+
+// Missing application deadline is valid and must not be invented in SEO copy.
+const noDeadlineDescription = generateSmartSeoDescription({
+  ...baseJob,
+  deadlineDate: '',
+  expiryDate: ''
+});
+assert.ok(!noDeadlineDescription.includes('Application deadline:'));
+assert.ok(!noDeadlineDescription.includes('Listing expiry:'));
+
+
 const scrapedAuto = applySmartJobMetadata({
   ...baseJob,
   sourceType: 'scraped',

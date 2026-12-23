@@ -336,7 +336,7 @@ export function mapScrapedResultToRouteJob(
     scraperSourceName: `${organization || domain || 'Target'} Scraper`,
     sourcePortal: organization || domain,
     extractionMethod: r.extractionMethod || 'html_cheerio',
-    scrapedAt: now,
+    scrapedAt: `${new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Karachi' }).replace(' ', 'T')}+05:00`,
     scrapedTime: new Date().toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true }),
     paymentStatus: 'Exempt',
     advertisedPositions: r.advertisedPositions,

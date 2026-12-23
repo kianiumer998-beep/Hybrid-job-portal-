@@ -369,6 +369,34 @@ async function runTests() {
       status: ['Pending'],
       deadline: futureDeadline
     }
+    'city-pub-lahore-2': {
+      id: 'city-pub-lahore-2', slug: 'product-manager-lahore', title: 'Product Manager',
+      company: 'Lahore Digital Labs', city: 'Lahore', province: 'Punjab', region: 'Pakistan',
+      jobType: 'Full-time', description: 'Product management role in Lahore.', status: 'Approved', deadline: futureDeadline
+    },
+    'city-pub-lahore-3': {
+      id: 'city-pub-lahore-3', slug: 'qa-engineer-lahore', title: 'QA Engineer',
+      company: 'Quality Works', city: 'Lahore', province: 'Punjab', region: 'Pakistan',
+      jobType: 'Full-time', description: 'Quality assurance role in Lahore.', status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-1': {
+      id: 'govt-pub-1', slug: 'assistant-director-islamabad', title: 'Assistant Director',
+      company: 'Federal Recruitment Office', city: 'Islamabad', province: 'Islamabad Capital Territory',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Public sector recruitment role.',
+      status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-2': {
+      id: 'govt-pub-2', slug: 'inspector-lahore', title: 'Inspector',
+      company: 'Provincial Recruitment Office', city: 'Lahore', province: 'Punjab',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Provincial public sector vacancy.',
+      status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-3': {
+      id: 'govt-pub-3', slug: 'lecturer-karachi', title: 'Government Lecturer',
+      company: 'Public Education Department', city: 'Karachi', province: 'Sindh',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Public education vacancy.',
+      status: 'Approved', deadline: futureDeadline
+    },
   };
 
   // Stub JobRepository to avoid touching real data files while testing routes comprehensively
@@ -665,7 +693,28 @@ async function runTests() {
       assert.ok(html.includes('404 - Job Vacancy Not Found'));
     });
 
-    // 2.29 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
+    await runTest('2.29. City landing page renders page-specific copy from active approved city vacancies', async () => {
+      const res = await fetch(`${baseUrl}/public-city/lahore`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('Latest Jobs in Lahore'));
+      assert.ok(html.includes('Product Manager'));
+      assert.ok(html.includes('QA Engineer'));
+      assert.ok(html.includes('Lahore Digital Labs'));
+      assert.ok(html.includes('name="description"'));
+      assert.ok(html.includes('rel="canonical"'));
+    });
+
+    await runTest('2.30. Government category page renders category-specific factual copy', async () => {
+      const res = await fetch(`${baseUrl}/public-category/government`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('Government Jobs in Pakistan'));
+      assert.ok(html.includes('Assistant Director'));
+      assert.ok(html.includes('Federal Recruitment Office'));
+    });
+
+    // 2.31 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
     await runTest('2.29. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
       const res = await fetch(`${baseUrl}/sitemap.xml`);
       assert.strictEqual(res.status, 200);
@@ -675,6 +724,8 @@ async function runTests() {
       // Must include approved active jobs
       assert.ok(xml.includes('/jobs/senior-full-stack-engineer-lahore'), 'Approved job slug must be in sitemap');
       assert.ok(xml.includes('/jobs/backend-dev-karachi'), 'Legacy approved job slug must be in sitemap');
+      assert.ok(xml.includes('/jobs/city/lahore'), 'City landing page with enough active jobs must be in sitemap');
+      assert.ok(xml.includes('/jobs/category/government'), 'Category landing page with enough active jobs must be in sitemap');
 
       // Must NEVER include non-public / ineligible jobs
       assert.strictEqual(xml.includes('/jobs/confidential-pending-job'), false, 'Pending job must NOT be in sitemap');

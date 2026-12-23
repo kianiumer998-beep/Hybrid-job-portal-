@@ -3168,7 +3168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSubmittingJob, setIsSubmittingJob] = useState(false);
   const [title, setTitle] = useState('');
   const [company, setCompany] = useState('');
-  const [jobCategory, setJobCategory] = useState<'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote'>('Private Corporate');
+  const [jobCategory, setJobCategory] = useState<'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote' | 'Tech / IT & Software' | 'Banking & Finance' | 'Healthcare & Medical' | 'Education & Academic' | 'Engineering & Construction'>('Private Corporate');
   const [jobType, setJobType] = useState<JobType>('Remote');
   const [region, setRegion] = useState<Region>('Pakistan');
   const [province, setProvince] = useState('Punjab');
@@ -3207,7 +3207,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [applicationStartDate, setApplicationStartDate] = useState('');
   const [deadlineDate, setDeadlineDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
-  const [jobCategory, setJobCategory] = useState('Private Corporate');
   const [pdfCaseNumber, setPdfCaseNumber] = useState('');
   const [applicationType, setApplicationType] = useState<'internal' | 'external' | 'both'>('internal');
   const [applicationUrl, setApplicationUrl] = useState('');
@@ -3606,7 +3605,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       applicationStartDate: applicationStartDate || undefined,
       deadlineDate: deadlineDate || undefined,
       expiryDate: expiryDate || undefined,
-      jobCategory,
+      jobCategory: isGovt ? 'Government Sector' : isNews ? 'Newspaper Classified' : jobCategory,
       pdfCaseNumber: pdfCaseNumber || undefined,
       applicationType,
       applicationUrl: applicationUrl || externalApplyUrl || undefined,
@@ -7523,7 +7522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1">Job Category</label>
-                <select value={jobCategory} onChange={(e) => { const value = e.target.value; setJobCategory(value); setIsGovt(value === 'Government Sector'); setIsNews(value === 'Newspaper Classified'); }} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
+                <select value={jobCategory} onChange={(e) => { const value = e.target.value; setJobCategory(value as typeof jobCategory); setIsGovt(value === 'Government Sector'); setIsNews(value === 'Newspaper Classified'); }} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
                   <option value="Government Sector">Government Sector</option><option value="Private Corporate">Private Corporate</option><option value="Newspaper Classified">Newspaper Classified</option><option value="Tech / IT & Software">Tech / IT & Software</option><option value="Banking & Finance">Banking & Finance</option><option value="Healthcare & Medical">Healthcare & Medical</option><option value="Education & Academic">Education & Academic</option><option value="Engineering & Construction">Engineering & Construction</option><option value="International Remote">International Remote</option>
                 </select>
               </div>

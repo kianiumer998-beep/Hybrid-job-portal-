@@ -3078,17 +3078,45 @@ jobRouter.post('/', async (req, res) => {
     let auditOutcome: { persisted: boolean; auditWarning?: string };
     if (canCreateApproved) {
       // Admin-created jobs are Pending by default. Live publication requires an explicit
-      // Approved status from the admin form; never infer approval from admin role alone.
+      // Approved status, and a detected duplicate must remain in the review queue.
       const requestedAdminStatus = ['Approved', 'Pending', 'Suspended'].includes(String(jobData.status || ''))
         ? String(jobData.status)
         : 'Pending';
-      newJob.status = requestedAdminStatus;
-      newJob.isSuspended = requestedAdminStatus === 'Suspended';
-      savedJob = await JobRepository.create(newJob);
+      let duplicateCheckFailed = false;
+      let duplicateResult: any = null;
+      try {
+        const duplicateCandidates = await JobRepository.findDuplicateCandidates(newJob);
+        duplicateResult = detectJobDuplicate(newJob, duplicateCandidates);
+      } catch (duplicateError: any) {
+        duplicateCheckFailed = true;
+        newJob.duplicateCheckError = duplicateError?.message || 'Duplicate verification failed';
+      }
+
+      const mustReviewDuplicate = duplicateCheckFailed || Boolean(duplicateResult?.isDuplicate);
+      newJob.status = mustReviewDuplicate ? 'Pending' : requestedAdminStatus;
+      newJob.isSuspended = newJob.status === 'Suspended';
+      if (mustReviewDuplicate) {
+        newJob.isDuplicate = true;
+        newJob.duplicateCheckFailed = duplicateCheckFailed;
+        newJob.duplicateScore = duplicateResult?.confidence || 0;
+        newJob.duplicateCategory = duplicateCheckFailed ? 'DUPLICATE CHECK REQUIRED' : duplicateResult?.duplicateCategory;
+        newJob.duplicateTags = duplicateResult?.duplicateTags || [];
+        newJob.duplicateMatchReason = duplicateCheckFailed
+          ? 'Duplicate verification could not be completed; admin review is required.'
+          : duplicateResult?.reason;
+        newJob.duplicateOfJobId = duplicateResult?.matchedExistingJob?.id;
+        newJob.duplicateMatchedJob = duplicateResult?.matchedExistingJob;
+      }
+
+      savedJob = newJob.status === 'Pending'
+        ? await JobRepository.addPending(newJob)
+        : await JobRepository.create(newJob);
       auditOutcome = await AuditRepository.addAfterPrimaryOperation({
         user: user?.name || 'Administrator',
         role: user?.role || 'Admin',
-        action: requestedAdminStatus === 'Approved'
+        action: mustReviewDuplicate
+          ? 'Job Created as Pending Duplicate Review (Admin)'
+          : requestedAdminStatus === 'Approved'
           ? 'Job Created & Published (Admin Direct)'
           : requestedAdminStatus === 'Suspended'
           ? 'Job Created as Suspended (Admin)'

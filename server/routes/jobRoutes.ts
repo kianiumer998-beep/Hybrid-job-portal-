@@ -1296,6 +1296,21 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
             continue;
           }
         }
+        if (pendingJob.isDuplicate === true || pendingJob.duplicateCheckFailed === true || pendingJob.duplicateOfJobId) {
+          duplicateWarnings.push({
+            id,
+            title: pendingJob.title,
+            match: pendingJob.duplicateMatchedJob || {
+              isDuplicate: true,
+              confidence: pendingJob.duplicateScore || 0,
+              reason: pendingJob.duplicateCheckFailed
+                ? 'Duplicate verification failed; admin review is required.'
+                : (pendingJob.duplicateMatchReason || 'This job is already marked as a duplicate.')
+            }
+          });
+          continue;
+        }
+
         const otherPending = allPendingItems.filter(j => j.id !== id);
         const dup = detectJobDuplicate(pendingJob, liveJobs, otherPending);
         if (dup.isDuplicate && dup.confidence >= 80) {

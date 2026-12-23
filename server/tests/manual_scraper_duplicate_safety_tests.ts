@@ -46,6 +46,19 @@ assert.equal(jobs[0].deadlineDate, '05 Jan 2027', 'source closing date should be
 assert.equal(jobs[0].status, 'Pending', 'manual ADB extraction must remain pending when auto approval is off');
 assert.equal(jobs[0].isGovtJob, false, 'ADB international organization roles must not be mislabeled as government jobs');
 
+  const { Database } = await import('../db/database');
+  const { JobRepository } = await import('../db/repositories/JobRepository');
+  Database.saveJobs([{ id: 'live-demote-1', title: 'Live role', company: 'Example Org', status: 'Approved', priorityTier: 'standard' }]);
+  Database.savePendingJobs([]);
+  const demoted = await JobRepository.update('live-demote-1', { status: 'Pending', priorityTier: 'urgent', urgent: true });
+  assert.equal(demoted?.status, 'Pending', 'admin demotion should return a Pending job');
+  assert.equal(Database.getJobs().some((job: any) => job.id === 'live-demote-1'), false, 'demoted job must leave the Live collection');
+  const queued = Database.getPendingJobs().find((job: any) => job.id === 'live-demote-1');
+  assert.equal(queued?.status, 'Pending', 'demoted job must appear in the Pending queue');
+  assert.equal(queued?.priorityTier, 'urgent', 'priority changes must be preserved while moving queues');
+  Database.saveJobs([]);
+  Database.savePendingJobs([]);
+
   console.log('Manual scraper duplicate-safety / ADB extraction tests passed.');
 }
 

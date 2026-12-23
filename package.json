@@ -39,7 +39,8 @@
     "test:broadcast-message-formatter": "tsx server/tests/broadcast_message_formatter_tests.ts",
     "test:fee-logs": "tsx server/tests/fee_log_persistence_tests.ts",
     "test:central-history-api": "tsx server/tests/central_history_api_tests.ts",
-    "test:manual-scraper-safety": "tsx server/tests/manual_scraper_duplicate_safety_tests.ts"
+    "test:manual-scraper-safety": "tsx server/tests/manual_scraper_duplicate_safety_tests.ts",
+    "test:smart-job-metadata": "tsx server/tests/smart_job_metadata_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

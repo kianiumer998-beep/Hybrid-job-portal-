@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {
+  applySmartJobMetadata,
+  generateSmartJobTags,
+  generateSmartSeoDescription,
+  generateSmartSeoTitle
+} from '../services/smartJobMetadata';
+
+const baseJob = {
+  title: 'Assistant Director (BPS-17)',
+  company: 'National Accountability Bureau',
+  description: 'NAB requires qualified candidates for Assistant Director positions in Islamabad. Apply online before the published deadline.',
+  jobCategory: 'Government Sector',
+  isGovtJob: true,
+  govtScale: 'BPS-17',
+  jobType: 'On-site',
+  employmentType: 'Contract',
+  experienceLevel: 'Mid',
+  city: 'Islamabad',
+  province: 'ICT',
+  country: 'Pakistan',
+  deadlineDate: '2027-01-15',
+  tags: [],
+  tagMode: 'auto'
+};
+
+const tags = generateSmartJobTags(baseJob);
+assert.ok(tags.includes('Government Jobs'));
+assert.ok(tags.includes('BPS-17'));
+assert.ok(tags.includes('Islamabad'));
+assert.ok(tags.length <= 10);
+
+const seoTitle = generateSmartSeoTitle(baseJob);
+assert.ok(seoTitle.includes('Assistant Director'));
+assert.ok(seoTitle.includes('JobMarkaz'));
+assert.ok(seoTitle.length <= 70);
+
+const seoDescription = generateSmartSeoDescription(baseJob);
+assert.ok(seoDescription.length <= 160);
+assert.ok(!seoDescription.includes('<p>'));
+
+const auto = applySmartJobMetadata(baseJob);
+assert.equal(auto.seoMode, 'auto');
+assert.deepEqual(auto.tags, tags);
+assert.ok(auto.seoTitle.length > 0);
+assert.ok(auto.seoDescription.length > 0);
+
+const manual = applySmartJobMetadata({
+  ...baseJob,
+  tagMode: 'manual',
+  tags: ['Custom Tag', 'FPSC'],
+  seoMode: 'manual',
+  seoTitle: 'My approved SEO title',
+  seoDescription: 'My approved SEO description',
+  seoKeywords: ['My Keyword']
+});
+assert.deepEqual(manual.tags, ['Custom Tag', 'FPSC']);
+assert.equal(manual.seoTitle, 'My approved SEO title');
+assert.equal(manual.seoDescription, 'My approved SEO description');
+assert.deepEqual(manual.seoKeywords, ['My Keyword']);
+
+const edited = applySmartJobMetadata({
+  ...baseJob,
+  title: 'Senior Assistant Director',
+  description: 'Updated factual description for the role.',
+  seoMode: 'auto'
+});
+assert.ok(edited.seoTitle.includes('Senior Assistant Director'));
+assert.ok(edited.seoDescription.includes('Updated factual description'));
+
+console.log('Smart job metadata tests passed.');

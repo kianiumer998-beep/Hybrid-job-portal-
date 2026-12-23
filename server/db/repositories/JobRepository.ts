@@ -10,6 +10,7 @@ import {
   withMongoTimeout
 } from '../mongodb';
 import { Database } from '../database';
+import { applySmartJobMetadata } from '../../services/smartJobMetadata';
 import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
@@ -23,6 +24,15 @@ import {
   matchesPaidJobCategory,
   matchesPendingPaymentState
 } from '../../../src/utils/adminPaidJobs';
+
+
+const SMART_JOB_METADATA_FIELDS = ['tags', 'tagMode', 'seoMode', 'seoTitle', 'seoDescription', 'seoKeywords'] as const;
+function withSmartJobMetadata(existing: any, updates: any): any {
+  const enriched = applySmartJobMetadata({ ...(existing || {}), ...(updates || {}) });
+  const metadata: Record<string, any> = {};
+  for (const field of SMART_JOB_METADATA_FIELDS) metadata[field] = enriched[field];
+  return { ...(updates || {}), ...metadata };
+}
 
 export interface JobFilterOptions {
   search?: string;
@@ -1266,6 +1276,9 @@ export class JobRepository {
       }
     }
 
+    // Generate factual tags and SEO fields centrally for scraper, admin and API-created jobs.
+    newJob = applySmartJobMetadata(newJob);
+
     // Apply appropriate visibility policy based on derived source
     newJob = await JobVisibilityRepository.applyPolicyToJob(newJob);
 
@@ -1282,14 +1295,14 @@ export class JobRepository {
       const live = Database.getJobs().find((j: any) => j.id === id);
       if (live) {
         if (updates?.status === 'Pending' || (!updates?.status && live.status === 'Pending')) {
-          const pendingJob = { ...live, ...updates, status: 'Pending', updatedAt: new Date().toISOString() };
+          const pendingJob = { ...live, ...withSmartJobMetadata(live, updates), status: 'Pending', updatedAt: new Date().toISOString() };
           Database.deleteJob(id);
           const allPending = Database.getPendingJobs().filter((j: any) => j.id !== id);
           allPending.unshift(pendingJob);
           Database.savePendingJobs(allPending);
           return pendingJob;
         }
-        return Database.updateJob(id, updates);
+        return Database.updateJob(id, withSmartJobMetadata(live, updates));
       }
       const pending = Database.getPendingJobs().find((j: any) => j.id === id);
       if (pending) {
@@ -1300,7 +1313,7 @@ export class JobRepository {
         const allPending = Database.getPendingJobs();
         const idx = allPending.findIndex((j: any) => j.id === id);
         if (idx !== -1) {
-          allPending[idx] = { ...allPending[idx], ...safe, updatedAt: new Date().toISOString() };
+          allPending[idx] = { ...allPending[idx], ...withSmartJobMetadata(allPending[idx], safe), updatedAt: new Date().toISOString() };
           Database.savePendingJobs(allPending);
           return allPending[idx];
         }
@@ -1318,6 +1331,7 @@ export class JobRepository {
 
     const existingLive = await jobsColl.findOne({ id });
     if (existingLive) {
+      safeUpdates = withSmartJobMetadata(existingLive, safeUpdates);
       safeUpdates = JobRepository.applyLocationProtection(safeUpdates, existingLive);
 
       // Demoting a Live job must move it into the Pending collection, not leave a
@@ -1372,6 +1386,7 @@ export class JobRepository {
     // Fallback: check pending jobs collection
     const existingPending = await pendingColl.findOne({ id });
     if (existingPending) {
+      safeUpdates = withSmartJobMetadata(existingPending, safeUpdates);
       safeUpdates = JobRepository.applyLocationProtection(safeUpdates, existingPending);
       // Safeguard: an ordinary update to a pending record must not set status to 'Approved'
       // in the pending collection, preventing orphaned approved records in pending queue.
@@ -1481,6 +1496,7 @@ export class JobRepository {
         }
       }
 
+      rawDoc = applySmartJobMetadata(rawDoc);
       const doc = normalizeMongoJob(rawDoc);
 
       return (async () => {
@@ -2125,7 +2141,7 @@ export class JobRepository {
       pendingDoc = JobRepository.applyLocationProtection(pendingDoc, existingPending);
     }
 
-    const newPending = normalizeMongoJob(pendingDoc);
+    const newPending = normalizeMongoJob(applySmartJobMetadata(pendingDoc));
 
     await pendingColl.updateOne({ id }, { $set: newPending }, { upsert: true });
     return newPending;
@@ -2219,6 +2235,7 @@ export class JobRepository {
             : 0
       };
       delete candidateDoc._id;
+      candidateDoc = applySmartJobMetadata(candidateDoc);
 
       if (target === 'live') {
         candidateDoc = await applyVisibilityPolicyFn(candidateDoc);

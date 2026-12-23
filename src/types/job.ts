@@ -217,6 +217,13 @@ export interface Job {
   experienceLevel: 'Entry' | 'Mid' | 'Senior' | 'Lead' | 'Executive';
   department: string;
   tags: string[];
+  /** Admin-selectable tag generation; legacy records keep their existing tags. */
+  tagMode?: 'auto' | 'manual';
+  /** Admin-selectable per-job SEO generation. */
+  seoMode?: 'auto' | 'manual';
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string[];
   description: string;
   requirements: string[];
   responsibilities?: string[];

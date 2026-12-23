@@ -3401,9 +3401,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const isConfirmedSuccess = !!(res && typeof res === 'object' && res.success === true);
 
       if (!isConfirmedSuccess) {
+        const failureMessage = res?.message || 'Approval was not confirmed by the server.';
+        if (res?.isDuplicate || res?.duplicateCheckFailed) {
+          alert(`${failureMessage}\n\nOpen Scraper Duplicate Review to keep the original and delete this copy, or explicitly overwrite the original.`);
+        }
         return {
           success: false,
-          message: res?.message || 'Approval was not confirmed by the server.'
+          message: failureMessage
         };
       }
 

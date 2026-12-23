@@ -46,6 +46,22 @@ assert.equal(jobs[0].deadlineDate, '05 Jan 2027', 'source closing date should be
 assert.equal(jobs[0].status, 'Pending', 'manual ADB extraction must remain pending when auto approval is off');
 assert.equal(jobs[0].isGovtJob, false, 'ADB international organization roles must not be mislabeled as government jobs');
 
+  const { enrichJobFromDetailPage } = await import('../services/detailPageEnricher');
+  const detailHtml = `<html><body><main>
+    <h1>Advisor</h1>
+    <p>Job Vacancy | Thursday, November 26, 2026</p>
+    <h3>Qualifications</h3><p>You will need:</p><ul><li>Master's degree or equivalent in public administration or law.</li><li>At least 15 years of relevant experience.</li></ul>
+    <h3>Benefits</h3><ul><li>Paid leave and medical benefits.</li></ul>
+  </main></body></html>`;
+  const enriched = await enrichJobFromDetailPage(jobs[0], {
+    id: 'manual-adb', name: 'Asian Development Bank', url: 'https://www.adb.org/work-with-us/careers/current-opportunities'
+  }, async () => new Response(detailHtml, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  assert.match(enriched.description || '', /At least 15 years of relevant experience/, 'individual ADB page text should enrich the full description');
+  assert.ok((enriched.requirements || []).some((item: string) => item.includes('Master')),
+    'individual ADB Qualifications section should be extracted');
+  assert.ok((enriched.benefits || []).some((item: string) => item.includes('Paid leave')),
+    'individual ADB Benefits section should be extracted');
+
   const { Database } = await import('../db/database');
   const { JobRepository } = await import('../db/repositories/JobRepository');
   Database.saveJobs([{ id: 'live-demote-1', title: 'Live role', company: 'Example Org', status: 'Approved', priorityTier: 'standard' }]);

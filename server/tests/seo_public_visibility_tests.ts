@@ -368,7 +368,7 @@ async function runTests() {
       company: 'Bad Data Co',
       status: ['Pending'],
       deadline: futureDeadline
-    }
+    },
     'city-pub-lahore-2': {
       id: 'city-pub-lahore-2', slug: 'product-manager-lahore', title: 'Product Manager',
       company: 'Lahore Digital Labs', city: 'Lahore', province: 'Punjab', region: 'Pakistan',

@@ -3342,7 +3342,13 @@ jobRouter.post('/', async (req, res) => {
     res.status(201).json({
       success: true,
       job: savedJob,
-      message: canCreateApproved ? 'Job published live!' : 'Job submitted for verification and review.',
+      message: savedJob?.status === 'Approved'
+        ? 'Job published live!'
+        : savedJob?.status === 'Suspended'
+        ? 'Job saved as suspended.'
+        : savedJob?.isDuplicate
+        ? 'Possible duplicate saved in Pending review for admin action.'
+        : 'Job saved in Pending review.',
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
     });
   } catch (err: any) {

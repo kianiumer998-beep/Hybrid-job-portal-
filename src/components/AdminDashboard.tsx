@@ -3637,7 +3637,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       newspaperDate: isNews ? newspaperDate : undefined,
 
       // Contact & Application Details
-      applicationUrl: externalApplyUrl || undefined,
+      externalApplyUrl: externalApplyUrl || undefined,
       contactEmailOrPhone: contactEmailOrPhone || undefined
     };
 

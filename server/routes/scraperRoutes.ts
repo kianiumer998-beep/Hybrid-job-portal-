@@ -505,7 +505,7 @@ scraperRouter.post('/parse-url', requireAdminPermission('scraper.manage'), async
       jobs,
       totalExtracted: jobs.length,
       historyPersistedToMongo: historyResult?.isPersistedToMongo === true,
-      historyPersistenceMode: historyResult?.isPersistedToMongo === true ? 'mongodb' : 'memory',
+      historyPersistenceMode: historyResult?.isPersistedToMongo === true ? 'mongodb' : (historyResult?.persistenceError ? 'failed' : 'memory'),
       historyPersistenceError: historyResult?.persistenceError,
       totalPages: 1,
       diagnosticCode: jobs.length > 0 ? 'HTML_TEXT_SUCCESS' : 'HTML_TEXT_NO_VACANCIES',

@@ -1472,6 +1472,70 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
   const $ = cheerio.load(html);
   const extractedJobs: ScrapedJobResult[] = [];
 
+  // ADB publishes its current vacancies as a structured HTML table. Capture the
+  // reference, grade, department, location, posting date and closing date from each
+  // row, then let the shared detail-page enricher fetch the individual /careers/{id} page.
+  try {
+    const parsedCurrentUrl = new URL(currentUrl);
+    const isAdbCurrentOpportunities = /(^|\\.)adb\\.org$/i.test(parsedCurrentUrl.hostname) && /current-opportunities/i.test(parsedCurrentUrl.pathname);
+    if (isAdbCurrentOpportunities) {
+      $('table tr').each((_, row) => {
+        if (extractedJobs.length >= 100) return;
+        const cells = $(row).find('td');
+        if (cells.length < 6) return;
+        const link = cells.eq(0).find('a[href]').first();
+        const href = String(link.attr('href') || '').trim();
+        if (!href) return;
+        const detailUrl = resolveUrl(href, currentUrl);
+        let sourceJobId = '';
+        try { sourceJobId = new URL(detailUrl).pathname.match(/\\/careers\\/(\\d+)/i)?.[1] || ''; } catch {}
+        if (!sourceJobId) return;
+
+        const titleCell = cells.eq(0).text().replace(/\\s+/g, ' ').trim();
+        const linkedTitle = link.text().replace(/\\s+/g, ' ').trim();
+        const title = (linkedTitle || titleCell).replace(/\\s*\\/\\s*\\d{5,}\\s*$/, '').trim();
+        if (title.length < 3 || title.length > 180) return;
+
+        const grade = cells.eq(1).text().replace(/\\s+/g, ' ').trim();
+        const department = cells.eq(2).text().replace(/\\s+/g, ' ').trim();
+        const location = cells.eq(3).text().replace(/\\s+/g, ' ').trim();
+        const postingDate = cells.eq(4).text().replace(/\\s+/g, ' ').trim();
+        const closingDate = cells.eq(5).text().replace(/\\s+/g, ' ').trim();
+        extractedJobs.push({
+          id: `adb-${sourceJobId}`,
+          title,
+          company: config.name || 'Asian Development Bank',
+          jobType: 'On-site',
+          region: 'Global',
+          city: location || undefined,
+          salary: 'Salary not disclosed',
+          currency: 'USD',
+          experienceLevel: 'Mid',
+          department: department || 'Asian Development Bank',
+          tags: ['Asian Development Bank', 'International Organization', ...(grade ? [grade] : [])],
+          description: `Official ADB vacancy. Grade: ${grade || 'Not stated'}. Department: ${department || 'Not stated'}. Location: ${location || 'Not stated'}. See the individual vacancy page for full responsibilities and qualifications.`,
+          requirements: [],
+          benefits: [],
+          postedAt: postingDate || 'Recent',
+          datePosted: postingDate || undefined,
+          deadlineDate: closingDate || undefined,
+          applicationsCount: 0,
+          status: config.autoApprove ? 'Approved' : 'Pending',
+          sourceUrl: detailUrl,
+          sourceJobId,
+          sourcePortal: config.name || 'Asian Development Bank',
+          extractionMethod: 'adb_table_row',
+          scrapeRunId: options.runId,
+          scrapedAt: new Date().toISOString(),
+          isGovtJob: false
+        });
+      });
+      if (extractedJobs.length > 0) return extractedJobs;
+    }
+  } catch {
+    // Continue with the generic extractor if the ADB-specific table is unavailable.
+  }
+
   const selectors = [
     'article.job',
     '.job-card',

@@ -102,7 +102,7 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
       benefits: ['Medical coverage', 'Paid leaves'],
       postedAt: new Date().toISOString().split('T')[0],
       applicationsCount: 0,
-      status: 'Approved',
+      status: 'Pending',
       featured: false,
       urgent: false,
       isPinnedTop: false,
@@ -112,7 +112,7 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
       jobCategory: 'Private Corporate',
       govtScale: 'BPS-17',
       isGovtJob: false,
-      deadlineDate: '2026-11-30'
+      deadlineDate: ''
     };
   });
 

@@ -1507,7 +1507,7 @@ export function extractHtmlSemanticJobs(html: string, currentUrl: string, config
           company: 'Asian Development Bank',
           jobType: 'On-site',
           region: 'Global',
-          city: location || undefined,
+          city: location.toLowerCase().includes('headquarters') ? 'Manila, Philippines' : (location || undefined),
           salary: 'Salary not disclosed',
           currency: 'USD',
           experienceLevel: 'Mid',

@@ -715,7 +715,7 @@ async function runTests() {
     });
 
     // 2.31 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
-    await runTest('2.29. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
+    await runTest('2.31. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
       const res = await fetch(`${baseUrl}/sitemap.xml`);
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.headers.get('content-type')?.includes('application/xml'), true);

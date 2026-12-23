@@ -704,6 +704,46 @@ function parseDetailPageHtml(html: string, currentUrl: string, portalConfig?: Sc
     detail.originalApplyUrl = applyHref;
   }
 
+  // ADB individual vacancy pages use Drupal content sections rather than the
+  // generic .job-description / .qualifications selectors. Read the main content
+  // and capture the Qualifications and Benefits lists without discarding the
+  // original listing-page fields (including the closing date and department).
+  try {
+    const parsedDetailUrl = new URL(currentUrl);
+    const isAdbVacancy = normalizeHostName(parsedDetailUrl.hostname) === 'adb.org' && /\/careers\/\d+/i.test(parsedDetailUrl.pathname);
+    if (isAdbVacancy) {
+      const contentRoot = $('main').first().length ? $('main').first() : $('body');
+      const adbText = contentRoot.text().replace(/\s+/g, ' ').trim();
+      if (adbText.length >= 100) detail.description = adbText.slice(0, 30000);
+      if (!detail.company) detail.company = 'Asian Development Bank';
+
+      const vacancyDate = adbText.match(/Job Vacancy\s*\|\s*([^|]{5,60})/i);
+      if (vacancyDate && !detail.datePosted) detail.datePosted = vacancyDate[1].trim();
+
+      const collectAdbSection = (headingPattern: RegExp): string[] => {
+        const heading = contentRoot.find('h2, h3, h4').filter((_, el) => headingPattern.test($(el).text().replace(/\s+/g, ' ').trim())).first();
+        if (!heading.length) return [];
+        const items: string[] = [];
+        heading.nextAll().each((_, node) => {
+          const tag = String((node as any).tagName || '').toUpperCase();
+          if (tag === 'H2' || tag === 'H3' || tag === 'H4') return false;
+          $(node).find('li').addBack('li').each((__, li) => {
+            const value = $(li).text().replace(/\s+/g, ' ').trim();
+            if (value.length >= 3 && value.length <= 1200 && !items.includes(value)) items.push(value);
+          });
+        });
+        return items.slice(0, 100);
+      };
+
+      const adbQualifications = collectAdbSection(/^Qualifications?$/i);
+      const adbBenefits = collectAdbSection(/^Benefits?$/i);
+      if (adbQualifications.length > 0) detail.requirements = adbQualifications;
+      if (adbBenefits.length > 0) detail.benefits = adbBenefits;
+    }
+  } catch {
+    // Keep the generic extracted fields if ADB page structure changes.
+  }
+
   return detail;
 }
 
@@ -781,6 +821,24 @@ function mergeDetailIntoListing(
   }
   if (reqSet.size > 0) {
     merged.requirements = Array.from(reqSet);
+  }
+
+  // Keep the new benefit-list merge scoped to ADB detail pages so existing
+  // enrichment behavior for every other scraper source remains unchanged.
+  let isAdbListing = false;
+  try {
+    isAdbListing = normalizeHostName(new URL(String(listing.sourceUrl || '')).hostname) === 'adb.org';
+  } catch {
+    isAdbListing = false;
+  }
+  if (isAdbListing) {
+    const benefitSet = new Set<string>(listing.benefits || []);
+    if (detail.benefits && detail.benefits.length > 0) {
+      for (const benefit of detail.benefits) benefitSet.add(benefit);
+    }
+    if (benefitSet.size > 0) {
+      merged.benefits = Array.from(benefitSet);
+    }
   }
 
   // 6. Structured metadata extensions

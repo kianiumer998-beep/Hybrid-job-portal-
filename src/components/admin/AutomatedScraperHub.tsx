@@ -601,6 +601,7 @@ interface AutomatedScraperHubProps {
   onPendingPageChange?: (newPage: number, newLimit?: number) => void;
   onAddJob: (job: Job) => void;
   onBulkAddJobs?: (jobs: Job[]) => void;
+  onBulkAddPendingJobs?: (jobs: Job[]) => void;
   onReloadJobs?: () => Promise<void>;
   onApproveJob: (id: string, overrideJob?: Job) => Promise<any> | void;
   onRejectJob: (id: string, reason?: string) => void;
@@ -626,6 +627,7 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
   onPendingPageChange,
   onAddJob,
   onBulkAddJobs,
+  onBulkAddPendingJobs,
   onReloadJobs,
   onApproveJob,
   onRejectJob,
@@ -1597,10 +1599,10 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
       });
 
       if (res?.success && Array.isArray(res.jobs) && res.jobs.length > 0) {
-        if (onBulkAddJobs) {
-          onBulkAddJobs(res.jobs);
+        if (onBulkAddPendingJobs) {
+          onBulkAddPendingJobs(res.jobs.map((job: Job) => ({ ...job, status: 'Pending' })));
         } else {
-          res.jobs.forEach(j => onAddJob(j));
+          res.jobs.forEach(j => onAddJob({ ...j, status: 'Pending' }));
         }
 
         logMessage(`Direct URL extraction completed: Found ${res.jobs.length} jobs.`);
@@ -1652,10 +1654,10 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
         const res = await api.scraper.parseUrl({ url });
         if (res?.success && Array.isArray(res.jobs) && res.jobs.length > 0) {
           totalHarvested += res.jobs.length;
-          if (onBulkAddJobs) {
-            onBulkAddJobs(res.jobs);
+          if (onBulkAddPendingJobs) {
+            onBulkAddPendingJobs(res.jobs.map((job: Job) => ({ ...job, status: 'Pending' })));
           } else {
-            res.jobs.forEach(j => onAddJob(j));
+            res.jobs.forEach(j => onAddJob({ ...j, status: 'Pending' }));
           }
           logMessage(`✓ Found ${res.jobs.length} jobs from ${url}`);
         } else {
@@ -1689,10 +1691,10 @@ export const AutomatedScraperHub: React.FC<AutomatedScraperHubProps> = ({
     try {
       const res = await api.scraper.parseUrl({ url: target.trim() });
       if (res?.success && Array.isArray(res.jobs) && res.jobs.length > 0) {
-        if (onBulkAddJobs) {
-          onBulkAddJobs(res.jobs);
+        if (onBulkAddPendingJobs) {
+          onBulkAddPendingJobs(res.jobs.map((job: Job) => ({ ...job, status: 'Pending' })));
         } else {
-          res.jobs.forEach(j => onAddJob(j));
+          res.jobs.forEach(j => onAddJob({ ...j, status: 'Pending' }));
         }
         logMessage(`✓ Extracted ${res.jobs.length} vacancies from PDF.`);
         setStatusMessage({ text: `Successfully extracted ${res.jobs.length} vacancies from PDF!`, type: 'success' });

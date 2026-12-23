@@ -52,6 +52,16 @@ export const AdminUrlScraperController: React.FC<AdminUrlScraperControllerProps>
 
   // Helper to check if a job is duplicate against existing database
   const checkDuplicate = (stagedJob: Job): { isDuplicate: boolean; matchReason?: string; matchingJobId?: string } => {
+    const serverJob = stagedJob as any;
+    if (serverJob.isDuplicate === true || serverJob.duplicateCheckFailed === true) {
+      return {
+        isDuplicate: true,
+        matchReason: serverJob.duplicateCheckFailed
+          ? (serverJob.duplicateMatchReason || 'Duplicate check needs admin review')
+          : (serverJob.duplicateMatchReason || 'Server-side duplicate match detected'),
+        matchingJobId: serverJob.duplicateOfJobId || serverJob.duplicateMatchedJob?.id
+      };
+    }
     const allExisting = [...existingLiveJobs, ...existingPendingJobs];
     const cleanStagedTitle = stagedJob.title.toLowerCase().trim();
     const cleanStagedCompany = stagedJob.company.toLowerCase().trim();
@@ -181,13 +191,23 @@ export const AdminUrlScraperController: React.FC<AdminUrlScraperControllerProps>
 
   // 1. Bulk Approve to Live
   const handleBulkApprove = () => {
-    const toApprove = stagedScrapedJobs.filter((j) => selectedJobIds.includes(j.id));
-    if (toApprove.length === 0) return;
+    const selected = stagedScrapedJobs.filter((j) => selectedJobIds.includes(j.id));
+    if (selected.length === 0) return;
+
+    // Duplicates and failed duplicate checks must stay in review. Only the explicit
+    // duplicate override workflow may publish a duplicate as a deliberate admin action.
+    const toApprove = selected.filter((job) => !checkDuplicate(job).isDuplicate);
+    const blockedCount = selected.length - toApprove.length;
+    if (toApprove.length === 0) {
+      setStatusMessage(`⚠️ ${blockedCount} duplicate / unverified job(s) remain in Pending review. Delete them or use the explicit duplicate action.`);
+      return;
+    }
 
     onApproveJobsToLive(toApprove);
-    setStagedScrapedJobs((prev) => prev.filter((j) => !selectedJobIds.includes(j.id)));
-    setSelectedJobIds([]);
-    setStatusMessage(`🚀 Successfully approved ${toApprove.length} jobs to Live Database!`);
+    const approvedIds = new Set(toApprove.map((job) => job.id));
+    setStagedScrapedJobs((prev) => prev.filter((job) => !approvedIds.has(job.id)));
+    setSelectedJobIds((prev) => prev.filter((id) => !approvedIds.has(id)));
+    setStatusMessage(`🚀 Approved ${toApprove.length} unique job(s) to Live. ${blockedCount ? `${blockedCount} duplicate / unverified job(s) stayed in review.` : ''}`);
   };
 
   // 2. Bulk Reject

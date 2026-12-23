@@ -4177,7 +4177,10 @@ export default function App() {
 
   const handleAddJob = async (newJob: Job) => {
     try {
-      const res = await api.jobs.create({ ...newJob, status: 'Approved' });
+      const requestedStatus = ['Approved', 'Pending', 'Suspended'].includes(String(newJob.status || ''))
+        ? newJob.status
+        : 'Approved';
+      const res = await api.jobs.create({ ...newJob, status: requestedStatus });
       if (!res || !res.success) {
         throw new Error(res?.message || 'Server failed to publish job.');
       }

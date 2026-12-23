@@ -19,6 +19,8 @@ import { enrichScrapedJobsBatch } from '../services/detailPageEnricher';
 import { validateSafeScrapeUrl } from '../utils/ssrfProtection';
 import { getSchedulerStatus, runSchedulerTick, setGlobalSchedulerState, initScraperScheduler, stopScraperScheduler } from '../services/scraperScheduler';
 import { Job } from '../../src/types/job';
+import { JobRepository } from '../db/repositories/JobRepository';
+import { detectJobDuplicate } from '../services/duplicateEngine';
 
 export const scraperRouter = Router();
 
@@ -334,7 +336,8 @@ export function mapScrapedResultToRouteJob(
     scraperSourceName: `${organization || domain || 'Target'} Scraper`,
     sourcePortal: organization || domain,
     extractionMethod: r.extractionMethod || 'html_cheerio',
-    scrapedAt: now,
+    scrapedAt: `${new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Karachi' }).replace(' ', 'T')}+05:00`,
+    scrapedTime: new Date().toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: true }),
     paymentStatus: 'Exempt',
     advertisedPositions: r.advertisedPositions,
     totalVacancies: r.totalVacancies,
@@ -424,16 +427,86 @@ scraperRouter.post('/parse-url', requireAdminPermission('scraper.manage'), async
       keywords: 'jobs, careers, recruitment, vacancies'
     };
 
-    const scraped = await scrapeTargetPortal(tempConfig, { runId: `MANUAL-${Date.now().toString(36).toUpperCase()}` });
+    const manualRunStartedAt = new Date();
+    const manualRunId = `MANUAL-${Date.now().toString(36).toUpperCase()}`;
+    const scraped = await scrapeTargetPortal(tempConfig, { runId: manualRunId });
     const enrichedScraped = await enrichScrapedJobsBatch(scraped, tempConfig);
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-    const jobs: Job[] = (enrichedScraped || []).map((r, idx) => mapScrapedResultToRouteJob(r, idx, organization, domain, cleanUrl, now));
+    const mappedJobs: Job[] = (enrichedScraped || []).map((r, idx) => mapScrapedResultToRouteJob(r, idx, organization, domain, cleanUrl, now));
+    // Manual URL ingestion uses the same server-side duplicate engine as scheduled/bulk scraping.
+    // Every result remains Pending; a duplicate is never auto-published or allowed to overwrite an existing listing.
+    const jobs: Job[] = [];
+    for (const candidate of mappedJobs) {
+      try {
+        const duplicateCandidates = await JobRepository.findDuplicateCandidates(candidate);
+        const duplicateResult = detectJobDuplicate(candidate, duplicateCandidates);
+        jobs.push({
+          ...candidate,
+          status: 'Pending',
+          isDuplicate: duplicateResult.isDuplicate,
+          duplicateScore: duplicateResult.confidence,
+          duplicateCategory: duplicateResult.duplicateCategory,
+          duplicateTags: duplicateResult.duplicateTags,
+          duplicateMatchReason: duplicateResult.reason,
+          duplicateOfJobId: duplicateResult.matchedExistingJob?.id,
+          duplicateMatchedJob: duplicateResult.matchedExistingJob
+        } as Job);
+      } catch (duplicateError: any) {
+        // Fail closed: keep the record in Pending and flag that duplicate verification needs admin review.
+        jobs.push({
+          ...candidate,
+          status: 'Pending',
+          isDuplicate: true,
+          duplicateCheckFailed: true,
+          duplicateCheckError: duplicateError?.message || 'Duplicate verification failed',
+          duplicateCategory: 'DUPLICATE CHECK REQUIRED',
+          duplicateMatchReason: 'Duplicate verification could not be completed; manual review required.'
+        } as Job);
+      }
+    }
+
+    const manualRunEndedAt = new Date();
+    const historyResult = await ScraperRepository.addRun({
+      id: manualRunId,
+      runId: manualRunId,
+      mode: 'manual_url',
+      startedAt: manualRunStartedAt.toISOString(),
+      endTime: manualRunEndedAt.toISOString(),
+      status: jobs.length > 0 ? 'Completed' : 'No Jobs',
+      sourceName: organization || title || domain,
+      sourceUrl: cleanUrl,
+      totalFound: jobs.length,
+      totalNew: jobs.filter(job => !job.isDuplicate).length,
+      totalDuplicates: jobs.filter(job => job.isDuplicate).length,
+      totalPending: jobs.length,
+      totalPublished: 0,
+      totalFailedSources: 0,
+      pagesAttempted: 1,
+      pagesSuccessful: 1,
+      executionDurationMs: manualRunEndedAt.getTime() - manualRunStartedAt.getTime(),
+      sourcesStats: [{
+        sourceId: tempConfig.id,
+        sourceName: tempConfig.name,
+        sourceUrl: cleanUrl,
+        startedAt: manualRunStartedAt.toISOString(),
+        completedAt: manualRunEndedAt.toISOString(),
+        found: jobs.length,
+        newCount: jobs.filter(job => !job.isDuplicate).length,
+        dupCount: jobs.filter(job => job.isDuplicate).length,
+        pagesAttempted: 1,
+        pagesSuccessful: 1,
+        failed: false
+      }]
+    });
 
     return res.json({
       success: jobs.length > 0,
       jobs,
       totalExtracted: jobs.length,
+      historyPersistedToMongo: historyResult?.isPersistedToMongo === true,
+      historyPersistenceMode: historyResult?.isPersistedToMongo === true ? 'mongodb' : (historyResult?.persistenceError ? 'failed' : 'memory'),
+      historyPersistenceError: historyResult?.persistenceError,
       totalPages: 1,
       diagnosticCode: jobs.length > 0 ? 'HTML_TEXT_SUCCESS' : 'HTML_TEXT_NO_VACANCIES',
       rawTextSample: `Extracted from live web portal: ${cleanUrl}`,

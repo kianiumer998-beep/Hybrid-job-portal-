@@ -840,6 +840,23 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     }
 
     if (targetJob && !force) {
+      const hasExplicitDuplicateMarker = Boolean(
+        targetJob.isDuplicate === true ||
+        targetJob.duplicateCheckFailed === true ||
+        targetJob.duplicateOfJobId
+      );
+      if (hasExplicitDuplicateMarker) {
+        return res.status(409).json({
+          success: false,
+          isDuplicate: true,
+          duplicateCheckFailed: targetJob.duplicateCheckFailed === true,
+          duplicateOfJobId: targetJob.duplicateOfJobId,
+          message: targetJob.duplicateCheckFailed
+            ? 'Approval blocked: duplicate verification previously failed. Review this record and confirm it is unique before taking an explicit override action.'
+            : 'Approval blocked: this record is already marked as a duplicate. Use Keep Original + Delete Duplicate or Overwrite Original in the Scraper Duplicate Review queue.'
+        });
+      }
+
       if (isScrapedJob(targetJob)) {
         const missingFields = calculateJobMissingFields(targetJob);
         if (missingFields.length > 0) {
@@ -1279,6 +1296,21 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
             continue;
           }
         }
+        if (pendingJob.isDuplicate === true || pendingJob.duplicateCheckFailed === true || pendingJob.duplicateOfJobId) {
+          duplicateWarnings.push({
+            id,
+            title: pendingJob.title,
+            match: pendingJob.duplicateMatchedJob || {
+              isDuplicate: true,
+              confidence: pendingJob.duplicateScore || 0,
+              reason: pendingJob.duplicateCheckFailed
+                ? 'Duplicate verification failed; admin review is required.'
+                : (pendingJob.duplicateMatchReason || 'This job is already marked as a duplicate.')
+            }
+          });
+          continue;
+        }
+
         const otherPending = allPendingItems.filter(j => j.id !== id);
         const dup = detectJobDuplicate(pendingJob, liveJobs, otherPending);
         if (dup.isDuplicate && dup.confidence >= 80) {
@@ -3077,12 +3109,50 @@ jobRouter.post('/', async (req, res) => {
     let savedJob: any;
     let auditOutcome: { persisted: boolean; auditWarning?: string };
     if (canCreateApproved) {
-      newJob.status = 'Approved';
-      savedJob = await JobRepository.create(newJob);
+      // Admin-created jobs are Pending by default. Live publication requires an explicit
+      // Approved status, and a detected duplicate must remain in the review queue.
+      const requestedAdminStatus = ['Approved', 'Pending', 'Suspended'].includes(String(jobData.status || ''))
+        ? String(jobData.status)
+        : 'Pending';
+      let duplicateCheckFailed = false;
+      let duplicateResult: any = null;
+      try {
+        const duplicateCandidates = await JobRepository.findDuplicateCandidates(newJob);
+        duplicateResult = detectJobDuplicate(newJob, duplicateCandidates);
+      } catch (duplicateError: any) {
+        duplicateCheckFailed = true;
+        newJob.duplicateCheckError = duplicateError?.message || 'Duplicate verification failed';
+      }
+
+      const mustReviewDuplicate = duplicateCheckFailed || Boolean(duplicateResult?.isDuplicate);
+      newJob.status = mustReviewDuplicate ? 'Pending' : requestedAdminStatus;
+      newJob.isSuspended = newJob.status === 'Suspended';
+      if (mustReviewDuplicate) {
+        newJob.isDuplicate = true;
+        newJob.duplicateCheckFailed = duplicateCheckFailed;
+        newJob.duplicateScore = duplicateResult?.confidence || 0;
+        newJob.duplicateCategory = duplicateCheckFailed ? 'DUPLICATE CHECK REQUIRED' : duplicateResult?.duplicateCategory;
+        newJob.duplicateTags = duplicateResult?.duplicateTags || [];
+        newJob.duplicateMatchReason = duplicateCheckFailed
+          ? 'Duplicate verification could not be completed; admin review is required.'
+          : duplicateResult?.reason;
+        newJob.duplicateOfJobId = duplicateResult?.matchedExistingJob?.id;
+        newJob.duplicateMatchedJob = duplicateResult?.matchedExistingJob;
+      }
+
+      savedJob = newJob.status === 'Pending'
+        ? await JobRepository.addPending(newJob)
+        : await JobRepository.create(newJob);
       auditOutcome = await AuditRepository.addAfterPrimaryOperation({
         user: user?.name || 'Administrator',
         role: user?.role || 'Admin',
-        action: 'Job Created & Published (Admin Direct)',
+        action: mustReviewDuplicate
+          ? 'Job Created as Pending Duplicate Review (Admin)'
+          : requestedAdminStatus === 'Approved'
+          ? 'Job Created & Published (Admin Direct)'
+          : requestedAdminStatus === 'Suspended'
+          ? 'Job Created as Suspended (Admin)'
+          : 'Job Created (Pending Admin Review)',
         target: `${savedJob.title} at ${savedJob.company}`,
         status: 'Success'
       }, 'POST /api/jobs (admin)');
@@ -3304,7 +3374,13 @@ jobRouter.post('/', async (req, res) => {
     res.status(201).json({
       success: true,
       job: savedJob,
-      message: canCreateApproved ? 'Job published live!' : 'Job submitted for verification and review.',
+      message: savedJob?.status === 'Approved'
+        ? 'Job published live!'
+        : savedJob?.status === 'Suspended'
+        ? 'Job saved as suspended.'
+        : savedJob?.isDuplicate
+        ? 'Possible duplicate saved in Pending review for admin action.'
+        : 'Job saved in Pending review.',
       ...(auditOutcome.persisted ? {} : { auditPersisted: false, auditWarning: auditOutcome.auditWarning })
     });
   } catch (err: any) {

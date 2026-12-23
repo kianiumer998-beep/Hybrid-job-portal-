@@ -3168,7 +3168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSubmittingJob, setIsSubmittingJob] = useState(false);
   const [title, setTitle] = useState('');
   const [company, setCompany] = useState('');
-  const [jobCategory, setJobCategory] = useState<'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote'>('Private Corporate');
+  const [jobCategory, setJobCategory] = useState<'Private Corporate' | 'Government Sector' | 'Newspaper Classified' | 'International Remote' | 'Tech / IT & Software' | 'Banking & Finance' | 'Healthcare & Medical' | 'Education & Academic' | 'Engineering & Construction'>('Private Corporate');
   const [jobType, setJobType] = useState<JobType>('Remote');
   const [region, setRegion] = useState<Region>('Pakistan');
   const [province, setProvince] = useState('Punjab');
@@ -3203,7 +3203,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [customProvince, setCustomProvince] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [customDistrict, setCustomDistrict] = useState('');
-  const [customJobStatus, setCustomJobStatus] = useState<'Approved' | 'Pending' | 'Suspended'>('Approved');
+  const [customJobStatus, setCustomJobStatus] = useState<'Approved' | 'Pending' | 'Suspended'>('Pending');
+  const [applicationStartDate, setApplicationStartDate] = useState('');
+  const [deadlineDate, setDeadlineDate] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [pdfCaseNumber, setPdfCaseNumber] = useState('');
+  const [applicationType, setApplicationType] = useState<'internal' | 'external' | 'both'>('internal');
+  const [applicationUrl, setApplicationUrl] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [originalApplyUrl, setOriginalApplyUrl] = useState('');
+  const [totalVacancies, setTotalVacancies] = useState('');
+  const [employmentType, setEmploymentType] = useState('');
+  const [ageLimit, setAgeLimit] = useState('');
+  const [minimumAge, setMinimumAge] = useState('');
+  const [maximumAge, setMaximumAge] = useState('');
+  const [domicile, setDomicile] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [qualificationSummary, setQualificationSummary] = useState('');
+  const [extractedText, setExtractedText] = useState('');
+  const [priorityTier, setPriorityTier] = useState<'standard' | 'urgent' | 'featured' | 'featured_top' | 'vip_bundle'>('standard');
+  const [isFutureJob, setIsFutureJob] = useState(false);
+  const [futureIntakeDate, setFutureIntakeDate] = useState('');
 
   // Benefits & Contact details
   const [selectedBenefits, setSelectedBenefits] = useState<string[]>(['Health Insurance', 'Flexible Working Hours']);
@@ -3381,9 +3401,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const isConfirmedSuccess = !!(res && typeof res === 'object' && res.success === true);
 
       if (!isConfirmedSuccess) {
+        const failureMessage = res?.message || 'Approval was not confirmed by the server.';
+        if (res?.isDuplicate || res?.duplicateCheckFailed) {
+          alert(`${failureMessage}\n\nOpen Scraper Duplicate Review to keep the original and delete this copy, or explicitly overwrite the original.`);
+        }
         return {
           success: false,
-          message: res?.message || 'Approval was not confirmed by the server.'
+          message: failureMessage
         };
       }
 
@@ -3555,7 +3579,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const resolvedProvince = isManualOverrideMode && customProvince.trim() ? customProvince.trim() : (region === 'Pakistan' ? province : undefined);
     const resolvedCity = isManualOverrideMode && customCity.trim() ? customCity.trim() : (region === 'Pakistan' ? city : undefined);
     const resolvedDistrict = isManualOverrideMode && customDistrict.trim() ? customDistrict.trim() : (region === 'Pakistan' ? district : undefined);
-    const resolvedStatus = isManualOverrideMode ? customJobStatus : 'Approved';
+    const resolvedStatus = customJobStatus;
 
     const createdJob: Job = {
       id: 'job-' + Date.now(),
@@ -3576,7 +3600,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       requirements: requirementsInput ? requirementsInput.split('\n').filter(Boolean) : ['Proven domain experience'],
       benefits: selectedBenefits.length > 0 ? selectedBenefits : ['Flexible working hours'],
       postedAt: 'Just now',
-      featured: true,
+      featured: priorityTier === 'featured' || priorityTier === 'featured_top' || priorityTier === 'vip_bundle',
+      urgent: priorityTier === 'urgent' || priorityTier === 'vip_bundle',
+      isPinnedTop: priorityTier === 'featured_top' || priorityTier === 'vip_bundle',
+      isFutureJob,
+      futureIntakeDate: isFutureJob ? futureIntakeDate : undefined,
+      priorityTier,
+      applicationStartDate: applicationStartDate || undefined,
+      deadlineDate: deadlineDate || undefined,
+      expiryDate: expiryDate || undefined,
+      jobCategory: isGovt ? 'Government Sector' : isNews ? 'Newspaper Classified' : jobCategory,
+      pdfCaseNumber: pdfCaseNumber || undefined,
+      applicationType,
+      applicationUrl: applicationUrl || externalApplyUrl || undefined,
+      sourceUrl: sourceUrl || undefined,
+      originalApplyUrl: originalApplyUrl || undefined,
+      totalVacancies: totalVacancies ? Number(totalVacancies) : undefined,
+      employmentType: employmentType || undefined,
+      ageLimit: ageLimit || undefined,
+      minimumAge: minimumAge ? Number(minimumAge) : undefined,
+      maximumAge: maximumAge ? Number(maximumAge) : undefined,
+      domicile: domicile || undefined,
+      contactEmail: contactEmail || undefined,
+      qualificationSummary: qualificationSummary || undefined,
+      extractedText: extractedText || undefined,
       applicationsCount: 0,
       status: resolvedStatus,
       isSuspended: resolvedStatus === 'Suspended',
@@ -3594,17 +3641,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       newspaperDate: isNews ? newspaperDate : undefined,
 
       // Contact & Application Details
-      applicationUrl: externalApplyUrl || undefined,
+      externalApplyUrl: externalApplyUrl || undefined,
       contactEmailOrPhone: contactEmailOrPhone || undefined
     };
 
     try {
       setIsSubmittingJob(true);
-      await onAddJob(createdJob);
-      alert(`Job "${title}" published directly to Live Portal!`);
+      const createResult: any = await onAddJob(createdJob);
+      const actualStatus = createResult?.job?.status || createResult?.status || resolvedStatus;
+      alert(actualStatus === 'Approved'
+        ? `Job "${title}" published to Live Portal.`
+        : actualStatus === 'Suspended'
+        ? `Job "${title}" saved as Suspended.`
+        : `Job "${title}" saved in Pending Review${createResult?.job?.isDuplicate ? ' because a possible duplicate was detected' : ''}.`);
       setTitle('');
       setCompany('');
       setDescription('');
+      setApplicationStartDate('');
+      setDeadlineDate('');
+      setExpiryDate('');
+      setJobCategory('Private Corporate');
+      setPdfCaseNumber('');
+      setApplicationType('internal');
+      setApplicationUrl('');
+      setSourceUrl('');
+      setOriginalApplyUrl('');
+      setTotalVacancies('');
+      setEmploymentType('');
+      setAgeLimit('');
+      setMinimumAge('');
+      setMaximumAge('');
+      setDomicile('');
+      setContactEmail('');
+      setQualificationSummary('');
+      setExtractedText('');
+      setPriorityTier('standard');
+      setIsFutureJob(false);
+      setFutureIntakeDate('');
+      setCustomJobStatus('Pending');
       setAdminTab('jobs');
     } catch (err: any) {
       alert(`Failed to save job: ${err?.message || 'Server error'}`);
@@ -5875,6 +5949,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <p className="text-xs text-slate-400 mt-1">
                               Company: <span className="text-white font-semibold">{pJob.company}</span> • Location: <span className="text-emerald-400 font-semibold">{pJob.city ? `${pJob.city}, ${pJob.province}` : pJob.region}</span> • Salary: {pJob.salary}
                             </p>
+                            {(pJob.scrapedAt || pJob.scrapedTime) && <p className="text-[10px] text-slate-500 mt-1 font-mono truncate">Scraped: {(pJob.scrapedAt ? String(pJob.scrapedAt).slice(0, 10) : 'Date unavailable')}{pJob.scrapedTime ? ` • ${pJob.scrapedTime}` : ''}</p>}
+                            {((pJob as any).isDuplicate || (pJob as any).duplicateCheckFailed) && <p className="text-[10px] text-amber-300 mt-1 truncate">Possible duplicate — {(pJob as any).duplicateMatchReason || 'Review this record before approval.'}</p>}
 
                             {pJob.pdfCaseNumber && (
                               <p className="text-[11px] font-mono text-amber-300 mt-0.5">
@@ -6780,6 +6856,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onPendingPageChange={onPendingPageChange}
           onAddJob={onAddJob}
           onBulkAddJobs={onBulkAddJobs}
+          onBulkAddPendingJobs={onBulkAddPendingJobs}
           onReloadJobs={onReloadJobs}
           onApproveJob={handleAdminApproveJob}
           onRejectJob={handleAdminRejectJob}
@@ -7005,10 +7082,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div>
               <h3 className="text-lg font-black text-amber-400 flex items-center space-x-2">
                 <Plus className="w-5 h-5 text-amber-400" />
-                <span>Post Job Directly to Live Portal (Admin Mode)</span>
+                <span>Post Job (Admin Mode)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Bypasses verification queues and immediately publishes with verified Admin badges.
+                New jobs are Pending by default. Admin can explicitly choose Live or Suspended before saving.
               </p>
             </div>
           </div>
@@ -7408,6 +7485,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {/* APPLICATION DATES */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Application Start Date</label>
+                <input type="date" value={applicationStartDate} onChange={(e) => setApplicationStartDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Application Deadline</label>
+                <input type="date" value={deadlineDate} onChange={(e) => setDeadlineDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Expiry Date</label>
+                <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" />
+              </div>
+            </div>
+
+            {/* PRIORITY / PAID PLACEMENT */}
+            <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Placement Category</label>
+                <select value={priorityTier} onChange={(e) => setPriorityTier(e.target.value as typeof priorityTier)} className="w-full sm:max-w-md px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-bold">
+                  <option value="standard">Standard (Default)</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="featured">Featured</option>
+                  <option value="featured_top">Pinned Top</option>
+                  <option value="vip_bundle">VIP Bundle</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-cyan-300 cursor-pointer">
+                <input type="checkbox" checked={isFutureJob} onChange={(e) => setIsFutureJob(e.target.checked)} className="w-4 h-4 rounded" />
+                Future Opportunity (off by default)
+              </label>
+              {isFutureJob && <div>
+                <label className="block text-xs font-bold text-cyan-300 mb-1">Future Intake / Batch Date</label>
+                <input type="text" value={futureIntakeDate} onChange={(e) => setFutureIntakeDate(e.target.value)} placeholder="e.g. March 2027 batch" className="w-full sm:max-w-md px-3 py-2 bg-slate-900 border border-cyan-500/30 rounded-lg text-white text-xs" />
+              </div>}
+            </div>
+
+            {/* EDIT-FORM STRUCTURED FIELDS */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Category</label>
+                <select value={jobCategory} onChange={(e) => setJobCategory(e.target.value as typeof jobCategory)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
+                  <option value="Government Sector">Government Sector</option><option value="Private Corporate">Private Corporate</option><option value="Newspaper Classified">Newspaper Classified</option><option value="Tech / IT & Software">Tech / IT & Software</option><option value="Banking & Finance">Banking & Finance</option><option value="Healthcare & Medical">Healthcare & Medical</option><option value="Education & Academic">Education & Academic</option><option value="Engineering & Construction">Engineering & Construction</option><option value="International Remote">International Remote</option>
+                </select>
+              </div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Official Case Number / Ref</label><input value={pdfCaseNumber} onChange={(e) => setPdfCaseNumber(e.target.value)} placeholder="e.g. Case No. F.4-142/2026-R" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Application Method</label><select value={applicationType} onChange={(e) => setApplicationType(e.target.value as typeof applicationType)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs"><option value="internal">Internal Application Form</option><option value="external">External Portal</option><option value="both">Internal + External Portal</option></select></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Application URL</label><input type="url" value={applicationUrl} onChange={(e) => setApplicationUrl(e.target.value)} placeholder="https://company.com/apply" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Source Web Page URL</label><input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://official-site.com/careers/job" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Original Apply URL (Admin Only)</label><input type="url" value={originalApplyUrl} onChange={(e) => setOriginalApplyUrl(e.target.value)} placeholder="https://official-site.com/apply" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Total Vacancies</label><input type="number" min="0" value={totalVacancies} onChange={(e) => setTotalVacancies(e.target.value)} placeholder="e.g. 5" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Employment Type</label><input value={employmentType} onChange={(e) => setEmploymentType(e.target.value)} placeholder="Permanent, Contract, Internship" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Age Limit & Relaxation</label><input value={ageLimit} onChange={(e) => setAgeLimit(e.target.value)} placeholder="21-30 years + 5 years relaxation" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Minimum Age</label><input type="number" min="0" value={minimumAge} onChange={(e) => setMinimumAge(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Maximum Age</label><input type="number" min="0" value={maximumAge} onChange={(e) => setMaximumAge(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Domicile / Quota</label><input value={domicile} onChange={(e) => setDomicile(e.target.value)} placeholder="Punjab, Sindh (R), KPK" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Contact Email</label><input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="hr@company.com" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-300 mb-1">Qualification Summary</label><textarea rows={2} value={qualificationSummary} onChange={(e) => setQualificationSummary(e.target.value)} placeholder="Required education and qualifications" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-300 mb-1">Complete Source / Advertisement Text</label><textarea rows={4} value={extractedText} onChange={(e) => setExtractedText(e.target.value)} placeholder="Full source text, tables, quota details, syllabus and other official information" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono" /></div>
+            </div>
+
             {/* SALARY & CURRENCY */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -7508,7 +7647,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             className="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/20 cursor-pointer flex items-center justify-center space-x-2"
           >
             <Send className="w-4 h-4 text-slate-950" />
-            <span>{isSubmittingJob ? 'Saving Job to Database...' : 'Publish Job Directly to Live Portal'}</span>
+            <span>{isSubmittingJob ? 'Saving Job to Database...' : (customJobStatus === 'Approved' ? 'Save & Publish Job Live' : customJobStatus === 'Suspended' ? 'Save Suspended Job' : 'Save Job to Pending Queue')}</span>
           </button>
         </form>
       )}
@@ -8238,6 +8377,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span>{j.title}</span>
                               <Eye className="w-3.5 h-3.5 text-amber-400 opacity-80" />
                             </div>
+                            {(j.scrapedAt || j.scrapedTime) && <div className="text-[9px] text-slate-500 font-mono mt-0.5 truncate">Scraped: {(j.scrapedAt ? String(j.scrapedAt).slice(0, 10) : 'Date unavailable')}{j.scrapedTime ? ` • ${j.scrapedTime}` : ''}</div>}
                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
                               <span className="text-[10px] text-slate-400">{j.jobCategory || 'Corporate'}</span>
                               {paidInfo.isPaid && (

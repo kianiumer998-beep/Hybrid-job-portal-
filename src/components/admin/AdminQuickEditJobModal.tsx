@@ -123,7 +123,13 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
 
   useEffect(() => {
     if (job) {
-      setFormData({ ...job, tagMode: job.tagMode || (job.tags?.length ? 'manual' : 'auto'), seoMode: job.seoMode || 'auto' });
+      const automatedSource = job.sourceType === 'scraped' || job.sourceType === 'user_posted' ||
+        job.isScraped === true || Boolean(job.scraperSourceId || job.scrapedAt || job.scraperRunType);
+      setFormData({
+        ...job,
+        tagMode: job.tagMode || (automatedSource || !job.tags?.length ? 'auto' : 'manual'),
+        seoMode: job.seoMode || 'auto'
+      });
     }
   }, [job]);
 

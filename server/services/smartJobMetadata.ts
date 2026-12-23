@@ -42,7 +42,7 @@ export function generateSmartJobTags(job: Record<string, any>): string[] {
     suggestions.push('Government Jobs');
   }
   if (/\b(army|navy|air force|armed forces|military|defen[cs]e)\b/i.test(text)) suggestions.push('Armed Forces');
-  if (/\b(ngo|non.?profit|humanitarian|development sector|donor funded|united nations|\bundp\b|\bunicef\b|\bwho\b)\b/i.test(text)) suggestions.push('Development & NGO');
+  if (/\b(ngo|non.?profit|humanitarian|development sector|donor funded|united nations|\bundp\b|\bunicef\b|World Health Organization)\b/i.test(text)) suggestions.push('Development & NGO');
   if (/\b(teacher|teaching|lecturer|professor|school|college|university|education)\b/i.test(text)) suggestions.push('Education');
   if (/\b(doctor|nurse|medical|healthcare|hospital|pharmacy|public health)\b/i.test(text)) suggestions.push('Healthcare');
   if (/\b(engineer|engineering|technician|mechanical|electrical|civil)\b/i.test(text)) suggestions.push('Engineering');

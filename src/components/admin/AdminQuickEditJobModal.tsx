@@ -377,6 +377,8 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
       if (bulkFields.applyTags && bulkFields.tagsToAdd.trim()) {
         const extraTags = bulkFields.tagsToAdd.split(',').map(t => t.trim()).filter(Boolean);
         updatedJob.tags = Array.from(new Set([...(updatedJob.tags || []), ...extraTags]));
+        // A deliberate bulk tag edit must switch off auto-generation so the new tags are retained.
+        updatedJob.tagMode = 'manual';
       }
       return updatedJob;
     });

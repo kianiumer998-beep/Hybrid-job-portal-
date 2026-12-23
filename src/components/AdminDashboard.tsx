@@ -3207,6 +3207,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [applicationStartDate, setApplicationStartDate] = useState('');
   const [deadlineDate, setDeadlineDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [jobCategory, setJobCategory] = useState('Private Corporate');
+  const [pdfCaseNumber, setPdfCaseNumber] = useState('');
+  const [applicationType, setApplicationType] = useState<'internal' | 'external' | 'both'>('internal');
+  const [applicationUrl, setApplicationUrl] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [originalApplyUrl, setOriginalApplyUrl] = useState('');
+  const [totalVacancies, setTotalVacancies] = useState('');
+  const [employmentType, setEmploymentType] = useState('');
+  const [ageLimit, setAgeLimit] = useState('');
+  const [minimumAge, setMinimumAge] = useState('');
+  const [maximumAge, setMaximumAge] = useState('');
+  const [domicile, setDomicile] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [qualificationSummary, setQualificationSummary] = useState('');
+  const [extractedText, setExtractedText] = useState('');
   const [priorityTier, setPriorityTier] = useState<'standard' | 'urgent' | 'featured' | 'featured_top' | 'vip_bundle'>('standard');
   const [isFutureJob, setIsFutureJob] = useState(false);
   const [futureIntakeDate, setFutureIntakeDate] = useState('');
@@ -3591,6 +3606,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       applicationStartDate: applicationStartDate || undefined,
       deadlineDate: deadlineDate || undefined,
       expiryDate: expiryDate || undefined,
+      jobCategory,
+      pdfCaseNumber: pdfCaseNumber || undefined,
+      applicationType,
+      applicationUrl: applicationUrl || externalApplyUrl || undefined,
+      sourceUrl: sourceUrl || undefined,
+      originalApplyUrl: originalApplyUrl || undefined,
+      totalVacancies: totalVacancies ? Number(totalVacancies) : undefined,
+      employmentType: employmentType || undefined,
+      ageLimit: ageLimit || undefined,
+      minimumAge: minimumAge ? Number(minimumAge) : undefined,
+      maximumAge: maximumAge ? Number(maximumAge) : undefined,
+      domicile: domicile || undefined,
+      contactEmail: contactEmail || undefined,
+      qualificationSummary: qualificationSummary || undefined,
+      extractedText: extractedText || undefined,
       applicationsCount: 0,
       status: resolvedStatus,
       isSuspended: resolvedStatus === 'Suspended',
@@ -3627,6 +3657,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setApplicationStartDate('');
       setDeadlineDate('');
       setExpiryDate('');
+      setJobCategory('Private Corporate');
+      setPdfCaseNumber('');
+      setApplicationType('internal');
+      setApplicationUrl('');
+      setSourceUrl('');
+      setOriginalApplyUrl('');
+      setTotalVacancies('');
+      setEmploymentType('');
+      setAgeLimit('');
+      setMinimumAge('');
+      setMaximumAge('');
+      setDomicile('');
+      setContactEmail('');
+      setQualificationSummary('');
+      setExtractedText('');
       setPriorityTier('standard');
       setIsFutureJob(false);
       setFutureIntakeDate('');
@@ -7472,6 +7517,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <label className="block text-xs font-bold text-cyan-300 mb-1">Future Intake / Batch Date</label>
                 <input type="text" value={futureIntakeDate} onChange={(e) => setFutureIntakeDate(e.target.value)} placeholder="e.g. March 2027 batch" className="w-full sm:max-w-md px-3 py-2 bg-slate-900 border border-cyan-500/30 rounded-lg text-white text-xs" />
               </div>}
+            </div>
+
+            {/* EDIT-FORM STRUCTURED FIELDS */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">Job Category</label>
+                <select value={jobCategory} onChange={(e) => { const value = e.target.value; setJobCategory(value); setIsGovt(value === 'Government Sector'); setIsNews(value === 'Newspaper Classified'); }} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
+                  <option value="Government Sector">Government Sector</option><option value="Private Corporate">Private Corporate</option><option value="Newspaper Classified">Newspaper Classified</option><option value="Tech / IT & Software">Tech / IT & Software</option><option value="Banking & Finance">Banking & Finance</option><option value="Healthcare & Medical">Healthcare & Medical</option><option value="Education & Academic">Education & Academic</option><option value="Engineering & Construction">Engineering & Construction</option><option value="International Remote">International Remote</option>
+                </select>
+              </div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Official Case Number / Ref</label><input value={pdfCaseNumber} onChange={(e) => setPdfCaseNumber(e.target.value)} placeholder="e.g. Case No. F.4-142/2026-R" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Application Method</label><select value={applicationType} onChange={(e) => setApplicationType(e.target.value as typeof applicationType)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs"><option value="internal">Internal Application Form</option><option value="external">External Portal</option><option value="both">Internal + External Portal</option></select></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Application URL</label><input type="url" value={applicationUrl} onChange={(e) => setApplicationUrl(e.target.value)} placeholder="https://company.com/apply" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Source Web Page URL</label><input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://official-site.com/careers/job" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Original Apply URL (Admin Only)</label><input type="url" value={originalApplyUrl} onChange={(e) => setOriginalApplyUrl(e.target.value)} placeholder="https://official-site.com/apply" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Total Vacancies</label><input type="number" min="0" value={totalVacancies} onChange={(e) => setTotalVacancies(e.target.value)} placeholder="e.g. 5" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Employment Type</label><input value={employmentType} onChange={(e) => setEmploymentType(e.target.value)} placeholder="Permanent, Contract, Internship" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Age Limit & Relaxation</label><input value={ageLimit} onChange={(e) => setAgeLimit(e.target.value)} placeholder="21-30 years + 5 years relaxation" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Minimum Age</label><input type="number" min="0" value={minimumAge} onChange={(e) => setMinimumAge(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Maximum Age</label><input type="number" min="0" value={maximumAge} onChange={(e) => setMaximumAge(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Domicile / Quota</label><input value={domicile} onChange={(e) => setDomicile(e.target.value)} placeholder="Punjab, Sindh (R), KPK" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div><label className="block text-xs font-bold text-slate-300 mb-1">Contact Email</label><input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="hr@company.com" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-300 mb-1">Qualification Summary</label><textarea rows={2} value={qualificationSummary} onChange={(e) => setQualificationSummary(e.target.value)} placeholder="Required education and qualifications" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs" /></div>
+              <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-300 mb-1">Complete Source / Advertisement Text</label><textarea rows={4} value={extractedText} onChange={(e) => setExtractedText(e.target.value)} placeholder="Full source text, tables, quota details, syllabus and other official information" className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono" /></div>
             </div>
 
             {/* SALARY & CURRENCY */}

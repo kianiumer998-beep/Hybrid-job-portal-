@@ -47,14 +47,19 @@ export function generateSmartJobTags(job: Record<string, any>): string[] {
   if (/\b(doctor|nurse|medical|healthcare|hospital|pharmacy|public health)\b/i.test(text)) suggestions.push('Healthcare');
   if (/\b(engineer|engineering|technician|mechanical|electrical|civil)\b/i.test(text)) suggestions.push('Engineering');
   if (/\b(software|developer|programmer|information technology|\bit\b|cybersecurity|data analyst)\b/i.test(text)) suggestions.push('IT & Software');
-  if (job.jobType) suggestions.push(job.jobType);
-  if (job.employmentType) suggestions.push(job.employmentType);
-  if (job.experienceLevel) suggestions.push(job.experienceLevel);
+  if (job.jobCategory === 'Private Corporate') suggestions.push('Private Sector');
+  if (job.jobCategory === 'Newspaper Classified') suggestions.push('Newspaper Jobs');
+  if (job.jobCategory === 'International Remote') suggestions.push('Remote Jobs');
+  // Put the most useful category, scale, department and location tags first because
+  // the public job card displays only a small number of tags.
   if (job.govtScale) suggestions.push(job.govtScale);
   if (job.department) suggestions.push(job.department);
   if (job.city) suggestions.push(job.city);
   if (job.province) suggestions.push(job.province);
   if (job.country || job.region) suggestions.push(job.country || job.region);
+  if (job.jobType) suggestions.push(job.jobType);
+  if (job.employmentType) suggestions.push(job.employmentType);
+  if (job.experienceLevel) suggestions.push(job.experienceLevel);
 
   return uniqueText(suggestions, 10);
 }

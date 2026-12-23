@@ -28,6 +28,8 @@ const tags = generateSmartJobTags(baseJob);
 assert.ok(tags.includes('Government Jobs'));
 assert.ok(tags.includes('BPS-17'));
 assert.ok(tags.includes('Islamabad'));
+assert.equal(tags[0], 'Government Jobs');
+assert.equal(tags[1], 'BPS-17');
 assert.ok(tags.length <= 10);
 
 const scrapedAuto = applySmartJobMetadata({

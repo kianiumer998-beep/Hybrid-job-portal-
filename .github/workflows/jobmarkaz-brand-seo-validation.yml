@@ -9,6 +9,8 @@ on:
       - 'server/routes/seoRoutes.ts'
       - 'server/db/repositories/JobRepository.ts'
       - 'server/services/smartJobMetadata.ts'
+      - 'server/services/seoLandingContent.ts'
+      - 'server/tests/seo_landing_content_tests.ts'
       - 'server/tests/smart_job_metadata_tests.ts'
       - 'server/services/broadcastMessageFormatter.ts'
       - 'server/tests/broadcast_message_formatter_tests.ts'
@@ -41,6 +43,8 @@ jobs:
         run: npm run test:smart-job-metadata
       - name: SEO public visibility regression tests
         run: npx tsx server/tests/seo_public_visibility_tests.ts
+      - name: Unique category and city SEO content tests
+        run: npm run test:seo-landing-content
       - name: Manual scraper safety regression tests
         run: npm run test:manual-scraper-safety
       - name: Broadcast message formatter regression test

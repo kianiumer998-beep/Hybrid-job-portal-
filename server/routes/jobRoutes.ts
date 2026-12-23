@@ -3077,12 +3077,22 @@ jobRouter.post('/', async (req, res) => {
     let savedJob: any;
     let auditOutcome: { persisted: boolean; auditWarning?: string };
     if (canCreateApproved) {
-      newJob.status = 'Approved';
+      // Admin-created jobs are Pending by default. Live publication requires an explicit
+      // Approved status from the admin form; never infer approval from admin role alone.
+      const requestedAdminStatus = ['Approved', 'Pending', 'Suspended'].includes(String(jobData.status || ''))
+        ? String(jobData.status)
+        : 'Pending';
+      newJob.status = requestedAdminStatus;
+      newJob.isSuspended = requestedAdminStatus === 'Suspended';
       savedJob = await JobRepository.create(newJob);
       auditOutcome = await AuditRepository.addAfterPrimaryOperation({
         user: user?.name || 'Administrator',
         role: user?.role || 'Admin',
-        action: 'Job Created & Published (Admin Direct)',
+        action: requestedAdminStatus === 'Approved'
+          ? 'Job Created & Published (Admin Direct)'
+          : requestedAdminStatus === 'Suspended'
+          ? 'Job Created as Suspended (Admin)'
+          : 'Job Created (Pending Admin Review)',
         target: `${savedJob.title} at ${savedJob.company}`,
         status: 'Success'
       }, 'POST /api/jobs (admin)');

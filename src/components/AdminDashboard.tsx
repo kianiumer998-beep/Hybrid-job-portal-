@@ -7522,7 +7522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1">Job Category</label>
-                <select value={jobCategory} onChange={(e) => { const value = e.target.value; setJobCategory(value as typeof jobCategory); setIsGovt(value === 'Government Sector'); setIsNews(value === 'Newspaper Classified'); }} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
+                <select value={jobCategory} onChange={(e) => setJobCategory(e.target.value as typeof jobCategory)} className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs">
                   <option value="Government Sector">Government Sector</option><option value="Private Corporate">Private Corporate</option><option value="Newspaper Classified">Newspaper Classified</option><option value="Tech / IT & Software">Tech / IT & Software</option><option value="Banking & Finance">Banking & Finance</option><option value="Healthcare & Medical">Healthcare & Medical</option><option value="Education & Academic">Education & Academic</option><option value="Engineering & Construction">Engineering & Construction</option><option value="International Remote">International Remote</option>
                 </select>
               </div>

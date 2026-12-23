@@ -2408,10 +2408,17 @@ export class JobRepository {
       // Check if it was already in jobs
       const existing = await jobsColl.findOne({ id });
       if (existing) {
+        const existingMetadata = applySmartJobMetadata(existing);
         const updated = await jobsColl.findOneAndUpdate(
           { id },
           {
             $set: {
+              tags: existingMetadata.tags,
+              tagMode: existingMetadata.tagMode,
+              seoMode: existingMetadata.seoMode,
+              seoTitle: existingMetadata.seoTitle,
+              seoDescription: existingMetadata.seoDescription,
+              seoKeywords: existingMetadata.seoKeywords,
               status: 'Approved',
               approvedAt: firstValidJobTimestamp(existing.approvedAt, existing.verifiedDate, existing.publishedAt) || new Date().toISOString(),
               verifiedDate: firstValidJobTimestamp(existing.verifiedDate, existing.approvedAt, existing.publishedAt) || new Date().toISOString(),
@@ -2468,6 +2475,7 @@ export class JobRepository {
       }
 
       rawApproved = JobRepository.applyLocationProtection(rawApproved, existingLive);
+      rawApproved = applySmartJobMetadata(rawApproved);
       rawApproved = await applyPolicyFn(rawApproved);
       const approvedJob = normalizeMongoJob(rawApproved);
 
@@ -2500,6 +2508,8 @@ export class JobRepository {
       updatedAt: now
     };
 
+    // Generate metadata for legacy pending jobs before they become publicly visible.
+    rawApproved = applySmartJobMetadata(rawApproved);
     // Apply visibility policy (merging defaults with any existing overrides)
     rawApproved = await applyPolicyFn(rawApproved);
 

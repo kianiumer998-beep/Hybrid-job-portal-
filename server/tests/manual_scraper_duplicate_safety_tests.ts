@@ -72,6 +72,14 @@ assert.equal(jobs[0].isGovtJob, false, 'ADB international organization roles mus
   const queued = Database.getPendingJobs().find((job: any) => job.id === 'live-demote-1');
   assert.equal(queued?.status, 'Pending', 'demoted job must appear in the Pending queue');
   assert.equal(queued?.priorityTier, 'urgent', 'priority changes must be preserved while moving queues');
+
+  Database.saveJobs([]);
+  Database.savePendingJobs([{ id: 'pending-promote-1', title: 'Pending role', company: 'Example Org', status: 'Pending' }]);
+  const promoted = await JobRepository.approvePending('pending-promote-1');
+  assert.equal(promoted?.status, 'Approved', 'Pending -> Live must use the approval workflow');
+  assert.equal(Database.getPendingJobs().some((job: any) => job.id === 'pending-promote-1'), false, 'approved job must leave the Pending queue');
+  assert.equal(Database.getJobs().some((job: any) => job.id === 'pending-promote-1'), true, 'approved job must appear in the Live collection');
+
   Database.saveJobs([]);
   Database.savePendingJobs([]);
 

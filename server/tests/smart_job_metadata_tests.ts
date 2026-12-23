@@ -106,6 +106,16 @@ assert.equal(manual.seoTitle, 'My approved SEO title');
 assert.equal(manual.seoDescription, 'My approved SEO description');
 assert.deepEqual(manual.seoKeywords, ['My Keyword']);
 
+// Bulk-added tags are saved in manual mode so the metadata engine does not replace them.
+const bulkEditedTags = applySmartJobMetadata({
+  ...baseJob,
+  tagMode: 'manual',
+  tags: ['Government Jobs', 'BPS-17', 'Bulk Campaign']
+});
+assert.ok(bulkEditedTags.tags.includes('Bulk Campaign'));
+assert.equal(bulkEditedTags.tagMode, 'manual');
+
+
 const edited = applySmartJobMetadata({
   ...baseJob,
   title: 'Senior Assistant Director',

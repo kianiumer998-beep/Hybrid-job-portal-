@@ -6807,6 +6807,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onPendingPageChange={onPendingPageChange}
           onAddJob={onAddJob}
           onBulkAddJobs={onBulkAddJobs}
+          onBulkAddPendingJobs={onBulkAddPendingJobs}
           onReloadJobs={onReloadJobs}
           onApproveJob={handleAdminApproveJob}
           onRejectJob={handleAdminRejectJob}

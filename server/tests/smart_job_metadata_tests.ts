@@ -48,6 +48,23 @@ const seoDescription = generateSmartSeoDescription(baseJob);
 assert.ok(seoDescription.length <= 160);
 assert.ok(!seoDescription.includes('<p>'));
 
+const longDescription = generateSmartSeoDescription({
+  ...baseJob,
+  description: 'A detailed role description '.repeat(30),
+  deadlineDate: '2027-01-15',
+  expiryDate: '2027-02-01'
+});
+assert.ok(longDescription.length <= 160);
+assert.ok(longDescription.includes('Application deadline: 2027-01-15'));
+assert.ok(!longDescription.includes('Listing expiry:'));
+
+const expiryOnlyDescription = generateSmartSeoDescription({
+  ...baseJob,
+  deadlineDate: '',
+  expiryDate: '2027-02-01'
+});
+assert.ok(expiryOnlyDescription.includes('Listing expiry: 2027-02-01'));
+
 const auto = applySmartJobMetadata(baseJob);
 assert.equal(auto.seoMode, 'auto');
 assert.deepEqual(auto.tags, tags);

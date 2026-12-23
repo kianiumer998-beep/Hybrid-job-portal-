@@ -74,14 +74,20 @@ export function generateSmartSeoTitle(job: Record<string, any>): string {
 export function generateSmartSeoDescription(job: Record<string, any>): string {
   const description = cleanText(job.description);
   const location = cleanText([job.city, job.province, job.country].filter(Boolean).join(', '));
-  const deadline = cleanText(job.deadlineDate || job.expiryDate);
+  const deadline = cleanText(job.deadlineDate);
+  const listingExpiry = cleanText(job.expiryDate);
   const facts = [
-    description,
     location ? 'Location: ' + location + '.' : '',
-    deadline ? 'Application deadline: ' + deadline + '.' : ''
+    deadline ? 'Application deadline: ' + deadline + '.' : (!deadline && listingExpiry ? 'Listing expiry: ' + listingExpiry + '.' : '')
   ].filter(Boolean).join(' ');
-  if (!facts) return cleanText([job.title, job.company, 'View job details and application information on JobMarkaz.'].filter(Boolean).join(' ')).slice(0, 160);
-  return facts.length > 160 ? facts.slice(0, 157).trimEnd() + '...' : facts;
+  const fallback = cleanText([job.title, job.company, 'View job details on JobMarkaz.'].filter(Boolean).join(' '));
+  const sourceText = description || fallback;
+  const suffix = facts.length > 75 ? facts.slice(0, 72).trimEnd() + '...' : facts;
+  const availableDescription = Math.max(0, 160 - suffix.length - (suffix ? 1 : 0));
+  const descriptionPart = sourceText.length > availableDescription && availableDescription >= 4
+    ? sourceText.slice(0, availableDescription - 3).trimEnd() + '...'
+    : sourceText.slice(0, availableDescription);
+  return [descriptionPart, suffix].filter(Boolean).join(' ').slice(0, 160);
 }
 
 export function applySmartJobMetadata<T extends Record<string, any>>(job: T): T {

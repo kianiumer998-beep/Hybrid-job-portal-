@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createServer, Server } from 'node:http';
+
+process.env.IS_TEST = 'true';
+process.env.NODE_ENV = 'test';
+process.env.MONGODB_URI = '';
+process.env.MONGO_URI = '';
+
+import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { seoRouter } from '../routes/seoRoutes';
+
+const future = '2099-12-31T23:59:00.000Z';
+const jobs = [
+  { id: 'pb-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Punjab Schools', city: 'Lahore', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Teaching vacancy in Punjab.' },
+  { id: 'pb-2', slug: 'nurse-lahore-2', title: 'Nurse', company: 'Punjab Health', city: 'Lahore', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Healthcare vacancy in Punjab.' },
+  { id: 'pb-3', slug: 'engineer-multan-3', title: 'Engineer', company: 'Punjab Works', city: 'Multan', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Engineering vacancy in Punjab.' },
+  { id: 'sd-1', slug: 'analyst-karachi-1', title: 'Analyst', company: 'Sindh Data', city: 'Karachi', province: 'Sindh', status: 'Approved', deadlineDate: future, description: 'Analyst vacancy in Sindh.' },
+  { id: 'sd-2', slug: 'officer-karachi-2', title: 'Officer', company: 'Sindh Office', city: 'Karachi', province: 'Sindh', status: 'Approved', deadlineDate: future, description: 'Officer vacancy in Sindh.' },
+  { id: 'pending-1', slug: 'secret-role', title: 'Private Pending Role', company: 'Private', city: 'Lahore', province: 'Punjab', status: 'Pending', deadlineDate: future }
+];
+const originalGetAll = JobRepository.getAll;
+const originalPricing = PricingRepository.getResilientReadOnlyConfig;
+JobRepository.getAll = async () => ({ jobs, total: jobs.length, page: 1, limit: 1000 } as any);
+PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
+
+const app = express();
+app.use('/api/seo', seoRouter);
+const server: Server = createServer(app);
+await new Promise<void>(resolve => server.listen(0, resolve));
+const base = 'http://127.0.0.1:' + (server.address() as any).port + '/api/seo';
+try {
+  const punjab = await fetch(base + '/public-province/punjab');
+  const punjabHtml = await punjab.text();
+  assert.equal(punjab.status, 200);
+  assert.match(punjabHtml, /Latest Jobs in Punjab, Pakistan/);
+  assert.match(punjabHtml, /rel="canonical" href="http:\/\/127\.0\.0\.1/);
+  assert.match(punjabHtml, /index,follow/);
+  assert.doesNotMatch(punjabHtml, /Private Pending Role/);
+
+  const sindh = await fetch(base + '/public-province/sindh');
+  assert.equal(sindh.status, 200);
+  assert.equal(sindh.headers.get('x-robots-tag'), 'noindex,follow');
+
+  const kpkAlias = await fetch(base + '/public-province/kpk');
+  assert.equal(kpkAlias.status, 200, 'KPK alias resolves to the canonical province');
+  assert.equal(kpkAlias.headers.get('x-robots-tag'), 'noindex,follow');
+
+  const sitemap = await fetch(base + '/sitemap.xml');
+  const xml = await sitemap.text();
+  assert.match(xml, /\/jobs\/province\/punjab/);
+  assert.doesNotMatch(xml, /\/jobs\/province\/sindh/);
+  assert.doesNotMatch(xml, /\/jobs\/province\/khyber-pakhtunkhwa/);
+  console.log('SEO province route and sitemap tests passed.');
+} finally {
+  server.close();
+  JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricing;
+}

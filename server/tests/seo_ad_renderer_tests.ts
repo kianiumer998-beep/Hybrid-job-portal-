@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { AdRepository } from '../db/repositories/AdRepository';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { SeoRepository } from '../db/repositories/SeoRepository';
-import { renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
+import { renderSeoJobTierBadges, renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
 
 const originalAds = AdRepository.getPublicActiveApprovedAsync;
 const originalPricing = PricingRepository.getResilientReadOnlyConfig;
@@ -63,6 +63,10 @@ try {
 
   const career = await renderSeoSponsoredPlacements('career');
   assert.match(career.top, /Top Campaign/);
+  const tierBadges = renderSeoJobTierBadges({ urgent: true, featured: true }, { urgent: 'Admin Urgent' }, { urgent: true, featured: false });
+  assert.match(tierBadges, /Admin Urgent/);
+  assert.doesNotMatch(tierBadges, /Featured/);
+  assert.equal(renderSeoJobTierBadges({ urgent: true, subscriptionSlotExpired: true }), '');
   console.log('SEO sponsored placement tests passed.');
 } finally {
   AdRepository.getPublicActiveApprovedAsync = originalAds;

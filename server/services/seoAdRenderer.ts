@@ -54,7 +54,7 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
   const contentMode = cardSettings?.contentMode || 'image-text';
   const showImage = Boolean(image) && contentMode !== 'text-only' && imageLayout?.layoutMode !== 'hidden' && imageLayout?.showImage !== false;
   const showText = contentMode !== 'image-only';
-  if (contentMode === 'image-only' && !image) return '';
+  if (contentMode === 'image-only' && !showImage) return '';
   const imageFit = imageLayout?.fitMode === 'contain' ? 'contain' : 'cover';
   const linkOpen = href
     ? '<a class="jm-sponsored-link" data-jm-ad-click="' + id + '" href="' + escapeAdHtml(href) + '" rel="sponsored noopener" target="_blank">'

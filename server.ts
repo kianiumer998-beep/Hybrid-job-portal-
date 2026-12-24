@@ -20,6 +20,7 @@ import { pricingRouter } from './server/routes/pricingRoutes';
 import { applySettingsRouter } from './server/routes/applySettingsRoutes';
 import { scraperRouter } from './server/routes/scraperRoutes';
 import { seoRouter } from './server/routes/seoRoutes';
+import { startGoogleIndexingWorker } from './server/services/googleIndexingService';
 import { transactionRouter } from './server/routes/transactionRoutes';
 import { userRouter } from './server/routes/userRoutes';
 import { adRouter } from './server/routes/adRoutes';
@@ -310,6 +311,7 @@ async function startServer() {
     initBroadcastScheduleWorker();
     initSmartNotificationScheduler();
     initUnifiedNotificationScheduler();
+    startGoogleIndexingWorker();
   });
 
   server.on('error', (err: any) => {

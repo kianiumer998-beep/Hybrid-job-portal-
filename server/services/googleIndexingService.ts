@@ -28,7 +28,7 @@ function getServiceAccount(): { client_email: string; private_key: string; token
 export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz.pk'): string {
   const identifier = String(job?.slug || job?.id || '').trim();
   if (!identifier) return '';
-  return baseUrl.replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
+  return baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
 }
 
 export function isEligibleGoogleIndexingJob(job: any): boolean {

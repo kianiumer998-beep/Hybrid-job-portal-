@@ -25,6 +25,7 @@ import { triggerUnifiedEvent } from '../services/unifiedNotificationScheduler';
 import { maybeNotifyEarlyAccessUnlock } from '../services/subscriptionReminderScheduler';
 import { evaluateApplyAccess } from '../services/applyAccessPolicy';
 import { matchesPaidJobCategory, matchesPendingPaymentState } from '../../src/utils/adminPaidJobs';
+import { enqueueGoogleIndexingNotification } from '../services/googleIndexingService';
 
 const ALLOWED_PAID_CATEGORY_FILTERS = new Set([
   'all',
@@ -929,6 +930,7 @@ jobRouter.post('/queue/pending/:id/approve', requireAdminPermission('jobs.manage
     try { await dispatchPremiumInstantJobAlerts(approved); } catch (alertError: any) { console.error('[Premium Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     try { await dispatchAllSmsPackageJobAlert(approved); } catch (alertError: any) { console.error('[All SMS Job Alerts] Single approval dispatch failed:', alertError?.message || alertError); }
     await triggerUnifiedJobEvents(approved);
+    await enqueueGoogleIndexingNotification(approved, 'URL_UPDATED');
     try { await maybeNotifyEarlyAccessUnlock(approved); } catch (eaErr: any) { console.error('[Early Access Alert] Single approval dispatch failed:', eaErr?.message || eaErr); }
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: (req as any).user?.name || 'Administrator',
@@ -1359,6 +1361,7 @@ jobRouter.post('/bulk-approve', requireAdminPermission('jobs.manage'), async (re
       try { await dispatchPremiumInstantJobAlerts(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[Premium Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
       try { await dispatchAllSmsPackageJobAlert(result.approvedJobs[idx]); } catch (alertError: any) { console.error('[All SMS Job Alerts] Bulk approval dispatch failed:', alertError?.message || alertError); }
       await triggerUnifiedJobEvents(result.approvedJobs[idx]);
+      await enqueueGoogleIndexingNotification(result.approvedJobs[idx], 'URL_UPDATED');
       try { await maybeNotifyEarlyAccessUnlock(result.approvedJobs[idx]); } catch (eaErr: any) { console.error('[Early Access Alert] Bulk approval dispatch failed:', eaErr?.message || eaErr); }
     }
     const combinedErrors = [...unresolvedErrors, ...result.errors];
@@ -3368,6 +3371,7 @@ jobRouter.post('/', async (req, res) => {
       try { await dispatchAllSmsPackageJobAlert(savedJob); }
       catch (alertError: any) { console.error('[All SMS Job Alerts] Admin direct-publish dispatch failed:', alertError?.message || alertError); }
       await triggerUnifiedJobEvents(savedJob);
+      await enqueueGoogleIndexingNotification(savedJob, 'URL_UPDATED');
       try { await maybeNotifyEarlyAccessUnlock(savedJob); } catch (eaErr: any) { console.error('[Early Access Alert] Admin direct-publish event failed:', eaErr?.message || eaErr); }
     }
 
@@ -3529,10 +3533,13 @@ jobRouter.put('/:id', requireAdminPermission('jobs.manage'), async (req, res) =>
         }
       }
     }
+    const previousJob = await JobRepository.getById(req.params.id);
     const updated = await JobRepository.update(req.params.id, updatePayload);
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Job not found.' });
     }
+    if (updated.status === 'Approved') await enqueueGoogleIndexingNotification(updated, 'URL_UPDATED');
+    else if (previousJob?.status === 'Approved') await enqueueGoogleIndexingNotification(previousJob, 'URL_DELETED');
     const auditOutcome = await AuditRepository.addAfterPrimaryOperation({
       user: (req as any).user?.name || 'Administrator',
       role: 'Admin',
@@ -3558,6 +3565,7 @@ jobRouter.delete('/:id', requireAdminPermission('jobs.manage'), async (req, res)
     const existing = (await JobRepository.getJobsByIds([id]))[0];
 
     const deleted = await JobRepository.delete(id);
+    if (existing?.status === 'Approved') await enqueueGoogleIndexingNotification(existing, 'URL_DELETED');
     if (!deleted) {
       return res.status(404).json({ success: false, message: 'Job not found.' });
     }
@@ -3616,6 +3624,7 @@ jobRouter.delete('/:id', requireAdminPermission('jobs.manage'), async (req, res)
 jobRouter.post('/restore-expired/:id', requireAdminPermission('jobs.manage'), async (req, res) => {
   try {
     const restored = await JobRepository.restoreJobToLive(req.params.id);
+    if (restored) await enqueueGoogleIndexingNotification(restored, 'URL_UPDATED');
     if (!restored) {
       return res.status(404).json({ success: false, message: 'Job not found.' });
     }

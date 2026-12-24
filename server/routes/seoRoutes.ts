@@ -5,6 +5,7 @@ import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { PAKISTAN_LOCATIONS } from '../../src/data/pakistanLocations';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
+import { getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
 
 export const seoRouter = Router();
 
@@ -703,6 +704,24 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     return res.status(500).send('Error rendering city page');
   }
 });
+// Google Indexing API is restricted to eligible JobPosting detail URLs; secrets stay in server environment variables.
+seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_req, res) => {
+  try {
+    res.json({ success: true, status: await getGoogleIndexingQueueStatus() });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Could not read Google Indexing queue status.' });
+  }
+});
+
+seoRouter.post('/indexing/retry-failed', requireAdminPermission('seo.manage'), async (_req, res) => {
+  try {
+    const retried = await retryFailedGoogleIndexingNotifications();
+    res.json({ success: true, retried, message: retried + ' failed Google Indexing notification(s) returned to the queue.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Could not retry failed Google Indexing notifications.' });
+  }
+});
+
 // 5. Site SEO Config (GET / PUT)
 seoRouter.get('/config', async (req, res) => {
   try {

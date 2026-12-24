@@ -129,6 +129,21 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            <details className="relative group">
+              <summary className="list-none px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 cursor-pointer flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-emerald-400" />
+                <span>Career Resources</span>
+                <span className="text-[10px]">▾</span>
+              </summary>
+              <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl z-50">
+                <a href="/job-discovery" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Jobs by Category, City &amp; Employer</a>
+                <a href="/jobs/city/lahore" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Search Jobs by City</a>
+                <a href="/jobs/category/government" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Government Jobs</a>
+                <a href="/jobs/category/private" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Private Jobs</a>
+                <a href="/career-guidance" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Career Guidance &amp; Free Guides</a>
+              </div>
+            </details>
+
             <button
               onClick={() => { setActiveTab('cv'); }}
               className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center space-x-2 ${
@@ -526,6 +541,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
           </div>
+
+          {/* Guest-friendly career and job discovery links */}
+          <section className="rounded-xl border border-slate-800 bg-slate-950/50 p-2.5 space-y-1.5">
+            <h3 className="px-2 text-[10px] font-black uppercase tracking-wider text-emerald-400">Career Resources</h3>
+            <a href="/job-discovery" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-2 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800">Jobs by Category, City &amp; Employer</a>
+            <a href="/jobs/city/lahore" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-2 py-2 text-xs text-slate-300 hover:bg-slate-800">Search Jobs by City</a>
+            <a href="/jobs/category/government" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-2 py-2 text-xs text-slate-300 hover:bg-slate-800">Government Jobs</a>
+            <a href="/jobs/category/private" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-2 py-2 text-xs text-slate-300 hover:bg-slate-800">Private Jobs</a>
+            <a href="/career-guidance" onClick={() => setMobileMenuOpen(false)} className="block rounded-lg px-2 py-2 text-xs text-slate-300 hover:bg-slate-800">Career Guidance &amp; Free Guides</a>
+          </section>
 
           {/* Compact Action Strip */}
           {(!isSubscribed || isAdminLoggedIn) && (

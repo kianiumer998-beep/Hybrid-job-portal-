@@ -1,0 +1,115 @@
+import { AdRepository } from '../db/repositories/AdRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+
+function escapeAdHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char] as string));
+}
+
+function isWithinCampaignWindow(ad: any, now = Date.now()): boolean {
+  const startValue = ad?.scheduledStartAt || ad?.startDate;
+  const endValue = ad?.scheduledEndAt || ad?.endDate;
+  const start = startValue ? new Date(String(startValue).replace(' ', 'T')).getTime() : null;
+  const end = endValue ? new Date(String(endValue).replace(' ', 'T')).getTime() : null;
+  if (start !== null && !Number.isFinite(start)) return false;
+  if (end !== null && !Number.isFinite(end)) return false;
+  return (start === null || start <= now) && (end === null || end > now);
+}
+
+function safeDestination(value: unknown): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+  if (raw.startsWith('#')) return raw;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function safeCreative(value: unknown): string {
+  const raw = String(value || '').trim();
+  if (!raw || raw.length > 2048 || /^data:/i.test(raw)) return '';
+  if (raw.startsWith('/api/ads/')) return raw;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function renderCampaign(ad: any, placement: string, compact = false): string {
+  const id = escapeAdHtml(ad.id);
+  const title = escapeAdHtml(ad.headline || ad.title || 'Sponsored opportunity');
+  const body = escapeAdHtml(ad.bodyText || '');
+  const badge = escapeAdHtml(ad.badgeText || 'Sponsored');
+  const cta = escapeAdHtml(ad.ctaText || 'Learn more');
+  const href = safeDestination(ad.ctaUrl) || (ad.destinationUrl ? safeDestination(ad.destinationUrl) : '');
+  const image = safeCreative(ad.imageUrl);
+  const linkOpen = href
+    ? '<a class="jm-sponsored-link" data-jm-ad-click="' + id + '" href="' + escapeAdHtml(href) + '" rel="sponsored noopener" target="_blank">'
+    : '<div class="jm-sponsored-link">';
+  const linkClose = href ? '</a>' : '</div>';
+  const imageHtml = image && placement !== 'top-header-mini-bar'
+    ? '<img loading="lazy" decoding="async" width="220" height="120" src="' + escapeAdHtml(image) + '" alt="' + title + '" style="width:100%;max-width:220px;max-height:120px;object-fit:cover;border-radius:12px">'
+    : '';
+  const style = compact
+    ? 'display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #334155;border-radius:14px;background:#0b1220;color:#e2e8f0'
+    : 'display:flex;align-items:center;gap:16px;padding:16px;border:1px solid #334155;border-radius:16px;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
+  return '<section class="jm-sponsored" data-jm-ad-impression="' + id + '" data-jm-placement="' + escapeAdHtml(placement) + '" aria-label="Sponsored advertisement" style="' + style + '">' +
+    linkOpen + imageHtml + '<span style="min-width:0;display:block;flex:1"><small style="display:inline-block;color:#6ee7b7;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px;margin-bottom:5px">' + badge + ' · Sponsored</small><strong style="display:block;color:#f8fafc;font-size:16px">' + title + '</strong>' +
+    (body ? '<span style="display:block;color:#cbd5e1;font-size:13px;margin-top:5px;line-height:1.6">' + body + '</span>' : '') +
+    (href ? '<span style="display:inline-block;color:#6ee7b7;font-weight:800;font-size:12px;margin-top:8px">' + cta + ' →</span>' : '') +
+    '</span>' + linkClose + '</section>';
+}
+
+/**
+ * Server-render only approved, active, scheduled and page-targeted paid inventory.
+ * This is deliberately conservative: no demo/fallback creatives, no pending campaigns,
+ * no inline data URLs, and no intrusive popup/toast overlays on crawler-facing SEO pages.
+ */
+export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jobs'): Promise<{
+  top: string; mini: string; promos: string; inlineAds: string[]; trackingScript: string;
+}> {
+  try {
+    const [{ pricing }, rawAds] = await Promise.all([
+      PricingRepository.getResilientReadOnlyConfig(),
+      AdRepository.getPublicActiveApprovedAsync()
+    ]);
+    const config = pricing?.campaignCustomizationConfig || {};
+    const placementOptions = Array.isArray(config.placementOptions) ? config.placementOptions : [];
+    const opportunityRules = config.adOpportunityDisplay?.adPlacements || {};
+    const optionEnabled = (id: string) => placementOptions.some((option: any) => option?.id === id && option?.isEnabled === true);
+    const ruleEnabled = (id: string) => opportunityRules[id]?.enabled !== false;
+    const now = Date.now();
+    const eligible = (rawAds || []).filter((ad: any) => {
+      if (!ad || ad.status !== 'active' || ad.approvalStatus !== 'Approved' || !isWithinCampaignWindow(ad, now)) return false;
+      const targets = Array.isArray(ad.targetPages) ? ad.targetPages.map((item: any) => String(item).toLowerCase()) : [];
+      return targets.length === 0 || targets.includes('all') || targets.includes(page);
+    });
+    const forPlacement = (id: string) => eligible.filter((ad: any) => ad.placement === id);
+    const topAd = optionEnabled('top-header') && ruleEnabled('top-header') ? forPlacement('top-header')[0] : null;
+    const miniAd = optionEnabled('top-header-mini-bar') && ruleEnabled('top-header-mini-bar') ? forPlacement('top-header-mini-bar')[0] : null;
+    const promoAds = optionEnabled('promo-discount-banner') && ruleEnabled('promo-discount-banner')
+      ? forPlacement('promo-discount-banner').slice(0, 2) : [];
+    const announcementAds = optionEnabled('dynamic-announcement-card') && ruleEnabled('dynamic-announcement-card')
+      ? forPlacement('dynamic-announcement-card').slice(0, 2) : [];
+    const inlineAds = optionEnabled('feed-inline') && ruleEnabled('feed-inline')
+      ? forPlacement('feed-inline').slice(0, 3).map((ad: any) => renderCampaign(ad, 'feed-inline')) : [];
+    const top = topAd ? renderCampaign(topAd, 'top-header') : '';
+    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true) : '';
+    const promos = [...promoAds.map((ad: any) => renderCampaign(ad, 'promo-discount-banner')),
+      ...announcementAds.map((ad: any) => renderCampaign(ad, 'dynamic-announcement-card'))].join('');
+    const trackingScript = (eligible.length && (top || mini || promos || inlineAds.length))
+      ? `<script>(function(){if(window.__jmSeoAdTracking)return;window.__jmSeoAdTracking=true;var sent={};function token(){try{return localStorage.getItem('hybrid_auth_token')||''}catch(e){return ''}}function track(id,kind){if(!id)return;var key=kind+':'+id;if(sent[key])return;sent[key]=1;var body=JSON.stringify({idempotencyKey:'seo-'+kind+'-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2)});fetch('/api/ads/'+encodeURIComponent(id)+'/'+kind,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Authorization':token()?'Bearer '+token():''},body:body}).catch(function(){})}var nodes=document.querySelectorAll('[data-jm-ad-impression]');if('IntersectionObserver'in window){var io=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){track(entry.target.getAttribute('data-jm-ad-impression'),'impression');io.unobserve(entry.target)}}),{threshold:.5});nodes.forEach(function(node){io.observe(node)})}else{nodes.forEach(function(node){track(node.getAttribute('data-jm-ad-impression'),'impression')})}document.addEventListener('click',function(event){var link=event.target.closest('[data-jm-ad-click]');if(link)track(link.getAttribute('data-jm-ad-click'),'click')})})();</script>`
+      : '';
+    return { top, mini, promos, inlineAds, trackingScript };
+  } catch (error) {
+    console.error('[SEO sponsored placements] Public ad inventory could not be loaded safely:', error);
+    return { top: '', mini: '', promos: '', inlineAds: [], trackingScript: '' };
+  }
+}

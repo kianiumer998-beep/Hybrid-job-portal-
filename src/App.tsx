@@ -3352,7 +3352,7 @@ export default function App() {
       if (filters.sortBy === 'popular') return b.applicationsCount - a.applicationsCount;
       return 0;
     });
-  }, [jobs, filters, jobDisplaySettings.moveExpiredJobsToEnd]);
+  }, [jobs, filters, jobDisplaySettings.moveExpiredJobsToEnd, seoFeedScope]);
 
   // Profile & Password Handlers (Server-Authoritative via PUT /api/users/:id & POST /api/auth/change-password)
   const handleUpdateProfile = async (
@@ -5407,6 +5407,7 @@ export default function App() {
     isRootContainer = false
   ) => (
     <PremiumEarlyAccessSection
+      seoFeedScope={seoFeedScope}
       targetPosition={targetPosition}
       configuredPosition={earlyAccessPosition}
       adminConfig={earlyAccessConfig}

@@ -192,7 +192,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
 export function startGoogleIndexingWorker(): void {
   if (workerTask) return;
   workerTask = cron.schedule('*/10 * * * *', () => { void processGoogleIndexingQueue(); });
-  console.log('[Google Indexing] Queue worker ready; external submissions remain disabled until service-account settings are provided.');
+  console.log(getServiceAccount() ? '[Google Indexing] Queue worker started with conservative submission limits.' : '[Google Indexing] Queue worker ready; submissions are disabled until service-account settings are provided.');
 }
 
 export async function getGoogleIndexingQueueStatus(): Promise<any> {

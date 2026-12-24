@@ -31,14 +31,27 @@ export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz
   return baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
 }
 
+function parseIndexingDeadline(value: unknown): number | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const normalized = raw.replace(/(\\d+)(st|nd|rd|th)/gi, '$1');
+  const dmy = normalized.match(/^(\\d{1,2})[-\\/\\.](\\d{1,2})[-\\/\\.](\\d{4})$/);
+  if (dmy) {
+    const date = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59);
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+  }
+  const parsed = new Date(normalized).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function isEligibleGoogleIndexingJob(job: any): boolean {
   if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true) return false;
   if (job.status && String(job.status).trim().toLowerCase() !== 'approved') return false;
+  const restoredLive = Boolean(job.restoredAt && job.isExpired === false && (!job.status || String(job.status).toLowerCase() === 'approved'));
   const deadline = job.deadlineDate || job.deadline || job.closingDeadline;
-  if (deadline) {
-    const timestamp = Date.parse(String(deadline));
-    if (Number.isFinite(timestamp) && timestamp < Date.now()) return false;
-  }
+  const deadlineTime = parseIndexingDeadline(deadline);
+  // Match the portal's default expiry rule: the deadline date plus one full grace day.
+  if (!restoredLive && deadlineTime !== null && Date.now() > deadlineTime + 24 * 60 * 60 * 1000) return false;
   return Boolean(job.id || job.slug);
 }
 

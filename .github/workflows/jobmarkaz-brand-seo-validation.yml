@@ -16,6 +16,7 @@ on:
       - 'server/routes/extendedSeoRoutes.ts'
       - 'server/services/careerGuidanceContent.ts'
       - 'server/tests/seo_extended_routes_tests.ts'
+      - 'server/tests/seo_public_visibility_tests.ts'
       - 'vercel.json'
       - 'server/db/repositories/JobRepository.ts'
       - 'server/routes/jobRoutes.ts'

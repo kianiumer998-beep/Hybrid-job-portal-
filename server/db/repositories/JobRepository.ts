@@ -1570,12 +1570,13 @@ export class JobRepository {
 
     const jobsColl = await getJobsCollection();
     const pendingColl = await getPendingJobsCollection();
+    const liveJobsToDelete = await jobsColl.find({ id: { $in: ids }, status: 'Approved' }).toArray();
 
     const [resLive, resPending] = await Promise.all([
       jobsColl.deleteMany({ id: { $in: ids } }),
       pendingColl.deleteMany({ id: { $in: ids } })
     ]);
-
+    await Promise.all(liveJobsToDelete.map((job: any) => enqueueGoogleIndexingNotification(job, 'URL_DELETED')));
     return (resLive.deletedCount || 0) + (resPending.deletedCount || 0);
   }
 
@@ -3211,11 +3212,13 @@ export class JobRepository {
     }).toArray();
 
     const expiredJobIds: string[] = [];
+    const expiredJobsForIndexing: any[] = [];
     const now = new Date().toISOString();
 
     for (const job of activeJobs) {
       if (checkJobExpired(job, safeOffsetDays)) {
         expiredJobIds.push(job.id);
+        expiredJobsForIndexing.push(job);
       }
     }
 
@@ -3232,6 +3235,7 @@ export class JobRepository {
         }
       );
       console.log(`[JobRepository] Moved ${expiredJobIds.length} jobs to Expired status (offset: +${safeOffsetDays} days). Deadlines preserved.`);
+      await Promise.all(expiredJobsForIndexing.map((job: any) => enqueueGoogleIndexingNotification(job, 'URL_DELETED')));
     }
 
     return {

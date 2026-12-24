@@ -11,7 +11,7 @@ import {
 } from '../mongodb';
 import { Database } from '../database';
 import { applySmartJobMetadata } from '../../services/smartJobMetadata';
-import { enqueueGoogleIndexingNotification } from '../../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, isEligibleGoogleIndexingJob } from '../../services/googleIndexingService';
 import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
@@ -1383,8 +1383,8 @@ export class JobRepository {
       );
       if (updatedLive) {
         const normalizedUpdated = normalizeMongoJob(updatedLive);
-        if (normalizedUpdated.status === 'Approved') await enqueueGoogleIndexingNotification(normalizedUpdated, 'URL_UPDATED');
-        else if ((!existingLive.status || existingLive.status === 'Approved') && existingLive.isExpired !== true) await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+        if (isEligibleGoogleIndexingJob(normalizedUpdated)) await enqueueGoogleIndexingNotification(normalizedUpdated, 'URL_UPDATED');
+        else if (isEligibleGoogleIndexingJob(existingLive)) await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
         return normalizedUpdated;
       }
     }

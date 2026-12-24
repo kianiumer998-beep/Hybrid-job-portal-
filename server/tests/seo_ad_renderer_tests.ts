@@ -13,6 +13,7 @@ const ads = [
   { id: 'mini-1', title: 'Mini Campaign', headline: 'Mini Campaign', placement: 'top-header-mini-bar', status: 'active', approvalStatus: 'Approved', targetPages: ['all'] },
   { id: 'promo-1', title: 'Promo Campaign', headline: 'Promo Campaign', placement: 'promo-discount-banner', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
   { id: 'feed-1', title: 'Feed Campaign', headline: 'Feed Campaign', placement: 'feed-inline', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
+  { id: 'feed-legacy', title: 'Legacy Feed Campaign', headline: 'Legacy Feed Campaign', placement: 'feed-inline', status: 'active', approvalStatus: 'Approved', targetPages: ['cv'] },
   { id: 'pending-1', title: 'Pending Campaign', headline: 'Pending Campaign', placement: 'top-header', status: 'pending', approvalStatus: 'Pending', targetPages: ['jobs'] },
   { id: 'wrong-page', title: 'Wrong Page Campaign', headline: 'Wrong Page Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['cv'] },
   { id: 'expired-1', title: 'Expired Campaign', headline: 'Expired Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], endDate: new Date(now - 60_000).toISOString() }
@@ -54,7 +55,7 @@ try {
   assert.match(result.top, /Top Campaign/);
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);
-  assert.equal(result.inlineAds.length, 1);
+  assert.equal(result.inlineAds.length, 2);
   assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);
   assert.ok(result.trackingScript.includes('/api/ads/'));
   assert.ok(result.trackingScript.includes('/api/ads/'));

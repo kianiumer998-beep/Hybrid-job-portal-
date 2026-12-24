@@ -5,6 +5,7 @@ assert.equal(SEO_PROVINCES.length, 6);
 assert.equal(normalizeSeoProvinceSlug('Punjab'), 'punjab');
 assert.equal(normalizeSeoProvinceSlug('KPK'), 'khyber-pakhtunkhwa');
 assert.equal(normalizeSeoProvinceSlug('Khyber Pakhtunkhwa'), 'khyber-pakhtunkhwa');
+assert.equal(normalizeSeoProvinceSlug('Khyber Pakhtunkhwa (KPK)'), 'khyber-pakhtunkhwa');
 assert.equal(normalizeSeoProvinceSlug('AJK'), 'azad-kashmir');
 assert.equal(normalizeSeoProvinceSlug('Gilgit Baltistan'), 'gilgit-baltistan');
 assert.equal(getSeoProvince('not-a-province'), undefined);

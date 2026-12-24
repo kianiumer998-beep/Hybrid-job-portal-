@@ -250,7 +250,15 @@ const SEO_CATEGORIES = [
   { slug: 'newspaper', title: 'Newspaper Jobs in Pakistan', description: 'Browse job advertisements published in Pakistani and international newspapers, with source details where available.', pattern: /newspaper classified|newspaper advertisement|classified ad|daily jang|dawn newspaper|express tribune|nawa.?i.?waqt/i }
 ] as const;
 
-const SEO_CITIES = PAKISTAN_LOCATIONS.flatMap(province => (province.cities || []).map(city => ({ slug: String(city.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), name: String(city.name || '') })).filter(city => Boolean(city.slug && city.name)));
+function getSeoCities(jobs: any[]) {
+  const cities = new Map<string, { slug: string; name: string }>();
+  for (const job of jobs || []) {
+    const name = String(job.city || '').trim();
+    const slug = normalizeSeoCitySlug(name);
+    if (name && slug && !cities.has(slug)) cities.set(slug, { slug, name });
+  }
+  return [...cities.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -266,9 +274,23 @@ function getSeoJobText(job: any): string {
     .filter(Boolean).join(' ').toLowerCase();
 }
 
+function getSeoCategories(jobs: any[]) {
+  const categories = new Map<string, { slug: string; title: string; description: string; pattern?: RegExp; custom?: boolean }>();
+  for (const item of SEO_CATEGORIES) categories.set(item.slug, item);
+  for (const job of jobs || []) {
+    const title = String(job.jobCategory || '').trim();
+    const slug = normalizeSeoCitySlug(title);
+    if (title && slug && !categories.has(slug)) {
+      categories.set(slug, { slug, title: title + ' Jobs in Pakistan', description: 'Explore current approved ' + title + ' job opportunities on JobMarkaz.', custom: true });
+    }
+  }
+  return [...categories.values()];
+}
+
 function matchesSeoCategory(job: any, slug: string): boolean {
-  const config = SEO_CATEGORIES.find(item => item.slug === slug);
+  const config = getSeoCategories([job]).find(item => item.slug === slug);
   if (!config) return false;
+  if (config.custom) return normalizeSeoCitySlug(job.jobCategory) === slug;
   const category = String(job.jobCategory || '').trim().toLowerCase();
   if (slug === 'government') {
     if (job.isGovtJob === true || category === 'government sector' || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
@@ -289,6 +311,7 @@ function matchesSeoCategory(job: any, slug: string): boolean {
 }
 
 function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city'): string {
+  const indexable = jobs.length >= 3;
   const origin = new URL(canonicalUrl).origin;
   const visibleJobs = jobs.slice(0, 100);
   const seoContent = buildSeoLandingContent({ kind, title, description, keyword: headingLabel, jobs });
@@ -316,7 +339,7 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
   }).join('');
   const introHtml = seoContent.paragraphs.map(paragraph => `<p style="color:#475569;line-height:1.7">${escapeXml(paragraph)}</p>`).join('');
   const highlightsHtml = seoContent.highlights.map(item => `<li><strong>${escapeXml(item.label)}:</strong> ${escapeXml(item.value)}</li>`).join('');
-  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="font-family:Arial,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#0f172a"><header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header><nav aria-label="Breadcrumb" style="margin:18px 0;color:#64748b"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><h1>${escapeXml(title)}</h1><section aria-label="About these job listings">${introHtml}</section><section aria-label="Current hiring snapshot" style="margin:22px 0;padding:16px;background:#f8fafc;border-radius:12px"><h2 style="font-size:18px">Current hiring snapshot</h2><ul>${highlightsHtml}</ul></section><p>${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p><main>${jobCards}</main><footer style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><a href="/jobs">Browse all jobs on JobMarkaz</a> · <a href="/career-guidance">Career guidance</a></footer></body></html>`;
+  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><div style="max-width:1120px;margin:0 auto"><header style="display:flex;align-items:center;justify-content:space-between;padding:12px 0 22px;border-bottom:1px solid #1e293b"><a href="/" style="font-weight:900;font-size:20px;color:#34d399;text-decoration:none">Job Markaz</a><a href="/jobs" style="color:#cbd5e1;text-decoration:none;font-size:13px">Explore all jobs →</a></header><nav aria-label="Breadcrumb" style="margin:22px 0;color:#94a3b8;font-size:13px"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><main style="margin-top:24px;background:rgba(15,23,42,.86);border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);box-shadow:0 24px 70px rgba(0,0,0,.28)"><div style="display:inline-flex;padding:6px 10px;border:1px solid #047857;border-radius:999px;color:#6ee7b7;background:#064e3b55;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">JobMarkaz Career & Jobs</div><h1 style="font-size:clamp(28px,5vw,42px);line-height:1.15;margin:18px 0 12px;color:#f8fafc;font-weight:900">${escapeXml(title)}</h1><section aria-label="About these job listings" style="color:#cbd5e1;line-height:1.8">${introHtml}</section><section aria-label="Current hiring snapshot" style="margin:24px 0;padding:18px;background:#0b1220;border:1px solid #334155;border-radius:16px"><h2 style="font-size:18px;color:#6ee7b7;margin-top:0">Current hiring snapshot</h2><ul style="line-height:1.8;color:#cbd5e1">${highlightsHtml}</ul></section><p style="color:#94a3b8;font-size:13px">${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p><section style="margin-top:20px">${jobCards || '<div style="padding:24px;border:1px dashed #475569;border-radius:14px;color:#cbd5e1">No active approved vacancies are available right now. Please check again soon.</div>'}</section><footer style="margin-top:32px;padding-top:18px;border-top:1px solid #334155;display:flex;gap:18px;flex-wrap:wrap"><a style="color:#6ee7b7;text-decoration:none" href="/jobs">Browse all jobs on JobMarkaz</a><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance">Career guidance</a></footer></main></div></div></body></html>`;
 }
 let publicSeoJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 
@@ -357,11 +380,10 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       { url: '/job-discovery', priority: '0.8', changefreq: 'daily' },
       { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
     ];
-    const categoryPages: SitemapEntry[] = SEO_CATEGORIES
-      .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
+    const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
+      .filter(category => seoJobs.some(job => matchesSeoCategory(job, category.slug)))
       .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
-    const cityPages: SitemapEntry[] = SEO_CITIES
-      .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
+    const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
       .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
 
     const employerGroups = new Map<string, { name: string; count: number }>();
@@ -719,13 +741,11 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
 seoRouter.get('/public-category/:slug', async (req, res) => {
   try {
     const slug = String(req.params.slug || '').toLowerCase();
-    const category = SEO_CATEGORIES.find(item => item.slug === slug);
+    const allJobs = await getPublicSeoJobs();
+    const category = getSeoCategories(allJobs).find(item => item.slug === slug);
     if (!category) return res.status(404).send('Category not found');
-    const jobs = (await getPublicSeoJobs()).filter(job => matchesSeoCategory(job, slug));
-    if (jobs.length < 3) {
-      res.setHeader('X-Robots-Tag', 'noindex,follow');
-      return res.status(404).send('This category does not currently have enough active vacancies to publish a useful landing page.');
-    }
+    const jobs = allJobs.filter(job => matchesSeoCategory(job, slug));
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const baseUrl = await resolveRequestBaseUrl(req);
     res.header('Content-Type', 'text/html; charset=utf-8');
     return res.send(renderSeoLandingPage(category.title, category.description, `${baseUrl}/jobs/category/${slug}`, jobs, category.title, 'category'));
@@ -738,13 +758,11 @@ seoRouter.get('/public-category/:slug', async (req, res) => {
 seoRouter.get('/public-city/:city', async (req, res) => {
   try {
     const citySlug = normalizeSeoCitySlug(req.params.city);
-    const cityConfig = SEO_CITIES.find(item => item.slug === citySlug);
+    const allJobs = await getPublicSeoJobs();
+    const cityConfig = getSeoCities(allJobs).find(item => item.slug === citySlug);
     if (!cityConfig) return res.status(404).send('City not found');
-    const jobs = (await getPublicSeoJobs()).filter(job => normalizeSeoCitySlug(job.city) === citySlug);
-    if (jobs.length < 3) {
-      res.setHeader('X-Robots-Tag', 'noindex,follow');
-      return res.status(404).send('This city does not currently have enough active vacancies to publish a useful landing page.');
-    }
+    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.city) === citySlug);
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${cityConfig.name}`;
     const description = `Explore current job vacancies in ${cityConfig.name}. Review employer, location and application details on JobMarkaz.`;
     const baseUrl = await resolveRequestBaseUrl(req);
@@ -759,16 +777,16 @@ seoRouter.get('/public-discovery', async (req, res) => {
   try {
     const jobs = await getPublicSeoJobs();
     const baseUrl = await resolveRequestBaseUrl(req);
-    const categoryLinks = SEO_CATEGORIES.map(category => ({
+    const categoryLinks = getSeoCategories(jobs).map(category => ({
       label: category.title,
       href: '/jobs/category/' + category.slug,
       count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
-    })).filter(item => item.count >= 3);
-    const cityLinks = SEO_CITIES.map(city => ({
+    })).filter(item => item.count > 0);
+    const cityLinks = getSeoCities(jobs).map(city => ({
       label: 'Jobs in ' + city.name,
       href: '/jobs/city/' + city.slug,
       count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
-    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
     const employers = new Map<string, { name: string; count: number }>();
     for (const job of jobs) {
       const name = String(job.company || '').trim();

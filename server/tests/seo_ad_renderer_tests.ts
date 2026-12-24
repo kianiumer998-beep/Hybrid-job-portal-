@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { AdRepository } from '../db/repositories/AdRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
+
+const originalAds = AdRepository.getPublicActiveApprovedAsync;
+const originalPricing = PricingRepository.getResilientReadOnlyConfig;
+const now = Date.now();
+const ads = [
+  { id: 'top-1', title: 'Top Campaign', headline: 'Top Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], startDate: new Date(now - 60_000).toISOString(), endDate: new Date(now + 60_000).toISOString(), ctaUrl: 'https://example.com' },
+  { id: 'mini-1', title: 'Mini Campaign', headline: 'Mini Campaign', placement: 'top-header-mini-bar', status: 'active', approvalStatus: 'Approved', targetPages: ['all'] },
+  { id: 'promo-1', title: 'Promo Campaign', headline: 'Promo Campaign', placement: 'promo-discount-banner', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
+  { id: 'feed-1', title: 'Feed Campaign', headline: 'Feed Campaign', placement: 'feed-inline', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
+  { id: 'pending-1', title: 'Pending Campaign', headline: 'Pending Campaign', placement: 'top-header', status: 'pending', approvalStatus: 'Pending', targetPages: ['jobs'] },
+  { id: 'wrong-page', title: 'Wrong Page Campaign', headline: 'Wrong Page Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['cv'] },
+  { id: 'expired-1', title: 'Expired Campaign', headline: 'Expired Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], endDate: new Date(now - 60_000).toISOString() }
+] as any[];
+
+AdRepository.getPublicActiveApprovedAsync = async () => ads as any;
+PricingRepository.getResilientReadOnlyConfig = async () => ({
+  pricing: {
+    campaignCustomizationConfig: {
+      placementOptions: [
+        { id: 'top-header', isEnabled: true },
+        { id: 'top-header-mini-bar', isEnabled: true, miniBarLocations: ['top-header'] },
+        { id: 'promo-discount-banner', isEnabled: true, maxConcurrentSlots: 1 },
+        { id: 'dynamic-announcement-card', isEnabled: true },
+        { id: 'feed-inline', isEnabled: true },
+        { id: 'popup-modal', isEnabled: true },
+        { id: 'toast-float', isEnabled: true }
+      ],
+      feedInlineSettings: { maxAdsPerPage: 2 }
+    },
+    landingPageConfig: {
+      sections: [
+        { id: 'top-sponsor-ads', isEnabled: true },
+        { id: 'promo-banners', isEnabled: true },
+        { id: 'custom-announcements', isEnabled: true },
+        { id: 'jobs-feed', isEnabled: true }
+      ],
+      customCards: []
+    }
+  },
+  degraded: false,
+  source: 'test'
+} as any);
+
+try {
+  const result = await renderSeoSponsoredPlacements('jobs');
+  assert.match(result.top, /Top Campaign/);
+  assert.match(result.mini, /Mini Campaign/);
+  assert.match(result.promos, /Promo Campaign/);
+  assert.equal(result.inlineAds.length, 1);
+  assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);
+  assert.match(result.trackingScript, /\/impression/);
+  assert.match(result.trackingScript, /\/click/);
+  assert.doesNotMatch(result.promos, /popup-modal|toast-float/);
+
+  const career = await renderSeoSponsoredPlacements('career');
+  assert.match(career.top, /Top Campaign/);
+  console.log('SEO sponsored placement tests passed.');
+} finally {
+  AdRepository.getPublicActiveApprovedAsync = originalAds;
+  PricingRepository.getResilientReadOnlyConfig = originalPricing;
+}

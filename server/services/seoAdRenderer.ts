@@ -89,7 +89,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const eligible = (rawAds || []).filter((ad: any) => {
       if (!ad || ad.status !== 'active' || ad.approvalStatus !== 'Approved' || !isWithinCampaignWindow(ad, now)) return false;
       const targets = Array.isArray(ad.targetPages) ? ad.targetPages.map((item: any) => String(item).toLowerCase()) : [];
-      return targets.length === 0 || targets.includes('all') || targets.includes(page);
+      return targets.length === 0 || targets.includes('all') || targets.includes(page) || (page === 'career' && targets.includes('jobs'));
     });
     const forPlacement = (id: string) => eligible.filter((ad: any) => ad.placement === id);
     const topAd = optionEnabled('top-header') && ruleEnabled('top-header') ? forPlacement('top-header')[0] : null;

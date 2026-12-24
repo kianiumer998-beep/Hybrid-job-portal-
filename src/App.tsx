@@ -2045,6 +2045,7 @@ export default function App() {
   // Modal States
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const jobModalReturnPathRef = useRef('/jobs');
+  const jobModalHistoryCacheRef = useRef(new Map<string, Job>());
 
   const handleSelectJob = (job: Job) => {
     if (typeof window !== 'undefined') {
@@ -2054,6 +2055,7 @@ export default function App() {
       if (!isJobDetailPath) jobModalReturnPathRef.current = (window.location.pathname || '/jobs') + window.location.search + window.location.hash;
       const identifier = String(job.slug || job.id || '').trim();
       if (identifier) {
+        jobModalHistoryCacheRef.current.set(identifier, job);
         const nextPath = '/jobs/' + encodeURIComponent(identifier);
         if (window.location.pathname !== nextPath) window.history.pushState({ jobMarkazJobModal: true }, '', nextPath);
       }
@@ -2068,7 +2070,7 @@ export default function App() {
         !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/');
       if (isJobDetailPath) {
         const identifier = path.slice('/jobs/'.length);
-        const match = jobs.find(job => String(job.slug || '') === identifier || String(job.id) === identifier);
+        const match = jobs.find(job => String(job.slug || '') === identifier || String(job.id) === identifier) || jobModalHistoryCacheRef.current.get(identifier);
         if (match) {
           setSelectedJob(match);
         }

@@ -62,7 +62,7 @@ extendedSeoRouter.get('/public-employer/:companySlug', async (req, res) => {
       if (['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password) officialWebsite = parsed.toString();
     } catch {}
     const locations = [...new Set(jobs.map(job => [job.city, job.province].filter(Boolean).join(', ')).filter(Boolean))].slice(0, 8);
-    const cards = jobs.slice(0, 100).map(job => {
+    const cards = jobs.slice(0, 100).map((job, index) => {
       const href = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
       const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
       const inlineAd = (index + 1) % 4 === 0 ? (sponsored.inlineAds[Math.floor(index / 4)] || '') : '';

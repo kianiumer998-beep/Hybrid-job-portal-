@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getPublicSeoJobs } from './seoRoutes';
 import { CAREER_GUIDES, getCareerGuide } from '../services/careerGuidanceContent';
-import { renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
+import { renderSeoJobTierBadges, renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
 
 export const extendedSeoRouter = Router();
 
@@ -66,7 +66,8 @@ extendedSeoRouter.get('/public-employer/:companySlug', async (req, res) => {
       const href = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
       const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
       const inlineAd = (index + 1) % 4 === 0 ? (sponsored.inlineAds[Math.floor(index / 4)] || '') : '';
-      return `<article style="padding:15px 0;border-bottom:1px solid #e2e8f0"><h2><a href="${escapeHtml(href)}">${escapeHtml(job.title || 'Job opportunity')}</a></h2><p>${escapeHtml([job.city, job.province].filter(Boolean).join(', ') || 'Location not specified')}</p><p>${escapeHtml(description)}</p><a href="${escapeHtml(href)}">View job details</a></article>${inlineAd}`;
+      const tierBadges = renderSeoJobTierBadges(job, sponsored.jobTierLabels);
+      return `<article style="padding:15px 0;border-bottom:1px solid #e2e8f0"><h2><a href="${escapeHtml(href)}">${escapeHtml(job.title || 'Job opportunity')}</a></h2>${tierBadges}<p>${escapeHtml([job.city, job.province].filter(Boolean).join(', ') || 'Location not specified')}</p><p>${escapeHtml(description)}</p><a href="${escapeHtml(href)}">View job details</a></article>${inlineAd}`;
     }).join('');
     const schema = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Organization', name: company }).replace(/</g, '\\u003c');
     const html = `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jobs at ${escapeHtml(company)} | JobMarkaz</title><meta name="description" content="Explore ${jobs.length} current approved job listings associated with ${escapeHtml(company)} on JobMarkaz."><meta name="robots" content="${jobs.length >= 3 ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeHtml(canonical)}"><script type="application/ld+json">${schema}</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main style="max-width:1080px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header><a style="color:#34d399;font-weight:900;text-decoration:none" href="/">JobMarkaz</a> / <a style="color:#6ee7b7" href="/jobs">Jobs</a></header>${sponsored.top}${sponsored.mini}<h1>Jobs at ${escapeHtml(company)}</h1><p>${jobs.length} active, approved vacancies are currently associated with this employer name in JobMarkaz listings.</p><p style="color:#64748b;font-size:13px">Employer details are based on published job records and are not an independent verification or endorsement.</p>${officialWebsite ? `<p>Website supplied with job listings (please verify independently): <a rel="nofollow noopener" href="${escapeHtml(officialWebsite)}">${escapeHtml(officialWebsite)}</a></p>` : ''}${locations.length ? `<p>Locations in current listings: ${escapeHtml(locations.join('; '))}</p>` : ''}${sponsored.promos}<section>${cards}</section><footer><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a> · <a style="color:#6ee7b7" href="/career-guidance">Career guidance</a></footer></main></div></body></html>`;

@@ -78,20 +78,20 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
  * This is deliberately conservative: no demo/fallback creatives, no pending campaigns,
  * no inline data URLs, and no intrusive popup/toast overlays on crawler-facing SEO pages.
  */
-export function renderSeoJobTierBadges(job: any, labels: Record<string, string> = {}): string {
+export function renderSeoJobTierBadges(job: any, labels: Record<string, string> = {}, enabled: Record<string, boolean> = {}): string {
   const expiry = job?.subscriptionSlotExpiresAt ? new Date(job.subscriptionSlotExpiresAt).getTime() : null;
   if (job?.subscriptionSlotExpired === true || (expiry !== null && (!Number.isFinite(expiry) || expiry <= Date.now()))) return '';
   const badges: string[] = [];
-  if (job?.vipBundle === true || job?.priorityTier === 'vip_bundle') badges.push(labels.vip || 'VIP');
-  else if (job?.isPinnedTop === true || job?.priorityTier === 'featured_top') badges.push(labels.pinned || 'Pinned Top');
-  if (job?.featured === true || job?.priorityTier === 'featured') badges.push(labels.featured || 'Featured');
-  if (job?.urgent === true || job?.priorityTier === 'urgent') badges.push(labels.urgent || 'Urgent');
-  if (job?.isFutureJob === true || job?.priorityTier === 'future_job') badges.push(labels.future || 'Future Intake');
+  if (enabled.vip !== false && (job?.vipBundle === true || job?.priorityTier === 'vip_bundle')) badges.push(labels.vip || 'VIP');
+  else if (enabled.pinned !== false && (job?.isPinnedTop === true || job?.priorityTier === 'featured_top')) badges.push(labels.pinned || 'Pinned Top');
+  if (enabled.featured !== false && (job?.featured === true || job?.priorityTier === 'featured')) badges.push(labels.featured || 'Featured');
+  if (enabled.urgent !== false && (job?.urgent === true || job?.priorityTier === 'urgent')) badges.push(labels.urgent || 'Urgent');
+  if (enabled.future !== false && (job?.isFutureJob === true || job?.priorityTier === 'future_job')) badges.push(labels.future || 'Future Intake');
   return badges.map((label) => '<span style="display:inline-block;margin:3px 5px 3px 0;padding:3px 8px;border:1px solid #047857;border-radius:999px;background:#064e3b;color:#a7f3d0;font-size:10px;font-weight:800">' + escapeAdHtml(label) + '</span>').join('');
 }
 
 export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jobs'): Promise<{
-  announcement: string; top: string; mini: string; promos: string; inlineAds: string[]; trackingScript: string; jobTierLabels: Record<string, string>;
+  announcement: string; top: string; mini: string; promos: string; inlineAds: string[]; trackingScript: string; jobTierLabels: Record<string, string>; jobTierEnabled: Record<string, boolean>;
 }> {
   try {
     const [{ pricing }, rawAds] = await Promise.all([
@@ -151,9 +151,10 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
       : '';
     const jobPosting = pricing?.jobPosting || {};
     const jobTierLabels = { vip: String(jobPosting.vipBadgeText || 'VIP'), pinned: String(jobPosting.pinnedBadgeText || 'Pinned Top'), featured: String(jobPosting.featuredBadgeText || 'Featured'), urgent: String(jobPosting.urgentBadgeText || 'Urgent'), future: String(jobPosting.futureBadgeText || 'Future Intake') };
-    return { announcement, top, mini, promos, inlineAds, trackingScript, jobTierLabels };
+    const jobTierEnabled = { vip: jobPosting.enableVipBundle !== false, pinned: jobPosting.enableFeaturedTop !== false, featured: jobPosting.enableFeatured !== false, urgent: jobPosting.enableUrgent !== false, future: jobPosting.enableFutureJob !== false };
+    return { announcement, top, mini, promos, inlineAds, trackingScript, jobTierLabels, jobTierEnabled };
   } catch (error) {
     console.error('[SEO sponsored placements] Public ad inventory could not be loaded safely:', error);
-    return { announcement: '', top: '', mini: '', promos: '', inlineAds: [], trackingScript: '', jobTierLabels: {} };
+    return { announcement: '', top: '', mini: '', promos: '', inlineAds: [], trackingScript: '', jobTierLabels: {}, jobTierEnabled: {} };
   }
 }

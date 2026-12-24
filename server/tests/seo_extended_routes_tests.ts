@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createServer, Server } from 'node:http';
 import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
 import { extendedSeoRouter } from '../routes/extendedSeoRoutes';
 
 const future = '2099-12-31T23:59:00.000Z';
@@ -14,6 +15,8 @@ const fixtures = [
 ];
 
 const originalGetAll = JobRepository.getAll;
+const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
+PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
 JobRepository.getAll = async () => ({ jobs: fixtures, total: fixtures.length, page: 1, limit: 1000 } as any);
 
 const app = express();
@@ -56,5 +59,6 @@ try {
 } finally {
   server.close();
   JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
 }
 console.log('Extended SEO route tests passed.');

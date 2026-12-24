@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { JobRepository, checkJobExpired } from '../db/repositories/JobRepository';
+import { getPublicSeoJobs } from './seoRoutes';
 import { CAREER_GUIDES, getCareerGuide } from '../services/careerGuidanceContent';
 
 export const extendedSeoRouter = Router();
@@ -12,27 +12,8 @@ function escapeHtml(value: unknown): string {
 function slugify(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
-function publicJobsOnly(jobs: any[]): any[] {
-  return (Array.isArray(jobs) ? jobs : []).filter(job => {
-    if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true) return false;
-    if (job.status && String(job.status).trim().toLowerCase() !== 'approved') return false;
-    return !checkJobExpired(job);
-  });
-}
-let publicEmployerJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 async function getPublicJobs(): Promise<any[]> {
-  if (publicEmployerJobsCache && publicEmployerJobsCache.expiresAt > Date.now()) return publicEmployerJobsCache.jobs;
-  const limit = 1000;
-  const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit, includeExpired: false });
-  const pages = Math.min(49, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / limit)));
-  const jobs = [...(first.jobs || [])];
-  for (let page = 2; page <= pages; page += 1) {
-    const result = await JobRepository.getAll({ status: 'Approved', page, limit, includeExpired: false });
-    jobs.push(...(result.jobs || []));
-  }
-  const eligibleJobs = publicJobsOnly(jobs);
-  publicEmployerJobsCache = { expiresAt: Date.now() + 60_000, jobs: eligibleJobs };
-  return eligibleJobs;
+  return getPublicSeoJobs();
 }
 function baseUrl(req: any): string {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) return 'https://jobmarkaz.pk';

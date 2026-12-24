@@ -13,6 +13,7 @@ process.env.MONGO_URI = '';
 
 import { seoRouter, isJobEligibleForPublicSeo } from '../routes/seoRoutes';
 import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const SEO_JSON_PATH = path.join(DATA_DIR, 'seo_config.json');
@@ -406,6 +407,8 @@ async function runTests() {
   const originalGetById = JobRepository.getById;
   const originalGetBySlug = JobRepository.getBySlug;
   const originalGetAll = JobRepository.getAll;
+  const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
+  PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
 
   JobRepository.getById = async (id: string) => {
     const job = fixtures[id];
@@ -753,6 +756,7 @@ async function runTests() {
     JobRepository.getById = originalGetById;
     JobRepository.getBySlug = originalGetBySlug;
     JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
 
     // Close server
     await new Promise<void>((resolve) => server.close(() => resolve()));

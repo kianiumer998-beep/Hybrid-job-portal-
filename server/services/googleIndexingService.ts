@@ -46,7 +46,7 @@ function parseIndexingDeadline(value: unknown): number | null {
 }
 
 export function isEligibleGoogleIndexingJob(job: any): boolean {
-  if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true) return false;
+  if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true || job.isEarlyAccess === true) return false;
   if (job.status && String(job.status).trim().toLowerCase() !== 'approved') return false;
   const restoredLive = Boolean(job.restoredAt && job.isExpired === false && (!job.status || String(job.status).toLowerCase() === 'approved'));
   const deadline = job.deadlineDate || job.deadline || job.closingDeadline;
@@ -93,9 +93,23 @@ async function getAccessToken(): Promise<string> {
   return cachedAccessToken;
 }
 
+async function isLockedByEarlyAccessPolicy(job: any): Promise<boolean> {
+  try {
+    const [{ PricingRepository }, { isEarlyAccessJobLocked }] = await Promise.all([
+      import('../db/repositories/PricingRepository'),
+      import('./earlyAccessPolicy')
+    ]);
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+    return isEarlyAccessJobLocked(job, pricing?.earlyAccess);
+  } catch (error: any) {
+    console.warn('[Google Indexing] Early Access policy could not be checked; skipping URL update:', error?.message || error);
+    return true;
+  }
+}
+
 export async function enqueueGoogleIndexingNotification(job: any, action: IndexingAction = 'URL_UPDATED'): Promise<boolean> {
   if (!getServiceAccount() || !isMongoConfigured()) return false;
-  if (action === 'URL_UPDATED' && !isEligibleGoogleIndexingJob(job)) return false;
+  if (action === 'URL_UPDATED' && (!isEligibleGoogleIndexingJob(job) || await isLockedByEarlyAccessPolicy(job))) return false;
   const url = buildGoogleIndexingJobUrl(job);
   if (!url) return false;
   try {

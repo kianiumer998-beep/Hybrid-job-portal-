@@ -7,6 +7,8 @@ import { PAKISTAN_LOCATIONS } from '../../src/data/pakistanLocations';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
 import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
 
 export const seoRouter = Router();
 
@@ -318,7 +320,7 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
 }
 let publicSeoJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 
-async function getPublicSeoJobs(): Promise<any[]> {
+export async function getPublicSeoJobs(): Promise<any[]> {
   if (publicSeoJobsCache && publicSeoJobsCache.expiresAt > Date.now()) return publicSeoJobsCache.jobs;
   const pageSize = 1000;
   const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit: pageSize, includeExpired: false });
@@ -328,7 +330,8 @@ async function getPublicSeoJobs(): Promise<any[]> {
     const result = await JobRepository.getAll({ status: 'Approved', page, limit: pageSize, includeExpired: false });
     allJobs.push(...(result.jobs || []));
   }
-  const eligibleJobs = allJobs.filter((job: any) => isJobEligibleForPublicSeo(job));
+  const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+  const eligibleJobs = allJobs.filter((job: any) => isJobEligibleForPublicSeo(job) && !isEarlyAccessJobLocked(job, pricing?.earlyAccess));
   publicSeoJobsCache = { expiresAt: Date.now() + 60_000, jobs: eligibleJobs };
   return eligibleJobs;
 }
@@ -439,7 +442,8 @@ Sitemap: ${baseUrl}/sitemap.xml
 seoRouter.get('/job-meta/:id', async (req, res) => {
   try {
     const job = (await JobRepository.getById(req.params.id)) || (await JobRepository.getBySlug(req.params.id));
-    if (!job || !isJobEligibleForPublicSeo(job)) {
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+    if (!job || !isJobEligibleForPublicSeo(job) || isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
       return res.status(404).json({ success: false, message: 'Job not found' });
     }
 
@@ -570,8 +574,22 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
 seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   try {
     const job = (await JobRepository.getById(req.params.idOrSlug)) || (await JobRepository.getBySlug(req.params.idOrSlug));
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
     if (!job || !isJobEligibleForPublicSeo(job)) {
       return res.status(404).send(`<!DOCTYPE html><html><head><title>Job Not Found</title></head><body><h1>404 - Job Vacancy Not Found</h1><p>The requested vacancy may have been filled or expired.</p><p><a href="/">Return to Home</a></p></body></html>`);
+    }
+
+    if (isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
+      const preview = buildEarlyAccessDisplayJob(job, pricing?.earlyAccess || {});
+      const baseUrl = await resolveRequestBaseUrl(req);
+      const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
+      const previewFields = Object.entries(preview).filter(([key, value]) => key !== 'id' && key !== 'earlyAccessEndsAt' && value !== undefined && value !== null && value !== '');
+      const previewHtml = previewFields.map(([key, value]) => `<p><strong>${escapeXml(key.replace(/([A-Z])/g, ' $1'))}:</strong> ${escapeXml(String(value))}</p>`).join('');
+      const releaseAt = preview.earlyAccessEndsAt ? `<p>Public release: ${escapeXml(new Date(preview.earlyAccessEndsAt).toLocaleString('en-PK'))}</p>` : '';
+      const gatedHtml = `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Premium Early Access Opportunity | JobMarkaz</title><meta name="description" content="This vacancy is currently in Premium Early Access. Open JobMarkaz to view access options and available details."><meta name="robots" content="noindex,follow"><link rel="canonical" href="${escapeXml(canonicalUrl)}"></head><body style="font-family:Arial,sans-serif;max-width:820px;margin:32px auto;padding:0 20px;line-height:1.7;color:#0f172a"><a href="/">JobMarkaz</a><h1>${escapeXml(String(preview.title || 'Premium Early Access Opportunity'))}</h1><p>This vacancy is currently in Premium Early Access. Full details are shown only according to the site's access rules.</p>${previewHtml}${releaseAt}<p><a href="/?jobId=${encodeURIComponent(String(job.id || ''))}">Open this opportunity in JobMarkaz</a></p><p><a href="/jobs">Browse public jobs</a></p></body></html>`;
+      res.setHeader('X-Robots-Tag', 'noindex,follow');
+      res.header('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(gatedHtml);
     }
 
     const baseUrl = await resolveRequestBaseUrl(req);

@@ -401,6 +401,7 @@ async function runTests() {
     'employer-pub-1': { id: 'employer-pub-1', slug: 'sitemap-employer-job-1', title: 'Employer Job One', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role one.', status: 'Approved', deadline: futureDeadline },
     'employer-pub-2': { id: 'employer-pub-2', slug: 'sitemap-employer-job-2', title: 'Employer Job Two', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role two.', status: 'Approved', deadline: futureDeadline },
     'employer-pub-3': { id: 'employer-pub-3', slug: 'sitemap-employer-job-3', title: 'Employer Job Three', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role three.', status: 'Approved', deadline: futureDeadline },
+    'job-early-access-1': { id: 'job-early-access-1', slug: 'premium-early-access-role', title: 'Premium Early Access Role', company: 'Early Access Employer', city: 'Lahore', isScraped: true, createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), jobCategory: 'Technology', description: 'SECRET_EARLY_ACCESS_DESCRIPTION', status: 'Approved', deadline: futureDeadline },
   };
 
   // Stub JobRepository to avoid touching real data files while testing routes comprehensively
@@ -408,7 +409,8 @@ async function runTests() {
   const originalGetBySlug = JobRepository.getBySlug;
   const originalGetAll = JobRepository.getAll;
   const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
-  PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
+  let earlyAccessTestConfig: any = { enabled: false };
+  PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: earlyAccessTestConfig }, degraded: false, source: 'authoritative' } as any);
 
   JobRepository.getById = async (id: string) => {
     const job = fixtures[id];
@@ -609,6 +611,21 @@ async function runTests() {
       assert.strictEqual(res.status, 200);
       const html = await res.text();
       assert.ok(html.includes('Senior Full Stack Engineer'));
+    });
+
+    // 2.19 Premium Early Access jobs must never expose full details to public crawlers.
+    await runTest('2.19. Early Access job detail is a noindex preview and job-meta is blocked', async () => {
+      earlyAccessTestConfig = { enabled: true, sourceTypes: ['scraped'], durationHours: 24, displayFields: ['title', 'company', 'city'] };
+      const res = await fetch(`${baseUrl}/public-job/job-early-access-1`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('noindex,follow'));
+      assert.ok(html.includes('Premium Early Access Role'));
+      assert.strictEqual(html.includes('SECRET_EARLY_ACCESS_DESCRIPTION'), false);
+      assert.strictEqual(html.includes('JobPosting'), false);
+      const meta = await fetch(`${baseUrl}/job-meta/job-early-access-1`);
+      assert.strictEqual(meta.status, 404);
+      earlyAccessTestConfig = { enabled: false };
     });
 
     // 2.19 GET /public-job/:idOrSlug returns 404 HTML for Pending job

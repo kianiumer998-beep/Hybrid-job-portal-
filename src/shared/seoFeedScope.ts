@@ -3,11 +3,17 @@ import { getSeoProvince, jobMatchesSeoProvince } from '../../server/services/seo
 
 export type SeoFeedScope = { kind: 'category' | 'city' | 'province' | 'employer'; slug: string; title: string };
 
-export function readSeoFeedScope(): SeoFeedScope | null {
-  if (typeof document === 'undefined') return null;
-  const root = document.getElementById('root');
-  if (root?.dataset.seoLanding !== 'true') return null;
-  const parts = window.location.pathname.split('/').filter(Boolean);
+const SEO_CATEGORY_PATH_ALIASES: Record<string, string> = {
+  '/government-jobs': 'government',
+  '/remote-jobs': 'remote'
+};
+
+export function getSeoFeedScopeFromPath(pathname: string, title = 'Job opportunities'): SeoFeedScope | null {
+  const path = String(pathname || '').split('?')[0].replace(/\\/+$/, '') || '/';
+  const aliasCategory = SEO_CATEGORY_PATH_ALIASES[path.toLowerCase()];
+  if (aliasCategory) return { kind: 'category', slug: aliasCategory, title };
+
+  const parts = path.split('/').filter(Boolean);
   let kind: SeoFeedScope['kind'] | undefined;
   let slug = '';
   if (parts.length === 3 && parts[0] === 'jobs' && ['category', 'city', 'province'].includes(parts[1])) {
@@ -19,7 +25,14 @@ export function readSeoFeedScope(): SeoFeedScope | null {
   }
   if (!kind || !slug) return null;
   try { slug = decodeURIComponent(slug); } catch { return null; }
-  return { kind, slug, title: root.querySelector('h1')?.textContent?.trim() || 'Job opportunities' };
+  return { kind, slug, title };
+}
+
+export function readSeoFeedScope(): SeoFeedScope | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+  const root = document.getElementById('root');
+  if (root?.dataset.seoLanding !== 'true') return null;
+  return getSeoFeedScopeFromPath(window.location.pathname, root.querySelector('h1')?.textContent?.trim() || 'Job opportunities');
 }
 
 export function matchesSeoFeedScope(job: any, scope: SeoFeedScope | null): boolean {

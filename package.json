@@ -43,7 +43,8 @@
     "test:smart-job-metadata": "tsx server/tests/smart_job_metadata_tests.ts",
     "test:seo-landing-content": "tsx server/tests/seo_landing_content_tests.ts",
     "test:google-indexing": "tsx server/tests/google_indexing_service_tests.ts",
-    "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts"
+    "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts",
+    "test:seo-ad-renderer": "tsx server/tests/seo_ad_renderer_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

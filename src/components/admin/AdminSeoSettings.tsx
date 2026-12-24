@@ -222,7 +222,7 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => void loadGoogleIndexingStatus()} disabled={indexingBusy} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50"><RefreshCw className={`inline w-3 h-3 mr-1 ${indexingBusy ? 'animate-spin' : ''}`} />Refresh</button>
-            <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
+            <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.enabled || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
           </div>
         </div>
         {indexingError && <p className="text-xs text-rose-300">{indexingError}</p>}

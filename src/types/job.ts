@@ -202,6 +202,8 @@ export interface JobAttachment {
 
 export interface Job {
   id: string;
+  /** Stable public URL identifier for SEO and sharing; legacy jobs may not have one. */
+  slug?: string;
   title: string;
   company: string;
   companyLogo?: string;

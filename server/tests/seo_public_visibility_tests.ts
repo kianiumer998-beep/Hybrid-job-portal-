@@ -761,6 +761,7 @@ async function runTests() {
       assert.ok(xml.includes('/jobs/backend-dev-karachi'), 'Legacy approved job slug must be in sitemap');
       assert.ok(xml.includes('/jobs/city/lahore'), 'City landing page with enough active jobs must be in sitemap');
       assert.ok(xml.includes('/jobs/category/government'), 'Category landing page with enough active jobs must be in sitemap');
+      assert.ok(xml.includes('/job-discovery'), 'Guest job discovery directory must be in sitemap');
       assert.ok(xml.includes('/career-guidance'), 'Career guidance index must be in sitemap');
       assert.ok(xml.includes('/career-guidance/cv-writing-checklist'), 'Original career guide pages must be in sitemap');
       assert.ok(xml.includes('/employers/sitemap-employer-ltd'), 'Employer profile with enough active jobs must be in sitemap');

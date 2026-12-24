@@ -36,5 +36,5 @@ assert.match(rendered.text, /job-2/);
 assert.ok(!rendered.text.includes('\\n'), 'escaped newline sequences must be converted to actual line breaks');
 console.log('Broadcast formatter tests passed: all selected jobs, descriptions and links are preserved.');
 
-assert.match(rendered.text, /https:\/\/jobmarkaz\\.pk\/jobs\/sdo-jr-engineers-peshawar-job-1/);
-assert.match(rendered.text, /https:\/\/jobmarkaz\\.pk\/jobs\/personal-assistant-sindh-judicial-academy-job-2/);
+assert.match(rendered.text, /https:\/\/jobmarkaz\.pk\/jobs\/sdo-jr-engineers-peshawar-job-1/);
+assert.match(rendered.text, /https:\/\/jobmarkaz\.pk\/jobs\/personal-assistant-sindh-judicial-academy-job-2/);

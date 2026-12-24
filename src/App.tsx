@@ -5385,7 +5385,7 @@ export default function App() {
       className={isRootContainer ? 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8' : 'w-full'}
       onSelectEarlyAccessJob={async (jobId, previewJob) => {
         const resolved = await resolveEarlyAccessFullJob(jobId, previewJob);
-        if (resolved) setSelectedJob(resolved);
+        if (resolved) handleSelectJob(resolved);
       }}
       onApplyEarlyAccessJob={async (jobId, previewJob) => {
         const resolved = await resolveEarlyAccessFullJob(jobId, previewJob);

@@ -747,13 +747,15 @@ seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_
 seoRouter.post('/indexing/queue-active', requireAdminPermission('seo.manage'), async (req, res) => {
   try {
     const jobs = await getPublicSeoJobs();
-    const batch = jobs.slice(0, 1000);
+    const offset = Math.max(0, Math.min(jobs.length, Math.floor(Number(req.body?.offset) || 0)));
+    const batch = jobs.slice(offset, offset + 1000);
     let queued = 0;
-    for (let offset = 0; offset < batch.length; offset += 25) {
-      const chunkResults = await Promise.all(batch.slice(offset, offset + 25).map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
+    for (let index = 0; index < batch.length; index += 25) {
+      const chunkResults = await Promise.all(batch.slice(index, index + 25).map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
       queued += chunkResults.filter(Boolean).length;
     }
-    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued, message: 'Eligible active job URLs checked for Google Indexing. Queue worker submits at a conservative rate.' });
+    const nextOffset = offset + batch.length;
+    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued, offset, nextOffset: nextOffset < jobs.length ? nextOffset : 0, hasMore: nextOffset < jobs.length, message: 'Eligible active job URLs checked for Google Indexing. Queue worker submits at a conservative rate.' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not queue active job URLs.' });
   }

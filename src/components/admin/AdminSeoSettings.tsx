@@ -42,6 +42,7 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
   const [indexingStatus, setIndexingStatus] = useState<any>(null);
   const [indexingBusy, setIndexingBusy] = useState(false);
   const [indexingError, setIndexingError] = useState('');
+  const [indexingQueueOffset, setIndexingQueueOffset] = useState(0);
 
   React.useEffect(() => {
     if (seoConfig) {
@@ -113,9 +114,11 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
     setIndexingError('');
     try {
       const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') || '' : '';
-      const response = await fetch(`${API_BASE}/seo/indexing/queue-active`, { method: 'POST', headers: { Authorization: token ? `Bearer ${token}` : '' } });
+      const response = await fetch(`${API_BASE}/seo/indexing/queue-active`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: token ? `Bearer ${token}` : '' }, body: JSON.stringify({ offset: indexingQueueOffset }) });
       const payload = await response.json();
       if (!response.ok || !payload.success) throw new Error(payload.message || 'Active job URLs could not be queued.');
+      setIndexingQueueOffset(payload.hasMore ? Number(payload.nextOffset || 0) : 0);
+      alert(`${payload.queued || 0} job URL(s) queue mein add huay. ${payload.hasMore ? 'Agla batch queue karne ke liye button dobara dabayen.' : 'Tamam eligible jobs check ho gaye.'}`);
       await loadGoogleIndexingStatus();
     } catch (error: any) {
       setIndexingError(error?.message || 'Active job URLs could not be queued.');
@@ -238,7 +241,7 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void loadGoogleIndexingStatus()} disabled={indexingBusy} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50"><RefreshCw className={`inline w-3 h-3 mr-1 ${indexingBusy ? 'animate-spin' : ''}`} />Refresh</button>
-            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">Queue Active Jobs</button>
+            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">{indexingQueueOffset ? 'Queue Next 1,000' : 'Queue Active Jobs'}</button>
             <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.enabled || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
           </div>
         </div>

@@ -11,6 +11,7 @@ import {
 } from '../mongodb';
 import { Database } from '../database';
 import { applySmartJobMetadata } from '../../services/smartJobMetadata';
+import { enqueueGoogleIndexingNotification } from '../../services/googleIndexingService';
 import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
@@ -1284,6 +1285,7 @@ export class JobRepository {
 
     const normalized = normalizeMongoJob(newJob);
     await jobsColl.updateOne({ id }, { $set: normalized }, { upsert: true });
+    if (normalized.status === 'Approved') await enqueueGoogleIndexingNotification(normalized, 'URL_UPDATED');
     return normalized;
   }
 
@@ -1370,6 +1372,7 @@ export class JobRepository {
           await jobsColl.updateOne({ id }, { $set: { status: 'Pending', updatedAt: pendingDoc.updatedAt } });
           console.warn(`[JobRepository] Pending copy saved for ${id}, but the old Live copy could not be removed; it remains status=Pending.`);
         }
+        if (existingLive.status === 'Approved') await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
         return pendingDoc;
       }
 
@@ -1379,7 +1382,10 @@ export class JobRepository {
         { returnDocument: 'after' }
       );
       if (updatedLive) {
-        return normalizeMongoJob(updatedLive);
+        const normalizedUpdated = normalizeMongoJob(updatedLive);
+        if (normalizedUpdated.status === 'Approved') await enqueueGoogleIndexingNotification(normalizedUpdated, 'URL_UPDATED');
+        else if (existingLive.status === 'Approved') await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+        return normalizedUpdated;
       }
     }
 
@@ -1419,12 +1425,15 @@ export class JobRepository {
     assertMongoAvailable();
     const jobsColl = await getJobsCollection();
     const pendingColl = await getPendingJobsCollection();
+    const existingLive = await jobsColl.findOne({ id });
 
     const [delLive, delPending] = await Promise.all([
       jobsColl.deleteOne({ id }),
       pendingColl.deleteOne({ id })
     ]);
-
+    if (existingLive?.status === 'Approved' && ((delLive.deletedCount || 0) > 0)) {
+      await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+    }
     return (delLive.deletedCount || 0) > 0 || (delPending.deletedCount || 0) > 0;
   }
 
@@ -1461,8 +1470,10 @@ export class JobRepository {
       }
     }
 
+    const batchIds: string[] = [];
     const operations = validJobs.map((j) => {
       const id = j.id || generateJobId();
+      batchIds.push(String(id));
       const slug = j.slug || generateJobSlug(j.title, j.city, id);
       let rawDoc: any = {
         ...j,
@@ -1519,6 +1530,10 @@ export class JobRepository {
       updated = res.modifiedCount || 0;
     }
 
+    if (autoApprove && batchIds.length) {
+      const publishedJobs = await coll.find({ id: { $in: batchIds } }).toArray();
+      await Promise.all(publishedJobs.map((job: any) => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
+    }
     const total = await coll.countDocuments();
     return { inserted, updated, total };
   }
@@ -2427,7 +2442,10 @@ export class JobRepository {
           },
           { returnDocument: 'after' }
         );
-        return updated ? normalizeMongoJob(updated) : null;
+        if (!updated) return null;
+        const normalizedUpdated = normalizeMongoJob(updated);
+        await enqueueGoogleIndexingNotification(normalizedUpdated, 'URL_UPDATED');
+        return normalizedUpdated;
       }
       return null;
     }
@@ -2495,6 +2513,7 @@ export class JobRepository {
       }
 
       await pendingColl.deleteOne({ id });
+      await enqueueGoogleIndexingNotification(approvedJob, 'URL_UPDATED');
       return approvedJob;
     }
 
@@ -2533,6 +2552,7 @@ export class JobRepository {
 
     // Only after explicitly confirmed live write succeeds, remove from pending collection
     await pendingColl.deleteOne({ id });
+    await enqueueGoogleIndexingNotification(approvedJob, 'URL_UPDATED');
 
     return approvedJob;
   }
@@ -3248,7 +3268,10 @@ export class JobRepository {
       { returnDocument: 'after', projection: { _id: 0 } }
     );
 
-    return res ? normalizeMongoJob(res) : null;
+    if (!res) return null;
+    const restoredJob = normalizeMongoJob(res);
+    await enqueueGoogleIndexingNotification(restoredJob, 'URL_UPDATED');
+    return restoredJob;
   }
 
   /**
@@ -3287,9 +3310,12 @@ export class JobRepository {
     const jobsColl = await getJobsCollection();
     const pendingColl = await getPendingJobsCollection();
 
+    const existingLive = await jobsColl.findOne({ id });
     const res1 = await jobsColl.deleteOne({ id });
     const res2 = await pendingColl.deleteOne({ id });
-
+    if (existingLive?.status === 'Approved' && (res1.deletedCount || 0) > 0) {
+      await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+    }
     return (res1.deletedCount || 0) > 0 || (res2.deletedCount || 0) > 0;
   }
 

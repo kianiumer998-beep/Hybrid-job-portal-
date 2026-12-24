@@ -307,7 +307,7 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
   const jobCards = visibleJobs.map(job => {
     const jobUrl = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
     const location = [job.city, job.province, job.region].filter(Boolean).join(', ');
-    const excerpt = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180);
+    const excerpt = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
     const employerSlug = normalizeSeoCompanySlug(job.company);
     const employerLink = employerSlug && (employerCounts.get(employerSlug) || 0) >= 3 ? ` · <a href="/employers/${escapeXml(employerSlug)}">Employer profile</a>` : '';
     return `<article style="padding:16px 0;border-bottom:1px solid #e2e8f0"><h2 style="margin:0 0 6px;font-size:18px"><a href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#475569">${escapeXml(job.company || 'Employer not specified')}${employerLink} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#334155">${escapeXml(excerpt)}</p><a href="${escapeXml(jobUrl)}">View job details</a></article>`;

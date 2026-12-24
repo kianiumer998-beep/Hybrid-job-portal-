@@ -1372,7 +1372,7 @@ export class JobRepository {
           await jobsColl.updateOne({ id }, { $set: { status: 'Pending', updatedAt: pendingDoc.updatedAt } });
           console.warn(`[JobRepository] Pending copy saved for ${id}, but the old Live copy could not be removed; it remains status=Pending.`);
         }
-        if (existingLive.status === 'Approved') await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+        if ((!existingLive.status || existingLive.status === 'Approved') && existingLive.isExpired !== true) await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
         return pendingDoc;
       }
 
@@ -1384,7 +1384,7 @@ export class JobRepository {
       if (updatedLive) {
         const normalizedUpdated = normalizeMongoJob(updatedLive);
         if (normalizedUpdated.status === 'Approved') await enqueueGoogleIndexingNotification(normalizedUpdated, 'URL_UPDATED');
-        else if (existingLive.status === 'Approved') await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
+        else if ((!existingLive.status || existingLive.status === 'Approved') && existingLive.isExpired !== true) await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
         return normalizedUpdated;
       }
     }
@@ -1431,7 +1431,7 @@ export class JobRepository {
       jobsColl.deleteOne({ id }),
       pendingColl.deleteOne({ id })
     ]);
-    if (existingLive?.status === 'Approved' && ((delLive.deletedCount || 0) > 0)) {
+    if (existingLive && (!existingLive.status || existingLive.status === 'Approved') && existingLive.isExpired !== true && ((delLive.deletedCount || 0) > 0)) {
       await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
     }
     return (delLive.deletedCount || 0) > 0 || (delPending.deletedCount || 0) > 0;
@@ -1570,7 +1570,7 @@ export class JobRepository {
 
     const jobsColl = await getJobsCollection();
     const pendingColl = await getPendingJobsCollection();
-    const liveJobsToDelete = await jobsColl.find({ id: { $in: ids }, status: 'Approved' }).toArray();
+    const liveJobsToDelete = await jobsColl.find({ id: { $in: ids }, $or: [{ status: 'Approved' }, { status: { $exists: false } }], isExpired: { $ne: true } }).toArray();
 
     const [resLive, resPending] = await Promise.all([
       jobsColl.deleteMany({ id: { $in: ids } }),
@@ -3302,7 +3302,10 @@ export class JobRepository {
         }
       }
     );
-
+    if ((res.modifiedCount || 0) > 0) {
+      const restoredJobs = await jobsColl.find({ id: { $in: ids }, status: 'Approved' }).toArray();
+      await Promise.all(restoredJobs.map((job: any) => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
+    }
     return res.modifiedCount || 0;
   }
 
@@ -3317,7 +3320,7 @@ export class JobRepository {
     const existingLive = await jobsColl.findOne({ id });
     const res1 = await jobsColl.deleteOne({ id });
     const res2 = await pendingColl.deleteOne({ id });
-    if (existingLive?.status === 'Approved' && (res1.deletedCount || 0) > 0) {
+    if (existingLive && (!existingLive.status || existingLive.status === 'Approved') && existingLive.isExpired !== true && (res1.deletedCount || 0) > 0) {
       await enqueueGoogleIndexingNotification(existingLive, 'URL_DELETED');
     }
     return (res1.deletedCount || 0) > 0 || (res2.deletedCount || 0) > 0;

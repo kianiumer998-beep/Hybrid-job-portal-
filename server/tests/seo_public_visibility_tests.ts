@@ -397,6 +397,9 @@ async function runTests() {
       jobCategory: 'Government Sector', isGovtJob: true, description: 'Public education vacancy.',
       status: 'Approved', deadline: futureDeadline
     },
+    'employer-pub-1': { id: 'employer-pub-1', slug: 'sitemap-employer-job-1', title: 'Employer Job One', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role one.', status: 'Approved', deadline: futureDeadline },
+    'employer-pub-2': { id: 'employer-pub-2', slug: 'sitemap-employer-job-2', title: 'Employer Job Two', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role two.', status: 'Approved', deadline: futureDeadline },
+    'employer-pub-3': { id: 'employer-pub-3', slug: 'sitemap-employer-job-3', title: 'Employer Job Three', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role three.', status: 'Approved', deadline: futureDeadline },
   };
 
   // Stub JobRepository to avoid touching real data files while testing routes comprehensively
@@ -726,6 +729,9 @@ async function runTests() {
       assert.ok(xml.includes('/jobs/backend-dev-karachi'), 'Legacy approved job slug must be in sitemap');
       assert.ok(xml.includes('/jobs/city/lahore'), 'City landing page with enough active jobs must be in sitemap');
       assert.ok(xml.includes('/jobs/category/government'), 'Category landing page with enough active jobs must be in sitemap');
+      assert.ok(xml.includes('/career-guidance'), 'Career guidance index must be in sitemap');
+      assert.ok(xml.includes('/career-guidance/cv-writing-checklist'), 'Original career guide pages must be in sitemap');
+      assert.ok(xml.includes('/employers/sitemap-employer-ltd'), 'Employer profile with enough active jobs must be in sitemap');
 
       // Must NEVER include non-public / ineligible jobs
       assert.strictEqual(xml.includes('/jobs/confidential-pending-job'), false, 'Pending job must NOT be in sitemap');

@@ -762,6 +762,7 @@ export async function triggerUnifiedEvent(eventKey: string, context: Record<stri
     const eventContext = {
       ...(context.userId ? { userId: clean(context.userId, 120) } : {}),
       ...(context.jobId ? { jobId: clean(context.jobId, 120) } : {}),
+      ...(context.jobSlug ? { jobSlug: clean(context.jobSlug, 180) } : {}),
       ...(context.jobTitle ? { jobTitle: clean(context.jobTitle, 180) } : {}),
       ...(context.jobCompany ? { jobCompany: clean(context.jobCompany, 180) } : {}),
       ...(context.jobLocation ? { jobLocation: clean(context.jobLocation, 180) } : {}),

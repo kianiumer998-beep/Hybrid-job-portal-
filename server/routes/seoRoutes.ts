@@ -1,3 +1,5 @@
+import { SEO_CATEGORIES, matchesSeoCategory } from '../../src/shared/seoCategoryMatching';
+import { enhanceSeoPage } from '../services/seoInteractivePage';
 import { Router } from 'express';
 import { JobRepository, checkJobExpired } from '../db/repositories/JobRepository';
 import { SeoRepository } from '../db/repositories/SeoRepository';
@@ -234,23 +236,6 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
   return '';
 }
 
-const SEO_CATEGORIES = [
-  { slug: 'government', title: 'Government Jobs in Pakistan', description: 'Explore current public-sector vacancies, federal and provincial recruitment, and government career opportunities in Pakistan.', pattern: /government|public sector|federal|provincial|fpsc|ppsc|spsc|kppsc|bps|civil service/i },
-  { slug: 'private', title: 'Private Jobs in Pakistan', description: 'Browse private-sector and corporate vacancies from employers across Pakistan.', pattern: /private sector|private company|private employer|corporate employer|private limited/i },
-  { slug: 'remote', title: 'Remote and Online Jobs', description: 'Find remote, online and work-from-home opportunities with location requirements shown on each listing.', pattern: /remote|work.?from.?home|online|telecommute/i },
-  { slug: 'development', title: 'Development Sector Jobs', description: 'Find development-sector roles in programmes, community services, research, projects and humanitarian work.', pattern: /development sector|development project|humanitarian|donor funded|programme officer|project officer/i },
-  { slug: 'ngo', title: 'NGO Jobs in Pakistan', description: 'Explore vacancies with non-governmental and non-profit organizations working across Pakistan.', pattern: /\bngo\b|non.?governmental|non.?profit|not.?for.?profit|charity/i },
-  { slug: 'un', title: 'United Nations and International Organization Jobs', description: 'Browse opportunities associated with the United Nations and international organizations.', pattern: /united nations|international organizations?|\bun\b|world health organization|\bundp\b|\bunicef\b|\bunhcr\b|\bwfp\b|\bfao\b|\bilo\b|\bunesco\b/i },
-  { slug: 'armed-forces', title: 'Army, Navy and Air Force Jobs', description: 'Explore recruitment and civilian career opportunities in Pakistan Army, Navy and Air Force.', pattern: /army|navy|air force|armed forces|defen[cs]e|military/i },
-  { slug: 'banking', title: 'Banking Jobs in Pakistan', description: 'Find banking, branch operations, finance, audit and financial-services opportunities.', pattern: /bank|banking|finance|financial services|microfinance/i },
-  { slug: 'teaching', title: 'Teaching and Education Jobs', description: 'Browse teaching, lecturer, academic, school, college and university opportunities.', pattern: /teach|teacher|lecturer|professor|education|school|college|university|academic/i },
-  { slug: 'healthcare', title: 'Healthcare and Medical Jobs', description: 'Explore healthcare, medical, nursing, hospital, clinical and public-health vacancies.', pattern: /health|medical|hospital|nurs|doctor|clinical|pharma|pharmacy|public health/i },
-  { slug: 'engineering', title: 'Engineering Jobs in Pakistan', description: 'Find engineering, technical, maintenance and infrastructure career opportunities.', pattern: /engineer|engineering|technician|technical|mechanical|electrical|civil works/i },
-  { slug: 'it', title: 'IT and Software Jobs', description: 'Browse information technology, software, data, cybersecurity, networking and digital roles.', pattern: /information technology|software|developer|programmer|cyber|network|data analyst|artificial intelligence/i },
-  { slug: 'overseas', title: 'Overseas Jobs for Pakistani Candidates', description: 'Explore international vacancies and review each listing for its actual country and applicant requirements.', pattern: /overseas|international vacancy|abroad|foreign employment|work visa/i },
-  { slug: 'newspaper', title: 'Newspaper Jobs in Pakistan', description: 'Browse job advertisements published in Pakistani and international newspapers, with source details where available.', pattern: /newspaper classified|newspaper advertisement|classified ad|daily jang|dawn newspaper|express tribune|nawa.?i.?waqt/i }
-] as const;
-
 function getSeoCities(jobs: any[]) {
   const cities = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
@@ -269,12 +254,6 @@ function normalizeSeoCompanySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-function getSeoJobText(job: any): string {
-  const tags = Array.isArray(job.tags) ? job.tags.join(' ') : '';
-  return [job.title, job.company, job.description, job.jobCategory, job.category, job.govtCategory, job.govtDepartment, job.department, job.jobType, job.employmentType, job.region, job.country, job.newspaperName, tags]
-    .filter(Boolean).join(' ').toLowerCase();
-}
-
 function getSeoCategories(jobs: any[]) {
   const categories = new Map<string, { slug: string; title: string; description: string; pattern?: RegExp; custom?: boolean }>();
   for (const item of SEO_CATEGORIES) categories.set(item.slug, item);
@@ -286,29 +265,6 @@ function getSeoCategories(jobs: any[]) {
     }
   }
   return [...categories.values()];
-}
-
-function matchesSeoCategory(job: any, slug: string): boolean {
-  const config = getSeoCategories([job]).find(item => item.slug === slug);
-  if (!config) return false;
-  if (config.custom) return normalizeSeoCitySlug(job.jobCategory) === slug;
-  const category = String(job.jobCategory || '').trim().toLowerCase();
-  if (slug === 'government') {
-    if (job.isGovtJob === true || category === 'government sector' || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
-    return config.pattern.test(getSeoJobText(job));
-  }
-  if (slug === 'private') {
-    if (category === 'private corporate') return true;
-    if (category && category !== 'private corporate') return false;
-    return config.pattern.test(getSeoJobText(job));
-  }
-  if (slug === 'newspaper') {
-    if (job.isNewspaperAd === true || category === 'newspaper classified') return true;
-    return config.pattern.test(getSeoJobText(job));
-  }
-  if (slug === 'remote' && (job.jobType === 'Remote' || category === 'international remote')) return true;
-  if (slug === 'overseas' && job.region && !['Pakistan', 'Global'].includes(String(job.region))) return true;
-  return config.pattern.test(getSeoJobText(job));
 }
 
 async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province'): Promise<string> {
@@ -351,7 +307,7 @@ async function renderSeoLandingPage(title: string, description: string, canonica
   }).join('');
   const introHtml = seoContent.paragraphs.map(paragraph => `<p style="color:#cbd5e1;line-height:1.8">${escapeXml(paragraph)}</p>`).join('');
   const highlightsHtml = seoContent.highlights.map(item => `<li><strong>${escapeXml(item.label)}:</strong> ${escapeXml(item.value)}</li>`).join('');
-  return `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><div style="max-width:1120px;margin:0 auto"><header style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 0 22px;border-bottom:1px solid #1e293b"><a href="/" style="font-weight:900;font-size:22px;letter-spacing:-.03em;color:#34d399;text-decoration:none">JobMarkaz</a><nav aria-label="Main navigation" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700"><a href="/jobs" style="color:#cbd5e1;text-decoration:none">Browse Jobs</a><a href="/job-discovery" style="color:#cbd5e1;text-decoration:none">Categories &amp; Locations</a><a href="/career-guidance" style="color:#cbd5e1;text-decoration:none">Career Guidance</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}<nav aria-label="Breadcrumb" style="margin:22px 0;color:#94a3b8;font-size:13px"><a style="color:#6ee7b7" href="/">Home</a> / <a style="color:#6ee7b7" href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><main style="margin-top:24px;background:rgba(15,23,42,.86);border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);box-shadow:0 24px 70px rgba(0,0,0,.28)"><div style="display:inline-flex;padding:6px 10px;border:1px solid #047857;border-radius:999px;color:#6ee7b7;background:#064e3b55;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">JobMarkaz Career & Jobs</div><h1 style="font-size:clamp(28px,5vw,42px);line-height:1.15;margin:18px 0 12px;color:#f8fafc;font-weight:900">${escapeXml(title)}</h1><section aria-label="About these job listings" style="color:#cbd5e1;line-height:1.8">${introHtml}</section>${locationFeedLink}<section aria-label="Current hiring snapshot" style="margin:24px 0;padding:18px;background:#0b1220;border:1px solid #334155;border-radius:16px"><h2 style="font-size:18px;color:#6ee7b7;margin-top:0">Current hiring snapshot</h2><ul style="line-height:1.8;color:#cbd5e1">${highlightsHtml}</ul></section><p style="color:#94a3b8;font-size:13px">${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p>${sponsored.promos}<section style="margin-top:20px">${jobCards || '<div style="padding:24px;border:1px dashed #475569;border-radius:14px;color:#cbd5e1">No active approved vacancies are available right now. Please check again soon.</div>'}</section><footer style="margin-top:32px;padding-top:18px;border-top:1px solid #334155;display:flex;gap:18px;flex-wrap:wrap"><a style="color:#6ee7b7;text-decoration:none" href="/jobs">Browse all jobs on JobMarkaz</a><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance">Career guidance</a></footer></main></div></div>${sponsored.trackingScript}</body></html>`;
+  return enhanceSeoPage(`<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><div style="max-width:1120px;margin:0 auto"><header style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 0 22px;border-bottom:1px solid #1e293b"><a href="/" style="font-weight:900;font-size:22px;letter-spacing:-.03em;color:#34d399;text-decoration:none">JobMarkaz</a><nav aria-label="Main navigation" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700"><a href="/jobs" style="color:#cbd5e1;text-decoration:none">Browse Jobs</a><a href="/job-discovery" style="color:#cbd5e1;text-decoration:none">Categories &amp; Locations</a><a href="/career-guidance" style="color:#cbd5e1;text-decoration:none">Career Guidance</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}<nav aria-label="Breadcrumb" style="margin:22px 0;color:#94a3b8;font-size:13px"><a style="color:#6ee7b7" href="/">Home</a> / <a style="color:#6ee7b7" href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><main style="margin-top:24px;background:rgba(15,23,42,.86);border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);box-shadow:0 24px 70px rgba(0,0,0,.28)"><div style="display:inline-flex;padding:6px 10px;border:1px solid #047857;border-radius:999px;color:#6ee7b7;background:#064e3b55;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">JobMarkaz Career & Jobs</div><h1 style="font-size:clamp(28px,5vw,42px);line-height:1.15;margin:18px 0 12px;color:#f8fafc;font-weight:900">${escapeXml(title)}</h1><section aria-label="About these job listings" style="color:#cbd5e1;line-height:1.8">${introHtml}</section>${locationFeedLink}<section aria-label="Current hiring snapshot" style="margin:24px 0;padding:18px;background:#0b1220;border:1px solid #334155;border-radius:16px"><h2 style="font-size:18px;color:#6ee7b7;margin-top:0">Current hiring snapshot</h2><ul style="line-height:1.8;color:#cbd5e1">${highlightsHtml}</ul></section><p style="color:#94a3b8;font-size:13px">${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p>${sponsored.promos}<section style="margin-top:20px">${jobCards || '<div style="padding:24px;border:1px dashed #475569;border-radius:14px;color:#cbd5e1">No active approved vacancies are available right now. Please check again soon.</div>'}</section><footer style="margin-top:32px;padding-top:18px;border-top:1px solid #334155;display:flex;gap:18px;flex-wrap:wrap"><a style="color:#6ee7b7;text-decoration:none" href="/jobs">Browse all jobs on JobMarkaz</a><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance">Career guidance</a></footer></main></div></div>${sponsored.trackingScript}</body></html>`);
 }
 let publicSeoJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 

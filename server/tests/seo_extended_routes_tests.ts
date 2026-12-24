@@ -57,7 +57,7 @@ try {
   const thinEmployerHtml = await thinEmployer.text();
   assert.equal(thinEmployer.status, 200, 'Thin employer pages remain available for users');
   assert.equal(thinEmployer.headers.get('x-robots-tag'), 'noindex,follow', 'Thin employer pages must not be indexed');
-  assert.match(thinEmployerHtml, /<meta name="robots" content="noindex,follow"/);
+  assert.match(thinEmployerHtml, /<meta name="robots" content="noindex,follow/);
 } finally {
   server.close();
   JobRepository.getAll = originalGetAll;

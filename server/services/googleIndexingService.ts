@@ -86,6 +86,9 @@ export async function enqueueGoogleIndexingNotification(job: any, action: Indexi
   try {
     const db = await getMongoDb();
     const collection = db.collection(COLLECTION);
+    const jobUpdatedAt = String(job.updatedAt || job.createdAt || '');
+    const alreadySubmitted = await collection.findOne({ url, action, status: 'submitted', jobUpdatedAt });
+    if (alreadySubmitted) return false;
     const existing = await collection.findOne({ url, action, status: { $in: ['queued', 'processing'] } });
     if (existing) {
       await collection.updateOne({ _id: existing._id }, { $set: { updatedAt: new Date().toISOString(), jobId: String(job.id || '') } });
@@ -96,6 +99,7 @@ export async function enqueueGoogleIndexingNotification(job: any, action: Indexi
       url,
       action,
       jobId: String(job.id || ''),
+      jobUpdatedAt,
       status: 'queued',
       attempts: 0,
       nextAttemptAt: new Date().toISOString(),

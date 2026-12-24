@@ -5,7 +5,7 @@ import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { PAKISTAN_LOCATIONS } from '../../src/data/pakistanLocations';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 
 export const seoRouter = Router();
@@ -741,6 +741,17 @@ seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_
     res.json({ success: true, status: await getGoogleIndexingQueueStatus() });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not read Google Indexing queue status.' });
+  }
+});
+
+seoRouter.post('/indexing/queue-active', requireAdminPermission('seo.manage'), async (req, res) => {
+  try {
+    const jobs = await getPublicSeoJobs();
+    const batch = jobs.slice(0, 1000);
+    const results = await Promise.all(batch.map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
+    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued: results.filter(Boolean).length, message: 'Eligible active job URLs checked for Google Indexing.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Could not queue active job URLs.' });
   }
 });
 

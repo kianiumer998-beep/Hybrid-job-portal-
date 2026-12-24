@@ -107,6 +107,22 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
     }
   };
 
+
+  const queueActiveJobUrls = async () => {
+    setIndexingBusy(true);
+    setIndexingError('');
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') || '' : '';
+      const response = await fetch(`${API_BASE}/seo/indexing/queue-active`, { method: 'POST', headers: { Authorization: token ? `Bearer ${token}` : '' } });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message || 'Active job URLs could not be queued.');
+      await loadGoogleIndexingStatus();
+    } catch (error: any) {
+      setIndexingError(error?.message || 'Active job URLs could not be queued.');
+      setIndexingBusy(false);
+    }
+  };
+
   const retryGoogleIndexingFailures = async () => {
     setIndexingBusy(true);
     setIndexingError('');
@@ -220,8 +236,9 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
             <h3 className="text-sm font-black text-white">Google Job Indexing API</h3>
             <p className="text-[11px] text-slate-400 mt-1">Sirf eligible JobPosting detail URLs ke liye. Google Search Console ownership aur server service-account setup complete hone tak API disabled rahegi.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void loadGoogleIndexingStatus()} disabled={indexingBusy} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50"><RefreshCw className={`inline w-3 h-3 mr-1 ${indexingBusy ? 'animate-spin' : ''}`} />Refresh</button>
+            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">Queue Active Jobs</button>
             <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.enabled || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
           </div>
         </div>

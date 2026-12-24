@@ -3,7 +3,6 @@ import { JobRepository, checkJobExpired } from '../db/repositories/JobRepository
 import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
-import { PAKISTAN_LOCATIONS } from '../../src/data/pakistanLocations';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
 import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
@@ -381,9 +380,10 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
       { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
     ];
     const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
-      .filter(category => seoJobs.some(job => matchesSeoCategory(job, category.slug)))
+      .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
       .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
     const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
+      .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
       .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
 
     const employerGroups = new Map<string, { name: string; count: number }>();

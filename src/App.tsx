@@ -2044,6 +2044,43 @@ export default function App() {
 
   // Modal States
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const jobModalReturnPathRef = useRef('/jobs');
+
+  const handleSelectJob = (job: Job) => {
+    if (typeof window !== 'undefined') {
+      const currentPath = window.location.pathname;
+      const isJobDetailPath = currentPath.startsWith('/jobs/') &&
+        !currentPath.startsWith('/jobs/category/') && !currentPath.startsWith('/jobs/city/');
+      if (!isJobDetailPath) jobModalReturnPathRef.current = currentPath || '/jobs';
+      const identifier = String(job.slug || job.id || '').trim();
+      if (identifier) {
+        const nextPath = '/jobs/' + encodeURIComponent(identifier);
+        if (window.location.pathname !== nextPath) window.history.pushState({ jobMarkazJobModal: true }, '', nextPath);
+      }
+    }
+    setActiveTab('jobs');
+    setSelectedJob(job);
+  };
+
+  useEffect(() => {
+    const restoreJobModalFromHistory = () => {
+      const path = decodeURIComponent(window.location.pathname);
+      const isJobDetailPath = path.startsWith('/jobs/') &&
+        !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/');
+      if (isJobDetailPath) {
+        const identifier = path.slice('/jobs/'.length);
+        const match = jobs.find(job => String(job.slug || '') === identifier || String(job.id) === identifier);
+        if (match) {
+          setActiveTab('jobs');
+          setSelectedJob(match);
+        }
+      } else {
+        setSelectedJob(null);
+      }
+    };
+    window.addEventListener('popstate', restoreJobModalFromHistory);
+    return () => window.removeEventListener('popstate', restoreJobModalFromHistory);
+  }, [jobs]);
 
   // Public job links from broadcast messages use ?jobId=<id>; resolve after jobs load.
   useEffect(() => {
@@ -5884,7 +5921,7 @@ export default function App() {
                             jobs={filteredJobs}
                             savedJobIds={savedJobIds}
                             onToggleSaveJob={handleToggleSaveJob}
-                            onSelectJob={(job) => setSelectedJob(job)}
+                            onSelectJob={handleSelectJob}
                             onApplyClick={handleApplyClick}
                             isSubscribed={isSubscribed}
                             currentPage={currentPage}
@@ -5988,7 +6025,7 @@ export default function App() {
                 userApplications={allApplications}
                 allJobs={jobs}
                 savedJobIds={savedJobIds}
-                onSelectJob={(job) => setSelectedJob(job)}
+                onSelectJob={handleSelectJob}
                 onApplyJob={handleApplyClick}
                 onToggleSaveJob={handleToggleSaveJob}
                 initialTab={userDashboardInitialTab}
@@ -6200,7 +6237,7 @@ export default function App() {
 
       <JobDetailModal
         job={selectedJob}
-        onClose={() => { setSelectedJob(null); if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('jobId')) { const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete('jobId'); window.history.replaceState({}, '', nextUrl.toString()); } }}
+        onClose={() => { setSelectedJob(null); if (typeof window !== 'undefined') { const path = window.location.pathname; const isJobDetailPath = path.startsWith('/jobs/') && !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/'); if (isJobDetailPath) window.history.replaceState({}, '', jobModalReturnPathRef.current || '/jobs'); else if (new URLSearchParams(window.location.search).has('jobId')) { const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete('jobId'); window.history.replaceState({}, '', nextUrl.toString()); } } }}
         onApply={handleApplyClick}
         isSaved={selectedJob ? savedJobIds.includes(selectedJob.id) : false}
         onToggleSave={handleToggleSaveJob}

@@ -652,7 +652,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <h2>Description</h2>
   <div>${escapeXml(cleanDesc)}</div>
   <p style="margin-top: 32px;">
-    <a href="/?jobId=${encodeURIComponent(String(job.id || ''))}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">View Job & Apply on Job Markaz</a>
+    <a href="/?jobId=${encodeURIComponent(String(job.id || ''))}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">Open Job in Job Markaz</a>
   </p>
 </body>
 </html>`;

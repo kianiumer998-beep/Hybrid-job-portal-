@@ -59,7 +59,7 @@ async function triggerUnifiedJobEvents(job: any): Promise<void> {
   if (job?.urgent === true || job?.isUrgent === true || tier.includes('urgent')) events.push('job.priority.urgent');
   if (job?.vipBundle === true || tier.includes('vip')) events.push('job.priority.vip');
   if (job?.pinned === true || job?.isPinnedTop === true || tier.includes('pinned')) events.push('job.priority.pinned');
-  const eventContext = { jobId: String(job?.id || ''), jobTitle: String(job?.title || ''), jobCompany: String(job?.company || ''), jobLocation: String(job?.city || job?.province || ''), featureId: String(job?.priorityTier || '') };
+  const eventContext = { jobId: String(job?.id || ''), jobSlug: String(job?.slug || ''), jobTitle: String(job?.title || ''), jobCompany: String(job?.company || ''), jobLocation: String(job?.city || job?.province || ''), featureId: String(job?.priorityTier || '') };
   await Promise.all(events.map(async eventKey => {
     try { await triggerUnifiedEvent(eventKey, { ...eventContext, eventId: String(job?.id || '') + ':' + eventKey }); }
     catch (error: any) { console.warn('[Unified Notification Scheduler] Job event trigger failed:', eventKey, error?.message || error); }

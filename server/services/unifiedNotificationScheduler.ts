@@ -25,6 +25,12 @@ let task: ReturnType<typeof cron.schedule> | null = null;
 let running = false;
 
 function clean(value: unknown, max = 1000): string { return String(value ?? '').trim().slice(0, max); }
+
+/** Public, crawlable detail URL used in all scheduled job notifications. */
+export function buildSmartNotificationJobUrl(context: any, website = getPublicWebsiteUrl()): string {
+  const identifier = clean(context?.jobSlug || context?.jobId, 180);
+  return identifier ? website.replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
+}
 function validDate(value: unknown, field = 'scheduledAt'): string {
   const date = new Date(String(value || ''));
   if (!Number.isFinite(date.getTime())) throw new Error(field + ' must be a valid date.');
@@ -171,7 +177,7 @@ function render(template: string, user: any, context: any = {}): string {
     .replace(/\{\{\s*job_title\s*\}\}/gi, clean(context.jobTitle, 180))
     .replace(/\{\{\s*job_company\s*\}\}/gi, clean(context.jobCompany, 180))
     .replace(/\{\{\s*job_location\s*\}\}/gi, clean(context.jobLocation, 180))
-    .replace(/\{\{\s*job_link\s*\}\}/gi, context.jobId ? website + '/?jobId=' + encodeURIComponent(String(context.jobId)) : '')
+    .replace(/\{\{\s*job_link\s*\}\}/gi, buildSmartNotificationJobUrl(context, website))
     .replace(/\{\{\s*job_id\s*\}\}/gi, clean(context.jobId, 120))
     .replace(/\{\{\s*days_remaining\s*\}\}/gi, context.daysRemaining === undefined ? '' : String(context.daysRemaining))
     .replace(/\{\{\s*expiry_date\s*\}\}/gi, clean(context.expiryDate, 40))

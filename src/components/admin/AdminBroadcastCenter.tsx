@@ -192,11 +192,15 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     const jobUrlRegex = /[?&]jobId=([^&#\s]+)/g;
     const canonicalJobUrlRegex = /\/jobs\/([^/?#\s]+)/g;
     let match: RegExpExecArray | null;
+    const addDecodedJobReference = (raw: string) => {
+      try { urlJobIds.push(decodeURIComponent(raw)); }
+      catch { urlJobIds.push(raw); }
+    };
     while ((match = jobUrlRegex.exec(bodyText)) !== null) {
-      if (match[1]) urlJobIds.push(decodeURIComponent(match[1]));
+      if (match[1]) addDecodedJobReference(match[1]);
     }
     while ((match = canonicalJobUrlRegex.exec(bodyText)) !== null) {
-      if (match[1]) urlJobIds.push(decodeURIComponent(match[1]));
+      if (match[1]) addDecodedJobReference(match[1]);
     }
     const allIds = Array.from(new Set([...linkedIds, ...urlJobIds]));
     const matchedJobs = allIds

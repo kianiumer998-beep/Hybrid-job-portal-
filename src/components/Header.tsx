@@ -1,6 +1,6 @@
 import React from 'react';
 import { UserAccount } from '../types/job';
-import { Briefcase, FileText, Bell, Sparkles, ShieldCheck, CheckCircle2, Bookmark, Menu, X, User, LogIn, LayoutDashboard } from 'lucide-react';
+import { MapPin, Briefcase, FileText, Bell, Sparkles, ShieldCheck, CheckCircle2, Bookmark, Menu, X, User, LogIn, LayoutDashboard } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: 'jobs' | 'cv' | 'alerts' | 'dashboard';

@@ -56,7 +56,7 @@ export function isEligibleGoogleIndexingJob(job: any): boolean {
 }
 
 export function getGoogleIndexingRetryDelayMs(attempt: number): number {
-  const safeAttempt = Math.max(1, Math.min(10, Math.floor(Number(attempt) || 1)));
+  const safeAttempt = Math.max(1, Math.min(12, Math.floor(Number(attempt) || 1)));
   return Math.min(24 * 60 * 60 * 1000, 60_000 * Math.pow(2, safeAttempt - 1));
 }
 

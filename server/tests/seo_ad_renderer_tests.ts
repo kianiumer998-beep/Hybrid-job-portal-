@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { AdRepository } from '../db/repositories/AdRepository';
 import { PricingRepository } from '../db/repositories/PricingRepository';
+import { SeoRepository } from '../db/repositories/SeoRepository';
 import { renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
 
 const originalAds = AdRepository.getPublicActiveApprovedAsync;
 const originalPricing = PricingRepository.getResilientReadOnlyConfig;
+const originalSeo = SeoRepository.getConfig;
 const now = Date.now();
 const ads = [
   { id: 'top-1', title: 'Top Campaign', headline: 'Top Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], startDate: new Date(now - 60_000).toISOString(), endDate: new Date(now + 60_000).toISOString(), ctaUrl: 'https://example.com' },
@@ -17,6 +19,7 @@ const ads = [
 ] as any[];
 
 AdRepository.getPublicActiveApprovedAsync = async () => ads as any;
+SeoRepository.getConfig = async () => ({ announcementBanner: { enabled: true, text: 'Test site announcement', linkUrl: 'https://example.com', linkText: 'Read more' } } as any);
 PricingRepository.getResilientReadOnlyConfig = async () => ({
   pricing: {
     campaignCustomizationConfig: {
@@ -47,6 +50,7 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
 
 try {
   const result = await renderSeoSponsoredPlacements('jobs');
+  assert.match(result.announcement, /Test site announcement/);
   assert.match(result.top, /Top Campaign/);
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);
@@ -62,4 +66,5 @@ try {
 } finally {
   AdRepository.getPublicActiveApprovedAsync = originalAds;
   PricingRepository.getResilientReadOnlyConfig = originalPricing;
+  SeoRepository.getConfig = originalSeo;
 }

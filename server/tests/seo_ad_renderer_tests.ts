@@ -52,6 +52,8 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
 try {
   const result = await renderSeoSponsoredPlacements('jobs');
   assert.match(result.announcement, /Test site announcement/);
+  assert.match(result.announcement, /jmSeoAnnouncementTicker/, 'enabled site announcements render as a sliding ticker');
+  assert.match(result.announcement, /prefers-reduced-motion/, 'announcement ticker respects reduced-motion preferences');
   assert.match(result.top, /Top Campaign/);
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);

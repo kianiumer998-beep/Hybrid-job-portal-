@@ -5,7 +5,7 @@ export const SEO_PROVINCES: SeoProvinceConfig[] = [
   { slug: 'khyber-pakhtunkhwa', name: 'Khyber Pakhtunkhwa', aliases: ['khyber pakhtunkhwa', 'kpk', 'khyber-pakhtunkhwa', 'nwfp'] },
   { slug: 'sindh', name: 'Sindh', aliases: ['sindh'] },
   { slug: 'balochistan', name: 'Balochistan', aliases: ['balochistan', 'baluchistan'] },
-  { slug: 'azad-kashmir', name: 'Azad Jammu and Kashmir', aliases: ['azad kashmir', 'azad jammu and kashmir', 'ajk'] },
+  { slug: 'azad-kashmir', name: 'Azad Jammu and Kashmir', aliases: ['azad kashmir', 'azad jammu and kashmir', 'azad jammu kashmir', 'ajk'] },
   { slug: 'gilgit-baltistan', name: 'Gilgit-Baltistan', aliases: ['gilgit baltistan', 'gilgit-baltistan', 'gb'] }
 ];
 

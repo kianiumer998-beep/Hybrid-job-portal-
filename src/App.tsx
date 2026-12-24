@@ -2099,10 +2099,10 @@ export default function App() {
   // Resolve only from the already authorized, loaded job inventory.
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const match = window.location.pathname.match(/^\\/jobs\\/([^/]+)\\/?$/);
-    if (!match) return;
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== 'jobs') return;
     let identifier: string;
-    try { identifier = decodeURIComponent(match[1]); } catch { return; }
+    try { identifier = decodeURIComponent(parts[1]); } catch { return; }
     const job = jobs.find(item => String(item.slug || '') === identifier || String(item.id) === identifier);
     if (job) {
       setActiveTab('jobs');

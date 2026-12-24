@@ -56,6 +56,10 @@ jobs:
         run: npx tsx server/tests/seo_public_visibility_tests.ts
       - name: Unique category and city SEO content tests
         run: npm run test:seo-landing-content
+      - name: Google Indexing API policy tests
+        run: npm run test:google-indexing
+      - name: Employer and career guidance route tests
+        run: npm run test:seo-extended-routes
       - name: Manual scraper safety regression tests
         run: npm run test:manual-scraper-safety
       - name: Broadcast message formatter regression test

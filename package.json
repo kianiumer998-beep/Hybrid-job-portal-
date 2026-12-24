@@ -44,7 +44,8 @@
     "test:seo-landing-content": "tsx server/tests/seo_landing_content_tests.ts",
     "test:google-indexing": "tsx server/tests/google_indexing_service_tests.ts",
     "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts",
-    "test:seo-ad-renderer": "tsx server/tests/seo_ad_renderer_tests.ts"
+    "test:seo-ad-renderer": "tsx server/tests/seo_ad_renderer_tests.ts",
+    "test:seo-provinces": "tsx server/tests/seo_province_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

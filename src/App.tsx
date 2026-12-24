@@ -2095,6 +2095,21 @@ export default function App() {
     return () => window.removeEventListener('popstate', restoreJobModalFromHistory);
   }, [jobs]);
 
+  // Direct public job URLs must open the same detail modal as the landing feed.
+  // Resolve only from the already authorized, loaded job inventory.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const match = window.location.pathname.match(/^\\/jobs\\/([^/]+)\\/?$/);
+    if (!match) return;
+    let identifier: string;
+    try { identifier = decodeURIComponent(match[1]); } catch { return; }
+    const job = jobs.find(item => String(item.slug || '') === identifier || String(item.id) === identifier);
+    if (job) {
+      setActiveTab('jobs');
+      setSelectedJob(job);
+    }
+  }, [jobs]);
+
   // Public job links from broadcast messages use ?jobId=<id>; resolve after jobs load.
   useEffect(() => {
     if (typeof window === 'undefined') return;

@@ -318,7 +318,7 @@ async function renderSeoLandingPage(title: string, description: string, canonica
   // Open the full interactive landing feed with the location already selected.
   // Keep the crawlable page and its canonical URL intact.
   const locationFeedParams = new URLSearchParams();
-  if (kind === 'city') locationFeedParams.set('city', headingLabel.replace(/ jobs$/, ''));
+  if (kind === 'city' && jobs.length > 0 && jobs.every(job => job.region === 'Pakistan')) locationFeedParams.set('city', headingLabel.replace(/ jobs$/, ''));
   if (kind === 'province') locationFeedParams.set('province', headingLabel.replace(/ jobs$/, ''));
   const locationFeedLink = locationFeedParams.size
     ? '<p><a style="color:#6ee7b7;font-weight:700" href="/jobs?' + escapeXml(locationFeedParams.toString()) + '">Open filtered interactive job feed →</a></p>'

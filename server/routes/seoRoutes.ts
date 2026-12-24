@@ -730,7 +730,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     .jm-card{background:#0f172a;border:1px solid #1e293b;border-radius:20px;padding:clamp(20px,4vw,38px);box-shadow:0 18px 55px rgba(15,23,42,.08);margin-top:22px}
     .jm-eyebrow{display:inline-block;padding:5px 10px;border-radius:999px;background:#064e3b;color:#a7f3d0;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
     .jm-title{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.035em;margin:14px 0 8px;color:#f8fafc}.jm-meta{color:#94a3b8;font-size:14px}
-    .jm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}.jm-fact{padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#0b1220}.jm-fact strong{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.05em}.jm-fact span{display:block;color:#f8fafc;font-weight:700;margin-top:3px}
+    .jm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}.jm-fact{padding:14px;border:1px solid #334155;border-radius:12px;background:#0b1220}.jm-fact strong{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.05em}.jm-fact span{display:block;color:#f8fafc;font-weight:700;margin-top:3px}
     .jm-cta{display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;background:#047857;color:#fff;border-radius:10px;text-decoration:none;font-weight:800}.jm-footer{margin-top:26px;padding-top:18px;border-top:1px solid #334155;color:#94a3b8;font-size:13px}
     @media(max-width:640px){.jm-grid{grid-template-columns:1fr}.jm-nav{gap:10px}.jm-wrap{padding-left:12px;padding-right:12px}}
   </style>
@@ -758,7 +758,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ${sponsored.promos}
       <section aria-labelledby="job-description-heading">
         <h2 id="job-description-heading">Job Description</h2>
-        <div style="white-space:pre-line;color:#334155">${escapeXml(cleanDesc || 'Please open the listing in JobMarkaz to review the full vacancy information.')}</div>
+        <div style="white-space:pre-line;color:#cbd5e1">${escapeXml(cleanDesc || 'Please open the listing in JobMarkaz to review the full vacancy information.')}</div>
       </section>
       <p style="margin-top:28px"><a class="jm-cta" href="/?jobId=${encodeURIComponent(String(job.id || ''))}">View Details &amp; Apply</a></p>
       <footer class="jm-footer"><a href="/jobs">Browse more jobs</a> · <a href="/job-discovery">Explore job categories, cities and provinces</a> · <a href="/career-guidance">Career guidance</a><p>Always confirm eligibility and application instructions from the employer's official vacancy notice.</p></footer>

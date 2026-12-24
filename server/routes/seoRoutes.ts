@@ -701,7 +701,9 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ]
     }).replace(/</g, '\\u003c');
 
-    const html = `<!DOCTYPE html>
+    const sponsored = await renderSeoSponsoredPlacements('jobs');
+    const tierBadges = renderSeoJobTierBadges(job, sponsored.jobTierLabels, sponsored.jobTierEnabled);
+    const html = `<!doctype html>
 <html lang="en-PK">
 <head>
   <meta charset="UTF-8">
@@ -709,11 +711,11 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <title>${escapeXml(pageTitle)}</title>
   <meta name="description" content="${escapeXml(metaDesc)}">
   ${metaKeywords ? `<meta name="keywords" content="${escapeXml(metaKeywords)}">` : ''}
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="${escapeXml(canonicalUrl)}">
   ${jobPostingJsonLd ? `<script type="application/ld+json">${jobPostingJsonLd}</script>` : ''}
   <script type="application/ld+json">${breadcrumbJsonLd}</script>
-  <meta property="og:site_name" content="Job Markaz">
+  <meta property="og:site_name" content="JobMarkaz">
   <meta property="og:title" content="${escapeXml(pageTitle)}">
   <meta property="og:description" content="${escapeXml(metaDesc)}">
   <meta property="og:url" content="${escapeXml(canonicalUrl)}">
@@ -721,20 +723,48 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="${escapeXml(pageTitle)}">
   <meta name="twitter:description" content="${escapeXml(metaDesc)}">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#0f172a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.7}
+    a{color:#047857} .jm-wrap{max-width:1120px;margin:0 auto;padding:18px 16px 48px}.jm-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #dbe4ee}
+    .jm-brand{font-size:22px;font-weight:900;color:#047857;text-decoration:none;letter-spacing:-.04em}.jm-nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700}.jm-nav a{text-decoration:none;color:#334155}
+    .jm-card{background:#fff;border:1px solid #dbe4ee;border-radius:20px;padding:clamp(20px,4vw,38px);box-shadow:0 18px 55px rgba(15,23,42,.08);margin-top:22px}
+    .jm-eyebrow{display:inline-block;padding:5px 10px;border-radius:999px;background:#ecfdf5;color:#047857;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .jm-title{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.035em;margin:14px 0 8px;color:#0f172a}.jm-meta{color:#475569;font-size:14px}
+    .jm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}.jm-fact{padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.jm-fact strong{display:block;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.05em}.jm-fact span{display:block;color:#0f172a;font-weight:700;margin-top:3px}
+    .jm-cta{display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;background:#047857;color:#fff;border-radius:10px;text-decoration:none;font-weight:800}.jm-footer{margin-top:26px;padding-top:18px;border-top:1px solid #e2e8f0;color:#64748b;font-size:13px}
+    @media(max-width:640px){.jm-grid{grid-template-columns:1fr}.jm-nav{gap:10px}.jm-wrap{padding-left:12px;padding-right:12px}}
+  </style>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #1e293b;">
-  <header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header>
-  <h1>${escapeXml(job.title)}</h1>
-  <h3>Company: <strong>${escapeXml(job.company)}</strong></h3>
-  ${employerProfileLink}
-  <p><strong>Location:</strong> ${escapeXml(locationStr)} | <strong>Job Type:</strong> ${escapeXml(job.jobType || 'Not specified')}</p>
-  <p><strong>Salary:</strong> ${escapeXml(job.salary || 'Salary not disclosed')}</p>
-  <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-  <h2>Description</h2>
-  <div>${escapeXml(cleanDesc)}</div>
-  <p style="margin-top: 32px;">
-    <a href="/?jobId=${encodeURIComponent(String(job.id || ''))}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">Open Job in Job Markaz</a>
-  </p>
+<body>
+  <div class="jm-wrap">
+    <header class="jm-header">
+      <a class="jm-brand" href="/">JobMarkaz</a>
+      <nav class="jm-nav" aria-label="Main navigation"><a href="/jobs">Browse Jobs</a><a href="/job-discovery">Categories &amp; Locations</a><a href="/career-guidance">Career Guidance</a></nav>
+    </header>
+    ${sponsored.announcement}${sponsored.top}${sponsored.mini}
+    <nav aria-label="Breadcrumb" class="jm-meta" style="margin:18px 0"><a href="/">Home</a> / <a href="/jobs">Jobs</a> / ${escapeXml(job.title)}</nav>
+    <main class="jm-card">
+      <span class="jm-eyebrow">Verified public listing · JobMarkaz</span>
+      <h1 class="jm-title">${escapeXml(job.title)}</h1>
+      ${tierBadges}
+      <p class="jm-meta"><strong>${escapeXml(job.company || 'Employer not specified')}</strong> · ${escapeXml(locationStr)}</p>
+      ${employerProfileLink}
+      <div class="jm-grid">
+        <div class="jm-fact"><strong>Location</strong><span>${escapeXml(locationStr)}</span></div>
+        <div class="jm-fact"><strong>Job Type</strong><span>${escapeXml(job.jobType || job.employmentType || 'Not specified')}</span></div>
+        <div class="jm-fact"><strong>Salary</strong><span>${escapeXml(job.salary || 'Not disclosed')}</span></div>
+        <div class="jm-fact"><strong>Application Deadline</strong><span>${escapeXml(deadlineDate || 'Check vacancy notice')}</span></div>
+      </div>
+      ${sponsored.promos}
+      <section aria-labelledby="job-description-heading">
+        <h2 id="job-description-heading">Job Description</h2>
+        <div style="white-space:pre-line;color:#334155">${escapeXml(cleanDesc || 'Please open the listing in JobMarkaz to review the full vacancy information.')}</div>
+      </section>
+      <p style="margin-top:28px"><a class="jm-cta" href="/?jobId=${encodeURIComponent(String(job.id || ''))}">View Details &amp; Apply</a></p>
+      <footer class="jm-footer"><a href="/jobs">Browse more jobs</a> · <a href="/job-discovery">Explore job categories, cities and provinces</a> · <a href="/career-guidance">Career guidance</a><p>Always confirm eligibility and application instructions from the employer's official vacancy notice.</p></footer>
+    </main>
+  </div>
+  ${sponsored.trackingScript}
 </body>
 </html>`;
 

@@ -753,6 +753,43 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     return res.status(500).send('Error rendering city page');
   }
 });
+// Public directory makes eligible category, city and employer pages discoverable to guest visitors.
+seoRouter.get('/public-discovery', async (req, res) => {
+  try {
+    const jobs = await getPublicSeoJobs();
+    const baseUrl = await resolveRequestBaseUrl(req);
+    const categoryLinks = SEO_CATEGORIES.map(category => ({
+      label: category.title,
+      href: '/jobs/category/' + category.slug,
+      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+    })).filter(item => item.count >= 3);
+    const cityLinks = SEO_CITIES.map(city => ({
+      label: 'Jobs in ' + city.name,
+      href: '/jobs/city/' + city.slug,
+      count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    const employers = new Map<string, { name: string; count: number }>();
+    for (const job of jobs) {
+      const name = String(job.company || '').trim();
+      const slug = normalizeSeoCompanySlug(name);
+      if (!name || !slug) continue;
+      const current = employers.get(slug) || { name, count: 0 };
+      current.count += 1;
+      employers.set(slug, current);
+    }
+    const employerLinks = [...employers.entries()].filter(([, item]) => item.count >= 3)
+      .map(([slug, item]) => ({ label: item.name + ' jobs', href: '/employers/' + slug, count: item.count }))
+      .sort((a, b) => b.count - a.count);
+    const renderLinks = (items: Array<{ label: string; href: string; count: number }>) => items.length
+      ? '<ul>' + items.map(item => '<li><a href="' + escapeXml(item.href) + '">' + escapeXml(item.label) + '</a> (' + item.count + ')</li>').join('') + '</ul>'
+      : '<p>Is waqt is section mein 3 ya zyada active approved jobs available nahi hain.</p>';
+    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Explore Jobs by Category and City | JobMarkaz</title><meta name="description" content="Browse current JobMarkaz vacancies by job category, city and employer."><meta name="robots" content="index,follow"><link rel="canonical" href="' + escapeXml(baseUrl + '/job-discovery') + '"></head><body style="font-family:Arial,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;line-height:1.7;color:#0f172a"><header><a href="/">JobMarkaz</a></header><h1>Explore Jobs</h1><p>Guest visitors can browse current public vacancies by category, city and employer. Only sections with at least three active, approved public jobs are shown.</p><section><h2>Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section><section><h2>Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section><h2>Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2>Career Guidance</h2><p><a href="/career-guidance">View free career guides</a></p></section><footer><a href="/jobs">Browse all jobs</a></footer></body></html>';
+    return res.type('html').send(html);
+  } catch {
+    return res.status(500).send('Error rendering public job directory');
+  }
+});
+
 // Google Indexing API is restricted to eligible JobPosting detail URLs; secrets stay in server environment variables.
 seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_req, res) => {
   try {

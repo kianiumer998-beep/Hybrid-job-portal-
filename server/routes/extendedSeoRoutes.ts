@@ -66,7 +66,7 @@ extendedSeoRouter.get('/public-employer/:companySlug', async (req, res) => {
       const href = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
       const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
       const inlineAd = (index + 1) % 4 === 0 ? (sponsored.inlineAds[Math.floor(index / 4)] || '') : '';
-      const tierBadges = renderSeoJobTierBadges(job, sponsored.jobTierLabels);
+      const tierBadges = renderSeoJobTierBadges(job, sponsored.jobTierLabels, sponsored.jobTierEnabled);
       return `<article style="padding:15px 0;border-bottom:1px solid #e2e8f0"><h2><a href="${escapeHtml(href)}">${escapeHtml(job.title || 'Job opportunity')}</a></h2>${tierBadges}<p>${escapeHtml([job.city, job.province].filter(Boolean).join(', ') || 'Location not specified')}</p><p>${escapeHtml(description)}</p><a href="${escapeHtml(href)}">View job details</a></article>${inlineAd}`;
     }).join('');
     const schema = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Organization', name: company }).replace(/</g, '\\u003c');

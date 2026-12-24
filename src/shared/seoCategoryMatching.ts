@@ -3,8 +3,8 @@ export const SEO_CATEGORIES = [
   { slug: 'private', title: 'Private Jobs in Pakistan', description: 'Browse private-sector and corporate vacancies from employers across Pakistan.', pattern: /private sector|private company|private employer|corporate employer|private limited/i },
   { slug: 'remote', title: 'Remote and Online Jobs', description: 'Find remote, online and work-from-home opportunities with location requirements shown on each listing.', pattern: /remote|work.?from.?home|online|telecommute/i },
   { slug: 'development', title: 'Development Sector Jobs', description: 'Find development-sector roles in programmes, community services, research, projects and humanitarian work.', pattern: /development sector|development project|humanitarian|donor funded|programme officer|project officer/i },
-  { slug: 'ngo', title: 'NGO Jobs in Pakistan', description: 'Explore vacancies with non-governmental and non-profit organizations working across Pakistan.', pattern: /\bngo\b|non.?governmental|non.?profit|not.?for.?profit|charity/i },
-  { slug: 'un', title: 'United Nations and International Organization Jobs', description: 'Browse opportunities associated with the United Nations and international organizations.', pattern: /united nations|international organizations?|\bun\b|world health organization|\bundp\b|\bunicef\b|\bunhcr\b|\bwfp\b|\bfao\b|\bilo\b|\bunesco\b/i },
+  { slug: 'ngo', title: 'NGO Jobs in Pakistan', description: 'Explore vacancies with non-governmental and non-profit organizations working across Pakistan.', pattern: /\\bngo\\b|non.?governmental|non.?profit|not.?for.?profit|charity/i },
+  { slug: 'un', title: 'United Nations and International Organization Jobs', description: 'Browse opportunities associated with the United Nations and international organizations.', pattern: /united nations|international organizations?|\\bun\\b|world health organization|\\bundp\\b|\\bunicef\\b|\\bunhcr\\b|\\bwfp\\b|\\bfao\\b|\\bilo\\b|\\bunesco\\b/i },
   { slug: 'armed-forces', title: 'Army, Navy and Air Force Jobs', description: 'Explore recruitment and civilian career opportunities in Pakistan Army, Navy and Air Force.', pattern: /army|navy|air force|armed forces|defen[cs]e|military/i },
   { slug: 'banking', title: 'Banking Jobs in Pakistan', description: 'Find banking, branch operations, finance, audit and financial-services opportunities.', pattern: /bank|banking|finance|financial services|microfinance/i },
   { slug: 'teaching', title: 'Teaching and Education Jobs', description: 'Browse teaching, lecturer, academic, school, college and university opportunities.', pattern: /teach|teacher|lecturer|professor|education|school|college|university|academic/i },
@@ -19,23 +19,31 @@ export function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+// Avoid using long descriptions for category classification: they often contain
+// generic phrases (for example "government requirements") unrelated to the employer.
 function getSeoJobText(job: any): string {
   const tags = Array.isArray(job.tags) ? job.tags.join(' ') : '';
-  return [job.title, job.company, job.description, job.jobCategory, job.category, job.govtCategory, job.govtDepartment, job.department, job.jobType, job.employmentType, job.region, job.country, job.newspaperName, tags]
+  return [job.title, job.company, job.jobCategory, job.category, job.govtCategory, job.govtDepartment, job.department, job.jobType, job.employmentType, job.region, job.country, job.newspaperName, tags]
     .filter(Boolean).join(' ').toLowerCase();
 }
 
 export function matchesSeoCategory(job: any, slug: string): boolean {
   const config = SEO_CATEGORIES.find(item => item.slug === slug);
-  if (!config) return Boolean(slug) && normalizeSeoCitySlug(job.jobCategory) === slug;
-  const category = String(job.jobCategory || '').trim().toLowerCase();
+  if (!config) return Boolean(slug) && normalizeSeoCitySlug(job.jobCategory || job.category) === slug;
+
+  const category = String(job.jobCategory || job.category || '').trim().toLowerCase();
+  const isExplicitPrivate = /private|corporate|commercial company/.test(category);
+  const isExplicitGovernment = /government|public sector|federal|provincial|civil service/.test(category);
+
   if (slug === 'government') {
-    if (job.isGovtJob === true || category === 'government sector' || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
+    if (job.isGovtJob === true || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
+    if (isExplicitPrivate) return false;
+    if (isExplicitGovernment) return true;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'private') {
-    if (category === 'private corporate') return true;
-    if (category && category !== 'private corporate') return false;
+    if (isExplicitGovernment || job.isGovtJob === true || job.govtDepartment || job.govtCategory || job.govtScale) return false;
+    if (isExplicitPrivate) return true;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'newspaper') {
@@ -46,4 +54,3 @@ export function matchesSeoCategory(job: any, slug: string): boolean {
   if (slug === 'overseas' && job.region && !['Pakistan', 'Global'].includes(String(job.region))) return true;
   return config.pattern.test(getSeoJobText(job));
 }
-

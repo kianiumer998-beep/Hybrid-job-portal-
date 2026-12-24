@@ -3,7 +3,10 @@ import { matchesSeoCategory } from '../../src/shared/seoCategoryMatching';
 import { matchesSeoFeedScope } from '../../src/shared/seoFeedScope';
 
 assert.equal(matchesSeoCategory({ isGovtJob: true }, 'government'), true);
-assert.equal(matchesSeoCategory({ jobCategory: 'Private Corporate', title: 'Government liaison' }, 'government'), true);
+assert.equal(matchesSeoCategory({ jobCategory: 'Private Corporate', title: 'Government liaison' }, 'government'), false);
+assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'government'), true);
+assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'private'), false);
+assert.equal(matchesSeoCategory({ description: 'This private employer follows government requirements.' }, 'private'), false);
 assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'private'), false);
 assert.equal(matchesSeoCategory({ jobType: 'Remote' }, 'remote'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'custom-field'), true);

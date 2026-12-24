@@ -772,6 +772,41 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     return res.status(500).send('Error rendering city page');
   }
 });
+// Compact live directory data for the themed guest navigation. Counts use the same
+// approved, active, non-expired and non-early-access inventory as public SEO pages.
+seoRouter.get('/directory', async (_req, res) => {
+  try {
+    const jobs = await getPublicSeoJobs();
+    const categories = getSeoCategories(jobs).map(category => ({
+      label: category.title,
+      href: '/jobs/category/' + category.slug,
+      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    const cities = getSeoCities(jobs).map(city => ({
+      label: city.name,
+      href: '/jobs/city/' + city.slug,
+      count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
+    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    const employerCounts = new Map<string, { label: string; count: number }>();
+    for (const job of jobs) {
+      const label = String(job.company || '').trim();
+      const slug = normalizeSeoCompanySlug(label);
+      if (!label || !slug) continue;
+      const item = employerCounts.get(slug) || { label, count: 0 };
+      item.count += 1;
+      employerCounts.set(slug, item);
+    }
+    const employers = [...employerCounts.entries()]
+      .filter(([, item]) => item.count >= 3)
+      .map(([slug, item]) => ({ label: item.label, href: '/employers/' + slug, count: item.count }))
+      .sort((a, b) => b.count - a.count);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    return res.json({ success: true, totals: { jobs: jobs.length, categories: categories.length, cities: cities.length, employers: employers.length }, categories, cities, employers });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Could not load public job directory.' });
+  }
+});
+
 // Public directory makes eligible category, city and employer pages discoverable to guest visitors.
 seoRouter.get('/public-discovery', async (req, res) => {
   try {

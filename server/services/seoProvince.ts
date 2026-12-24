@@ -11,7 +11,10 @@ export const SEO_PROVINCES: SeoProvinceConfig[] = [
 
 export function normalizeSeoProvinceSlug(value: unknown): string {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const match = SEO_PROVINCES.find(province => province.slug === normalized || province.aliases.some(alias => alias.replace(/[^a-z0-9]+/g, '-') === normalized));
+  const match = SEO_PROVINCES.find(province => province.slug === normalized || province.aliases.some(alias => {
+    const aliasSlug = alias.replace(/[^a-z0-9]+/g, '-');
+    return aliasSlug === normalized || normalized.startsWith(aliasSlug + '-') || normalized.endsWith('-' + aliasSlug);
+  }));
   return match?.slug || '';
 }
 
@@ -23,5 +26,9 @@ export function getSeoProvince(value: unknown): SeoProvinceConfig | undefined {
 export function jobMatchesSeoProvince(job: any, province: SeoProvinceConfig): boolean {
   const value = String(job?.province || '').trim().toLowerCase();
   if (!value) return false;
-  return province.aliases.some(alias => alias.toLowerCase() === value) || normalizeSeoProvinceSlug(value) === province.slug;
+  const normalizedValue = value.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return province.aliases.some(alias => {
+    const aliasValue = alias.replace(/[^a-z0-9]+/g, '-');
+    return aliasValue === normalizedValue || normalizedValue.startsWith(aliasValue + '-') || normalizedValue.endsWith('-' + aliasValue);
+  }) || normalizeSeoProvinceSlug(value) === province.slug;
 }

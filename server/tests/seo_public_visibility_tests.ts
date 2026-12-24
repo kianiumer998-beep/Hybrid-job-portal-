@@ -737,7 +737,19 @@ async function runTests() {
       assert.ok(html.includes('Federal Recruitment Office'));
     });
 
-    // 2.31 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
+    await runTest('2.31. Guest discovery directory links only to live category, city and employer pages', async () => {
+      const res = await fetch(`${baseUrl}/public-discovery`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('/jobs/category/government'), 'Eligible category page must be discoverable');
+      assert.ok(html.includes('/jobs/city/lahore'), 'Eligible city page must be discoverable');
+      assert.ok(html.includes('/employers/sitemap-employer-ltd'), 'Eligible employer page must be discoverable');
+      assert.ok(html.includes('/career-guidance'), 'Career guidance must be discoverable');
+      assert.ok(html.includes('Only sections with at least three active'), 'Directory must explain the minimum live-job threshold');
+      assert.ok(!html.includes('/jobs/category/private'), 'Category with insufficient matching jobs must not be linked');
+    });
+
+    // 2.32 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
     await runTest('2.31. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
       const res = await fetch(`${baseUrl}/sitemap.xml`);
       assert.strictEqual(res.status, 200);

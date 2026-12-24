@@ -51,7 +51,7 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
   const href = safeDestination(ad.ctaUrl) || (ad.destinationUrl ? safeDestination(ad.destinationUrl) : '');
   const image = safeCreative(ad.imageUrl || (ad.hasInlineCreative && ad.id ? '/api/ads/' + encodeURIComponent(String(ad.id)) + '/creative' : ''));
   const contentMode = cardSettings?.contentMode || 'image-text';
-  const showImage = Boolean(image) && contentMode !== 'text-only';
+  const showImage = Boolean(image) && contentMode !== 'text-only' && imageLayout?.layoutMode !== 'hidden' && imageLayout?.showImage !== false;
   const showText = contentMode !== 'image-only';
   if (contentMode === 'image-only' && !image) return '';
   const imageFit = imageLayout?.fitMode === 'contain' ? 'contain' : 'cover';

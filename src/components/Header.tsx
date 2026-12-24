@@ -137,7 +137,7 @@ export const Header: React.FC<HeaderProps> = ({
               </summary>
               <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl z-50">
                 <a href="/job-discovery" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Jobs by Category, City &amp; Employer</a>
-                <a href="/jobs/city/lahore" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Search Jobs by City</a>
+                <a href="/jobs/city/lahore" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Browse Cities</a>
                 <a href="/jobs/category/government" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Government Jobs</a>
                 <a href="/jobs/category/private" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Private Jobs</a>
                 <a href="/career-guidance" className="block rounded-lg px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-300">Career Guidance &amp; Free Guides</a>

@@ -145,6 +145,11 @@ export async function processGoogleIndexingQueue(): Promise<void> {
     const db = await getMongoDb();
     const collection = db.collection(COLLECTION);
     const now = new Date().toISOString();
+    const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    await collection.updateMany(
+      { status: 'processing', updatedAt: { $lte: staleBefore } },
+      { $set: { status: 'queued', nextAttemptAt: now, updatedAt: now, lastError: 'Recovered after a stale worker lock.' } }
+    );
     const pending = await collection.find({
       status: 'queued',
       nextAttemptAt: { $lte: now }

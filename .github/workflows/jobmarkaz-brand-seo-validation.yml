@@ -10,6 +10,8 @@ on:
       - 'server/db/repositories/JobRepository.ts'
       - 'server/services/smartJobMetadata.ts'
       - 'server/services/seoLandingContent.ts'
+      - 'server/services/seoAdRenderer.ts'
+      - 'server/tests/seo_ad_renderer_tests.ts'
       - 'server/tests/seo_landing_content_tests.ts'
       - 'server/services/googleIndexingService.ts'
       - 'server/tests/google_indexing_service_tests.ts'
@@ -64,6 +66,8 @@ jobs:
         run: npm run test:google-indexing
       - name: Employer and career guidance route tests
         run: npm run test:seo-extended-routes
+      - name: SEO sponsored campaign rendering tests
+        run: npm run test:seo-ad-renderer
       - name: Manual scraper safety regression tests
         run: npm run test:manual-scraper-safety
       - name: Broadcast message formatter regression test

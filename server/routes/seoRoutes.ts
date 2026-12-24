@@ -548,7 +548,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     }
 
     // Remote handling
-    if (job.jobType === 'Remote') {
+    if (String(job.jobType || '').trim().toLowerCase() === 'remote') {
       jsonLd.jobLocationType = 'TELECOMMUTE';
       if (job.region && job.region !== 'Global') {
         jsonLd.applicantLocationRequirements = {
@@ -687,7 +687,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       Internship: 'INTERN'
     };
     if (job.jobType && employmentTypes[job.jobType]) jobPosting.employmentType = employmentTypes[job.jobType];
-    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (job.jobType === 'Remote' || Boolean(jobPosting.jobLocation))
+    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (String(job.jobType || '').trim().toLowerCase() === 'remote' || Boolean(jobPosting.jobLocation))
       ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
       : '';
 

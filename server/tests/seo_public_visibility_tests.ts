@@ -613,8 +613,8 @@ async function runTests() {
       assert.ok(html.includes('Senior Full Stack Engineer'));
     });
 
-    // 2.19 Premium Early Access jobs must never expose full details to public crawlers.
-    await runTest('2.19. Early Access job detail is a noindex preview and job-meta is blocked', async () => {
+    // 2.18A Premium Early Access jobs must never expose full details to public crawlers.
+    await runTest('2.18A. Early Access job detail is a noindex preview and job-meta is blocked', async () => {
       earlyAccessTestConfig = { enabled: true, sourceTypes: ['scraped'], durationHours: 24, displayFields: ['title', 'company', 'city'] };
       const res = await fetch(`${baseUrl}/public-job/job-early-access-1`);
       assert.strictEqual(res.status, 200);

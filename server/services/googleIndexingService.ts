@@ -206,11 +206,11 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
 }
 
 export async function retryFailedGoogleIndexingNotifications(): Promise<number> {
-  if (!isMongoConfigured()) return 0;
+  if (!getServiceAccount() || !isMongoConfigured()) return 0;
   const collection = (await getMongoDb()).collection(COLLECTION);
   const result = await collection.updateMany(
     { status: 'failed' },
-    { $set: { status: 'queued', nextAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastError: '' } }
+    { $set: { status: 'queued', attempts: 0, nextAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastError: '' } }
   );
   return Number(result.modifiedCount || 0);
 }

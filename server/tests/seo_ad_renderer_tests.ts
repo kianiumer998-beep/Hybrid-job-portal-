@@ -8,6 +8,7 @@ const originalAds = AdRepository.getPublicActiveApprovedAsync;
 const originalPricing = PricingRepository.getResilientReadOnlyConfig;
 const originalSeo = SeoRepository.getConfig;
 const now = Date.now();
+let dynamicAnnouncementEnabled = true;
 const ads = [
   { id: 'top-1', title: 'Top Campaign', headline: 'Top Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], startDate: new Date(now - 60_000).toISOString(), endDate: new Date(now + 60_000).toISOString(), ctaUrl: 'https://example.com' },
   { id: 'mini-1', title: 'Mini Campaign', headline: 'Mini Campaign', placement: 'top-header-mini-bar', status: 'active', approvalStatus: 'Approved', targetPages: ['all'] },
@@ -28,7 +29,7 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
         { id: 'top-header', isEnabled: true },
         { id: 'top-header-mini-bar', isEnabled: true, miniBarLocations: ['top-header'] },
         { id: 'promo-discount-banner', isEnabled: true, maxConcurrentSlots: 1 },
-        { id: 'dynamic-announcement-card', isEnabled: true },
+        { id: 'dynamic-announcement-card', isEnabled: dynamicAnnouncementEnabled },
         { id: 'feed-inline', isEnabled: true },
         { id: 'popup-modal', isEnabled: true },
         { id: 'toast-float', isEnabled: true }
@@ -42,7 +43,7 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
         { id: 'custom-announcements', isEnabled: true },
         { id: 'jobs-feed', isEnabled: true }
       ],
-      customCards: []
+      customCards: [{ isEnabled: true, title: 'Admin Custom Announcement', description: 'Admin controlled card content.' }]
     }
   },
   degraded: false,
@@ -57,12 +58,18 @@ try {
   assert.match(result.top, /Top Campaign/);
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);
+  assert.match(result.promos, /Admin Custom Announcement/, 'enabled Admin custom cards are rendered');
   assert.equal(result.inlineAds.length, 1, 'feed ads targeted to another page must not appear on job SEO pages');
   assert.doesNotMatch(result.inlineAds.join(''), /Legacy Feed Campaign/);
   assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);
   assert.ok(result.trackingScript.includes('/api/ads/'));
   assert.ok(result.trackingScript.includes('/api/ads/'));
   assert.doesNotMatch(result.promos, /popup-modal|toast-float/);
+
+  dynamicAnnouncementEnabled = false;
+  const disabledCustomCards = await renderSeoSponsoredPlacements('jobs');
+  assert.doesNotMatch(disabledCustomCards.promos, /Admin Custom Announcement/, 'disabled Admin dynamic-announcement placement hides custom cards');
+  dynamicAnnouncementEnabled = true;
 
   const career = await renderSeoSponsoredPlacements('career');
   assert.equal(career.top, '', 'jobs-only top campaigns must not appear on career guidance pages');

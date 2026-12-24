@@ -354,6 +354,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const staticPages: SitemapEntry[] = [
       { url: '/', priority: '1.0', changefreq: 'hourly' },
       { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
+      { url: '/job-discovery', priority: '0.8', changefreq: 'daily' },
       { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
     ];
     const categoryPages: SitemapEntry[] = SEO_CATEGORIES

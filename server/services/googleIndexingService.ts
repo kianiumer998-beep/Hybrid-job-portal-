@@ -59,7 +59,7 @@ export function isEligibleGoogleIndexingJob(job: any): boolean {
   // Keep this policy aligned with the SSR schema builder to avoid notifying Google about ordinary/thin pages.
   const title = String(job.title || '').trim();
   const company = String(job.company || '').trim();
-  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
   const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
   const location = Boolean(job.city || job.province);

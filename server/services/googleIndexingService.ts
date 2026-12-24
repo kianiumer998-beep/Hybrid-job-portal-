@@ -109,7 +109,7 @@ export async function enqueueGoogleIndexingNotification(job: any, action: Indexi
     }
     const queueId = createHash('sha256').update(url + '|' + action + '|' + jobUpdatedAt).digest('hex');
     await collection.insertOne({
-      _id: queueId,
+      _id: queueId as any,
       url,
       action,
       jobId: String(job.id || ''),

@@ -31,6 +31,8 @@ try {
   const indexHtml = await index.text();
   assert.equal(index.status, 200);
   assert.match(indexHtml, /Career Guidance/);
+  assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
+  assert.match(indexHtml, /Categories &amp; Locations/);
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
 
   const guide = await fetch(base + '/public-career-guidance/cv-writing-checklist');

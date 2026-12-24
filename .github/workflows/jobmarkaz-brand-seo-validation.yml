@@ -72,6 +72,8 @@ jobs:
         run: npm run test:seo-ad-renderer
       - name: Pakistan province SEO route helper tests
         run: npm run test:seo-provinces
+      - name: Pakistan province SSR and sitemap tests
+        run: npm run test:seo-province-routes
       - name: Manual scraper safety regression tests
         run: npm run test:manual-scraper-safety
       - name: Broadcast message formatter regression test

@@ -83,7 +83,8 @@ async function getAccessToken(): Promise<string> {
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion
-    })
+    }),
+    signal: AbortSignal.timeout(30_000)
   });
   const payload: any = await response.json().catch(() => ({}));
   if (!response.ok || !payload.access_token) throw new Error(payload.error_description || payload.error || 'Google access-token request failed.');
@@ -133,7 +134,8 @@ async function submitUrlNotification(url: string, action: IndexingAction): Promi
   const response = await fetch('https://indexing.googleapis.com/v3/urlNotifications:publish', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, type: action })
+    body: JSON.stringify({ url, type: action }),
+    signal: AbortSignal.timeout(30_000)
   });
   const payload: any = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error?.message || 'Google Indexing API request failed with HTTP ' + response.status);

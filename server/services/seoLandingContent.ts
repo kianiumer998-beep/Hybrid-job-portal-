@@ -1,5 +1,5 @@
 export interface SeoLandingContentInput {
-  kind: 'category' | 'city';
+  kind: 'category' | 'city' | 'province';
   title: string;
   description: string;
   keyword: string;
@@ -61,7 +61,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   if (metaDescription.length > 160) metaDescription = metaDescription.slice(0, 157).trimEnd() + '...';
 
   const paragraphs: string[] = [];
-  if (input.kind === 'city') {
+  if (input.kind === 'city' || input.kind === 'province') {
     paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');

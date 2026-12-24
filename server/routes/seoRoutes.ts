@@ -4,7 +4,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, isEligibleGoogleIndexingJob } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -687,7 +687,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       Internship: 'INTERN'
     };
     if (job.jobType && employmentTypes[job.jobType]) jobPosting.employmentType = employmentTypes[job.jobType];
-    const jobPostingJsonLd = postedDate && (job.jobType === 'Remote' || Boolean(jobPosting.jobLocation))
+    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (job.jobType === 'Remote' || Boolean(jobPosting.jobLocation))
       ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
       : '';
 

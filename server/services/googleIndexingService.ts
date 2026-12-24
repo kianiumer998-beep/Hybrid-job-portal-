@@ -54,6 +54,18 @@ export function isEligibleGoogleIndexingJob(job: any): boolean {
   const deadlineTime = parseIndexingDeadline(deadline);
   // Match the portal's default expiry rule: the deadline date plus one full grace day.
   if (!restoredLive && deadlineTime !== null && Date.now() > deadlineTime + 24 * 60 * 60 * 1000) return false;
+
+  // Google only accepts Indexing API notifications for pages that genuinely render JobPosting schema.
+  // Keep this policy aligned with the SSR schema builder to avoid notifying Google about ordinary/thin pages.
+  const title = String(job.title || '').trim();
+  const company = String(job.company || '').trim();
+  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+  const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
+  const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
+  const location = Boolean(job.city || job.province);
+  const country = String(job.region || 'Pakistan').trim();
+  const supportedCountries = new Set(['Pakistan', 'US', 'UK', 'UAE', 'Saudi Arabia', 'Canada', 'Australia']);
+  if (!title || !company || !description || !Number.isFinite(postedAt) || (!remote && (!location || !supportedCountries.has(country)))) return false;
   return Boolean(job.id || job.slug);
 }
 

@@ -14,7 +14,7 @@ Before enabling it, the service account must be authorized for the verified JobM
 - Only eligible, approved, non-duplicate, non-suspended and non-expired job detail URLs are queued for `URL_UPDATED`.
 - When a previously live job is removed, demoted, or expired through the supported job lifecycle, its detail URL can be queued for `URL_DELETED`.
 - Queue records are stored in MongoDB collection `google_indexing_outbox`.
-- The worker processes small batches and retries transient failures with exponential backoff; after eight unsuccessful attempts a record is marked failed.
+- The worker submits one URL every ten minutes to reduce the risk of exhausting Google's daily quota, and retries transient failures with exponential backoff; after eight unsuccessful attempts a record is marked failed.
 - Admins with SEO management permission can inspect queue counts and return failed records to the queue from Admin → SEO Settings.
 - A successful API submission is only a notification to Google. It does not guarantee indexing, ranking, or a rich result.
 

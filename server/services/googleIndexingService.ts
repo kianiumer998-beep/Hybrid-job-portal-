@@ -134,7 +134,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
     const pending = await collection.find({
       status: 'queued',
       nextAttemptAt: { $lte: now }
-    }).sort({ createdAt: 1 }).limit(10).toArray();
+    }).sort({ createdAt: 1 }).limit(1).toArray();
     for (const item of pending) {
       const claimed = await collection.updateOne(
         { _id: item._id, status: 'queued' },
@@ -169,7 +169,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
 
 export function startGoogleIndexingWorker(): void {
   if (workerTask) return;
-  workerTask = cron.schedule('* * * * *', () => { void processGoogleIndexingQueue(); });
+  workerTask = cron.schedule('*/10 * * * *', () => { void processGoogleIndexingQueue(); });
   console.log('[Google Indexing] Queue worker ready; external submissions remain disabled until service-account settings are provided.');
 }
 

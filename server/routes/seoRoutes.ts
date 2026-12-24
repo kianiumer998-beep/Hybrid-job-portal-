@@ -748,8 +748,12 @@ seoRouter.post('/indexing/queue-active', requireAdminPermission('seo.manage'), a
   try {
     const jobs = await getPublicSeoJobs();
     const batch = jobs.slice(0, 1000);
-    const results = await Promise.all(batch.map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
-    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued: results.filter(Boolean).length, message: 'Eligible active job URLs checked for Google Indexing.' });
+    let queued = 0;
+    for (let offset = 0; offset < batch.length; offset += 25) {
+      const chunkResults = await Promise.all(batch.slice(offset, offset + 25).map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
+      queued += chunkResults.filter(Boolean).length;
+    }
+    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued, message: 'Eligible active job URLs checked for Google Indexing. Queue worker submits at a conservative rate.' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not queue active job URLs.' });
   }

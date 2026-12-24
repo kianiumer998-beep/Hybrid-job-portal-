@@ -275,20 +275,20 @@ async function startServer() {
     if (pathname === '/job-discovery') {
       targetPath = '/public-discovery';
       targetRouter = seoRouter;
-    } else if (pathname === '/career-guidance' || /^\\/career-guidance\\/[^/]+$/.test(pathname)) {
-      targetPath = pathname.replace(/^\\/career-guidance/, '/public-career-guidance');
+    } else if (pathname === '/career-guidance' || /^[/]career-guidance[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]career-guidance/, '/public-career-guidance');
       targetRouter = extendedSeoRouter;
-    } else if (/^\\/employers\\/[^/]+$/.test(pathname)) {
-      targetPath = pathname.replace(/^\\/employers/, '/public-employer');
+    } else if (/^[/]employers[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]employers/, '/public-employer');
       targetRouter = extendedSeoRouter;
-    } else if (/^\\/jobs\\/category\\/[^/]+$/.test(pathname)) {
-      targetPath = pathname.replace(/^\\/jobs\\/category/, '/public-category');
+    } else if (/^[/]jobs[/]category[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]category/, '/public-category');
       targetRouter = seoRouter;
-    } else if (/^\\/jobs\\/city\\/[^/]+$/.test(pathname)) {
-      targetPath = pathname.replace(/^\\/jobs\\/city/, '/public-city');
+    } else if (/^[/]jobs[/]city[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]city/, '/public-city');
       targetRouter = seoRouter;
-    } else if (/^\\/jobs\\/[^/]+$/.test(pathname) && !/^\\/jobs\\/(category|city)$/.test(pathname)) {
-      targetPath = pathname.replace(/^\\/jobs\\//, '/public-job/');
+    } else if (/^[/]jobs[/][^/]+$/.test(pathname) && !/^[/]jobs[/](category|city)$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]/, '/public-job/');
       targetRouter = seoRouter;
     }
 

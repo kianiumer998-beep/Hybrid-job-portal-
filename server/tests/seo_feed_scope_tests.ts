@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import { matchesSeoCategory } from '../../src/shared/seoCategoryMatching';
-import { matchesSeoFeedScope } from '../../src/shared/seoFeedScope';
+import { getSeoFeedScopeFromPath, matchesSeoFeedScope } from '../../src/shared/seoFeedScope';
 
 assert.equal(matchesSeoCategory({ isGovtJob: true }, 'government'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Private Corporate', title: 'Government liaison' }, 'government'), false);
 assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'government'), true);
-assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'private'), false);
 assert.equal(matchesSeoCategory({ description: 'This private employer follows government requirements.' }, 'private'), false);
 assert.equal(matchesSeoCategory({ jobCategory: 'Government Sector', title: 'Private company' }, 'private'), false);
 assert.equal(matchesSeoCategory({ jobType: 'Remote' }, 'remote'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'custom-field'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'unknown'), false);
+assert.deepEqual(getSeoFeedScopeFromPath('/government-jobs'), { kind: 'category', slug: 'government', title: 'Job opportunities' });
+assert.deepEqual(getSeoFeedScopeFromPath('/remote-jobs'), { kind: 'category', slug: 'remote', title: 'Job opportunities' });
+assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching')?.slug, 'teaching');
+assert.equal(getSeoFeedScopeFromPath('/jobs/city/rawalpindi')?.kind, 'city');
+assert.equal(getSeoFeedScopeFromPath('/employers/example-ltd')?.kind, 'employer');
+assert.equal(getSeoFeedScopeFromPath('/job-discovery'), null);
 const scope = (kind: 'city' | 'province' | 'employer' | 'category', slug: string) => ({ kind, slug, title: '' });
 assert.equal(matchesSeoFeedScope({ city: 'Rawalpindi' }, scope('city', 'rawalpindi')), true);
 assert.equal(matchesSeoFeedScope({ city: 'Lahore' }, scope('city', 'rawalpindi')), false);

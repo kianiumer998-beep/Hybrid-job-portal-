@@ -34,8 +34,8 @@ export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz
 function parseIndexingDeadline(value: unknown): number | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
-  const normalized = raw.replace(/(\\d+)(st|nd|rd|th)/gi, '$1');
-  const dmy = normalized.match(/^(\\d{1,2})[-\\/\\.](\\d{1,2})[-\\/\\.](\\d{4})$/);
+  const normalized = raw.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
+  const dmy = normalized.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})$/);
   if (dmy) {
     const date = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59);
     return Number.isNaN(date.getTime()) ? null : date.getTime();

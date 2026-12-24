@@ -137,7 +137,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
       ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
       : [];
-    const customAnnouncementCards = sectionEnabled('custom-announcements')
+    const customAnnouncementCards = optionEnabled('dynamic-announcement-card') && sectionEnabled('custom-announcements')
       ? (landing.customCards || []).filter((card: any) => card?.isEnabled === true).slice(0, 4)
       : [];
     const adminPromoHtml = adminPromoBanners.map((promo: any) => '<section aria-label="Promotional offer" style="padding:14px 16px;margin:12px 0;border:1px solid #475569;border-radius:16px;background:#172554;color:#f8fafc"><small style="color:#fde68a;font-weight:800">' + escapeAdHtml(promo.badgeText || 'SPECIAL OFFER') + '</small><h2 style="font-size:17px;margin:6px 0">' + escapeAdHtml(promo.title || 'Special offer') + '</h2><p style="margin:0;color:#cbd5e1;font-size:13px">' + escapeAdHtml(promo.description || '') + '</p></section>').join('');

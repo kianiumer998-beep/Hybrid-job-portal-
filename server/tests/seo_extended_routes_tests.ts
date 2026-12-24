@@ -54,8 +54,10 @@ try {
   assert.doesNotMatch(employerHtml, /Private Pending Role/);
 
   const thinEmployer = await fetch(base + '/public-employer/thin-employer');
-  assert.equal(thinEmployer.status, 404);
-  assert.equal(thinEmployer.headers.get('x-robots-tag'), 'noindex,follow');
+  const thinEmployerHtml = await thinEmployer.text();
+  assert.equal(thinEmployer.status, 200, 'Thin employer pages remain available for users');
+  assert.equal(thinEmployer.headers.get('x-robots-tag'), 'noindex,follow', 'Thin employer pages must not be indexed');
+  assert.match(thinEmployerHtml, /<meta name="robots" content="noindex,follow"/);
 } finally {
   server.close();
   JobRepository.getAll = originalGetAll;

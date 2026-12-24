@@ -29,7 +29,7 @@ function clean(value: unknown, max = 1000): string { return String(value ?? '').
 /** Public, crawlable detail URL used in all scheduled job notifications. */
 export function buildSmartNotificationJobUrl(context: any, website = getPublicWebsiteUrl()): string {
   const identifier = clean(context?.jobSlug || context?.jobId, 180);
-  return identifier ? website.replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
+  return identifier ? website.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
 }
 function validDate(value: unknown, field = 'scheduledAt'): string {
   const date = new Date(String(value || ''));

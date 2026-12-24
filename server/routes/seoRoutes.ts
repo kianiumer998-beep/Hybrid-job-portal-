@@ -8,7 +8,7 @@ import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryF
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
-import { renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
+import { renderSeoJobTierBadges, renderSeoSponsoredPlacements } from '../services/seoAdRenderer';
 
 export const seoRouter = Router();
 
@@ -337,7 +337,8 @@ async function renderSeoLandingPage(title: string, description: string, canonica
     const employerSlug = normalizeSeoCompanySlug(job.company);
     const employerLink = employerSlug && (employerCounts.get(employerSlug) || 0) >= 3 ? ` · <a href="/employers/${escapeXml(employerSlug)}">Employer profile</a>` : '';
     const inlineAd = (index + 1) % 4 === 0 ? (sponsored.inlineAds[Math.floor(index / 4)] || '') : '';
-    return `<article style="padding:18px 0;border-bottom:1px solid #334155"><h2 style="margin:0 0 6px;font-size:18px"><a style="color:#6ee7b7;text-decoration:none" href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#94a3b8">${escapeXml(job.company || 'Employer not specified')}${employerLink} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#cbd5e1">${escapeXml(excerpt)}</p><a style="color:#34d399;text-decoration:none;font-weight:700" href="${escapeXml(jobUrl)}">View job details →</a></article>${inlineAd}`;
+    const tierBadges = renderSeoJobTierBadges(job, sponsored.jobTierLabels);
+    return `<article style="padding:18px 0;border-bottom:1px solid #334155"><h2 style="margin:0 0 6px;font-size:18px"><a style="color:#6ee7b7;text-decoration:none" href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2>${tierBadges}<p style="margin:4px 0;color:#94a3b8">${escapeXml(job.company || 'Employer not specified')}${employerLink} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#cbd5e1">${escapeXml(excerpt)}</p><a style="color:#34d399;text-decoration:none;font-weight:700" href="${escapeXml(jobUrl)}">View job details →</a></article>${inlineAd}`;
   }).join('');
   const introHtml = seoContent.paragraphs.map(paragraph => `<p style="color:#cbd5e1;line-height:1.8">${escapeXml(paragraph)}</p>`).join('');
   const highlightsHtml = seoContent.highlights.map(item => `<li><strong>${escapeXml(item.label)}:</strong> ${escapeXml(item.value)}</li>`).join('');

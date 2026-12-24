@@ -15,6 +15,7 @@ const ads = [
   { id: 'promo-1', title: 'Promo Campaign', headline: 'Promo Campaign', placement: 'promo-discount-banner', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
   { id: 'feed-1', title: 'Feed Campaign', headline: 'Feed Campaign', placement: 'feed-inline', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
   { id: 'feed-legacy', title: 'Legacy Feed Campaign', headline: 'Legacy Feed Campaign', placement: 'feed-inline', status: 'active', approvalStatus: 'Approved', targetPages: ['cv'] },
+  { id: 'sidebar-1', title: 'Sidebar Campaign', headline: 'Sidebar Campaign', placement: 'sidebar', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'] },
   { id: 'pending-1', title: 'Pending Campaign', headline: 'Pending Campaign', placement: 'top-header', status: 'pending', approvalStatus: 'Pending', targetPages: ['jobs'] },
   { id: 'wrong-page', title: 'Wrong Page Campaign', headline: 'Wrong Page Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['cv'] },
   { id: 'expired-1', title: 'Expired Campaign', headline: 'Expired Campaign', placement: 'top-header', status: 'active', approvalStatus: 'Approved', targetPages: ['jobs'], endDate: new Date(now - 60_000).toISOString() }
@@ -31,6 +32,7 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
         { id: 'promo-discount-banner', isEnabled: true, maxConcurrentSlots: 1 },
         { id: 'dynamic-announcement-card', isEnabled: dynamicAnnouncementEnabled },
         { id: 'feed-inline', isEnabled: true },
+        { id: 'sidebar', isEnabled: true },
         { id: 'popup-modal', isEnabled: true },
         { id: 'toast-float', isEnabled: true }
       ],
@@ -60,6 +62,7 @@ try {
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);
   assert.match(result.promos, /Admin Custom Announcement/, 'enabled Admin custom cards are rendered');
+  assert.doesNotMatch(result.promos, /Sidebar Campaign/, 'sidebar inventory is not misplaced into the promo slot');
   assert.equal(result.inlineAds.length, 1, 'feed ads targeted to another page must not appear on job SEO pages');
   assert.doesNotMatch(result.inlineAds.join(''), /Legacy Feed Campaign/);
   assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);

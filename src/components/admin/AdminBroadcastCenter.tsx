@@ -190,7 +190,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     const bodyText = String(camp.messageBody || '');
     const urlJobIds: string[] = [];
     const jobUrlRegex = /[?&]jobId=([^&#\s]+)/g;
-    const canonicalJobUrlRegex = /\/jobs\/([^/?#\s]+)/g;
+    const canonicalJobUrlRegex = /\/jobs\/(?!category(?:\/|$)|city(?:\/|$))([^/?#\s]+)/g;
     let match: RegExpExecArray | null;
     const addDecodedJobReference = (raw: string) => {
       try { urlJobIds.push(decodeURIComponent(raw)); }

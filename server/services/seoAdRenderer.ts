@@ -53,6 +53,7 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
   const contentMode = cardSettings?.contentMode || 'image-text';
   const showImage = Boolean(image) && contentMode !== 'text-only';
   const showText = contentMode !== 'image-only';
+  if (contentMode === 'image-only' && !image) return '';
   const imageFit = imageLayout?.fitMode === 'contain' ? 'contain' : 'cover';
   const linkOpen = href
     ? '<a class="jm-sponsored-link" data-jm-ad-click="' + id + '" href="' + escapeAdHtml(href) + '" rel="sponsored noopener" target="_blank">'
@@ -90,7 +91,6 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const sectionEnabled = (id: string) => landingSections.find((section: any) => section?.id === id)?.isEnabled !== false;
     const placementOptions = Array.isArray(config.placementOptions) ? config.placementOptions : [];
     const optionEnabled = (id: string) => placementOptions.some((option: any) => option?.id === id && option?.isEnabled === true);
-    const ruleEnabled = (id: string) => true;
     const now = Date.now();
     const eligible = (rawAds || []).filter((ad: any) => {
       if (!ad || ad.status !== 'active' || ad.approvalStatus !== 'Approved' || !isWithinCampaignWindow(ad, now)) return false;
@@ -124,7 +124,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const promos = [...promoAds.map((ad: any) => renderCampaign(ad, 'promo-discount-banner', false, config.placementCardSettings?.['promo-discount-banner'], config.placementImageLayouts?.['promo-discount-banner'])),
       ...announcementAds.map((ad: any) => renderCampaign(ad, 'dynamic-announcement-card', false, config.placementCardSettings?.['dynamic-announcement-card'], config.placementImageLayouts?.['dynamic-announcement-card']))].join('') + adminPromoHtml + customAnnouncementHtml;
     const trackingScript = (eligible.length && (top || mini || promos || inlineAds.length))
-      ? `<script>(function(){if(window.__jmSeoAdTracking)return;window.__jmSeoAdTracking=true;var sent={};function token(){try{return localStorage.getItem('hybrid_auth_token')||''}catch(e){return ''}}function track(id,kind){if(!id)return;var key=kind+':'+id;if(sent[key])return;sent[key]=1;var body=JSON.stringify({idempotencyKey:'seo-'+kind+'-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2)});fetch('/api/ads/'+encodeURIComponent(id)+'/'+kind,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Authorization':token()?'Bearer '+token():''},body:body}).catch(function(){})}var nodes=document.querySelectorAll('[data-jm-ad-impression]');if('IntersectionObserver'in window){var io=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){track(entry.target.getAttribute('data-jm-ad-impression'),'impression');io.unobserve(entry.target)}});},{threshold:.5});nodes.forEach(function(node){io.observe(node)})}else{nodes.forEach(function(node){track(node.getAttribute('data-jm-ad-impression'),'impression')})}document.addEventListener('click',function(event){var link=event.target.closest('[data-jm-ad-click]');if(link)track(link.getAttribute('data-jm-ad-click'),'click')})})();</script>`
+      ? `<script>(function(){if(window.__jmSeoAdTracking)return;window.__jmSeoAdTracking=true;var sent={};function token(){try{return localStorage.getItem('hybrid_auth_token')||''}catch(e){return ''}}function track(id,kind){if(!id)return;var key=kind+':'+id;if(sent[key])return;sent[key]=1;var body=JSON.stringify({idempotencyKey:'seo-'+kind+'-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2)});fetch('/api/ads/'+encodeURIComponent(id)+'/'+kind,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Authorization':token()?'Bearer '+token():''},body:body}).catch(function(){})}var nodes=document.querySelectorAll('[data-jm-ad-impression]');if('IntersectionObserver'in window){var io=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){track(entry.target.getAttribute('data-jm-ad-impression'),'impression');io.unobserve(entry.target)}});},{threshold:.5});nodes.forEach(function(node){io.observe(node)})}else{nodes.forEach(function(node){track(node.getAttribute('data-jm-ad-impression'),'impression')})}document.addEventListener('click',function(event){var link=event.target&&event.target.closest?event.target.closest('[data-jm-ad-click]'):null;if(link)track(link.getAttribute('data-jm-ad-click'),'click')})})();</script>`
       : '';
     return { top, mini, promos, inlineAds, trackingScript };
   } catch (error) {

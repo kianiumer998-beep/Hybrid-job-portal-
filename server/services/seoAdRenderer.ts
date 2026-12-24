@@ -114,8 +114,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const eligible = (rawAds || []).filter((ad: any) => {
       if (!ad || ad.status !== 'active' || ad.approvalStatus !== 'Approved' || !isWithinCampaignWindow(ad, now)) return false;
       const targets = Array.isArray(ad.targetPages) ? ad.targetPages.map((item: any) => String(item).toLowerCase()) : [];
-      if (ad.placement === 'feed-inline' && page === 'jobs') return true;
-      if (targets.includes('all') || targets.includes(page) || (page === 'career' && targets.includes('jobs'))) return true;
+      if (targets.includes('all') || targets.includes(page)) return true;
       return false;
     });
     const forPlacement = (id: string) => eligible.filter((ad: any) => ad.placement === id);

@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
   belowHeaderSlot
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const [seoDirectory, setSeoDirectory] = React.useState<{ totals?: { jobs?: number; categories?: number; cities?: number; employers?: number }; categories: Array<{ label: string; href: string; count: number }>; cities: Array<{ label: string; href: string; count: number }>; employers: Array<{ label: string; href: string; count: number }> } | null>(null);
+  const [seoDirectory, setSeoDirectory] = React.useState<{ totals?: { jobs?: number; categories?: number; cities?: number; provinces?: number; employers?: number }; categories: Array<{ label: string; href: string; count: number }>; cities: Array<{ label: string; href: string; count: number }>; provinces: Array<{ label: string; href: string; count: number }>; employers: Array<{ label: string; href: string; count: number }> } | null>(null);
   const headerRef = React.useRef<HTMLElement | null>(null);
   const isAuthenticatedForNotifications = Boolean(currentUser || isAdminLoggedIn);
   const effectiveUnreadCount = isAuthenticatedForNotifications ? Math.max(0, unreadNotificationsCount) : 0;
@@ -67,6 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
           totals: payload.totals || {},
           categories: Array.isArray(payload.categories) ? payload.categories : [],
           cities: Array.isArray(payload.cities) ? payload.cities : [],
+          provinces: Array.isArray(payload.provinces) ? payload.provinces : [],
           employers: Array.isArray(payload.employers) ? payload.employers : []
         });
       })
@@ -155,7 +156,7 @@ export const Header: React.FC<HeaderProps> = ({
               </summary>
               <div className="absolute right-0 top-full mt-2 w-80 max-h-[75vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl z-50">
                 <a href="/job-discovery" className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-slate-100 hover:bg-slate-800 hover:text-emerald-300"><span>Explore Job Directory</span><span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300 tabular-nums">{seoDirectory?.totals?.jobs ?? totalJobsCount ?? 0}</span></a>
-                {([{ key: 'categories', label: 'Jobs by Category', items: seoDirectory?.categories || [] }, { key: 'cities', label: 'Jobs by City', items: seoDirectory?.cities || [] }, { key: 'employers', label: 'Employers', items: seoDirectory?.employers || [] }] as const).map(group => (
+                {([{ key: 'categories', label: 'Jobs by Category', items: seoDirectory?.categories || [] }, { key: 'cities', label: 'Jobs by City', items: seoDirectory?.cities || [] }, { key: 'provinces', label: 'Jobs by Province', items: seoDirectory?.provinces || [] }, { key: 'employers', label: 'Employers', items: seoDirectory?.employers || [] }] as const).map(group => (
                   <details key={group.key} className="group/dir rounded-lg border-t border-slate-800">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"><span>{group.label}</span><span className="flex items-center gap-2 text-[10px] text-emerald-300"><span>{seoDirectory?.totals?.[group.key] ?? group.items.length}</span><span aria-hidden>▾</span></span></summary>
                     <div className="max-h-52 overflow-y-auto pb-1 pl-2">
@@ -569,7 +570,7 @@ export const Header: React.FC<HeaderProps> = ({
           <section className="rounded-xl border border-slate-800 bg-slate-950/50 p-2.5 space-y-1.5">
             <h3 className="px-2 text-[10px] font-black uppercase tracking-wider text-emerald-400">Career Resources</h3>
             <a href="/job-discovery" onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-between rounded-lg px-2 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"><span>Explore Job Directory</span><span className="text-emerald-300 tabular-nums">{seoDirectory?.totals?.jobs ?? totalJobsCount ?? 0}</span></a>
-            {([{ key: 'categories', label: 'Jobs by Category', items: seoDirectory?.categories || [] }, { key: 'cities', label: 'Jobs by City', items: seoDirectory?.cities || [] }, { key: 'employers', label: 'Employers', items: seoDirectory?.employers || [] }] as const).map(group => (
+            {([{ key: 'categories', label: 'Jobs by Category', items: seoDirectory?.categories || [] }, { key: 'cities', label: 'Jobs by City', items: seoDirectory?.cities || [] }, { key: 'provinces', label: 'Jobs by Province', items: seoDirectory?.provinces || [] }, { key: 'employers', label: 'Employers', items: seoDirectory?.employers || [] }] as const).map(group => (
               <details key={group.key} className="rounded-lg border-t border-slate-800">
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-2 py-2 text-xs font-semibold text-slate-200"><span>{group.label}</span><span className="flex items-center gap-2 text-emerald-300 tabular-nums">{seoDirectory?.totals?.[group.key] ?? group.items.length}　▾</span></summary>
                 <div className="max-h-48 overflow-y-auto pl-2">

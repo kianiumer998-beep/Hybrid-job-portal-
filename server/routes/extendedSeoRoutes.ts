@@ -19,7 +19,9 @@ function publicJobsOnly(jobs: any[]): any[] {
     return !checkJobExpired(job);
   });
 }
+let publicEmployerJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 async function getPublicJobs(): Promise<any[]> {
+  if (publicEmployerJobsCache && publicEmployerJobsCache.expiresAt > Date.now()) return publicEmployerJobsCache.jobs;
   const limit = 1000;
   const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit, includeExpired: false });
   const pages = Math.min(49, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / limit)));
@@ -28,7 +30,9 @@ async function getPublicJobs(): Promise<any[]> {
     const result = await JobRepository.getAll({ status: 'Approved', page, limit, includeExpired: false });
     jobs.push(...(result.jobs || []));
   }
-  return publicJobsOnly(jobs);
+  const eligibleJobs = publicJobsOnly(jobs);
+  publicEmployerJobsCache = { expiresAt: Date.now() + 60_000, jobs: eligibleJobs };
+  return eligibleJobs;
 }
 function baseUrl(req: any): string {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) return 'https://jobmarkaz.pk';

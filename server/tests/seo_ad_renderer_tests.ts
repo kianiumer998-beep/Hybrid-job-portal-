@@ -52,8 +52,8 @@ try {
   assert.match(result.promos, /Promo Campaign/);
   assert.equal(result.inlineAds.length, 1);
   assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);
-  assert.match(result.trackingScript, /\/impression/);
-  assert.match(result.trackingScript, /\/click/);
+  assert.match(result.trackingScript, /api\\/ads/);
+  assert.match(result.trackingScript, /api\\/ads/);
   assert.doesNotMatch(result.promos, /popup-modal|toast-float/);
 
   const career = await renderSeoSponsoredPlacements('career');

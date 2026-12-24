@@ -254,6 +254,10 @@ function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+function normalizeSeoCompanySlug(value: unknown): string {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 function getSeoJobText(job: any): string {
   const tags = Array.isArray(job.tags) ? job.tags.join(' ') : '';
   return [job.title, job.company, job.description, job.jobCategory, job.category, job.govtCategory, job.govtDepartment, job.department, job.jobType, job.employmentType, job.region, job.country, job.newspaperName, tags]
@@ -286,6 +290,11 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
   const origin = new URL(canonicalUrl).origin;
   const visibleJobs = jobs.slice(0, 100);
   const seoContent = buildSeoLandingContent({ kind, title, description, keyword: headingLabel, jobs });
+  const employerCounts = new Map<string, number>();
+  for (const job of jobs) {
+    const slug = normalizeSeoCompanySlug(job.company);
+    if (slug) employerCounts.set(slug, (employerCounts.get(slug) || 0) + 1);
+  }
   const breadcrumbJsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -299,7 +308,9 @@ function renderSeoLandingPage(title: string, description: string, canonicalUrl: 
     const jobUrl = '/jobs/' + encodeURIComponent(String(job.slug || job.id));
     const location = [job.city, job.province, job.region].filter(Boolean).join(', ');
     const excerpt = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180);
-    return `<article style="padding:16px 0;border-bottom:1px solid #e2e8f0"><h2 style="margin:0 0 6px;font-size:18px"><a href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#475569">${escapeXml(job.company || 'Employer not specified')} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#334155">${escapeXml(excerpt)}</p><a href="${escapeXml(jobUrl)}">View job details</a></article>`;
+    const employerSlug = normalizeSeoCompanySlug(job.company);
+    const employerLink = employerSlug && (employerCounts.get(employerSlug) || 0) >= 3 ? ` · <a href="/employers/${escapeXml(employerSlug)}">Employer profile</a>` : '';
+    return `<article style="padding:16px 0;border-bottom:1px solid #e2e8f0"><h2 style="margin:0 0 6px;font-size:18px"><a href="${escapeXml(jobUrl)}">${escapeXml(job.title || 'Job opportunity')}</a></h2><p style="margin:4px 0;color:#475569">${escapeXml(job.company || 'Employer not specified')}${employerLink} · ${escapeXml(location || 'Location not specified')}</p><p style="margin:6px 0;color:#334155">${escapeXml(excerpt)}</p><a href="${escapeXml(jobUrl)}">View job details</a></article>`;
   }).join('');
   const introHtml = seoContent.paragraphs.map(paragraph => `<p style="color:#475569;line-height:1.7">${escapeXml(paragraph)}</p>`).join('');
   const highlightsHtml = seoContent.highlights.map(item => `<li><strong>${escapeXml(item.label)}:</strong> ${escapeXml(item.value)}</li>`).join('');
@@ -567,6 +578,9 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
     const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
+    const employerSlug = normalizeSeoCompanySlug(job.company);
+    const employerJobs = employerSlug ? (await getPublicSeoJobs()).filter(item => normalizeSeoCompanySlug(item.company) === employerSlug) : [];
+    const employerProfileLink = employerSlug && employerJobs.length >= 3 ? `<p><a href="/employers/${escapeXml(employerSlug)}">View ${escapeXml(job.company)} employer profile and current vacancies</a></p>` : '';
     const generatedPageTitle = `${job.title} at ${job.company} - ${locationStr} | Job Markaz`;
     const pageTitle = String(job.seoTitle || generatedPageTitle).slice(0, 120);
     const cleanDesc = (job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -663,6 +677,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <header><a href="https://jobmarkaz.pk/" style="font-weight:800;color:#047857;text-decoration:none">Job Markaz</a></header>
   <h1>${escapeXml(job.title)}</h1>
   <h3>Company: <strong>${escapeXml(job.company)}</strong></h3>
+  ${employerProfileLink}
   <p><strong>Location:</strong> ${escapeXml(locationStr)} | <strong>Job Type:</strong> ${escapeXml(job.jobType || 'Not specified')}</p>
   <p><strong>Salary:</strong> ${escapeXml(job.salary || 'Salary not disclosed')}</p>
   <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />

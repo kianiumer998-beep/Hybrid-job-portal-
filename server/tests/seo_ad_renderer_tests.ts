@@ -55,14 +55,16 @@ try {
   assert.match(result.top, /Top Campaign/);
   assert.match(result.mini, /Mini Campaign/);
   assert.match(result.promos, /Promo Campaign/);
-  assert.equal(result.inlineAds.length, 2);
+  assert.equal(result.inlineAds.length, 1, 'feed ads targeted to another page must not appear on job SEO pages');
+  assert.doesNotMatch(result.inlineAds.join(''), /Legacy Feed Campaign/);
   assert.doesNotMatch(result.top, /Pending Campaign|Wrong Page Campaign|Expired Campaign/);
   assert.ok(result.trackingScript.includes('/api/ads/'));
   assert.ok(result.trackingScript.includes('/api/ads/'));
   assert.doesNotMatch(result.promos, /popup-modal|toast-float/);
 
   const career = await renderSeoSponsoredPlacements('career');
-  assert.match(career.top, /Top Campaign/);
+  assert.equal(career.top, '', 'jobs-only top campaigns must not appear on career guidance pages');
+  assert.match(career.mini, /Mini Campaign/, 'all-page campaigns remain eligible on career guidance pages');
   const tierBadges = renderSeoJobTierBadges({ urgent: true, featured: true }, { urgent: 'Admin Urgent' }, { urgent: true, featured: false });
   assert.match(tierBadges, /Admin Urgent/);
   assert.doesNotMatch(tierBadges, /Featured/);

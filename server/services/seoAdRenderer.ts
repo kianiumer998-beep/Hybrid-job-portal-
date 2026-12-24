@@ -1,5 +1,6 @@
 import { AdRepository } from '../db/repositories/AdRepository';
 import { PricingRepository } from '../db/repositories/PricingRepository';
+import { SeoRepository } from '../db/repositories/SeoRepository';
 
 function escapeAdHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -90,13 +91,19 @@ export function renderSeoJobTierBadges(job: any, labels: Record<string, string> 
 }
 
 export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jobs'): Promise<{
-  top: string; mini: string; promos: string; inlineAds: string[]; trackingScript: string; jobTierLabels: Record<string, string>;
+  announcement: string; top: string; mini: string; promos: string; inlineAds: string[]; trackingScript: string; jobTierLabels: Record<string, string>;
 }> {
   try {
     const [{ pricing }, rawAds] = await Promise.all([
       PricingRepository.getResilientReadOnlyConfig(),
       AdRepository.getPublicActiveApprovedAsync()
     ]);
+    const siteSeo = await SeoRepository.getConfig().catch(() => null);
+    const banner = siteSeo?.announcementBanner;
+    const bannerHref = safeDestination(banner?.linkUrl);
+    const announcement = banner?.enabled === true && String(banner?.text || '').trim()
+      ? '<aside aria-label="Site announcement" style="margin:12px 0;padding:10px 14px;border:1px solid #047857;border-radius:12px;background:#064e3b;color:#ecfdf5;font-size:13px;font-weight:700">' + escapeAdHtml(banner.text) + (bannerHref ? ' <a href="' + escapeAdHtml(bannerHref) + '" rel="noopener" style="color:#a7f3d0;text-decoration:underline">' + escapeAdHtml(banner.linkText || 'Learn more') + '</a>' : '') + '</aside>'
+      : '';
     const config = pricing?.campaignCustomizationConfig || {};
     const landing = pricing?.landingPageConfig || {};
     const landingSections = Array.isArray(landing.sections) ? landing.sections : [];
@@ -145,9 +152,9 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
       : '';
     const jobPosting = pricing?.jobPosting || {};
     const jobTierLabels = { vip: String(jobPosting.vipBadgeText || 'VIP'), pinned: String(jobPosting.pinnedBadgeText || 'Pinned Top'), featured: String(jobPosting.featuredBadgeText || 'Featured'), urgent: String(jobPosting.urgentBadgeText || 'Urgent'), future: String(jobPosting.futureBadgeText || 'Future Intake') };
-    return { top, mini, promos, inlineAds, trackingScript, jobTierLabels };
+    return { announcement, top, mini, promos, inlineAds, trackingScript, jobTierLabels };
   } catch (error) {
     console.error('[SEO sponsored placements] Public ad inventory could not be loaded safely:', error);
-    return { top: '', mini: '', promos: '', inlineAds: [], trackingScript: '', jobTierLabels: {} };
+    return { announcement: '', top: '', mini: '', promos: '', inlineAds: [], trackingScript: '', jobTierLabels: {} };
   }
 }

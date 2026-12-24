@@ -9,6 +9,7 @@ let workerTask: ReturnType<typeof cron.schedule> | null = null;
 let cachedAccessToken = '';
 let cachedTokenExpiresAt = 0;
 let processing = false;
+let cachedEarlyAccessPolicy: { expiresAt: number; config: any } | null = null;
 
 type IndexingAction = 'URL_UPDATED' | 'URL_DELETED';
 
@@ -95,12 +96,13 @@ async function getAccessToken(): Promise<string> {
 
 async function isLockedByEarlyAccessPolicy(job: any): Promise<boolean> {
   try {
-    const [{ PricingRepository }, { isEarlyAccessJobLocked }] = await Promise.all([
-      import('../db/repositories/PricingRepository'),
-      import('./earlyAccessPolicy')
-    ]);
-    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
-    return isEarlyAccessJobLocked(job, pricing?.earlyAccess);
+    if (!cachedEarlyAccessPolicy || cachedEarlyAccessPolicy.expiresAt <= Date.now()) {
+      const [{ PricingRepository }] = await Promise.all([import('../db/repositories/PricingRepository')]);
+      const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+      cachedEarlyAccessPolicy = { expiresAt: Date.now() + 30_000, config: pricing?.earlyAccess };
+    }
+    const { isEarlyAccessJobLocked } = await import('./earlyAccessPolicy');
+    return isEarlyAccessJobLocked(job, cachedEarlyAccessPolicy.config);
   } catch (error: any) {
     console.warn('[Google Indexing] Early Access policy could not be checked; skipping URL update:', error?.message || error);
     return true;

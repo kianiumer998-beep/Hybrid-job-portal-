@@ -42,7 +42,7 @@ function safeCreative(value: unknown): string {
   }
 }
 
-function renderCampaign(ad: any, placement: string, compact = false): string {
+function renderCampaign(ad: any, placement: string, compact = false, cardSettings: any = {}, imageLayout: any = {}): string {
   const id = escapeAdHtml(ad.id);
   const title = escapeAdHtml(ad.headline || ad.title || 'Sponsored opportunity');
   const body = escapeAdHtml(ad.bodyText || '');
@@ -50,21 +50,25 @@ function renderCampaign(ad: any, placement: string, compact = false): string {
   const cta = escapeAdHtml(ad.ctaText || 'Learn more');
   const href = safeDestination(ad.ctaUrl) || (ad.destinationUrl ? safeDestination(ad.destinationUrl) : '');
   const image = safeCreative(ad.imageUrl || (ad.hasInlineCreative && ad.id ? '/api/ads/' + encodeURIComponent(String(ad.id)) + '/creative' : ''));
+  const contentMode = cardSettings?.contentMode || 'image-text';
+  const showImage = Boolean(image) && contentMode !== 'text-only';
+  const showText = contentMode !== 'image-only';
+  const imageFit = imageLayout?.fitMode === 'contain' ? 'contain' : 'cover';
   const linkOpen = href
     ? '<a class="jm-sponsored-link" data-jm-ad-click="' + id + '" href="' + escapeAdHtml(href) + '" rel="sponsored noopener" target="_blank">'
     : '<div class="jm-sponsored-link">';
   const linkClose = href ? '</a>' : '</div>';
-  const imageHtml = image && placement !== 'top-header-mini-bar'
-    ? '<img loading="lazy" decoding="async" width="220" height="120" src="' + escapeAdHtml(image) + '" alt="' + title + '" style="width:100%;max-width:220px;max-height:120px;object-fit:cover;border-radius:12px">'
+  const imageHtml = showImage && placement !== 'top-header-mini-bar'
+    ? '<img loading="lazy" decoding="async" width="220" height="120" src="' + escapeAdHtml(image) + '" alt="' + title + '" style="width:100%;max-width:220px;max-height:120px;object-fit:' + imageFit + ';border-radius:12px">'
     : '';
   const style = compact
     ? 'display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #334155;border-radius:14px;background:#0b1220;color:#e2e8f0'
     : 'display:flex;align-items:center;gap:16px;padding:16px;border:1px solid #334155;border-radius:16px;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
   return '<section class="jm-sponsored" data-jm-ad-impression="' + id + '" data-jm-placement="' + escapeAdHtml(placement) + '" aria-label="Sponsored advertisement" style="' + style + '">' +
-    linkOpen + imageHtml + '<span style="min-width:0;display:block;flex:1"><small style="display:inline-block;color:#6ee7b7;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px;margin-bottom:5px">' + badge + ' · Sponsored</small><strong style="display:block;color:#f8fafc;font-size:16px">' + title + '</strong>' +
+    linkOpen + imageHtml + (showText ? '<span style="min-width:0;display:block;flex:1"><small style="display:inline-block;color:#6ee7b7;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px;margin-bottom:5px">' + badge + ' · Sponsored</small><strong style="display:block;color:#f8fafc;font-size:16px">' + title + '</strong>' +
     (body ? '<span style="display:block;color:#cbd5e1;font-size:13px;margin-top:5px;line-height:1.6">' + body + '</span>' : '') +
     (href ? '<span style="display:inline-block;color:#6ee7b7;font-weight:800;font-size:12px;margin-top:8px">' + cta + ' →</span>' : '') +
-    '</span>' + linkClose + '</section>';
+    '</span>' : '') + linkClose + '</section>';
 }
 
 /**
@@ -81,10 +85,12 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
       AdRepository.getPublicActiveApprovedAsync()
     ]);
     const config = pricing?.campaignCustomizationConfig || {};
+    const landing = pricing?.landingPageConfig || {};
+    const landingSections = Array.isArray(landing.sections) ? landing.sections : [];
+    const sectionEnabled = (id: string) => landingSections.find((section: any) => section?.id === id)?.isEnabled !== false;
     const placementOptions = Array.isArray(config.placementOptions) ? config.placementOptions : [];
-    const opportunityRules = config.adOpportunityDisplay?.adPlacements || {};
     const optionEnabled = (id: string) => placementOptions.some((option: any) => option?.id === id && option?.isEnabled === true);
-    const ruleEnabled = (id: string) => opportunityRules[id]?.enabled !== false;
+    const ruleEnabled = (id: string) => true;
     const now = Date.now();
     const eligible = (rawAds || []).filter((ad: any) => {
       if (!ad || ad.status !== 'active' || ad.approvalStatus !== 'Approved' || !isWithinCampaignWindow(ad, now)) return false;
@@ -92,18 +98,31 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
       return targets.length === 0 || targets.includes('all') || targets.includes(page) || (page === 'career' && targets.includes('jobs'));
     });
     const forPlacement = (id: string) => eligible.filter((ad: any) => ad.placement === id);
-    const topAd = optionEnabled('top-header') && ruleEnabled('top-header') ? forPlacement('top-header')[0] : null;
-    const miniAd = optionEnabled('top-header-mini-bar') && ruleEnabled('top-header-mini-bar') ? forPlacement('top-header-mini-bar')[0] : null;
-    const promoAds = optionEnabled('promo-discount-banner') && ruleEnabled('promo-discount-banner')
-      ? forPlacement('promo-discount-banner').slice(0, 2) : [];
-    const announcementAds = optionEnabled('dynamic-announcement-card') && ruleEnabled('dynamic-announcement-card')
-      ? forPlacement('dynamic-announcement-card').slice(0, 2) : [];
-    const inlineAds = optionEnabled('feed-inline') && ruleEnabled('feed-inline')
-      ? forPlacement('feed-inline').slice(0, 3).map((ad: any) => renderCampaign(ad, 'feed-inline')) : [];
-    const top = topAd ? renderCampaign(topAd, 'top-header') : '';
+    const topAd = optionEnabled('top-header') && sectionEnabled('top-sponsor-ads') ? forPlacement('top-header')[0] : null;
+    const miniOption = placementOptions.find((option: any) => option?.id === 'top-header-mini-bar');
+    const miniLocations = Array.isArray(miniOption?.miniBarLocations) && miniOption.miniBarLocations.length ? miniOption.miniBarLocations : ['top-header'];
+    const miniAd = optionEnabled('top-header-mini-bar') && miniLocations.includes('top-header') ? forPlacement('top-header-mini-bar')[0] : null;
+    const promoOption = placementOptions.find((option: any) => option?.id === 'promo-discount-banner');
+    const announcementOption = placementOptions.find((option: any) => option?.id === 'dynamic-announcement-card');
+    const promoAds = optionEnabled('promo-discount-banner') && sectionEnabled('promo-banners')
+      ? forPlacement('promo-discount-banner').slice(0, Math.max(1, Math.min(5, Number(promoOption?.maxConcurrentSlots) || 1))) : [];
+    const announcementAds = optionEnabled('dynamic-announcement-card') && sectionEnabled('custom-announcements')
+      ? forPlacement('dynamic-announcement-card').slice(0, Math.max(1, Math.min(5, Number(announcementOption?.maxConcurrentSlots) || 2))) : [];
+    const feedLimit = Math.max(0, Math.min(10, Number(config.feedInlineSettings?.maxAdsPerPage ?? 3) || 0));
+    const inlineAds = optionEnabled('feed-inline') && sectionEnabled('jobs-feed')
+      ? forPlacement('feed-inline').slice(0, feedLimit).map((ad: any) => renderCampaign(ad, 'feed-inline', false, config.placementCardSettings?.['feed-inline'], config.placementImageLayouts?.['feed-inline'])) : [];
+    const top = topAd ? renderCampaign(topAd, 'top-header', false, config.placementCardSettings?.['top-header'], config.placementImageLayouts?.['top-header']) : '';
     const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true) : '';
-    const promos = [...promoAds.map((ad: any) => renderCampaign(ad, 'promo-discount-banner')),
-      ...announcementAds.map((ad: any) => renderCampaign(ad, 'dynamic-announcement-card'))].join('');
+    const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
+      ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
+      : [];
+    const customAnnouncementCards = sectionEnabled('custom-announcements')
+      ? (landing.customCards || []).filter((card: any) => card?.isEnabled === true).slice(0, 4)
+      : [];
+    const adminPromoHtml = adminPromoBanners.map((promo: any) => '<section aria-label="Promotional offer" style="padding:14px 16px;margin:12px 0;border:1px solid #475569;border-radius:16px;background:#172554;color:#f8fafc"><small style="color:#fde68a;font-weight:800">' + escapeAdHtml(promo.badgeText || 'SPECIAL OFFER') + '</small><h2 style="font-size:17px;margin:6px 0">' + escapeAdHtml(promo.title || 'Special offer') + '</h2><p style="margin:0;color:#cbd5e1;font-size:13px">' + escapeAdHtml(promo.description || '') + '</p></section>').join('');
+    const customAnnouncementHtml = customAnnouncementCards.map((card: any) => '<section aria-label="JobMarkaz announcement" style="padding:14px 16px;margin:12px 0;border:1px solid #334155;border-radius:16px;background:#0b1220;color:#e2e8f0"><small style="color:#6ee7b7;font-weight:800">' + escapeAdHtml(card.badgeText || 'ANNOUNCEMENT') + '</small><h2 style="font-size:17px;margin:6px 0">' + escapeAdHtml(card.title || card.headline || 'Announcement') + '</h2><p style="margin:0;color:#cbd5e1;font-size:13px">' + escapeAdHtml(card.description || card.bodyText || '') + '</p></section>').join('');
+    const promos = [...promoAds.map((ad: any) => renderCampaign(ad, 'promo-discount-banner', false, config.placementCardSettings?.['promo-discount-banner'], config.placementImageLayouts?.['promo-discount-banner'])),
+      ...announcementAds.map((ad: any) => renderCampaign(ad, 'dynamic-announcement-card', false, config.placementCardSettings?.['dynamic-announcement-card'], config.placementImageLayouts?.['dynamic-announcement-card']))].join('') + adminPromoHtml + customAnnouncementHtml;
     const trackingScript = (eligible.length && (top || mini || promos || inlineAds.length))
       ? `<script>(function(){if(window.__jmSeoAdTracking)return;window.__jmSeoAdTracking=true;var sent={};function token(){try{return localStorage.getItem('hybrid_auth_token')||''}catch(e){return ''}}function track(id,kind){if(!id)return;var key=kind+':'+id;if(sent[key])return;sent[key]=1;var body=JSON.stringify({idempotencyKey:'seo-'+kind+'-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2)});fetch('/api/ads/'+encodeURIComponent(id)+'/'+kind,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Authorization':token()?'Bearer '+token():''},body:body}).catch(function(){})}var nodes=document.querySelectorAll('[data-jm-ad-impression]');if('IntersectionObserver'in window){var io=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){track(entry.target.getAttribute('data-jm-ad-impression'),'impression');io.unobserve(entry.target)}});},{threshold:.5});nodes.forEach(function(node){io.observe(node)})}else{nodes.forEach(function(node){track(node.getAttribute('data-jm-ad-impression'),'impression')})}document.addEventListener('click',function(event){var link=event.target.closest('[data-jm-ad-click]');if(link)track(link.getAttribute('data-jm-ad-click'),'click')})})();</script>`
       : '';

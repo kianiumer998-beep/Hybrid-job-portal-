@@ -16,6 +16,10 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-city/:city"
     },
     {
+      "source": "/jobs/province/:province",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-province/:province"
+    },
+    {
       "source": "/jobs/category/:slug",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
     },

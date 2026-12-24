@@ -29,6 +29,9 @@ on:
       - 'server/tests/unified_notification_scheduler_tests.ts'
       - 'src/components/admin/AdminSeoSettings.tsx'
       - 'src/App.tsx'
+      - 'src/shared/seoCategoryMatching.ts'
+      - 'src/shared/seoFeedScope.ts'
+      - 'server/tests/seo_feed_scope_tests.ts'
       - 'src/components/admin/AdminBroadcastCenter.tsx'
       - 'src/types/job.ts'
       - 'server/tests/smart_job_metadata_tests.ts'
@@ -40,7 +43,9 @@ on:
       - 'package-lock.json'
       - '.github/workflows/jobmarkaz-brand-seo-validation.yml'
   push:
-    branches: [feat/jobmarkaz-brand-seo-migration-2026-12-22]
+    branches:
+      - feat/jobmarkaz-brand-seo-migration-2026-12-22
+      - fix/shared-seo-landing-layout-implementation-2026-12-24
 
 jobs:
   validate:
@@ -61,6 +66,8 @@ jobs:
         run: npm run build
       - name: Smart job tags and SEO metadata tests
         run: npm run test:smart-job-metadata
+      - name: Shared SEO landing feed scope tests
+        run: npx tsx server/tests/seo_feed_scope_tests.ts
       - name: SEO public visibility regression tests
         run: npx tsx server/tests/seo_public_visibility_tests.ts
       - name: Unique category and city SEO content tests

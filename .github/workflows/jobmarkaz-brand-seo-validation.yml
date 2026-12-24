@@ -12,6 +12,7 @@ on:
       - 'server/services/seoLandingContent.ts'
       - 'server/services/seoProvince.ts'
       - 'server/tests/seo_province_tests.ts'
+      - 'server/tests/seo_province_routes_tests.ts'
       - 'server/services/seoAdRenderer.ts'
       - 'server/tests/seo_ad_renderer_tests.ts'
       - 'server/tests/seo_landing_content_tests.ts'

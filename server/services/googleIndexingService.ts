@@ -1,4 +1,5 @@
 import { createSign, createHash } from 'crypto';
+import { ObjectId } from 'mongodb';
 import cron from 'node-cron';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 
@@ -109,7 +110,7 @@ export async function enqueueGoogleIndexingNotification(job: any, action: Indexi
     }
     const queueId = createHash('sha256').update(url + '|' + action + '|' + jobUpdatedAt).digest('hex');
     await collection.insertOne({
-      _id: queueId as any,
+      _id: new ObjectId(queueId.slice(0, 24)),
       url,
       action,
       jobId: String(job.id || ''),

@@ -1,6 +1,6 @@
 export interface CareerGuideSection {
   heading: string;
-  paragraphs: string[];
+  paragraphs?: string[];
   bullets?: string[];
 }
 

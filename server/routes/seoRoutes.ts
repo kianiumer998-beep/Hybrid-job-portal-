@@ -724,14 +724,14 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
   <meta name="twitter:title" content="${escapeXml(pageTitle)}">
   <meta name="twitter:description" content="${escapeXml(metaDesc)}">
   <style>
-    *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#0f172a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.7}
-    a{color:#047857} .jm-wrap{max-width:1120px;margin:0 auto;padding:18px 16px 48px}.jm-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #dbe4ee}
-    .jm-brand{font-size:22px;font-weight:900;color:#047857;text-decoration:none;letter-spacing:-.04em}.jm-nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700}.jm-nav a{text-decoration:none;color:#334155}
-    .jm-card{background:#fff;border:1px solid #dbe4ee;border-radius:20px;padding:clamp(20px,4vw,38px);box-shadow:0 18px 55px rgba(15,23,42,.08);margin-top:22px}
-    .jm-eyebrow{display:inline-block;padding:5px 10px;border-radius:999px;background:#ecfdf5;color:#047857;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-    .jm-title{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.035em;margin:14px 0 8px;color:#0f172a}.jm-meta{color:#475569;font-size:14px}
-    .jm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}.jm-fact{padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.jm-fact strong{display:block;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.05em}.jm-fact span{display:block;color:#0f172a;font-weight:700;margin-top:3px}
-    .jm-cta{display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;background:#047857;color:#fff;border-radius:10px;text-decoration:none;font-weight:800}.jm-footer{margin-top:26px;padding-top:18px;border-top:1px solid #e2e8f0;color:#64748b;font-size:13px}
+    *{box-sizing:border-box}body{margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.7}
+    a{color:#6ee7b7} .jm-wrap{max-width:1120px;margin:0 auto;padding:18px 16px 48px}.jm-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #1e293b}
+    .jm-brand{font-size:22px;font-weight:900;color:#34d399;text-decoration:none;letter-spacing:-.04em}.jm-nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700}.jm-nav a{text-decoration:none;color:#cbd5e1}
+    .jm-card{background:#0f172a;border:1px solid #1e293b;border-radius:20px;padding:clamp(20px,4vw,38px);box-shadow:0 18px 55px rgba(15,23,42,.08);margin-top:22px}
+    .jm-eyebrow{display:inline-block;padding:5px 10px;border-radius:999px;background:#064e3b;color:#a7f3d0;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .jm-title{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.035em;margin:14px 0 8px;color:#f8fafc}.jm-meta{color:#94a3b8;font-size:14px}
+    .jm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}.jm-fact{padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#0b1220}.jm-fact strong{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.05em}.jm-fact span{display:block;color:#f8fafc;font-weight:700;margin-top:3px}
+    .jm-cta{display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;background:#047857;color:#fff;border-radius:10px;text-decoration:none;font-weight:800}.jm-footer{margin-top:26px;padding-top:18px;border-top:1px solid #334155;color:#94a3b8;font-size:13px}
     @media(max-width:640px){.jm-grid{grid-template-columns:1fr}.jm-nav{gap:10px}.jm-wrap{padding-left:12px;padding-right:12px}}
   </style>
 </head>

@@ -189,8 +189,8 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       .filter(Boolean);
     const bodyText = String(camp.messageBody || '');
     const urlJobIds: string[] = [];
-    const jobUrlRegex = /[?&]jobId=([^&#\\s]+)/g;
-    const canonicalJobUrlRegex = /\\/jobs\\/([^/?#\\s]+)/g;
+    const jobUrlRegex = /[?&]jobId=([^&#\s]+)/g;
+    const canonicalJobUrlRegex = /\/jobs\/([^/?#\s]+)/g;
     let match: RegExpExecArray | null;
     while ((match = jobUrlRegex.exec(bodyText)) !== null) {
       if (match[1]) urlJobIds.push(decodeURIComponent(match[1]));
@@ -1392,7 +1392,7 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     );
   };
 
-  const getPublicWebsiteUrl = () => typeof window !== 'undefined' ? window.location.origin : 'https://jobmarkaz.pk';
+  const getPublicWebsiteUrl = () => 'https://jobmarkaz.pk';
   // Share the crawlable, permanent job detail URL; keep ID fallback for legacy records without a slug.
   const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/jobs/${encodeURIComponent(String(job.slug || job.id || ''))}`;
 

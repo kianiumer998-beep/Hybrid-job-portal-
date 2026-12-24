@@ -2058,7 +2058,6 @@ export default function App() {
         if (window.location.pathname !== nextPath) window.history.pushState({ jobMarkazJobModal: true }, '', nextPath);
       }
     }
-    setActiveTab('jobs');
     setSelectedJob(job);
   };
 

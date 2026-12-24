@@ -2051,7 +2051,7 @@ export default function App() {
       const currentPath = window.location.pathname;
       const isJobDetailPath = currentPath.startsWith('/jobs/') &&
         !currentPath.startsWith('/jobs/category/') && !currentPath.startsWith('/jobs/city/');
-      if (!isJobDetailPath) jobModalReturnPathRef.current = currentPath || '/jobs';
+      if (!isJobDetailPath) jobModalReturnPathRef.current = (window.location.pathname || '/jobs') + window.location.search + window.location.hash;
       const identifier = String(job.slug || job.id || '').trim();
       if (identifier) {
         const nextPath = '/jobs/' + encodeURIComponent(identifier);

@@ -2051,7 +2051,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const currentPath = window.location.pathname;
       const isJobDetailPath = currentPath.startsWith('/jobs/') &&
-        !currentPath.startsWith('/jobs/category/') && !currentPath.startsWith('/jobs/city/');
+        !currentPath.startsWith('/jobs/category/') && !currentPath.startsWith('/jobs/city/') && !currentPath.startsWith('/jobs/province/');
       if (!isJobDetailPath) jobModalReturnPathRef.current = (window.location.pathname || '/jobs') + window.location.search + window.location.hash;
       const identifier = String(job.slug || job.id || '').trim();
       if (identifier) {
@@ -2067,7 +2067,7 @@ export default function App() {
     const restoreJobModalFromHistory = () => {
       const path = decodeURIComponent(window.location.pathname);
       const isJobDetailPath = path.startsWith('/jobs/') &&
-        !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/');
+        !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/') && !path.startsWith('/jobs/province/');
       if (isJobDetailPath) {
         const identifier = path.slice('/jobs/'.length);
         const match = jobs.find(job => String(job.slug || '') === identifier || String(job.id) === identifier) || jobModalHistoryCacheRef.current.get(identifier);

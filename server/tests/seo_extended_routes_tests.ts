@@ -33,6 +33,7 @@ try {
   assert.match(indexHtml, /Career Guidance/);
   assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
   assert.match(indexHtml, /Categories &amp; Locations/);
+  assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
 
   const guide = await fetch(base + '/public-career-guidance/cv-writing-checklist');

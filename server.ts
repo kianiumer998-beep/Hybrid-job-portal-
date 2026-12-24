@@ -20,6 +20,7 @@ import { pricingRouter } from './server/routes/pricingRoutes';
 import { applySettingsRouter } from './server/routes/applySettingsRoutes';
 import { scraperRouter } from './server/routes/scraperRoutes';
 import { seoRouter } from './server/routes/seoRoutes';
+import { extendedSeoRouter } from './server/routes/extendedSeoRoutes';
 import { startGoogleIndexingWorker } from './server/services/googleIndexingService';
 import { transactionRouter } from './server/routes/transactionRoutes';
 import { userRouter } from './server/routes/userRoutes';
@@ -233,6 +234,7 @@ async function startServer() {
   app.use('/api/apply-settings', applySettingsRouter);
   app.use('/api/scraper', scraperRouter);
   app.use('/api/seo', seoRouter);
+  app.use('/api/seo', extendedSeoRouter);
   app.use('/api/transactions', transactionRouter);
   app.use('/api/users', userRouter);
   // Campaign responses vary by authenticated account (owner history vs public live ads).

@@ -20,6 +20,18 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
     },
     {
+      "source": "/career-guidance",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance"
+    },
+    {
+      "source": "/career-guidance/:slug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug"
+    },
+    {
+      "source": "/employers/:companySlug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-employer/:companySlug"
+    },
+    {
       "source": "/jobs/:id",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-job/:id"
     },

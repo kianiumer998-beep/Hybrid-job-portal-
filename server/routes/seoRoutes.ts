@@ -6,6 +6,7 @@ import { requireAdminPermission } from '../auth/authManager';
 import { PAKISTAN_LOCATIONS } from '../../src/data/pakistanLocations';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
 import { getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications } from '../services/googleIndexingService';
+import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 
 export const seoRouter = Router();
 
@@ -338,7 +339,8 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const seoJobs = activeApprovedJobs;
     const staticPages: SitemapEntry[] = [
       { url: '/', priority: '1.0', changefreq: 'hourly' },
-      { url: '/jobs', priority: '0.9', changefreq: 'hourly' }
+      { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
+      { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
     ];
     const categoryPages: SitemapEntry[] = SEO_CATEGORIES
       .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
@@ -346,6 +348,20 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const cityPages: SitemapEntry[] = SEO_CITIES
       .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
       .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
+
+    const employerGroups = new Map<string, { name: string; count: number }>();
+    for (const job of seoJobs) {
+      const name = String(job.company || '').trim();
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!name || !slug) continue;
+      const group = employerGroups.get(slug) || { name, count: 0 };
+      group.count += 1;
+      employerGroups.set(slug, group);
+    }
+    const employerPages: SitemapEntry[] = [...employerGroups.entries()]
+      .filter(([, group]) => group.count >= 3)
+      .map(([slug]) => ({ url: '/employers/' + slug, priority: '0.7', changefreq: 'daily' }));
+    const careerGuidePages: SitemapEntry[] = CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }));
 
     const jobEntries: SitemapEntry[] = (activeApprovedJobs || [])
       .map((j: any) => {
@@ -359,7 +375,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
         };
       });
 
-    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...jobEntries];
+    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...employerPages, ...careerGuidePages, ...jobEntries];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

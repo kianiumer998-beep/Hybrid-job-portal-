@@ -1,0 +1,32 @@
+import { matchesSeoCategory, normalizeSeoCitySlug } from './seoCategoryMatching';
+import { getSeoProvince, jobMatchesSeoProvince } from '../../server/services/seoProvince';
+
+export type SeoFeedScope = { kind: 'category' | 'city' | 'province' | 'employer'; slug: string; title: string };
+
+export function readSeoFeedScope(): SeoFeedScope | null {
+  if (typeof document === 'undefined') return null;
+  const root = document.getElementById('root');
+  if (root?.dataset.seoLanding !== 'true') return null;
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  let kind: SeoFeedScope['kind'] | undefined;
+  let slug = '';
+  if (parts.length === 3 && parts[0] === 'jobs' && ['category', 'city', 'province'].includes(parts[1])) {
+    kind = parts[1] as SeoFeedScope['kind'];
+    slug = parts[2];
+  } else if (parts.length === 2 && parts[0] === 'employers') {
+    kind = 'employer';
+    slug = parts[1];
+  }
+  if (!kind || !slug) return null;
+  try { slug = decodeURIComponent(slug); } catch { return null; }
+  return { kind, slug, title: root.querySelector('h1')?.textContent?.trim() || 'Job opportunities' };
+}
+
+export function matchesSeoFeedScope(job: any, scope: SeoFeedScope | null): boolean {
+  if (!scope) return true;
+  if (scope.kind === 'category') return matchesSeoCategory(job, scope.slug);
+  if (scope.kind === 'city') return normalizeSeoCitySlug(job.city) === scope.slug;
+  if (scope.kind === 'employer') return normalizeSeoCitySlug(job.company) === scope.slug;
+  const province = getSeoProvince(scope.slug);
+  return Boolean(province && jobMatchesSeoProvince(job, province));
+}

@@ -2070,7 +2070,6 @@ export default function App() {
         const identifier = path.slice('/jobs/'.length);
         const match = jobs.find(job => String(job.slug || '') === identifier || String(job.id) === identifier);
         if (match) {
-          setActiveTab('jobs');
           setSelectedJob(match);
         }
       } else {

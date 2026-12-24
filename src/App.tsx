@@ -1706,6 +1706,19 @@ export default function App() {
   // Fetch jobs from backend Single Source of Truth
   // Filters & Pagination State
   const [filters, setFilters] = useState<JobFilters>(() => {
+    // Explicit location links take precedence over the saved country preference.
+    // Only accept the location dimensions here; all other filters retain defaults.
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const province = params.get('province')?.trim() || '';
+      const city = params.get('city')?.trim() || '';
+      if (province || city) {
+        return {
+          searchQuery: '', jobType: 'All', region: 'Pakistan',
+          province, city, district: '', experienceLevel: 'All', salaryMin: 0, sortBy: 'latest'
+        };
+      }
+    }
     try {
       const savedCountry = localStorage.getItem('hybrid_user_country_preference');
       if (savedCountry) {

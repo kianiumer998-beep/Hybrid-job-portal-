@@ -12,30 +12,25 @@ export function enhanceSeoPage(html: string): string {
     const assets = (head.match(/<(?:script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>|link\b[^>]*\brel=["'](?:stylesheet|modulepreload)["'][^>]*>)/gi) || []).join('');
     if (!assets || !/<script\b[^>]*\bsrc=/i.test(assets)) return html;
 
-    const handoffScript = \`<script>
-      (function () {
-        var root = document.getElementById('root');
-        if (!root) return;
-        var revealTimer;
-        var observer = new MutationObserver(function () {
-          if (!root.querySelector('[data-seo-fallback="true"]') && root.childElementCount > 0) {
-            requestAnimationFrame(function () {
-              requestAnimationFrame(function () {
-                root.style.visibility = 'visible';
-                observer.disconnect();
-                if (revealTimer) clearTimeout(revealTimer);
-              });
-            });
-          }
-        });
-        observer.observe(root, { childList: true, subtree: true });
-        // Preserve the crawlable fallback if the client bundle cannot start.
-        revealTimer = window.setTimeout(function () {
-          root.style.visibility = 'visible';
-          observer.disconnect();
-        }, 4500);
-      })();
-    </script>\`;
+    const handoffScript = '<script>' +
+      '(function () {' +
+      'var root = document.getElementById("root");' +
+      'if (!root) return;' +
+      'var revealTimer;' +
+      'var observer = new MutationObserver(function () {' +
+      'if (!root.querySelector("[data-seo-fallback=true]") && root.childElementCount > 0) {' +
+      'requestAnimationFrame(function () { requestAnimationFrame(function () {' +
+      'root.style.visibility = "visible"; observer.disconnect();' +
+      'if (revealTimer) clearTimeout(revealTimer);' +
+      '}); });' +
+      '}' +
+      '});' +
+      'observer.observe(root, { childList: true, subtree: true });' +
+      'revealTimer = window.setTimeout(function () {' +
+      'root.style.visibility = "visible"; observer.disconnect();' +
+      '}, 4500);' +
+      '})();' +
+      '</script>';
 
     return html.replace(/<\/head>/i, assets + '</head>')
       .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true" style="visibility:hidden">' + handoffScript + '<div data-seo-fallback="true">')

@@ -46,7 +46,8 @@
     "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts",
     "test:seo-ad-renderer": "tsx server/tests/seo_ad_renderer_tests.ts",
     "test:seo-provinces": "tsx server/tests/seo_province_tests.ts",
-    "test:seo-province-routes": "tsx server/tests/seo_province_routes_tests.ts"
+    "test:seo-province-routes": "tsx server/tests/seo_province_routes_tests.ts",
+    "test:seo-interactive-page": "tsx server/tests/seo_interactive_page_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

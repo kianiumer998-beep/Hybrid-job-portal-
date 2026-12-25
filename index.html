@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Disable browser back/forward scroll restoration before the app paints.
+      // Every new public page should begin at its own header, never the prior footer.
+      try {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        if (window.scrollY > 0) window.scrollTo(0, 0);
+      } catch {}
+    </script>
     <title>Job Markaz | Latest Jobs in Pakistan & Career Opportunities</title>
     <meta name="description" content="Find the latest government, private, remote and development-sector jobs in Pakistan. Explore verified vacancies, career opportunities and build your professional CV with Job Markaz." />
     <meta property="og:title" content="Job Markaz | Latest Jobs in Pakistan & Career Opportunities" />

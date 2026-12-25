@@ -15,7 +15,7 @@ export function enhanceSeoPage(html: string): string {
     const handoffScript = '<script>' +
       '(function () {' +
       'var root = document.getElementById("root");' +
-      'if (!root) return;' +
+      'if (!root || typeof MutationObserver === "undefined" || typeof requestAnimationFrame === "undefined") return;' +
       'root.style.visibility = "hidden";' +
       'var revealTimer;' +
       'var observer = new MutationObserver(function () {' +

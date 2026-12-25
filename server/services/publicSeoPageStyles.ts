@@ -18,6 +18,10 @@ export function applyPublicSeoPageStyles(html: string): string {
       main>article h2{margin-top:0!important}
       main>article p{margin-bottom:8px}
       main section{margin:24px 0}
+      main section ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;list-style:none;padding:0}
+      main section li{margin:0;padding:11px 13px;border:1px solid #34465b;border-radius:12px;background:#132338}
+      main section li a{text-decoration:none;font-weight:750}
+      @media(max-width:680px){main section ul{grid-template-columns:1fr}}
       main aside{padding:18px;margin-top:24px;border:1px solid #34465b;border-radius:16px;background:#0b1727}
       main aside ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;list-style:none;padding:0}
       main aside li a{display:block;padding:10px 12px;border:1px solid #34465b;border-radius:11px;text-decoration:none;font-weight:700}

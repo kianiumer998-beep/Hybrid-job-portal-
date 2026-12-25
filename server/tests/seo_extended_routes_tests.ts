@@ -40,6 +40,7 @@ try {
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
   assert.match(indexHtml, /@media/, 'career guide index includes mobile responsive styling');
+  assert.match(indexHtml, /history\\.scrollRestoration="manual"/, 'career guidance starts at the top after navigation');
 
   const guide = await fetch(base + '/public-career-guidance/cv-writing-checklist');
   const guideHtml = await guide.text();
@@ -48,6 +49,7 @@ try {
   assert.match(guideHtml, /og:type" content="article/);
   assert.match(guideHtml, /name="twitter:card"/);
   assert.match(guideHtml, /@media/);
+  assert.match(guideHtml, /history\\.scrollRestoration="manual"/);
   assert.match(guideHtml, /CV Writing Checklist for Job Applications/);
   assert.match(guideHtml, /schema.org/);
   assert.match(guideHtml, /rel="canonical"/);

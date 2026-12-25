@@ -97,6 +97,8 @@ interface HeroSectionProps {
   designId?: LandingDesignId;
   onPremiumClick?: () => void;
   isLoading?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -107,7 +109,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   heroConfig = DEFAULT_LANDING_PAGE_CONFIG.hero,
   designId = 'legacy',
   onPremiumClick,
-  isLoading = false
+  isLoading = false,
+  seoTitle,
+  seoDescription
 }) => {
   const theme = HERO_DESIGN_STYLES[designId] ?? HERO_DESIGN_STYLES.legacy;
 
@@ -165,16 +169,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
           {/* Main Heading */}
           <h1 className="text-lg sm:text-4xl md:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight">
-            {heroConfig.mainHeadingPrefix || 'Find Your Next'}{' '}
-            <span className={theme.headingGradient}>
-              {heroConfig.gradientWord || 'Hybrid or Remote'}
-            </span>{' '}
-            {heroConfig.mainHeadingSuffix || 'Role'}
+            {seoTitle || <>{heroConfig.mainHeadingPrefix || 'Find Your Next'}{' '}<span className={theme.headingGradient}>{heroConfig.gradientWord || 'Hybrid or Remote'}</span>{' '}{heroConfig.mainHeadingSuffix || 'Role'}</>}
           </h1>
 
           {/* Subheading */}
           <p className="mt-1 sm:mt-4 text-[11px] sm:text-xl text-slate-300 leading-relaxed font-normal max-w-2xl mx-auto line-clamp-1 sm:line-clamp-none">
-            {heroConfig.subHeading || 'Browse verified opportunities globally or target localized jobs across Pakistan down to Province, City, and District levels. Build ATS-optimized resumes in minutes.'}
+            {seoDescription || heroConfig.subHeading || 'Browse verified opportunities globally or target localized jobs across Pakistan down to Province, City, and District levels. Build ATS-optimized resumes in minutes.'}
           </p>
 
           {/* Quick Action Buttons */}

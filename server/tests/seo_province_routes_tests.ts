@@ -35,6 +35,9 @@ try {
   const punjabHtml = await punjab.text();
   assert.equal(punjab.status, 200);
   assert.match(punjabHtml, /Latest Jobs in Punjab, Pakistan/);
+  assert.match(punjabHtml, /name="description" content="Browse 3 current job vacancies across Punjab, Pakistan/);
+  assert.match(punjabHtml, /og:title/);
+  assert.match(punjabHtml, /BreadcrumbList/);
   assert.match(punjabHtml, /rel="canonical" href="http:\/\/127\.0\.0\.1/);
   assert.match(punjabHtml, /index,follow/);
   assert.doesNotMatch(punjabHtml, /Private Pending Role/);

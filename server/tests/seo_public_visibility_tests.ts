@@ -13,6 +13,7 @@ process.env.MONGO_URI = '';
 
 import { seoRouter, isJobEligibleForPublicSeo } from '../routes/seoRoutes';
 import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const SEO_JSON_PATH = path.join(DATA_DIR, 'seo_config.json');
@@ -368,13 +369,48 @@ async function runTests() {
       company: 'Bad Data Co',
       status: ['Pending'],
       deadline: futureDeadline
-    }
+    },
+    'city-pub-lahore-2': {
+      id: 'city-pub-lahore-2', slug: 'product-manager-lahore', title: 'Product Manager',
+      company: 'Lahore Digital Labs', city: 'Lahore', province: 'Punjab', region: 'Pakistan',
+      jobType: 'Full-time', description: 'Product management role in Lahore.', status: 'Approved', deadline: futureDeadline
+    },
+    'city-pub-lahore-3': {
+      id: 'city-pub-lahore-3', slug: 'qa-engineer-lahore', title: 'QA Engineer',
+      company: 'Quality Works', city: 'Lahore', province: 'Punjab', region: 'Pakistan',
+      jobType: 'Full-time', description: 'Quality assurance role in Lahore.', status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-1': {
+      id: 'govt-pub-1', slug: 'assistant-director-islamabad', title: 'Assistant Director',
+      company: 'Federal Recruitment Office', city: 'Islamabad', province: 'Islamabad Capital Territory',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Public sector recruitment role.',
+      status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-2': {
+      id: 'govt-pub-2', slug: 'inspector-lahore', title: 'Inspector',
+      company: 'Provincial Recruitment Office', city: 'Lahore', province: 'Punjab',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Provincial public sector vacancy.',
+      status: 'Approved', deadline: futureDeadline
+    },
+    'govt-pub-3': {
+      id: 'govt-pub-3', slug: 'lecturer-karachi', title: 'Government Lecturer',
+      company: 'Public Education Department', city: 'Karachi', province: 'Sindh',
+      jobCategory: 'Government Sector', isGovtJob: true, description: 'Public education vacancy.',
+      status: 'Approved', deadline: futureDeadline
+    },
+    'employer-pub-1': { id: 'employer-pub-1', slug: 'sitemap-employer-job-1', title: 'Employer Job One', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role one.', status: 'Approved', deadline: futureDeadline },
+    'employer-pub-2': { id: 'employer-pub-2', slug: 'sitemap-employer-job-2', title: 'Employer Job Two', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role two.', status: 'Approved', deadline: futureDeadline },
+    'employer-pub-3': { id: 'employer-pub-3', slug: 'sitemap-employer-job-3', title: 'Employer Job Three', company: 'Sitemap Employer Ltd', city: 'Other City', jobCategory: 'Uncategorized', description: 'Public employer role three.', status: 'Approved', deadline: futureDeadline },
+    'job-early-access-1': { id: 'job-early-access-1', slug: 'premium-early-access-role', title: 'Premium Early Access Role', company: 'Early Access Employer', city: 'Lahore', isScraped: true, createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), jobCategory: 'Technology', description: 'SECRET_EARLY_ACCESS_DESCRIPTION', status: 'Approved', deadline: futureDeadline },
   };
 
   // Stub JobRepository to avoid touching real data files while testing routes comprehensively
   const originalGetById = JobRepository.getById;
   const originalGetBySlug = JobRepository.getBySlug;
   const originalGetAll = JobRepository.getAll;
+  const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
+  let earlyAccessTestConfig: any = { enabled: false };
+  PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: earlyAccessTestConfig }, degraded: false, source: 'authoritative' } as any);
 
   JobRepository.getById = async (id: string) => {
     const job = fixtures[id];
@@ -577,6 +613,21 @@ async function runTests() {
       assert.ok(html.includes('Senior Full Stack Engineer'));
     });
 
+    // 2.18A Premium Early Access jobs must never expose full details to public crawlers.
+    await runTest('2.18A. Early Access job detail is a noindex preview and job-meta is blocked', async () => {
+      earlyAccessTestConfig = { enabled: true, sourceTypes: ['scraped'], durationHours: 24, displayFields: ['title', 'company', 'city'] };
+      const res = await fetch(`${baseUrl}/public-job/job-early-access-1`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('noindex,follow'));
+      assert.ok(html.includes('Premium Early Access Role'));
+      assert.strictEqual(html.includes('SECRET_EARLY_ACCESS_DESCRIPTION'), false);
+      assert.strictEqual(html.includes('JobPosting'), false);
+      const meta = await fetch(`${baseUrl}/job-meta/job-early-access-1`);
+      assert.strictEqual(meta.status, 404);
+      earlyAccessTestConfig = { enabled: false };
+    });
+
     // 2.19 GET /public-job/:idOrSlug returns 404 HTML for Pending job
     await runTest('2.19. GET /public-job/:idOrSlug returns 404 HTML for Pending job without leaking private details', async () => {
       const res = await fetch(`${baseUrl}/public-job/job-pending-1`);
@@ -665,8 +716,41 @@ async function runTests() {
       assert.ok(html.includes('404 - Job Vacancy Not Found'));
     });
 
-    // 2.29 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
-    await runTest('2.29. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
+    await runTest('2.29. City landing page renders page-specific copy from active approved city vacancies', async () => {
+      const res = await fetch(`${baseUrl}/public-city/lahore`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('Latest Jobs in Lahore'));
+      assert.ok(html.includes('Product Manager'));
+      assert.ok(html.includes('QA Engineer'));
+      assert.ok(html.includes('Lahore Digital Labs'));
+      assert.ok(html.includes('name="description"'));
+      assert.ok(html.includes('rel="canonical"'));
+    });
+
+    await runTest('2.30. Government category page renders category-specific factual copy', async () => {
+      const res = await fetch(`${baseUrl}/public-category/government`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('Government Jobs in Pakistan'));
+      assert.ok(html.includes('Assistant Director'));
+      assert.ok(html.includes('Federal Recruitment Office'));
+    });
+
+    await runTest('2.31. Guest discovery directory links only to live category, city and employer pages', async () => {
+      const res = await fetch(`${baseUrl}/public-discovery`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('/jobs/category/government'), 'Eligible category page must be discoverable');
+      assert.ok(html.includes('/jobs/city/lahore'), 'Eligible city page must be discoverable');
+      assert.ok(html.includes('/employers/sitemap-employer-ltd'), 'Eligible employer page must be discoverable');
+      assert.ok(html.includes('/career-guidance'), 'Career guidance must be discoverable');
+      assert.ok(html.includes('Only sections with at least three active'), 'Directory must explain the minimum live-job threshold');
+      assert.ok(!html.includes('/jobs/category/private'), 'Category with insufficient matching jobs must not be linked');
+    });
+
+    // 2.32 GET /sitemap.xml includes only public approved jobs and excludes all non-public and malformed jobs
+    await runTest('2.31. GET /sitemap.xml includes approved jobs and excludes pending/rejected/suspended/duplicate/expired/malformed', async () => {
       const res = await fetch(`${baseUrl}/sitemap.xml`);
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.headers.get('content-type')?.includes('application/xml'), true);
@@ -675,6 +759,12 @@ async function runTests() {
       // Must include approved active jobs
       assert.ok(xml.includes('/jobs/senior-full-stack-engineer-lahore'), 'Approved job slug must be in sitemap');
       assert.ok(xml.includes('/jobs/backend-dev-karachi'), 'Legacy approved job slug must be in sitemap');
+      assert.ok(xml.includes('/jobs/city/lahore'), 'City landing page with enough active jobs must be in sitemap');
+      assert.ok(xml.includes('/jobs/category/government'), 'Category landing page with enough active jobs must be in sitemap');
+      assert.ok(xml.includes('/job-discovery'), 'Guest job discovery directory must be in sitemap');
+      assert.ok(xml.includes('/career-guidance'), 'Career guidance index must be in sitemap');
+      assert.ok(xml.includes('/career-guidance/cv-writing-checklist'), 'Original career guide pages must be in sitemap');
+      assert.ok(xml.includes('/employers/sitemap-employer-ltd'), 'Employer profile with enough active jobs must be in sitemap');
 
       // Must NEVER include non-public / ineligible jobs
       assert.strictEqual(xml.includes('/jobs/confidential-pending-job'), false, 'Pending job must NOT be in sitemap');
@@ -696,6 +786,7 @@ async function runTests() {
     JobRepository.getById = originalGetById;
     JobRepository.getBySlug = originalGetBySlug;
     JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
 
     // Close server
     await new Promise<void>((resolve) => server.close(() => resolve()));

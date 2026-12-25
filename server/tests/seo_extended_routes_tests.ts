@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createServer, Server } from 'node:http';
+import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { extendedSeoRouter } from '../routes/extendedSeoRoutes';
+
+const future = '2099-12-31T23:59:00.000Z';
+const fixtures = [
+  { id: 'emp-1', slug: 'hr-officer-lahore', title: 'HR Officer', company: 'Example Pakistan Ltd', companyWebsite: 'https://example.com', city: 'Lahore', status: 'Approved', deadlineDate: future, description: 'A genuine published HR vacancy.' },
+  { id: 'emp-2', slug: 'finance-officer-lahore', title: 'Finance Officer', company: 'Example Pakistan Ltd', companyWebsite: 'https://example.com', city: 'Lahore', status: 'Approved', deadlineDate: future, description: 'A genuine published finance vacancy.' },
+  { id: 'emp-3', slug: 'it-officer-islamabad', title: 'IT Officer', company: 'Example Pakistan Ltd', companyWebsite: 'https://example.com', city: 'Islamabad', status: 'Approved', deadlineDate: future, description: 'A genuine published IT vacancy.' },
+  { id: 'emp-4', slug: 'assistant-pending', title: 'Private Pending Role', company: 'Example Pakistan Ltd', status: 'Pending', deadlineDate: future },
+  { id: 'thin-1', slug: 'single-role', title: 'Single Role', company: 'Thin Employer', status: 'Approved', deadlineDate: future }
+];
+
+const originalGetAll = JobRepository.getAll;
+const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
+PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
+JobRepository.getAll = async () => ({ jobs: fixtures, total: fixtures.length, page: 1, limit: 1000 } as any);
+
+const app = express();
+app.use('/api/seo', extendedSeoRouter);
+const server: Server = createServer(app);
+await new Promise<void>(resolve => server.listen(0, resolve));
+const address = server.address() as { port: number };
+const base = 'http://127.0.0.1:' + address.port + '/api/seo';
+
+try {
+  const index = await fetch(base + '/public-career-guidance');
+  const indexHtml = await index.text();
+  assert.equal(index.status, 200);
+  assert.match(indexHtml, /Career Guidance/);
+  assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
+  assert.match(indexHtml, /Categories &amp; Locations/);
+  assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
+  assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
+
+  const guide = await fetch(base + '/public-career-guidance/cv-writing-checklist');
+  const guideHtml = await guide.text();
+  assert.equal(guide.status, 200);
+  assert.match(guideHtml, /<h1>CV Writing Checklist/);
+  assert.match(guideHtml, /schema.org/);
+  assert.match(guideHtml, /rel="canonical"/);
+  assert.match(guideHtml, /jobs\/category\/private/);
+
+  const missingGuide = await fetch(base + '/public-career-guidance/not-a-real-guide');
+  assert.equal(missingGuide.status, 404);
+  assert.equal(missingGuide.headers.get('x-robots-tag'), 'noindex,follow');
+
+  const employer = await fetch(base + '/public-employer/example-pakistan-ltd');
+  const employerHtml = await employer.text();
+  assert.equal(employer.status, 200);
+  assert.match(employerHtml, /Jobs at Example Pakistan Ltd/);
+  assert.match(employerHtml, /https:\/\/example.com/);
+  assert.match(employerHtml, /\/jobs\/hr-officer-lahore/);
+  assert.doesNotMatch(employerHtml, /Private Pending Role/);
+
+  const thinEmployer = await fetch(base + '/public-employer/thin-employer');
+  const thinEmployerHtml = await thinEmployer.text();
+  assert.equal(thinEmployer.status, 200, 'Thin employer pages remain available for users');
+  assert.equal(thinEmployer.headers.get('x-robots-tag'), 'noindex,follow', 'Thin employer pages must not be indexed');
+  assert.match(thinEmployerHtml, /<meta name="robots" content="noindex,follow/);
+} finally {
+  server.close();
+  JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
+}
+console.log('Extended SEO route tests passed.');

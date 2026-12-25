@@ -7,6 +7,31 @@ on:
       - 'index.html'
       - 'server.ts'
       - 'server/routes/seoRoutes.ts'
+      - 'server/db/repositories/JobRepository.ts'
+      - 'server/services/smartJobMetadata.ts'
+      - 'server/services/seoLandingContent.ts'
+      - 'server/services/seoProvince.ts'
+      - 'server/tests/seo_province_tests.ts'
+      - 'server/tests/seo_province_routes_tests.ts'
+      - 'server/services/seoAdRenderer.ts'
+      - 'server/tests/seo_ad_renderer_tests.ts'
+      - 'server/tests/seo_landing_content_tests.ts'
+      - 'server/services/googleIndexingService.ts'
+      - 'server/tests/google_indexing_service_tests.ts'
+      - 'server/routes/extendedSeoRoutes.ts'
+      - 'server/services/careerGuidanceContent.ts'
+      - 'server/tests/seo_extended_routes_tests.ts'
+      - 'server/tests/seo_public_visibility_tests.ts'
+      - 'vercel.json'
+      - 'server/db/repositories/JobRepository.ts'
+      - 'server/routes/jobRoutes.ts'
+      - 'server/services/unifiedNotificationScheduler.ts'
+      - 'server/tests/unified_notification_scheduler_tests.ts'
+      - 'src/components/admin/AdminSeoSettings.tsx'
+      - 'src/App.tsx'
+      - 'src/components/admin/AdminBroadcastCenter.tsx'
+      - 'src/types/job.ts'
+      - 'server/tests/smart_job_metadata_tests.ts'
       - 'server/services/broadcastMessageFormatter.ts'
       - 'server/tests/broadcast_message_formatter_tests.ts'
       - 'src/components/**'
@@ -34,5 +59,23 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Smart job tags and SEO metadata tests
+        run: npm run test:smart-job-metadata
+      - name: SEO public visibility regression tests
+        run: npx tsx server/tests/seo_public_visibility_tests.ts
+      - name: Unique category and city SEO content tests
+        run: npm run test:seo-landing-content
+      - name: Google Indexing API policy tests
+        run: npm run test:google-indexing
+      - name: Employer and career guidance route tests
+        run: npm run test:seo-extended-routes
+      - name: SEO sponsored campaign rendering tests
+        run: npm run test:seo-ad-renderer
+      - name: Pakistan province SEO route helper tests
+        run: npm run test:seo-provinces
+      - name: Pakistan province SSR and sitemap tests
+        run: npm run test:seo-province-routes
+      - name: Manual scraper safety regression tests
+        run: npm run test:manual-scraper-safety
       - name: Broadcast message formatter regression test
         run: npm run test:broadcast-message-formatter

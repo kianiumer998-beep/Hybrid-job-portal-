@@ -96,7 +96,12 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
       currency: 'PKR',
       experienceLevel: 'Mid',
       department: 'General Operations',
-      tags: ['Urgent', 'Full-time'],
+      tags: [],
+      tagMode: 'auto',
+      seoMode: 'auto',
+      seoTitle: '',
+      seoDescription: '',
+      seoKeywords: [],
       description: '',
       requirements: ['Relevant Bachelor degree', '2+ years experience'],
       benefits: ['Medical coverage', 'Paid leaves'],
@@ -118,7 +123,13 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
 
   useEffect(() => {
     if (job) {
-      setFormData({ ...job });
+      const automatedSource = job.sourceType === 'scraped' || job.sourceType === 'user_posted' ||
+        job.isScraped === true || Boolean(job.scraperSourceId || job.scrapedAt || job.scraperRunType);
+      setFormData({
+        ...job,
+        tagMode: job.tagMode || (automatedSource || !job.tags?.length ? 'auto' : 'manual'),
+        seoMode: job.seoMode || 'auto'
+      });
     }
   }, [job]);
 
@@ -151,14 +162,14 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
   if (!isOpen || (!job && selectedJobs.length === 0)) return null;
 
   const handleAddTag = () => {
-    if (tagInput.trim() && !formData.tags.includes(tagInput.trim())) {
-      setFormData(prev => ({ ...prev, tags: [...prev.tags, tagInput.trim()] }));
+    if (tagInput.trim() && !(formData.tags || []).includes(tagInput.trim())) {
+      setFormData(prev => ({ ...prev, tags: [...(prev.tags || []), tagInput.trim()], tagMode: 'manual' }));
       setTagInput('');
     }
   };
 
   const handleRemoveTag = (tagToRemove: string) => {
-    setFormData(prev => ({ ...prev, tags: prev.tags.filter(t => t !== tagToRemove) }));
+    setFormData(prev => ({ ...prev, tags: (prev.tags || []).filter(t => t !== tagToRemove), tagMode: 'manual' }));
   };
 
   const handleCityChange = (newCityText: string) => {
@@ -366,6 +377,8 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
       if (bulkFields.applyTags && bulkFields.tagsToAdd.trim()) {
         const extraTags = bulkFields.tagsToAdd.split(',').map(t => t.trim()).filter(Boolean);
         updatedJob.tags = Array.from(new Set([...(updatedJob.tags || []), ...extraTags]));
+        // A deliberate bulk tag edit must switch off auto-generation so the new tags are retained.
+        updatedJob.tagMode = 'manual';
       }
       return updatedJob;
     });
@@ -926,7 +939,8 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-slate-300">Application Deadline</label>
+                <label className="font-bold text-slate-300">Application Deadline (Optional)</label>
+                <p className="text-[10px] text-slate-500">Agar original job ad mein deadline nahi di gayi, is field ko blank chhor dein. Listing expiry alag control hota hai.</p>
                 <input
                   type="date"
                   value={formData.deadlineDate || ''}
@@ -1130,40 +1144,82 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
                 />
               </div>
 
-              <div className="md:col-span-2 space-y-2">
-                <label className="font-bold text-slate-300">Tags & Badges</label>
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="text"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
-                    placeholder="Type tag and press Add..."
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddTag}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl font-bold"
+              <div className="md:col-span-2 space-y-2 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <label className="font-bold text-slate-200">Job Tags</label>
+                    <p className="text-[11px] text-slate-500">Auto mode sirf job ki asli details se tags banata hai. Manual mode mein aap khud tags add/remove kar sakte hain.</p>
+                  </div>
+                  <select
+                    value={formData.tagMode || 'manual'}
+                    onChange={(e) => setFormData(p => ({ ...p, tagMode: e.target.value as 'auto' | 'manual' }))}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs font-bold"
                   >
-                    Add Tag
-                  </button>
+                    <option value="auto">Automatic Tags</option>
+                    <option value="manual">Manual Tags</option>
+                  </select>
                 </div>
-
+                {formData.tagMode !== 'auto' && (
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="text"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
+                      placeholder="Tag likhein aur Add dabayein..."
+                      className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                    <button type="button" onClick={handleAddTag} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl font-bold">Add Tag</button>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {(formData.tags || []).map(tag => (
                     <span key={tag} className="px-2.5 py-1 bg-slate-800 text-slate-200 rounded-lg text-xs font-semibold flex items-center space-x-1">
                       <span>{tag}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTag(tag)}
-                        className="text-slate-400 hover:text-rose-400 ml-1"
-                      >
-                        ×
-                      </button>
+                      {formData.tagMode !== 'auto' && <button type="button" onClick={() => handleRemoveTag(tag)} className="text-slate-400 hover:text-rose-400 ml-1">×</button>}
                     </span>
                   ))}
+                  {formData.tagMode === 'auto' && <span className="text-[10px] text-emerald-300">Auto tags save ke waqt latest job details se update honge.</span>}
                 </div>
+              </div>
+
+              <div className="md:col-span-2 space-y-3 rounded-2xl border border-indigo-500/20 bg-indigo-950/20 p-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <label className="font-bold text-slate-200">Job SEO Settings</label>
+                    <p className="text-[11px] text-slate-400">Har job ka Google title, description aur keywords yahan control karein.</p>
+                  </div>
+                  <select
+                    value={formData.seoMode || 'auto'}
+                    onChange={(e) => setFormData(p => ({ ...p, seoMode: e.target.value as 'auto' | 'manual' }))}
+                    className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs font-bold"
+                  >
+                    <option value="auto">Automatic SEO</option>
+                    <option value="manual">Manual SEO</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300">SEO Title</label>
+                  <input type="text" maxLength={120} value={formData.seoTitle || ''} disabled={formData.seoMode !== 'manual'}
+                    onChange={(e) => setFormData(p => ({ ...p, seoTitle: e.target.value }))}
+                    placeholder="Auto generated from job title, company and location"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white disabled:opacity-60" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300">SEO Description</label>
+                  <textarea rows={3} maxLength={320} value={formData.seoDescription || ''} disabled={formData.seoMode !== 'manual'}
+                    onChange={(e) => setFormData(p => ({ ...p, seoDescription: e.target.value }))}
+                    placeholder="Auto generated from the actual job description and dates"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white disabled:opacity-60" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-300">SEO Keywords (comma separated)</label>
+                  <input type="text" value={(formData.seoKeywords || []).join(', ')} disabled={formData.seoMode !== 'manual'}
+                    onChange={(e) => setFormData(p => ({ ...p, seoKeywords: e.target.value.split(',').map(v => v.trim()).filter(Boolean).slice(0, 20) }))}
+                    placeholder="Government Jobs, FPSC, Lahore"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white disabled:opacity-60" />
+                </div>
+                <p className="text-[10px] text-slate-500">Manual SEO mode mein aapki values automatic overwrite nahi hongi. Auto mode mein job edit hone par SEO dobara banega.</p>
               </div>
 
               {/* PRIORITY & PLACEMENT BADGES */}

@@ -20,6 +20,8 @@ import { pricingRouter } from './server/routes/pricingRoutes';
 import { applySettingsRouter } from './server/routes/applySettingsRoutes';
 import { scraperRouter } from './server/routes/scraperRoutes';
 import { seoRouter } from './server/routes/seoRoutes';
+import { extendedSeoRouter } from './server/routes/extendedSeoRoutes';
+import { startGoogleIndexingWorker } from './server/services/googleIndexingService';
 import { transactionRouter } from './server/routes/transactionRoutes';
 import { userRouter } from './server/routes/userRoutes';
 import { adRouter } from './server/routes/adRoutes';
@@ -232,6 +234,7 @@ async function startServer() {
   app.use('/api/apply-settings', applySettingsRouter);
   app.use('/api/scraper', scraperRouter);
   app.use('/api/seo', seoRouter);
+  app.use('/api/seo', extendedSeoRouter);
   app.use('/api/transactions', transactionRouter);
   app.use('/api/users', userRouter);
   // Campaign responses vary by authenticated account (owner history vs public live ads).
@@ -261,6 +264,48 @@ async function startServer() {
   app.use('/api/fee-logs', feeLogRouter);
   app.use('/api/subscribers', subscriberRouter);
   app.use('/api/chat', chatRouter);
+
+  // Serve public SEO pages directly on the Render host as well as through Vercel rewrites.
+  // Without these aliases, Render's SPA fallback returns index.html for guest SEO URLs.
+  app.use((req, res, next) => {
+    const pathname = req.path;
+    let targetPath: string | null = null;
+    let targetRouter: typeof seoRouter | typeof extendedSeoRouter | null = null;
+
+    if (pathname === '/job-discovery') {
+      targetPath = '/public-discovery';
+      targetRouter = seoRouter;
+    } else if (pathname === '/career-guidance' || /^[/]career-guidance[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]career-guidance/, '/public-career-guidance');
+      targetRouter = extendedSeoRouter;
+    } else if (/^[/]employers[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]employers/, '/public-employer');
+      targetRouter = extendedSeoRouter;
+    } else if (/^[/]jobs[/]category[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]category/, '/public-category');
+      targetRouter = seoRouter;
+    } else if (/^[/]jobs[/]city[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]city/, '/public-city');
+      targetRouter = seoRouter;
+    } else if (/^[/]jobs[/]province[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]province/, '/public-province');
+      targetRouter = seoRouter;
+    } else if (/^[/]jobs[/][^/]+$/.test(pathname) && !/^[/]jobs[/](category|city)$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]/, '/public-job/');
+      targetRouter = seoRouter;
+    }
+
+    if (!targetPath || !targetRouter) return next();
+    const originalUrl = req.url;
+    const queryIndex = originalUrl.indexOf('?');
+    const query = queryIndex >= 0 ? originalUrl.slice(queryIndex) : '';
+    req.url = targetPath + query;
+    targetRouter(req, res, (error?: any) => {
+      req.url = originalUrl;
+      if (error) return next(error);
+      if (!res.headersSent) return next();
+    });
+  });
 
   // Catch-all 404 handler for unhandled /api/* routes so they NEVER return HTML / index.html
   app.all('/api/*', (req, res) => {
@@ -310,6 +355,7 @@ async function startServer() {
     initBroadcastScheduleWorker();
     initSmartNotificationScheduler();
     initUnifiedNotificationScheduler();
+    startGoogleIndexingWorker();
   });
 
   server.on('error', (err: any) => {

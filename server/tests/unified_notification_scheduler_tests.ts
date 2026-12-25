@@ -4,7 +4,8 @@ import {
   nextSmartScheduleDate,
   matchesSmartScheduleAudience,
   matchesSmartScheduleEventConditions,
-  nextSmartScheduleWindowDate
+  nextSmartScheduleWindowDate,
+  buildSmartNotificationJobUrl
 } from '../services/unifiedNotificationScheduler';
 
 const base = {
@@ -138,3 +139,7 @@ assert.equal(matchesSmartScheduleEventConditions({ minUsagePercent: 80 }, { usag
 assert.equal(matchesSmartScheduleAudience({ id: 'sub-42', role: 'Subscriber', status: 'Active' }, { roles: ['Subscriber'] }), true);
 
 console.log('Unified notification scheduler policy tests passed.');
+
+assert.equal(buildSmartNotificationJobUrl({ jobId: 'job-123', jobSlug: 'assistant-director-islamabad' }, 'https://jobmarkaz.pk'), 'https://jobmarkaz.pk/jobs/assistant-director-islamabad', 'scheduled notifications use the canonical slug URL');
+assert.equal(buildSmartNotificationJobUrl({ jobId: 'legacy-123' }, 'https://jobmarkaz.pk'), 'https://jobmarkaz.pk/jobs/legacy-123', 'legacy jobs without slugs retain a valid ID-based detail URL');
+assert.equal(buildSmartNotificationJobUrl({}, 'https://jobmarkaz.pk'), '', 'no empty job URL is generated without a job identifier');

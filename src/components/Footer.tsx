@@ -68,15 +68,13 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
           </div>
 
-          {/* Col 2: Top Locations */}
+          {/* Col 2: Public SEO Discovery Links */}
           <div>
-            <h4 className="font-bold text-white uppercase tracking-wider text-[11px] mb-3">Popular Regions</h4>
+            <h4 className="font-bold text-white uppercase tracking-wider text-[11px] mb-3">Explore Jobs & Career</h4>
             <ul className="space-y-2 text-slate-400">
-              <li>Lahore (Gulberg & Model Town)</li>
-              <li>Karachi (Clifton & DHA)</li>
-              <li>Islamabad (Blue Area Zone 1)</li>
-              <li>Rawalpindi (Saddar Area)</li>
-              <li>Global US/UK International Remote</li>
+              <li><a href="/job-discovery" className="hover:text-emerald-400 transition-colors">Jobs by Category, City & Employer</a></li>
+              <li><a href="/career-guidance" className="hover:text-emerald-400 transition-colors">Career Guidance & Free Guides</a></li>
+              <li><a href="/jobs" className="hover:text-emerald-400 transition-colors">All Current Jobs</a></li>
             </ul>
           </div>
 

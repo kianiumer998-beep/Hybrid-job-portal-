@@ -202,6 +202,8 @@ export interface JobAttachment {
 
 export interface Job {
   id: string;
+  /** Stable public URL identifier for SEO and sharing; legacy jobs may not have one. */
+  slug?: string;
   title: string;
   company: string;
   companyLogo?: string;
@@ -217,6 +219,13 @@ export interface Job {
   experienceLevel: 'Entry' | 'Mid' | 'Senior' | 'Lead' | 'Executive';
   department: string;
   tags: string[];
+  /** Admin-selectable tag generation; legacy records keep their existing tags. */
+  tagMode?: 'auto' | 'manual';
+  /** Admin-selectable per-job SEO generation. */
+  seoMode?: 'auto' | 'manual';
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string[];
   description: string;
   requirements: string[];
   responsibilities?: string[];

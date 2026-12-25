@@ -189,14 +189,22 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
       .filter(Boolean);
     const bodyText = String(camp.messageBody || '');
     const urlJobIds: string[] = [];
-    const jobUrlRegex = /[?&]jobId=([A-Za-z0-9_-]+)/g;
+    const jobUrlRegex = /[?&]jobId=([^&#\s]+)/g;
+    const canonicalJobUrlRegex = /\/jobs\/(?!category(?:\/|$)|city(?:\/|$))([^/?#\s]+)/g;
     let match: RegExpExecArray | null;
+    const addDecodedJobReference = (raw: string) => {
+      try { urlJobIds.push(decodeURIComponent(raw)); }
+      catch { urlJobIds.push(raw); }
+    };
     while ((match = jobUrlRegex.exec(bodyText)) !== null) {
-      if (match[1]) urlJobIds.push(decodeURIComponent(match[1]));
+      if (match[1]) addDecodedJobReference(match[1]);
+    }
+    while ((match = canonicalJobUrlRegex.exec(bodyText)) !== null) {
+      if (match[1]) addDecodedJobReference(match[1]);
     }
     const allIds = Array.from(new Set([...linkedIds, ...urlJobIds]));
     const matchedJobs = allIds
-      .map((id) => safeJobs.find((j) => String(j.id) === id))
+      .map((id) => safeJobs.find((j) => String(j.id) === id || String(j.slug || '') === id))
       .filter((j): j is Job => Boolean(j));
     const matchedJobIds = new Set(matchedJobs.map((j) => String(j.id)));
     const matchedAds = allIds
@@ -1388,8 +1396,9 @@ export const AdminBroadcastCenter: React.FC<AdminBroadcastCenterProps> = ({
     );
   };
 
-  const getPublicWebsiteUrl = () => typeof window !== 'undefined' ? window.location.origin : '{{website_url}}';
-  const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/?jobId=${encodeURIComponent(String(job.id || ''))}`;
+  const getPublicWebsiteUrl = () => 'https://jobmarkaz.pk';
+  // Share the crawlable, permanent job detail URL; keep ID fallback for legacy records without a slug.
+  const getPublicJobUrl = (job: any) => `${getPublicWebsiteUrl()}/jobs/${encodeURIComponent(String(job.slug || job.id || ''))}`;
 
   const handleInsertSelectedContent = () => {
     const pickedJobs = safeJobs.filter((job) => selectedJobIds.includes(job.id));

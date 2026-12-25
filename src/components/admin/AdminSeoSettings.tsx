@@ -39,6 +39,10 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [sitemapGenerated, setSitemapGenerated] = useState(false);
+  const [indexingStatus, setIndexingStatus] = useState<any>(null);
+  const [indexingBusy, setIndexingBusy] = useState(false);
+  const [indexingError, setIndexingError] = useState('');
+  const [indexingQueueOffset, setIndexingQueueOffset] = useState(0);
 
   React.useEffect(() => {
     if (seoConfig) {
@@ -87,6 +91,57 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
       metaKeywords: config.metaKeywords.filter(k => k !== kw)
     });
   };
+
+  const loadGoogleIndexingStatus = async () => {
+    setIndexingBusy(true);
+    setIndexingError('');
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') || '' : '';
+      const response = await fetch(`${API_BASE}/seo/indexing/status`, { headers: { Authorization: token ? `Bearer ${token}` : '' } });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message || 'Google Indexing status could not be loaded.');
+      setIndexingStatus(payload.status || null);
+    } catch (error: any) {
+      setIndexingError(error?.message || 'Google Indexing status could not be loaded.');
+    } finally {
+      setIndexingBusy(false);
+    }
+  };
+
+
+  const queueActiveJobUrls = async () => {
+    setIndexingBusy(true);
+    setIndexingError('');
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') || '' : '';
+      const response = await fetch(`${API_BASE}/seo/indexing/queue-active`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: token ? `Bearer ${token}` : '' }, body: JSON.stringify({ offset: indexingQueueOffset }) });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message || 'Active job URLs could not be queued.');
+      setIndexingQueueOffset(payload.hasMore ? Number(payload.nextOffset || 0) : 0);
+      alert(`${payload.queued || 0} job URL(s) queue mein add huay. ${payload.hasMore ? 'Agla batch queue karne ke liye button dobara dabayen.' : 'Tamam eligible jobs check ho gaye.'}`);
+      await loadGoogleIndexingStatus();
+    } catch (error: any) {
+      setIndexingError(error?.message || 'Active job URLs could not be queued.');
+      setIndexingBusy(false);
+    }
+  };
+
+  const retryGoogleIndexingFailures = async () => {
+    setIndexingBusy(true);
+    setIndexingError('');
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('hybrid_auth_token') || '' : '';
+      const response = await fetch(`${API_BASE}/seo/indexing/retry-failed`, { method: 'POST', headers: { Authorization: token ? `Bearer ${token}` : '' } });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message || 'Failed notifications could not be retried.');
+      await loadGoogleIndexingStatus();
+    } catch (error: any) {
+      setIndexingError(error?.message || 'Failed notifications could not be retried.');
+      setIndexingBusy(false);
+    }
+  };
+
+  React.useEffect(() => { void loadGoogleIndexingStatus(); }, []);
 
   const handleGenerateSitemap = async () => {
     setSitemapGenerated(true);
@@ -176,6 +231,26 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
             <span>{isLoading ? 'Loading Server Config...' : isSaving ? 'Saving...' : 'Save SEO Settings'}</span>
           </button>
         </div>
+      </div>
+
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black text-white">Google Job Indexing API</h3>
+            <p className="text-[11px] text-slate-400 mt-1">Sirf eligible JobPosting detail URLs ke liye. Google Search Console ownership aur server service-account setup complete hone tak API disabled rahegi.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void loadGoogleIndexingStatus()} disabled={indexingBusy} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50"><RefreshCw className={`inline w-3 h-3 mr-1 ${indexingBusy ? 'animate-spin' : ''}`} />Refresh</button>
+            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">{indexingQueueOffset ? 'Queue Next 1,000' : 'Queue Active Jobs'}</button>
+            <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.enabled || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
+          </div>
+        </div>
+        {indexingError && <p className="text-xs text-rose-300">{indexingError}</p>}
+        {indexingStatus ? <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
+          <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">API</div><strong className={indexingStatus.enabled ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.enabled ? 'Enabled' : 'On Hold'}</strong></div>
+          {(['queued', 'processing', 'submitted', 'failed'] as const).map(key => <div key={key} className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500 capitalize">{key}</div><strong className="text-white">{indexingStatus[key] ?? 0}</strong></div>)}
+          <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Service Account</div><strong className={indexingStatus.configured ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.configured ? 'Ready' : 'Not Set'}</strong></div>
+        </div> : <p className="text-[11px] text-slate-500">{indexingBusy ? 'Status load ho raha hai...' : 'Indexing status abhi available nahi.'}</p>}
       </div>
 
       {isLoading && (

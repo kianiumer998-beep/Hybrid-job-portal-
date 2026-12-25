@@ -1,0 +1,247 @@
+import { createSign, createHash } from 'crypto';
+import { ObjectId } from 'mongodb';
+import cron from 'node-cron';
+import { getMongoDb, isMongoConfigured } from '../db/mongodb';
+
+const COLLECTION = 'google_indexing_outbox';
+const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/indexing';
+let workerTask: ReturnType<typeof cron.schedule> | null = null;
+let cachedAccessToken = '';
+let cachedTokenExpiresAt = 0;
+let processing = false;
+let cachedEarlyAccessPolicy: { expiresAt: number; config: any } | null = null;
+
+type IndexingAction = 'URL_UPDATED' | 'URL_DELETED';
+
+function getServiceAccount(): { client_email: string; private_key: string; token_uri?: string } | null {
+  if (process.env.GOOGLE_INDEXING_API_ENABLED !== 'true') return null;
+  const raw = process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed?.client_email || !parsed?.private_key) return null;
+    return { ...parsed, private_key: String(parsed.private_key).replace(/\\n/g, '\n') };
+  } catch {
+    console.error('[Google Indexing] Service-account JSON is invalid; indexing remains disabled.');
+    return null;
+  }
+}
+
+export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz.pk'): string {
+  const identifier = String(job?.slug || job?.id || '').trim();
+  if (!identifier) return '';
+  return baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
+}
+
+function parseIndexingDeadline(value: unknown): number | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const normalized = raw.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
+  const dmy = normalized.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})$/);
+  if (dmy) {
+    const date = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59);
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+  }
+  const parsed = new Date(normalized).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function isEligibleGoogleIndexingJob(job: any): boolean {
+  if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true || job.isEarlyAccess === true) return false;
+  if (job.status && String(job.status).trim().toLowerCase() !== 'approved') return false;
+  const restoredLive = Boolean(job.restoredAt && job.isExpired === false && (!job.status || String(job.status).toLowerCase() === 'approved'));
+  const deadline = job.deadlineDate || job.deadline || job.closingDeadline;
+  const deadlineTime = parseIndexingDeadline(deadline);
+  // Match the portal's default expiry rule: the deadline date plus one full grace day.
+  if (!restoredLive && deadlineTime !== null && Date.now() > deadlineTime + 24 * 60 * 60 * 1000) return false;
+
+  // Google only accepts Indexing API notifications for pages that genuinely render JobPosting schema.
+  // Keep this policy aligned with the SSR schema builder to avoid notifying Google about ordinary/thin pages.
+  const title = String(job.title || '').trim();
+  const company = String(job.company || '').trim();
+  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
+  const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
+  const location = Boolean(job.city || job.province);
+  const country = String(job.region || 'Pakistan').trim();
+  const supportedCountries = new Set(['Pakistan', 'US', 'UK', 'UAE', 'Saudi Arabia', 'Canada', 'Australia']);
+  if (!title || !company || !description || !Number.isFinite(postedAt) || (!remote && (!location || !supportedCountries.has(country)))) return false;
+  return Boolean(job.id || job.slug);
+}
+
+export function getGoogleIndexingRetryDelayMs(attempt: number): number {
+  const safeAttempt = Math.max(1, Math.min(12, Math.floor(Number(attempt) || 1)));
+  return Math.min(24 * 60 * 60 * 1000, 60_000 * Math.pow(2, safeAttempt - 1));
+}
+
+async function getAccessToken(): Promise<string> {
+  if (cachedAccessToken && cachedTokenExpiresAt > Date.now() + 60_000) return cachedAccessToken;
+  const account = getServiceAccount();
+  if (!account) throw new Error('Google Indexing API is not configured.');
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({
+    iss: account.client_email,
+    scope: GOOGLE_SCOPE,
+    aud: account.token_uri || 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600
+  });
+  const signer = createSign('RSA-SHA256');
+  signer.update(unsigned);
+  const assertion = unsigned + '.' + signer.sign(account.private_key, 'base64url');
+  const response = await fetch(account.token_uri || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion
+    }),
+    signal: AbortSignal.timeout(30_000)
+  });
+  const payload: any = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.access_token) throw new Error(payload.error_description || payload.error || 'Google access-token request failed.');
+  cachedAccessToken = String(payload.access_token);
+  cachedTokenExpiresAt = Date.now() + Math.max(60, Number(payload.expires_in || 3600)) * 1000;
+  return cachedAccessToken;
+}
+
+async function isLockedByEarlyAccessPolicy(job: any): Promise<boolean> {
+  try {
+    if (!cachedEarlyAccessPolicy || cachedEarlyAccessPolicy.expiresAt <= Date.now()) {
+      const [{ PricingRepository }] = await Promise.all([import('../db/repositories/PricingRepository')]);
+      const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+      cachedEarlyAccessPolicy = { expiresAt: Date.now() + 30_000, config: pricing?.earlyAccess };
+    }
+    const { isEarlyAccessJobLocked } = await import('./earlyAccessPolicy');
+    return isEarlyAccessJobLocked(job, cachedEarlyAccessPolicy.config);
+  } catch (error: any) {
+    console.warn('[Google Indexing] Early Access policy could not be checked; skipping URL update:', error?.message || error);
+    return true;
+  }
+}
+
+export async function enqueueGoogleIndexingNotification(job: any, action: IndexingAction = 'URL_UPDATED'): Promise<boolean> {
+  if (!getServiceAccount() || !isMongoConfigured()) return false;
+  if (action === 'URL_UPDATED' && (!isEligibleGoogleIndexingJob(job) || await isLockedByEarlyAccessPolicy(job))) return false;
+  const url = buildGoogleIndexingJobUrl(job);
+  if (!url) return false;
+  try {
+    const db = await getMongoDb();
+    const collection = db.collection(COLLECTION);
+    const jobUpdatedAt = String(job.updatedAt || job.createdAt || '');
+    const alreadySubmitted = await collection.findOne({ url, action, status: 'submitted', jobUpdatedAt });
+    if (alreadySubmitted) return false;
+    const existing = await collection.findOne({ url, action, status: { $in: ['queued', 'processing'] } });
+    if (existing) {
+      await collection.updateOne({ _id: existing._id }, { $set: { updatedAt: new Date().toISOString(), jobId: String(job.id || '') } });
+      return true;
+    }
+    const queueId = createHash('sha256').update(url + '|' + action + '|' + jobUpdatedAt).digest('hex');
+    await collection.insertOne({
+      _id: new ObjectId(queueId.slice(0, 24)),
+      url,
+      action,
+      jobId: String(job.id || ''),
+      jobUpdatedAt,
+      status: 'queued',
+      attempts: 0,
+      nextAttemptAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+    return true;
+  } catch (error: any) {
+    console.warn('[Google Indexing] Could not queue URL notification:', error?.message || error);
+    return false;
+  }
+}
+
+async function submitUrlNotification(url: string, action: IndexingAction): Promise<void> {
+  const token = await getAccessToken();
+  const response = await fetch('https://indexing.googleapis.com/v3/urlNotifications:publish', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, type: action }),
+    signal: AbortSignal.timeout(30_000)
+  });
+  const payload: any = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error?.message || 'Google Indexing API request failed with HTTP ' + response.status);
+}
+
+export async function processGoogleIndexingQueue(): Promise<void> {
+  if (processing || !getServiceAccount() || !isMongoConfigured()) return;
+  processing = true;
+  try {
+    const db = await getMongoDb();
+    const collection = db.collection(COLLECTION);
+    const now = new Date().toISOString();
+    const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    await collection.updateMany(
+      { status: 'processing', updatedAt: { $lte: staleBefore } },
+      { $set: { status: 'queued', nextAttemptAt: now, updatedAt: now, lastError: 'Recovered after a stale worker lock.' } }
+    );
+    const pending = await collection.find({
+      status: 'queued',
+      nextAttemptAt: { $lte: now }
+    }).sort({ createdAt: 1 }).limit(1).toArray();
+    for (const item of pending) {
+      const claimed = await collection.updateOne(
+        { _id: item._id, status: 'queued' },
+        { $set: { status: 'processing', updatedAt: new Date().toISOString() } }
+      );
+      if (!claimed.modifiedCount) continue;
+      try {
+        await submitUrlNotification(String(item.url), item.action as IndexingAction);
+        await collection.updateOne({ _id: item._id }, {
+          $set: { status: 'submitted', submittedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastError: '' }
+        });
+      } catch (error: any) {
+        const attempts = Number(item.attempts || 0) + 1;
+        const failed = attempts >= 8;
+        await collection.updateOne({ _id: item._id }, {
+          $set: {
+            status: failed ? 'failed' : 'queued',
+            attempts,
+            nextAttemptAt: new Date(Date.now() + getGoogleIndexingRetryDelayMs(attempts)).toISOString(),
+            lastError: String(error?.message || error).slice(0, 1000),
+            updatedAt: new Date().toISOString()
+          }
+        });
+      }
+    }
+  } catch (error: any) {
+    console.warn('[Google Indexing] Queue worker warning:', error?.message || error);
+  } finally {
+    processing = false;
+  }
+}
+
+export function startGoogleIndexingWorker(): void {
+  if (workerTask) return;
+  workerTask = cron.schedule('*/10 * * * *', () => { void processGoogleIndexingQueue(); });
+  console.log(getServiceAccount() ? '[Google Indexing] Queue worker started with conservative submission limits.' : '[Google Indexing] Queue worker ready; submissions are disabled until service-account settings are provided.');
+}
+
+export async function getGoogleIndexingQueueStatus(): Promise<any> {
+  const configured = Boolean(getServiceAccount());
+  if (!isMongoConfigured()) return { enabled: configured, configured, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
+  const collection = (await getMongoDb()).collection(COLLECTION);
+  const [queued, processingCount, submitted, failed] = await Promise.all([
+    collection.countDocuments({ status: 'queued' }),
+    collection.countDocuments({ status: 'processing' }),
+    collection.countDocuments({ status: 'submitted' }),
+    collection.countDocuments({ status: 'failed' })
+  ]);
+  return { enabled: configured, configured, queued, processing: processingCount, submitted, failed, databaseAvailable: true };
+}
+
+export async function retryFailedGoogleIndexingNotifications(): Promise<number> {
+  if (!getServiceAccount() || !isMongoConfigured()) return 0;
+  const collection = (await getMongoDb()).collection(COLLECTION);
+  const result = await collection.updateMany(
+    { status: 'failed' },
+    { $set: { status: 'queued', attempts: 0, nextAttemptAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastError: '' } }
+  );
+  return Number(result.modifiedCount || 0);
+}

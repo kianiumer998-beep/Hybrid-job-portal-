@@ -16,8 +16,28 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-city/:city"
     },
     {
+      "source": "/jobs/province/:province",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-province/:province"
+    },
+    {
       "source": "/jobs/category/:slug",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
+    },
+    {
+      "source": "/job-discovery",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-discovery"
+    },
+    {
+      "source": "/career-guidance",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance"
+    },
+    {
+      "source": "/career-guidance/:slug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug"
+    },
+    {
+      "source": "/employers/:companySlug",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-employer/:companySlug"
     },
     {
       "source": "/jobs/:id",

@@ -39,7 +39,14 @@
     "test:broadcast-message-formatter": "tsx server/tests/broadcast_message_formatter_tests.ts",
     "test:fee-logs": "tsx server/tests/fee_log_persistence_tests.ts",
     "test:central-history-api": "tsx server/tests/central_history_api_tests.ts",
-    "test:manual-scraper-safety": "tsx server/tests/manual_scraper_duplicate_safety_tests.ts"
+    "test:manual-scraper-safety": "tsx server/tests/manual_scraper_duplicate_safety_tests.ts",
+    "test:smart-job-metadata": "tsx server/tests/smart_job_metadata_tests.ts",
+    "test:seo-landing-content": "tsx server/tests/seo_landing_content_tests.ts",
+    "test:google-indexing": "tsx server/tests/google_indexing_service_tests.ts",
+    "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts",
+    "test:seo-ad-renderer": "tsx server/tests/seo_ad_renderer_tests.ts",
+    "test:seo-provinces": "tsx server/tests/seo_province_tests.ts",
+    "test:seo-province-routes": "tsx server/tests/seo_province_routes_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -13,6 +13,7 @@ assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'unknown'), fal
 assert.deepEqual(getSeoFeedScopeFromPath('/government-jobs'), { kind: 'category', slug: 'government', title: 'Job opportunities' });
 assert.equal(getSeoFeedScopeFromPath('/government-jobs/')?.slug, 'government');
 assert.deepEqual(getSeoFeedScopeFromPath('/remote-jobs'), { kind: 'category', slug: 'remote', title: 'Job opportunities' });
+assert.equal(getSeoFeedScopeFromPath('/REMOTE-JOBS')?.slug, 'remote');
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching/')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/city/rawalpindi/')?.kind, 'city');

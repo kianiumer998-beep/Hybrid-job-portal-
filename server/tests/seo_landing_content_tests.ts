@@ -33,4 +33,5 @@ const category = buildSeoLandingContent({ kind: 'category', title: 'Government J
 assert.ok(category.paragraphs.join(' ').includes('Assistant Director'));
 assert.ok(category.paragraphs.join(' ').includes('FPSC'));
 assert.match(category.metaDescription, /government jobs in Pakistan/i);
+assert.doesNotMatch(category.metaDescription, /government jobs in Pakistan jobs/i);
 console.log('SEO landing page unique content tests passed.');

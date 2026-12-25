@@ -1,3 +1,4 @@
+import { readSeoFeedScope, matchesSeoFeedScope } from './shared/seoFeedScope';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -1705,7 +1706,30 @@ export default function App() {
 
   // Fetch jobs from backend Single Source of Truth
   // Filters & Pagination State
+  const [seoFeedScope] = useState(readSeoFeedScope);
   const [filters, setFilters] = useState<JobFilters>(() => {
+    // Explicit location links take precedence over the saved country preference.
+    // Only accept the location dimensions here; all other filters retain defaults.
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const province = params.get('province')?.trim() || '';
+      const city = params.get('city')?.trim() || '';
+      if (province || city) {
+        return {
+          searchQuery: '', jobType: 'All', region: 'Pakistan',
+          province, city, district: '', experienceLevel: 'All', salaryMin: 0, sortBy: 'latest'
+        };
+      }
+    }
+    // SEO category, city, province and employer pages define their own feed scope.
+    // Do not let a previously saved country preference hide valid matching vacancies.
+    if (seoFeedScope) {
+      return {
+        searchQuery: '', jobType: 'All', region: 'All',
+        province: '', city: '', district: '', experienceLevel: 'All',
+        salaryMin: 0, sortBy: 'latest'
+      };
+    }
     try {
       const savedCountry = localStorage.getItem('hybrid_user_country_preference');
       if (savedCountry) {
@@ -2080,6 +2104,21 @@ export default function App() {
     };
     window.addEventListener('popstate', restoreJobModalFromHistory);
     return () => window.removeEventListener('popstate', restoreJobModalFromHistory);
+  }, [jobs]);
+
+  // Direct public job URLs must open the same detail modal as the landing feed.
+  // Resolve only from the already authorized, loaded job inventory.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== 'jobs') return;
+    let identifier: string;
+    try { identifier = decodeURIComponent(parts[1]); } catch { return; }
+    const job = jobs.find(item => String(item.slug || '') === identifier || String(item.id) === identifier);
+    if (job) {
+      setActiveTab('jobs');
+      setSelectedJob(job);
+    }
   }, [jobs]);
 
   // Public job links from broadcast messages use ?jobId=<id>; resolve after jobs load.
@@ -3256,6 +3295,7 @@ export default function App() {
   // Filtering & Sorting
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
+      if (!matchesSeoFeedScope(job, seoFeedScope)) return false;
       if (filters.searchQuery) {
         const q = filters.searchQuery.toLowerCase();
         const matchesTitle = (job.title || '').toLowerCase().includes(q);
@@ -3321,7 +3361,7 @@ export default function App() {
       if (filters.sortBy === 'popular') return b.applicationsCount - a.applicationsCount;
       return 0;
     });
-  }, [jobs, filters, jobDisplaySettings.moveExpiredJobsToEnd]);
+  }, [jobs, filters, jobDisplaySettings.moveExpiredJobsToEnd, seoFeedScope]);
 
   // Profile & Password Handlers (Server-Authoritative via PUT /api/users/:id & POST /api/auth/change-password)
   const handleUpdateProfile = async (
@@ -5376,6 +5416,7 @@ export default function App() {
     isRootContainer = false
   ) => (
     <PremiumEarlyAccessSection
+      seoFeedScope={seoFeedScope}
       targetPosition={targetPosition}
       configuredPosition={earlyAccessPosition}
       adminConfig={earlyAccessConfig}
@@ -5669,6 +5710,7 @@ export default function App() {
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
               <div className="space-y-3 sm:space-y-4">
+                {seoFeedScope && !(landingConfig.sections || []).some((section) => section.isEnabled && section.id === 'hero') && <header className="mx-auto max-w-7xl px-4 pt-4" data-seo-page-intro={seoFeedScope.kind}><h1 className="text-2xl font-black text-slate-100 sm:text-4xl">{seoFeedScope.title}</h1>{seoFeedScope.description && <p className="mt-2 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">{seoFeedScope.description}</p>}<a className="mt-2 inline-block text-sm text-emerald-300" href="/job-discovery">Browse categories and locations</a></header>}
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
                 {(isPricingReady ? (landingConfig.sections || []) : [])
                   .filter((sec) => sec.isEnabled)
@@ -5681,6 +5723,8 @@ export default function App() {
                           config={landingConfig.hero}
                           totalJobsCount={liveJobsTotal ?? jobs.length}
                           isLoading={isLoadingJobs}
+                          seoTitle={seoFeedScope?.title}
+                          seoDescription={seoFeedScope?.description}
                           onExplore={() => {
                             const el = document.getElementById('jobs-section');
                             el?.scrollIntoView({ behavior: 'smooth' });
@@ -5697,6 +5741,8 @@ export default function App() {
                           designId={landingDesignSystem.activeDesignId}
                           totalJobsCount={liveJobsTotal ?? jobs.length}
                           isLoading={isLoadingJobs}
+                          seoTitle={seoFeedScope?.title}
+                          seoDescription={seoFeedScope?.description}
                           onExploreClick={() => {
                             const el = document.getElementById('jobs-section');
                             el?.scrollIntoView({ behavior: 'smooth' });
@@ -5917,7 +5963,7 @@ export default function App() {
                             <div className="min-w-0">
                           {/* Job Cards Grid with Pagination and Inline Ads */}
                           <JobListings
-                            priorityJobs={priorityJobs}
+                            priorityJobs={seoFeedScope ? priorityJobs.filter(job => matchesSeoFeedScope(job, seoFeedScope)) : priorityJobs}
                             jobs={filteredJobs}
                             savedJobIds={savedJobIds}
                             onToggleSaveJob={handleToggleSaveJob}
@@ -6237,7 +6283,7 @@ export default function App() {
 
       <JobDetailModal
         job={selectedJob}
-        onClose={() => { setSelectedJob(null); if (typeof window !== 'undefined') { const path = window.location.pathname; const isJobDetailPath = path.startsWith('/jobs/') && !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/'); if (isJobDetailPath) window.history.replaceState({}, '', jobModalReturnPathRef.current || '/jobs'); else if (new URLSearchParams(window.location.search).has('jobId')) { const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete('jobId'); window.history.replaceState({}, '', nextUrl.toString()); } } }}
+        onClose={() => { setSelectedJob(null); if (typeof window !== 'undefined') { const path = window.location.pathname; const isJobDetailPath = path.startsWith('/jobs/') && !path.startsWith('/jobs/category/') && !path.startsWith('/jobs/city/') && !path.startsWith('/jobs/province/'); if (isJobDetailPath) window.history.replaceState({}, '', jobModalReturnPathRef.current || '/jobs'); else if (new URLSearchParams(window.location.search).has('jobId')) { const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete('jobId'); window.history.replaceState({}, '', nextUrl.toString()); } } }}
         onApply={handleApplyClick}
         isSaved={selectedJob ? savedJobIds.includes(selectedJob.id) : false}
         onToggleSave={handleToggleSaveJob}

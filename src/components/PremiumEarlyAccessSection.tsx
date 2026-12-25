@@ -1,3 +1,4 @@
+import { matchesSeoFeedScope, type SeoFeedScope } from '../shared/seoFeedScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Crown, LockKeyhole, ArrowRight, Building2, ChevronDown, Sparkles, MapPin, Bookmark, Send } from 'lucide-react';
 import { api } from '../services/api';
@@ -82,6 +83,7 @@ function fetchEarlyAccessOnce(): Promise<any> {
 }
 
 interface Props {
+  seoFeedScope?: SeoFeedScope | null;
   onUpgrade: () => void;
   onUpgradePremiumMembership?: (jobTitle?: string) => void;
   onExplore: () => void;
@@ -123,7 +125,8 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
   targetPosition,
   configuredPosition,
   className,
-  adminConfig
+  adminConfig,
+  seoFeedScope
 }) => {
   const [payload, setPayload] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
@@ -179,16 +182,16 @@ export const PremiumEarlyAccessSection: React.FC<Props> = ({
   }, [refreshKey, shouldLoadEarlyAccess, requestedPosition]);
 
   const jobs: EarlyAccessJob[] = useMemo(
-    () => Array.isArray(payload?.jobs) ? payload.jobs : [],
-    [payload]
+    () => Array.isArray(payload?.jobs) ? payload.jobs.filter((job: EarlyAccessJob) => matchesSeoFeedScope(job, seoFeedScope || null)) : [],
+    [payload, seoFeedScope]
   );
   const previews: EarlyAccessPreview[] = useMemo(
-    () => Array.isArray(payload?.previewJobs) ? payload.previewJobs : [],
-    [payload]
+    () => Array.isArray(payload?.previewJobs) ? payload.previewJobs.filter((job: EarlyAccessPreview) => matchesSeoFeedScope(job, seoFeedScope || null)) : [],
+    [payload, seoFeedScope]
   );
   const hasEarlyAccess = payload?.hasEarlyAccess === true || (payload?.hasEarlyAccess === undefined && payload?.isPremium === true);
   const hasTimers = payload?.config?.showCountdown !== false && (jobs.length > 0 || previews.length > 0 || Boolean(payload?.nextReleaseAt));
-  const activeCount = Number(payload?.count || 0);
+  const activeCount = seoFeedScope ? jobs.length + previews.length : Number(payload?.count || 0);
 
   useEffect(() => {
     if (activeCount > 0) setIsExpanded(true);

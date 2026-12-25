@@ -13,6 +13,8 @@ interface Props {
   onFiltersChange: (filters: JobFilters) => void;
   onPremiumClick?: () => void;
   isLoading?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
 }
 
 const DEFAULT_SEEKER_IMAGE = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1400&q=85';
@@ -21,7 +23,7 @@ const DEFAULT_DESIGN4_IMAGE = 'https://images.unsplash.com/photo-1521737711867-e
 const safeImage = (value: string | undefined, fallback: string) =>
   value && (/^https:\/\//i.test(value.trim()) || (/^\/(?!\/)/.test(value.trim()))) ? value.trim() : fallback;
 
-export const LandingDesign45Hero: React.FC<Props> = ({ designId, config, totalJobsCount, onExplore, onCv, onPostJob, filters, onFiltersChange, onPremiumClick, isLoading = false }) => {
+export const LandingDesign45Hero: React.FC<Props> = ({ designId, config, totalJobsCount, onExplore, onCv, onPostJob, filters, onFiltersChange, onPremiumClick, isLoading = false, seoTitle, seoDescription }) => {
   const runConfiguredLink = (value: string | undefined, fallback: () => void) => {
     const target = (value || '').trim();
     if (!target) { fallback(); return; }
@@ -49,8 +51,8 @@ export const LandingDesign45Hero: React.FC<Props> = ({ designId, config, totalJo
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-slate-900/10" />
             <div className="relative z-10 p-7 sm:p-10 text-white max-w-xl">
               <span className="inline-flex rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider">{config.design5SeekerEyebrow || 'For Job Seekers'}</span>
-              <h1 className="mt-5 text-4xl sm:text-5xl font-black leading-tight">{config.design5SeekerHeading || 'Find your next opportunity.'}</h1>
-              <p className="mt-4 max-w-md text-sm sm:text-base text-white/85">{config.design5SeekerDescription || 'Discover verified jobs, explore career paths and build a professional CV with tools made for your next move.'}</p>
+              <h1 className="mt-5 text-4xl sm:text-5xl font-black leading-tight">{seoTitle || config.design5SeekerHeading || 'Find your next opportunity.'}</h1>
+              <p className="mt-4 max-w-md text-sm sm:text-base text-white/85">{seoDescription || config.design5SeekerDescription || 'Discover verified jobs, explore career paths and build a professional CV with tools made for your next move.'}</p>
               <button onClick={() => runConfiguredLink(config.primaryBtnUrl, onExplore)} className="mt-7 rounded-xl bg-emerald-400 px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-300">{config.design5SeekerPrimaryBtnText || 'Explore Jobs'} <span aria-hidden>→</span></button>
               <button onClick={() => runConfiguredLink(config.secondaryBtnUrl, onCv)} className="ml-3 mt-7 rounded-xl border border-white/50 bg-white/10 px-5 py-3 font-bold text-white hover:bg-white/20">{config.design5SeekerSecondaryBtnText || 'Build CV'}</button>
             </div>
@@ -95,8 +97,8 @@ export const LandingDesign45Hero: React.FC<Props> = ({ designId, config, totalJo
         <div className="relative z-10 flex min-h-[520px] sm:min-h-[590px] items-center px-6 py-12 sm:px-14">
           <div className="max-w-3xl text-white">
             <span className="inline-flex rounded-full border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-xs font-bold uppercase tracking-[.16em] text-emerald-200">{config.eyebrowBadgeText || 'Pakistan’s Career & Hiring Platform'}</span>
-            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">{config.mainHeadingPrefix} <span style={{ color: config.design45AccentColor || '#0f9f78' }}>{config.gradientWord}</span> {config.mainHeadingSuffix}</h1>
-            <p className="mt-6 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">{config.subHeading}</p>
+            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">{seoTitle || <>{config.mainHeadingPrefix} <span style={{ color: config.design45AccentColor || '#0f9f78' }}>{config.gradientWord}</span> {config.mainHeadingSuffix}</>}</h1>
+            <p className="mt-6 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">{seoDescription || config.subHeading}</p>
             <div className="mt-8 grid grid-cols-1 gap-2 rounded-2xl border border-white/15 bg-slate-950/65 p-3 backdrop-blur sm:grid-cols-[minmax(0,1fr)_190px_auto]">
               <input aria-label="Search jobs" value={filters.searchQuery} onChange={(event) => onFiltersChange({ ...filters, searchQuery: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') onExplore(); }} placeholder={config.searchPlaceholder || 'Search jobs, skills or company'} className="min-w-0 rounded-xl border border-white/15 bg-slate-900 px-4 py-3 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
               <select aria-label="Filter by region" value={filters.region} onChange={(event) => onFiltersChange({ ...filters, region: event.target.value, province: '', city: '', district: '' })} className="rounded-xl border border-white/15 bg-slate-900 px-3 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">

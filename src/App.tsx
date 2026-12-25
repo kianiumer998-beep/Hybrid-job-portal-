@@ -5701,7 +5701,7 @@ export default function App() {
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
               <div className="space-y-3 sm:space-y-4">
-                {seoFeedScope && <header className="mx-auto max-w-7xl px-4 pt-4" data-seo-page-intro={seoFeedScope.kind}><h1 className="text-2xl font-black text-slate-100 sm:text-4xl">{seoFeedScope.title}</h1>{seoFeedScope.description && <p className="mt-2 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">{seoFeedScope.description}</p>}<a className="mt-2 inline-block text-sm text-emerald-300" href="/job-discovery">Browse categories and locations</a></header>}
+                {seoFeedScope && !(landingConfig.sections || []).some((section) => section.isEnabled && section.id === 'hero') && <header className="mx-auto max-w-7xl px-4 pt-4" data-seo-page-intro={seoFeedScope.kind}><h1 className="text-2xl font-black text-slate-100 sm:text-4xl">{seoFeedScope.title}</h1>{seoFeedScope.description && <p className="mt-2 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">{seoFeedScope.description}</p>}<a className="mt-2 inline-block text-sm text-emerald-300" href="/job-discovery">Browse categories and locations</a></header>}
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
                 {(isPricingReady ? (landingConfig.sections || []) : [])
                   .filter((sec) => sec.isEnabled)
@@ -5714,6 +5714,8 @@ export default function App() {
                           config={landingConfig.hero}
                           totalJobsCount={liveJobsTotal ?? jobs.length}
                           isLoading={isLoadingJobs}
+                          seoTitle={seoFeedScope?.title}
+                          seoDescription={seoFeedScope?.description}
                           onExplore={() => {
                             const el = document.getElementById('jobs-section');
                             el?.scrollIntoView({ behavior: 'smooth' });
@@ -5730,6 +5732,8 @@ export default function App() {
                           designId={landingDesignSystem.activeDesignId}
                           totalJobsCount={liveJobsTotal ?? jobs.length}
                           isLoading={isLoadingJobs}
+                          seoTitle={seoFeedScope?.title}
+                          seoDescription={seoFeedScope?.description}
                           onExploreClick={() => {
                             const el = document.getElementById('jobs-section');
                             el?.scrollIntoView({ behavior: 'smooth' });

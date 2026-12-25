@@ -25,5 +25,5 @@ export function applyPublicSeoPageStyles(html: string): string {
       main footer a{font-weight:800;text-decoration:none}
       @media(max-width:680px){body>div{padding:10px!important}main{padding:18px!important;border-radius:16px!important}header{align-items:flex-start}main aside ul{grid-template-columns:1fr}}
     </style>`;
-  return html.replace(/<\\/head>/i, styles + '</head>');
+  return html.replace(/<\/head>/i, styles + '</head>');
 }

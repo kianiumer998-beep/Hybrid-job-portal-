@@ -1,4 +1,5 @@
 import { enhanceSeoPage } from '../services/seoInteractivePage';
+import { applyPublicSeoPageStyles } from '../services/publicSeoPageStyles';
 import { Router } from 'express';
 import { getPublicSeoJobs } from './seoRoutes';
 import { CAREER_GUIDES, getCareerGuide } from '../services/careerGuidanceContent';
@@ -29,7 +30,7 @@ extendedSeoRouter.get('/public-career-guidance', async (_req, res) => {
   const sponsored = await renderSeoSponsoredPlacements('career');
   const cards = CAREER_GUIDES.map(guide => `<article><h2><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance/${escapeHtml(guide.slug)}">${escapeHtml(guide.title)}</a></h2><p>${escapeHtml(guide.description)}</p></article>`).join('');
   const html = `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Career Guidance in Pakistan | JobMarkaz</title><meta name="description" content="Original practical guides for job search, CV writing, government applications, development careers and interviews in Pakistan."><meta name="robots" content="index,follow"><link rel="canonical" href="https://jobmarkaz.pk/career-guidance"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main style="max-width:1000px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><a style="color:#34d399;font-weight:900;text-decoration:none;font-size:22px" href="/">JobMarkaz</a><nav aria-label="Main navigation" style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700"><a style="color:#cbd5e1" href="/jobs">Browse Jobs</a><a style="color:#cbd5e1" href="/job-discovery">Categories &amp; Locations</a><a style="color:#cbd5e1" href="/career-guidance">Career Guidance</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Career Guidance</h1><p>Practical guides to help candidates prepare accurate applications, check vacancies and organize a job search. Always confirm current requirements with the employer's official vacancy notice.</p>${sponsored.promos}${cards}<p><a style="color:#6ee7b7" href="/jobs">Browse current jobs</a></p></main></div>${sponsored.trackingScript}</body></html>`;
-  res.type('html').send(html);
+  res.type('html').send(applyPublicSeoPageStyles(html));
 });
 
 extendedSeoRouter.get('/public-career-guidance/:slug', async (req, res) => {

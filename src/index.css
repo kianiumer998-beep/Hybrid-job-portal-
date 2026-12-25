@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Prevent late-loading ads and job feeds from anchoring new visits at the footer. */
+html,
+body {
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+
 @media print {
   @page {
     size: A4;

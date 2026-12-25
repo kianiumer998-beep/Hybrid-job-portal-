@@ -547,10 +547,13 @@ export default function App() {
     setDashboardMenuOpen(false);
   };
   const previousTopLevelTabRef = useRef(activeTab);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previousTab = previousTopLevelTabRef.current;
     previousTopLevelTabRef.current = activeTab;
     if (previousTab === activeTab) return;
+    if (!pendingScrollTargetRef.current) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    }
     const nextPath = activeTab === 'dashboard'
       ? (window.location.pathname.startsWith('/user/dashboard') ? window.location.pathname : '/user/dashboard/dash-overview')
       : activeTab === 'jobs' ? '/jobs' : `/${activeTab}`;

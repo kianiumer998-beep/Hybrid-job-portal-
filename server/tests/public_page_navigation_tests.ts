@@ -14,7 +14,7 @@ const moduleIndex = html.indexOf('type="module"');
 assert.ok(bootstrapIndex > -1 && moduleIndex > bootstrapIndex, 'scroll restoration is disabled in the document head before the app bundle loads');
 assert.match(html, /data-initial-page-pending/);
 assert.match(html, /addEventListener\('pageshow'/, 'scroll is reset after browser restoration before content is revealed');
-assert.match(css, /data-initial-page-pending="true" body[\s\S]*visibility:\s*hidden/, 'footer cannot flash while the browser restores the previous scroll position');
+assert.match(css, /html\\[data-initial-page-pending="true"\\] body[\s\S]*visibility:\s*hidden/, 'footer cannot flash while the browser restores the previous scroll position');
 assert.match(app, /useLayoutEffect\(\(\) => \{/);
 assert.match(app, /behavior: 'auto' as ScrollBehavior/, 'React navigation uses a non-animated top reset');
 assert.match(app, /if \(!pendingScrollTargetRef\.current\)/, 'explicit in-page navigation targets are preserved');

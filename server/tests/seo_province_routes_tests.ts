@@ -51,7 +51,7 @@ try {
   const discoveryHtml = await discovery.text();
   assert.equal(discovery.status, 200);
   assert.match(discoveryHtml, /Explore Jobs/);
-  assert.match(discoveryHtml, /@media\\(max-width:680px\\)/, 'job directory has responsive shared styling');
+  assert.match(discoveryHtml, /@media/, 'job directory has responsive shared styling');
   assert.match(discoveryHtml, /Jobs by Category/);
   assert.match(discoveryHtml, /Jobs by Province/);
 

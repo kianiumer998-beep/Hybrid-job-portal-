@@ -6,6 +6,8 @@ const root = process.cwd();
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const app = readFileSync(join(root, 'src', 'App.tsx'), 'utf8');
 const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
+const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
+const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');

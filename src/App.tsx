@@ -3,6 +3,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useR
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LandingDesign45Hero } from './components/LandingDesign45Hero';
+import { SeoLandingIntro } from './components/SeoLandingIntro';
 import { Filters } from './components/Filters';
 import { JobListings } from './components/JobListings';
 import { JobDetailModal } from './components/JobDetailModal';
@@ -5739,7 +5740,9 @@ export default function App() {
                   .sort((a, b) => a.order - b.order)
                   .map((section) => {
                     if (section.id === 'hero') {
-                      const heroBlock = (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? (
+                      const heroBlock = seoFeedScope ? (
+                        <SeoLandingIntro scope={seoFeedScope} jobs={filteredJobs} />
+                      ) : ( (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? (
                         <LandingDesign45Hero
                           designId={landingDesignSystem.activeDesignId}
                           config={landingConfig.hero}
@@ -5773,7 +5776,7 @@ export default function App() {
                           onPostJobClick={handlePostJobClick}
                           onPremiumClick={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
                         />
-                      );
+                      ));
                       return (
                         <React.Fragment key={`section-hero-${landingDesignSystem.activeDesignId}`}>
                           {heroBlock}
@@ -5969,7 +5972,7 @@ export default function App() {
                           )}
                           {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}
-                          <Filters
+                          {!seoFeedScope && <Filters
                             filters={filters}
                             onChange={handleFiltersChange}
                             onReset={handleResetFilters}
@@ -5983,7 +5986,7 @@ export default function App() {
                             showPostsPerPageSelector={landingConfig.showPostsPerPageSelector !== false}
                             isBackgroundSyncingJobs={isBackgroundSyncingJobs}
                             liveJobsTotal={liveJobsTotal}
-                          />
+                          />}
                           {renderEarlyAccessAt('below_filters')}
 
                           {renderMiniBarAt('inline-job-feed')}

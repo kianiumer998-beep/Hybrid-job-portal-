@@ -19,7 +19,7 @@ assert.ok(lahore.paragraphs.join(' ').includes('Frontend Developer'));
 assert.ok(karachi.paragraphs.join(' ').includes('Accountant'));
 assert.ok(lahore.paragraphs.join(' ').includes('Alpha Tech'));
 assert.ok(lahore.metaDescription.length <= 160);
-assert.match(lahore.metaDescription, /jobs in Lahore, Pakistan/i);
+assert.match(lahore.metaDescription, /job vacancies in Lahore, Pakistan/i);
 assert.doesNotMatch(lahore.metaDescription, /lahore jobs vacancies/i);
 assert.match(karachi.pageTitle, /Karachi/);
 assert.ok(lahore.pageTitle.length <= 70);

@@ -11,6 +11,7 @@ assert.equal(matchesSeoCategory({ jobType: 'Remote' }, 'remote'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'custom-field'), true);
 assert.equal(matchesSeoCategory({ jobCategory: 'Custom Field' }, 'unknown'), false);
 assert.deepEqual(getSeoFeedScopeFromPath('/government-jobs'), { kind: 'category', slug: 'government', title: 'Job opportunities' });
+assert.equal(getSeoFeedScopeFromPath('/government-jobs/')?.slug, 'government');
 assert.deepEqual(getSeoFeedScopeFromPath('/remote-jobs'), { kind: 'category', slug: 'remote', title: 'Job opportunities' });
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching/')?.slug, 'teaching');

@@ -1,5 +1,5 @@
 import { readSeoFeedScope, matchesSeoFeedScope } from './shared/seoFeedScope';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LandingDesign45Hero } from './components/LandingDesign45Hero';
@@ -474,8 +474,25 @@ export default function App() {
     return 'jobs';
   });
   const [dashboardMenuOpen, setDashboardMenuOpen] = useState(false);
+
+  // Never restore a visitor to the previous page's scroll position. This prevents
+  // the footer/bottom of a long landing page flashing before the new page starts.
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+    } catch {}
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    const firstFrame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
+    return () => window.cancelAnimationFrame(firstFrame);
+  }, []);
+
   useEffect(() => {
     const restoreTopLevelRoute = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      pendingScrollTargetRef.current = null;
       const path = window.location.pathname;
       if (path.startsWith('/user/dashboard')) setActiveTab('dashboard');
       else if (path === '/cv') setActiveTab('cv');
@@ -520,6 +537,9 @@ export default function App() {
         : `/${tab}`;
     if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
     pendingScrollTargetRef.current = options?.scrollToId || null;
+    if (!options?.scrollToId) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    }
     if (activeTab === tab && options?.scrollToId) {
       scrollToElementId(options.scrollToId);
     }

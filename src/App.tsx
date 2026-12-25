@@ -482,16 +482,16 @@ export default function App() {
     try {
       if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     } catch {}
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
     const firstFrame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
     });
     return () => window.cancelAnimationFrame(firstFrame);
   }, []);
 
   useEffect(() => {
     const restoreTopLevelRoute = () => {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
       pendingScrollTargetRef.current = null;
       const path = window.location.pathname;
       if (path.startsWith('/user/dashboard')) setActiveTab('dashboard');
@@ -538,7 +538,7 @@ export default function App() {
     if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
     pendingScrollTargetRef.current = options?.scrollToId || null;
     if (!options?.scrollToId) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
     }
     if (activeTab === tab && options?.scrollToId) {
       scrollToElementId(options.scrollToId);
@@ -552,7 +552,7 @@ export default function App() {
     previousTopLevelTabRef.current = activeTab;
     if (previousTab === activeTab) return;
     if (!pendingScrollTargetRef.current) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
     }
     const nextPath = activeTab === 'dashboard'
       ? (window.location.pathname.startsWith('/user/dashboard') ? window.location.pathname : '/user/dashboard/dash-overview')

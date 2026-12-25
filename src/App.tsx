@@ -1,8 +1,9 @@
 import { readSeoFeedScope, matchesSeoFeedScope } from './shared/seoFeedScope';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LandingDesign45Hero } from './components/LandingDesign45Hero';
+import { SeoLandingIntro } from './components/SeoLandingIntro';
 import { Filters } from './components/Filters';
 import { JobListings } from './components/JobListings';
 import { JobDetailModal } from './components/JobDetailModal';
@@ -474,8 +475,25 @@ export default function App() {
     return 'jobs';
   });
   const [dashboardMenuOpen, setDashboardMenuOpen] = useState(false);
+
+  // Never restore a visitor to the previous page's scroll position. This prevents
+  // the footer/bottom of a long landing page flashing before the new page starts.
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+    } catch {}
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
+    const firstFrame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
+    });
+    return () => window.cancelAnimationFrame(firstFrame);
+  }, []);
+
   useEffect(() => {
     const restoreTopLevelRoute = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
+      pendingScrollTargetRef.current = null;
       const path = window.location.pathname;
       if (path.startsWith('/user/dashboard')) setActiveTab('dashboard');
       else if (path === '/cv') setActiveTab('cv');
@@ -520,6 +538,9 @@ export default function App() {
         : `/${tab}`;
     if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
     pendingScrollTargetRef.current = options?.scrollToId || null;
+    if (!options?.scrollToId) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
+    }
     if (activeTab === tab && options?.scrollToId) {
       scrollToElementId(options.scrollToId);
     }
@@ -527,10 +548,13 @@ export default function App() {
     setDashboardMenuOpen(false);
   };
   const previousTopLevelTabRef = useRef(activeTab);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previousTab = previousTopLevelTabRef.current;
     previousTopLevelTabRef.current = activeTab;
     if (previousTab === activeTab) return;
+    if (!pendingScrollTargetRef.current) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' as ScrollBehavior });
+    }
     const nextPath = activeTab === 'dashboard'
       ? (window.location.pathname.startsWith('/user/dashboard') ? window.location.pathname : '/user/dashboard/dash-overview')
       : activeTab === 'jobs' ? '/jobs' : `/${activeTab}`;
@@ -5716,7 +5740,9 @@ export default function App() {
                   .sort((a, b) => a.order - b.order)
                   .map((section) => {
                     if (section.id === 'hero') {
-                      const heroBlock = (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? (
+                      const heroBlock = seoFeedScope ? (
+                        <SeoLandingIntro scope={seoFeedScope} jobs={filteredJobs} />
+                      ) : ( (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? (
                         <LandingDesign45Hero
                           designId={landingDesignSystem.activeDesignId}
                           config={landingConfig.hero}
@@ -5750,7 +5776,7 @@ export default function App() {
                           onPostJobClick={handlePostJobClick}
                           onPremiumClick={() => { setSelectedJobTitleForSub(''); setSelectedGate({ title: 'Premium Early Access', message: 'Unlock selected jobs before they become available to other members.' }); setPremiumUpgradeModalOpen(true); }}
                         />
-                      );
+                      ));
                       return (
                         <React.Fragment key={`section-hero-${landingDesignSystem.activeDesignId}`}>
                           {heroBlock}
@@ -5946,7 +5972,7 @@ export default function App() {
                           )}
                           {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}
-                          <Filters
+                          {!seoFeedScope && <Filters
                             filters={filters}
                             onChange={handleFiltersChange}
                             onReset={handleResetFilters}
@@ -5960,7 +5986,7 @@ export default function App() {
                             showPostsPerPageSelector={landingConfig.showPostsPerPageSelector !== false}
                             isBackgroundSyncingJobs={isBackgroundSyncingJobs}
                             liveJobsTotal={liveJobsTotal}
-                          />
+                          />}
                           {renderEarlyAccessAt('below_filters')}
 
                           {renderMiniBarAt('inline-job-feed')}

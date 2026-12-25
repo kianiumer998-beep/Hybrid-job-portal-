@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 // Keep the crawlable HTML as a no-JavaScript fallback. In production, mount
 // the same client bundle as the homepage only after its build assets exist.
+// Hide the fallback only during the client handoff to prevent a visible flash.
 export function enhanceSeoPage(html: string): string {
   if (process.env.NODE_ENV !== 'production' && !process.env.RENDER) return html;
   try {
@@ -10,9 +11,32 @@ export function enhanceSeoPage(html: string): string {
     const head = shell.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] || '';
     const assets = (head.match(/<(?:script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>|link\b[^>]*\brel=["'](?:stylesheet|modulepreload)["'][^>]*>)/gi) || []).join('');
     if (!assets || !/<script\b[^>]*\bsrc=/i.test(assets)) return html;
-    return html.replace(/<\/head>/i, assets + '</head>')
-      .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true">')
-      .replace(/<\/body>/i, '</div></body>');
+
+    const handoffScript = '<script>' +
+      '(function () {' +
+      'var root = document.getElementById("root");' +
+      'if (!root || typeof MutationObserver === "undefined" || typeof requestAnimationFrame === "undefined") return;' +
+      'root.style.visibility = "hidden";' +
+      'var revealTimer;' +
+      'var observer = new MutationObserver(function () {' +
+      'if (!root.querySelector("[data-seo-fallback=true]") && root.childElementCount > 0) {' +
+      'requestAnimationFrame(function () { requestAnimationFrame(function () {' +
+      'root.style.visibility = "visible"; observer.disconnect();' +
+      'if (revealTimer) clearTimeout(revealTimer);' +
+      '}); });' +
+      '}' +
+      '});' +
+      'observer.observe(root, { childList: true, subtree: true });' +
+      'revealTimer = window.setTimeout(function () {' +
+      'root.style.visibility = "visible"; observer.disconnect();' +
+      '}, 4500);' +
+      '})();' +
+      '</script>';
+
+    const scrollBootstrap = '<script>try{if("scrollRestoration" in history)history.scrollRestoration="manual";if(window.scrollY>0)window.scrollTo(0,0)}catch{}</script>';
+    return html.replace(/<\/head>/i, scrollBootstrap + assets + '</head>')
+      .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true">' + handoffScript + '<div data-seo-fallback="true">')
+      .replace(/<\/body>/i, '</div></div></body>');
   } catch {
     // A missing build must not break the crawlable page.
     return html;

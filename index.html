@@ -3,6 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Keep the document hidden until the browser has applied its initial scroll
+      // restoration and we have reset it. This prevents the previous page's footer
+      // from flashing before the React landing page appears.
+      (function () {
+        var resetViewport = function () {
+          try {
+            if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+            window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          } catch {}
+        };
+        document.documentElement.setAttribute('data-initial-page-pending', 'true');
+        resetViewport();
+        window.addEventListener('pageshow', function () {
+          resetViewport();
+          requestAnimationFrame(function () {
+            resetViewport();
+            document.documentElement.removeAttribute('data-initial-page-pending');
+          });
+        }, { once: true });
+        window.setTimeout(function () {
+          resetViewport();
+          document.documentElement.removeAttribute('data-initial-page-pending');
+        }, 4500);
+      })();
+    </script>
+    <style>html[data-initial-page-pending="true"] body{visibility:hidden}</style>
     <title>Job Markaz | Latest Jobs in Pakistan & Career Opportunities</title>
     <meta name="description" content="Find the latest government, private, remote and development-sector jobs in Pakistan. Explore verified vacancies, career opportunities and build your professional CV with Job Markaz." />
     <meta property="og:title" content="Job Markaz | Latest Jobs in Pakistan & Career Opportunities" />

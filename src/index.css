@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Hide the initial document until the browser's restored scroll position is reset. */
+html[data-initial-page-pending="true"] body {
+  visibility: hidden;
+}
+
+/* Prevent late-loading ads and job feeds from anchoring new visits at the footer. */
+html,
+body {
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+
 @media print {
   @page {
     size: A4;

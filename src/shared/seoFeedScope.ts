@@ -9,7 +9,7 @@ const SEO_CATEGORY_PATH_ALIASES: Record<string, string> = {
 };
 
 export function getSeoFeedScopeFromPath(pathname: string, title = 'Job opportunities'): SeoFeedScope | null {
-  const path = String(pathname || '').split('?')[0].replace(/\\/+$/, '') || '/';
+  const path = String(pathname || '').split('?')[0].replace(/\/+$/, '') || '/';
   const aliasCategory = SEO_CATEGORY_PATH_ALIASES[path.toLowerCase()];
   if (aliasCategory) return { kind: 'category', slug: aliasCategory, title };
 

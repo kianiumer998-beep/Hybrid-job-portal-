@@ -5710,7 +5710,6 @@ export default function App() {
             {/* JOBS PORTAL TAB (Dynamic Landing Page Sections Sequenced by Admin) */}
             {activeTab === 'jobs' && (
               <div className="space-y-3 sm:space-y-4">
-                {seoFeedScope && !(landingConfig.sections || []).some((section) => section.isEnabled && section.id === 'hero') && <header className="mx-auto max-w-7xl px-4 pt-4" data-seo-page-intro={seoFeedScope.kind}><h1 className="text-2xl font-black text-slate-100 sm:text-4xl">{seoFeedScope.title}</h1>{seoFeedScope.description && <p className="mt-2 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">{seoFeedScope.description}</p>}<a className="mt-2 inline-block text-sm text-emerald-300" href="/job-discovery">Browse categories and locations</a></header>}
                 {!hasEarlyAccessHostSectionEnabled && renderEarlyAccessAt(earlyAccessPosition, true)}
                 {(isPricingReady ? (landingConfig.sections || []) : [])
                   .filter((sec) => sec.isEnabled)
@@ -5938,6 +5937,13 @@ export default function App() {
                       return (
                         <div key="section-jobs-feed" id="jobs-section" className="scroll-mt-24 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-2.5 sm:space-y-4">
                           {renderMiniBarAt('before-job-feed')}
+                          {/* Keep page-specific SEO copy inside the existing shared job-feed section when the admin has disabled the hero. This avoids adding or reordering a landing-page section. */}
+                          {seoFeedScope && !(landingConfig.sections || []).some((section) => section.isEnabled && section.id === 'hero') && (
+                            <header className="mx-auto w-full" data-seo-page-intro={seoFeedScope.kind}>
+                              <h1 className="text-xl font-black text-slate-100 sm:text-2xl">{seoFeedScope.title}</h1>
+                              {seoFeedScope.description && <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-300">{seoFeedScope.description}</p>}
+                            </header>
+                          )}
                           {renderEarlyAccessAt('above_filters')}
                           {/* Filters Bar */}
                           <Filters

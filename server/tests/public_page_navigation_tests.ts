@@ -23,7 +23,7 @@ assert.match(app, /seoFeedScope \? \([\s\S]*<SeoLandingIntro scope=\{seoFeedScop
 assert.match(app, /!seoFeedScope && <Filters/, 'SEO pages do not show redundant region and recent filters');
 assert.match(seoIntro, /Federal Government Jobs in Pakistan/);
 assert.match(seoIntro, /Provincial Government Jobs/);
-assert.match(seoIntro, /Eligibility, Documents/);
+assert.match(seoIntro, /Eligibility.*How to Apply/);
 assert.match(seoRoutes, /Federal Government Jobs in Pakistan/);
 assert.match(seoRoutes, /Provincial Government Jobs/);
 assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);

@@ -15,7 +15,7 @@ const future = '2099-12-31T23:59:00.000Z';
 const jobs = [
   { id: 'pb-1', slug: 'teacher-lahore-1', title: 'Teacher', jobCategory: 'Government', company: 'Punjab Schools', city: 'Lahore', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Teaching vacancy in Punjab.' },
   { id: 'pb-2', slug: 'nurse-lahore-2', title: 'Nurse', jobCategory: 'Healthcare', company: 'Punjab Health', city: 'Lahore', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Healthcare vacancy in Punjab.' },
-  { id: 'pb-3', slug: 'engineer-multan-3', title: 'Engineer', jobCategory: 'Engineering', company: 'Punjab Works', city: 'Multan', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Engineering vacancy in Punjab.' },
+  { id: 'pb-3', slug: 'engineer-multan-3', title: 'Engineer', jobCategory: 'Engineering', company: 'Punjab Works', city: 'Lahore', province: 'Punjab', status: 'Approved', deadlineDate: future, description: 'Engineering vacancy in Punjab.' },
   { id: 'sd-1', slug: 'analyst-karachi-1', title: 'Analyst', company: 'Sindh Data', city: 'Karachi', province: 'Sindh', status: 'Approved', deadlineDate: future, description: 'Analyst vacancy in Sindh.' },
   { id: 'sd-2', slug: 'officer-karachi-2', title: 'Officer', company: 'Sindh Office', city: 'Karachi', province: 'Sindh', status: 'Approved', deadlineDate: future, description: 'Officer vacancy in Sindh.' },
   { id: 'pending-1', slug: 'secret-role', title: 'Private Pending Role', company: 'Private', city: 'Lahore', province: 'Punjab', status: 'Pending', deadlineDate: future }

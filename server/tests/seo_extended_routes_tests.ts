@@ -35,6 +35,8 @@ try {
   assert.match(indexHtml, /Categories &amp; Locations/);
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
+  assert.match(indexHtml, /@media\\(max-width:680px\\)/, 'career guide index includes mobile responsive styling');
+  assert.match(indexHtml, /Free career resources/, 'career guidance has a purpose-specific hero');
 
   const guide = await fetch(base + '/public-career-guidance/cv-writing-checklist');
   const guideHtml = await guide.text();

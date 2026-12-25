@@ -57,9 +57,9 @@ try {
   assert.match(discoveryHtml, /schema.org/);
   assert.match(discoveryHtml, /CollectionPage/);
   assert.match(discoveryHtml, /og:type/);
-  assert.match(discoveryHtml, /\\/jobs\\/city\\/lahore/);
-  assert.doesNotMatch(discoveryHtml, /\\/jobs\\/city\\/karachi/, 'city pages with fewer than three jobs are not promoted in the SEO directory');
-  assert.doesNotMatch(discoveryHtml, /\\/jobs\\/category\\/government/, 'category pages with fewer than three jobs are not promoted in the SEO directory');
+  assert.ok(discoveryHtml.includes('/jobs/city/lahore'));
+  assert.ok(!discoveryHtml.includes('/jobs/city/karachi'), 'city pages with fewer than three jobs are not promoted in the SEO directory');
+  assert.ok(!discoveryHtml.includes('/jobs/category/government'), 'category pages with fewer than three jobs are not promoted in the SEO directory');
 
   const sitemap = await fetch(base + '/sitemap.xml');
   const xml = await sitemap.text();

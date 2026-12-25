@@ -19,6 +19,9 @@ assert.ok(lahore.paragraphs.join(' ').includes('Frontend Developer'));
 assert.ok(karachi.paragraphs.join(' ').includes('Accountant'));
 assert.ok(lahore.paragraphs.join(' ').includes('Alpha Tech'));
 assert.ok(lahore.metaDescription.length <= 160);
+assert.match(lahore.metaDescription, /jobs in Lahore, Pakistan/i);
+assert.doesNotMatch(lahore.metaDescription, /lahore jobs vacancies/i);
+assert.match(karachi.pageTitle, /Karachi/);
 assert.ok(lahore.pageTitle.length <= 70);
 assert.ok(lahore.highlights.some(item => item.label === 'Current vacancies' && item.value === '3'));
 
@@ -29,4 +32,5 @@ const category = buildSeoLandingContent({ kind: 'category', title: 'Government J
 ] });
 assert.ok(category.paragraphs.join(' ').includes('Assistant Director'));
 assert.ok(category.paragraphs.join(' ').includes('FPSC'));
+assert.match(category.metaDescription, /government jobs in Pakistan/i);
 console.log('SEO landing page unique content tests passed.');

@@ -1721,6 +1721,15 @@ export default function App() {
         };
       }
     }
+    // SEO category, city, province and employer pages define their own feed scope.
+    // Do not let a previously saved country preference hide valid matching vacancies.
+    if (seoFeedScope) {
+      return {
+        searchQuery: '', jobType: 'All', region: 'All',
+        province: '', city: '', district: '', experienceLevel: 'All',
+        salaryMin: 0, sortBy: 'latest'
+      };
+    }
     try {
       const savedCountry = localStorage.getItem('hybrid_user_country_preference');
       if (savedCountry) {

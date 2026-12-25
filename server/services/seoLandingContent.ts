@@ -52,13 +52,20 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const areaText = sentenceList(areas);
   const keyword = clean(input.keyword);
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
-  const descriptionParts = [
-    'Explore ' + count + ' current ' + keyword.toLowerCase() + ' vacancies on JobMarkaz.',
-    roles.length ? 'Roles include ' + roleText + '.' : '',
-    'Review each listing for employer details and application requirements.'
-  ].filter(Boolean);
-  let metaDescription = descriptionParts.join(' ');
-  if (metaDescription.length > 160) metaDescription = metaDescription.slice(0, 157).trimEnd() + '...';
+  const keywordCore = keyword.replace(/\\bjobs?\\b/gi, '').trim() || keyword;
+  const metaLead = input.kind === 'city'
+    ? 'Find ' + count + ' current job vacancies in ' + keywordCore + ', Pakistan on JobMarkaz.'
+    : input.kind === 'province'
+      ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
+      : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
+  const roleDetail = roles.length ? ' Roles include ' + roleText + '.' : '';
+  const actionDetail = ' Check employer, eligibility and application details.';
+  let metaDescription = metaLead + roleDetail + actionDetail;
+  if (metaDescription.length > 160) {
+    metaDescription = metaLead;
+    if (metaDescription.length > 160) metaDescription = metaDescription.slice(0, 157).trimEnd() + '...';
+    else if (roleDetail && (metaDescription + roleDetail).length <= 160) metaDescription += roleDetail;
+  }
 
   const paragraphs: string[] = [];
   if (input.kind === 'city' || input.kind === 'province') {

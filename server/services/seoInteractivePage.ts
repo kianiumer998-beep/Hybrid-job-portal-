@@ -16,6 +16,7 @@ export function enhanceSeoPage(html: string): string {
       '(function () {' +
       'var root = document.getElementById("root");' +
       'if (!root) return;' +
+      'root.style.visibility = "hidden";' +
       'var revealTimer;' +
       'var observer = new MutationObserver(function () {' +
       'if (!root.querySelector("[data-seo-fallback=true]") && root.childElementCount > 0) {' +
@@ -33,7 +34,7 @@ export function enhanceSeoPage(html: string): string {
       '</script>';
 
     return html.replace(/<\/head>/i, assets + '</head>')
-      .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true" style="visibility:hidden">' + handoffScript + '<div data-seo-fallback="true">')
+      .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true">' + handoffScript + '<div data-seo-fallback="true">')
       .replace(/<\/body>/i, '</div></div></body>');
   } catch {
     // A missing build must not break the crawlable page.

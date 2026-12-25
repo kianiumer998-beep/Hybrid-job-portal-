@@ -52,7 +52,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const areaText = sentenceList(areas);
   const keyword = clean(input.keyword);
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
-  const keywordCore = keyword.replace(/\\s+in\\s+Pakistan$/i, '').replace(/\\s+jobs?$/i, '').trim() || keyword;
+  const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
   const metaLead = input.kind === 'city'
     ? 'Find ' + count + ' current job vacancies in ' + keywordCore + ', Pakistan on JobMarkaz.'
     : input.kind === 'province'

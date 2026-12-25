@@ -31,6 +31,10 @@ try {
   const indexHtml = await index.text();
   assert.equal(index.status, 200);
   assert.match(indexHtml, /Career Guidance/);
+  assert.match(indexHtml, /Career Guidance in Pakistan: CV, Applications &amp; Job Search/);
+  assert.match(indexHtml, /name="description" content="Read practical Pakistan job-search guides/);
+  assert.match(indexHtml, /CollectionPage/);
+  assert.match(indexHtml, /og:type/);
   assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
   assert.match(indexHtml, /Categories &amp; Locations/);
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
@@ -41,6 +45,10 @@ try {
   const guideHtml = await guide.text();
   assert.equal(guide.status, 200);
   assert.match(guideHtml, /<h1>CV Writing Checklist/);
+  assert.match(guideHtml, /og:type" content="article/);
+  assert.match(guideHtml, /name="twitter:card"/);
+  assert.match(guideHtml, /@media/);
+  assert.match(guideHtml, /CV Writing Checklist for Job Applications/);
   assert.match(guideHtml, /schema.org/);
   assert.match(guideHtml, /rel="canonical"/);
   assert.match(guideHtml, /jobs\/category\/private/);
@@ -52,7 +60,9 @@ try {
   const employer = await fetch(base + '/public-employer/example-pakistan-ltd');
   const employerHtml = await employer.text();
   assert.equal(employer.status, 200);
-  assert.match(employerHtml, /Jobs at Example Pakistan Ltd/);
+  assert.match(employerHtml, /Jobs at Example Pakistan Ltd in Pakistan/);
+  assert.match(employerHtml, /og:type" content="website/);
+  assert.match(employerHtml, /name="description" content="Browse 3 current approved job listings/);
   assert.match(employerHtml, /https:\/\/example.com/);
   assert.match(employerHtml, /\/jobs\/hr-officer-lahore/);
   assert.doesNotMatch(employerHtml, /Private Pending Role/);

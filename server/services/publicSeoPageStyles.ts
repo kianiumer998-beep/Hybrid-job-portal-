@@ -29,5 +29,6 @@ export function applyPublicSeoPageStyles(html: string): string {
       main footer a{font-weight:800;text-decoration:none}
       @media(max-width:680px){body>div{padding:10px!important}main{padding:18px!important;border-radius:16px!important}header{align-items:flex-start}main aside ul{grid-template-columns:1fr}}
     </style>`;
-  return html.replace(/<\/head>/i, styles + '</head>');
+  const scrollBootstrap = '<script>try{if("scrollRestoration" in history)history.scrollRestoration="manual";if(window.scrollY>0)window.scrollTo(0,0)}catch{}</script>';
+  return html.replace(/<\\/head>/i, scrollBootstrap + styles + '</head>');
 }

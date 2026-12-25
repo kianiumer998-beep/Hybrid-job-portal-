@@ -15,6 +15,7 @@ assert.deepEqual(getSeoFeedScopeFromPath('/remote-jobs'), { kind: 'category', sl
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching/')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/city/rawalpindi/')?.kind, 'city');
+assert.equal(getSeoFeedScopeFromPath('/jobs/category/teaching?sort=latest')?.slug, 'teaching');
 assert.equal(getSeoFeedScopeFromPath('/jobs/city/rawalpindi')?.kind, 'city');
 assert.equal(getSeoFeedScopeFromPath('/employers/example-ltd')?.kind, 'employer');
 assert.equal(getSeoFeedScopeFromPath('/job-discovery'), null);

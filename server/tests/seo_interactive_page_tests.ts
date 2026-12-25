@@ -24,7 +24,7 @@ try {
   const enhanced = enhanceSeoPage(source);
 
   assert.match(enhanced, /data-seo-landing="true"/);
-  assert.match(enhanced, /history\\.scrollRestoration="manual"/, 'SSR SEO pages disable restored scroll before rendering');
+  assert.ok(enhanced.includes('history.scrollRestoration="manual"'), 'SSR SEO pages disable restored scroll before rendering');
   assert.match(enhanced, /data-seo-fallback="true"/);
   assert.match(enhanced, /root\.style\.visibility = "hidden"/, 'JavaScript hides the fallback before React handoff');
   assert.doesNotMatch(enhanced, /data-seo-landing="true" style="visibility:hidden"/, 'the HTML fallback remains visible when JavaScript is disabled');

@@ -39,7 +39,7 @@ assert.match(extendedSeoRoutes, /Career Guidance &amp; Free Guides/, 'career gui
 assert.match(publicSeoStyles, /\.jm-app-header-inner\s*\{[^}]*display:flex/s, 'public SEO pages use the shared app header layout');
 assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*\.jm-app-header-inner\{[^}]*padding/s, 'mobile public SEO header layout is explicitly responsive');
 assert.match(publicSeoStyles, /\.jm-app-header\{[^}]*border-bottom:1px solid/, 'shared app header retains its bottom border');
-assert.match(publicSeoStyles, /\\$\\{miniAtTop\\}\\$\\{announcement\\}\\$\\{miniBelowAnnouncement\\}.*\\$\\{topAd\\}\\$\\{miniBelowTop\\}\\$\\{appHeader\\}\\$\\{miniBelowNav\\}\\$\\{pageMain\\}/, 'announcement, paid top ad, navigation, ticker and page content follow admin-selected order');
+assert.ok(publicSeoStyles.includes('${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}'), 'announcement, paid top ad, navigation, ticker and page content follow admin-selected order');
 assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaign is rendered as a scrolling ticker');
 assert.match(publicSeoStyles, /--jm-desktop-width/ , 'top banner keeps admin desktop width configuration');
 assert.match(publicSeoStyles, /--jm-mobile-width/ , 'top banner keeps admin mobile width configuration');

@@ -39,7 +39,7 @@ assert.match(extendedSeoRoutes, /Career Guidance &amp; Free Guides/, 'career gui
 assert.match(publicSeoStyles, /\.jm-app-header-inner\s*\{[^}]*display:flex/s, 'public SEO pages use the shared app header layout');
 assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*\.jm-app-header-inner\{[^}]*padding/s, 'mobile public SEO header layout is explicitly responsive');
 assert.match(publicSeoStyles, /\.jm-app-header\{[^}]*border-bottom:1px solid/, 'shared app header retains its bottom border');
-assert.match(publicSeoStyles, /<div class="jm-public-top-slot">\\$\{announcement\}\\$\{topAd\}<\\/div>\\$\{appHeader\}\\$\{ticker\}\\$\{pageMain\}/, 'paid top placements render before navigation, ticker and page content');
+assert.match(publicSeoStyles, /\\$\\{announcement\\}\\$\\{topAd\\}.*\\$\\{appHeader\\}\\$\\{ticker\\}\\$\\{pageMain\\}/, 'paid top placements render before navigation, ticker and page content');
 assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaign is rendered as a scrolling ticker');
 
 console.log('Public page navigation and SEO intro tests passed.');

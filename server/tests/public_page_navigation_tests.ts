@@ -41,5 +41,9 @@ assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*\.jm-app-header-i
 assert.match(publicSeoStyles, /\.jm-app-header\{[^}]*border-bottom:1px solid/, 'shared app header retains its bottom border');
 assert.match(publicSeoStyles, /\$\{announcement\}\$\{topAd\}.*\$\{appHeader\}\$\{ticker\}\$\{pageMain\}/, 'paid top placements render before navigation, ticker and page content');
 assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaign is rendered as a scrolling ticker');
+assert.match(publicSeoStyles, /--jm-desktop-width/ , 'top banner keeps admin desktop width configuration');
+assert.match(publicSeoStyles, /--jm-mobile-width/ , 'top banner keeps admin mobile width configuration');
+assert.match(publicSeoStyles, /--jm-mini-height/ , 'mini ticker keeps its configured height');
+assert.match(publicSeoStyles, /Career Resources/, 'public navigation groups the two requested links under Career Resources');
 
 console.log('Public page navigation and SEO intro tests passed.');

@@ -35,7 +35,8 @@ try {
   assert.match(indexHtml, /name="description" content="Read practical Pakistan job-search guides/);
   assert.match(indexHtml, /CollectionPage/);
   assert.match(indexHtml, /og:type/);
-  assert.match(indexHtml, /class="jm-site-header"/, 'career guidance uses the shared public site header');
+  assert.match(indexHtml, /class="jm-app-header"/, 'career guidance uses the shared app navigation header');
+  assert.ok(indexHtml.indexOf('jm-public-top-slot') < indexHtml.indexOf('jm-app-header') && indexHtml.indexOf('jm-app-header') < indexHtml.indexOf('jm-public-content'), 'career guidance renders top placements, shared navigation and page content in the correct order');
   assert.match(indexHtml, /class="jm-site-brand"/, 'career guidance keeps the branded home link');
   assert.match(indexHtml, /href="\/career-guidance" aria-current="page">Career Guidance &amp; Free Guides/, 'career guidance is marked as the active navigation destination');
   assert.match(indexHtml, /href="\/job-discovery">Explore Job Directory/, 'career guidance links back to the public job directory');

@@ -25,7 +25,7 @@ assert.match(app, /seoFeedScope \? \([\s\S]*<SeoLandingIntro scope=\{seoFeedScop
 assert.match(app, /!seoFeedScope && <Filters/, 'SEO pages do not show redundant region and recent filters');
 assert.match(seoIntro, /Federal Government Jobs in Pakistan/);
 assert.match(seoIntro, /text-xl font-black leading-tight text-white sm:text-3xl/, 'SEO H1 is visually more compact without changing its text');
-assert.match(seoIntro, /seo-intro-card[\\s\\S]*p-4[\\s\\S]*sm:p-5/, 'SEO intro card uses compact padding');
+assert.match(seoIntro, /seo-intro-card[\s\S]*p-4[\s\S]*sm:p-5/, 'SEO intro card uses compact padding');
 assert.match(seoIntro, /break-words/, 'dynamic SEO tags wrap inside the card rather than overflowing');
 assert.match(seoIntro, /Provincial Government Jobs/);
 assert.match(seoIntro, /Eligibility.*How to Apply/);

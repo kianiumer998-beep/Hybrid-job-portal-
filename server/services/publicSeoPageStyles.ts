@@ -74,7 +74,7 @@ export function applyPublicSeoPageStyles(html: string): string {
 
   // Move the legacy page-local header and placements into the same global order as the app:
   // site announcement -> paid top banner -> navigation -> scrolling ticker -> page content.
-  const mainMatch = html.match(/<main\\b([^>]*)>([\\s\\S]*?)<\\/main>/i);
+  const mainMatch = html.match(/<main\b([^>]*)>([\s\S]*?)<\/main>/i);
   if (mainMatch) {
     let inner = mainMatch[2];
     const take = (pattern: RegExp) => {
@@ -83,10 +83,10 @@ export function applyPublicSeoPageStyles(html: string): string {
       inner = inner.replace(match[0], '');
       return match[0];
     };
-    const oldHeader = take(/<header class="jm-site-header">[\\s\\S]*?<\\/header>/i);
-    const announcement = take(/<aside class="jm-seo-announcement"[^>]*>[\\s\\S]*?<\\/aside>/i);
-    const topAd = take(/<section class="jm-sponsored"[^>]*data-jm-placement="top-header"[^>]*>[\\s\\S]*?<\\/section>/i);
-    const miniAd = take(/<section class="jm-sponsored"[^>]*data-jm-placement="top-header-mini-bar"[^>]*>[\\s\\S]*?<\\/section>/i);
+    take(/<header class="jm-site-header">[\s\S]*?<\/header>/i);
+    const announcement = take(/<aside class="jm-seo-announcement"[^>]*>[\s\S]*?<\/aside>/i);
+    const topAd = take(/<section class="jm-sponsored"[^>]*data-jm-placement="top-header"[^>]*>[\s\S]*?<\/section>/i);
+    const miniAd = take(/<section class="jm-sponsored"[^>]*data-jm-placement="top-header-mini-bar"[^>]*>[\s\S]*?<\/section>/i);
     const isDirectory = /class="jm-discovery-page"/.test(mainMatch[1]);
     const activeDirectory = isDirectory ? ' aria-current="page"' : '';
     const activeCareer = !isDirectory ? ' aria-current="page"' : '';
@@ -95,7 +95,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell"><div class="jm-public-top-slot">${announcement}${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;
     const replaced = html.replace(mainMatch[0], shell);
-    return replaced.replace(/<\\/head>/i, scrollBootstrap + styles + '</head>');
+    return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
   }
-  return html.replace(/<\\/head>/i, scrollBootstrap + styles + '</head>');
+  return html.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
 }

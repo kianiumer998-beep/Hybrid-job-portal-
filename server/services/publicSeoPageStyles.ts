@@ -8,6 +8,14 @@ export function applyPublicSeoPageStyles(html: string): string {
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b55 0,transparent 48%)!important;padding:clamp(12px,3vw,28px)!important}
       main{width:min(1120px,100%);margin:0 auto!important;background:#101c2d!important;border:1px solid #2b3b4e!important;border-radius:22px!important;padding:clamp(18px,4vw,38px)!important;line-height:1.75;box-shadow:0 20px 60px #0004}
       header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:8px 0 20px!important;border-bottom:1px solid #2b3b4e!important}
+      .jm-site-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:10px 0 18px!important;border-bottom:1px solid #2b3b4e!important;margin-bottom:18px}
+      .jm-site-brand{color:#34d399!important;font-size:clamp(20px,3vw,24px);font-weight:900;letter-spacing:-.04em;text-decoration:none!important;white-space:nowrap}
+      .jm-site-nav{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+      .jm-site-nav a{color:#cbd5e1!important;text-decoration:none!important;font-size:13px;font-weight:750;padding:7px 9px;border-radius:8px}
+      .jm-site-nav a:hover,.jm-site-nav a[aria-current="page"]{color:#a7f3d0!important;background:#064e3b66}
+      .jm-header-separator{color:#64748b;margin:0 5px}
+      .jm-header-current{color:#a7f3d0!important;text-decoration:none!important;font-weight:750}
+
       nav{display:flex;gap:12px 18px;flex-wrap:wrap}
       nav a{color:#cbd5e1!important;text-decoration:none!important;font-size:13px;font-weight:750}
       nav a:hover,a:hover{color:#a7f3d0!important}

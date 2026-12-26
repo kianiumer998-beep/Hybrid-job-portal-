@@ -40,7 +40,8 @@ try {
   assert.match(indexHtml, /class="jm-app-brand"/, 'career guidance keeps the branded home link');
   assert.match(indexHtml, /href="\/career-guidance" aria-current="page">Career Guidance &amp; Free Guides/, 'career guidance is marked as the active navigation destination');
   assert.match(indexHtml, /href="\/job-discovery">Explore Job Directory/, 'career guidance links back to the public job directory');
-  assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
+  assert.match(indexHtml, /Career Resources/, 'career guidance link is grouped in the shared public menu');
+  assert.match(indexHtml, /Explore Job Directory/, 'public menu exposes the job directory destination');
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
   assert.match(indexHtml, /@media/, 'career guide index includes mobile responsive styling');

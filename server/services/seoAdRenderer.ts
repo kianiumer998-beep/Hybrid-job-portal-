@@ -65,7 +65,7 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
     : '';
   const cssLength = (value: unknown, fallback: string) => {
     const raw = String(value ?? '').trim();
-    return /^(auto|100%|\\d+(?:\\.\\d+)?(?:px|%|vw|rem))$/i.test(raw) ? raw : fallback;
+    return /^(auto|100%|\d+(?:\\.\d+)?(?:px|%|vw|rem))$/i.test(raw) ? raw : fallback;
   };
   const desktopWidth = cssLength(dimensions?.desktopWidth, '100%');
   const mobileWidth = cssLength(dimensions?.mobileWidth, '100%');

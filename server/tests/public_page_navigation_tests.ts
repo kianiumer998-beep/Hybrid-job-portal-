@@ -8,6 +8,8 @@ const app = readFileSync(join(root, 'src', 'App.tsx'), 'utf8');
 const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
+const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedSeoRoutes.ts'), 'utf8');
+const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -30,5 +32,12 @@ assert.match(seoIntro, /Eligibility.*How to Apply/);
 assert.match(seoRoutes, /Federal Government Jobs in Pakistan/);
 assert.match(seoRoutes, /Provincial Government Jobs/);
 assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);
+assert.match(seoRoutes, /class="jm-site-header"/, 'public job directory uses the shared site header');
+assert.match(seoRoutes, /Explore Job Directory/, 'public job directory is named clearly in navigation');
+assert.match(seoRoutes, /aria-current="page"/, 'public job directory marks its active navigation item');
+assert.match(extendedSeoRoutes, /Career Guidance &amp; Free Guides/, 'career guidance pages use the same navigation label');
+assert.match(publicSeoStyles, /\.jm-site-nav\s*\{[^}]*flex-wrap:wrap/s, 'shared navigation wraps on narrow screens');
+assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*header\{align-items:flex-start\}/, 'mobile public SEO header layout is explicitly responsive');
+assert.match(publicSeoStyles, /\.jm-site-header[\s\S]*border-bottom:1px solid/, 'shared header retains its bottom border');
 
 console.log('Public page navigation and SEO intro tests passed.');

@@ -8,7 +8,7 @@ export function applyPublicSeoPageStyles(html: string): string {
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b35 0,transparent 42%)!important;padding:0!important}
       .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:8px 16px 0}
       .jm-public-top-slot .jm-seo-announcement{margin:0 0 8px!important;border-radius:0 0 12px 12px!important}
-      .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;border-radius:0 0 14px 14px!important}
+      .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;max-width:var(--jm-desktop-width,100%)!important;min-height:var(--jm-desktop-height,auto)!important;border-radius:0 0 14px 14px!important}
       .jm-app-header{position:sticky;top:0;z-index:40;width:100%;background:rgba(15,23,42,.97);backdrop-filter:blur(12px);border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;box-shadow:0 8px 24px #0003;color:#f8fafc}
       .jm-app-header-inner{width:min(1280px,100%);min-height:64px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
       .jm-app-brand{display:inline-flex;align-items:center;gap:10px;min-width:0;color:#f8fafc!important;text-decoration:none!important}
@@ -25,8 +25,8 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-app-actions details nav a{justify-content:flex-start;border:0;background:transparent;font-size:13px}
       .jm-app-actions details nav a:hover{background:#1e293b;color:#6ee7b7!important}
       .jm-site-nav{display:none}
-      .jm-public-ticker{position:relative;z-index:30;width:100%;height:42px;overflow:hidden;border-bottom:1px solid #0f766e;background:linear-gradient(90deg,#063c38,#102044);color:#e2e8f0}
-      .jm-public-ticker-track{display:flex;align-items:center;width:max-content;height:100%;white-space:nowrap;animation:jmPublicTickerMove 28s linear infinite}
+      .jm-public-ticker{position:relative;z-index:30;width:100%;height:var(--jm-mini-height,28px);overflow:hidden;border-bottom:1px solid #0f766e;background:linear-gradient(90deg,#063c38,#102044);color:#e2e8f0}
+      .jm-public-ticker-track{display:flex;align-items:center;width:max-content;height:100%;white-space:nowrap;animation:jmPublicTickerMove var(--jm-mini-duration,18s) linear infinite;animation-direction:var(--jm-mini-direction,normal)}
       .jm-public-ticker:hover .jm-public-ticker-track,.jm-public-ticker:focus-within .jm-public-ticker-track{animation-play-state:paused}
       .jm-public-ticker-copy{display:flex;align-items:center;flex:0 0 auto;height:100%;padding:0 24px}
       .jm-public-ticker .jm-sponsored{display:flex!important;align-items:center!important;gap:10px!important;margin:0!important;padding:0 12px!important;border:0!important;border-radius:0!important;background:transparent!important;white-space:nowrap!important;min-width:0}
@@ -55,7 +55,7 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-public-content a{color:#6ee7b7}
       @media(max-width:680px){
         .jm-public-top-slot{padding:0}
-        .jm-public-top-slot>[data-jm-placement="top-header"]{border-radius:0!important}
+        .jm-public-top-slot>[data-jm-placement="top-header"]{border-radius:0!important;max-width:var(--jm-mobile-width,100%)!important;min-height:var(--jm-mobile-height,auto)!important}
         .jm-app-header-inner{min-height:60px;padding:8px 12px;gap:7px}
         .jm-app-logo{width:38px;height:38px;flex-basis:38px;border-radius:12px}
         .jm-app-brand{gap:9px}
@@ -65,7 +65,7 @@ export function applyPublicSeoPageStyles(html: string): string {
         .jm-app-actions .jm-globe{width:42px;padding:0;font-size:18px}
         .jm-app-actions .jm-bell{width:42px;padding:0;font-size:17px}
         .jm-app-actions .jm-login{padding-left:11px;padding-right:11px}
-        .jm-public-ticker{height:40px}
+        .jm-public-ticker{height:var(--jm-mini-height,28px)}
         .jm-public-ticker-copy{padding:0 16px}
         .jm-public-content{width:calc(100% - 28px)!important;margin:14px auto 28px!important;padding:18px!important;border-radius:20px!important}
         .jm-public-content.jm-discovery-page section ul,.jm-public-content aside ul{grid-template-columns:1fr}
@@ -94,7 +94,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const activeDirectory = isDirectory ? ' aria-current="page"' : '';
     const activeCareer = !isDirectory ? ' aria-current="page"' : '';
     const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><strong>Job Markaz</strong></a><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Country and job browsing" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Live announcements and notifications" title="Notifications">🔔</a><a class="jm-login" href="/login">Login</a><details><summary>☰ Menu</summary><nav aria-label="Career Resources"><strong>Career Resources</strong><a href="/job-discovery"${activeDirectory}>Explore Job Directory</a><a href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
-    const ticker = miniAd ? `<div class="jm-public-ticker" role="region" aria-label="Sponsored job and site ticker"><div class="jm-public-ticker-track"><div class="jm-public-ticker-copy">${miniAd}</div><div class="jm-public-ticker-copy" aria-hidden="true">${miniAd.replace(/data-jm-ad-impression="[^"]*"/, '').replace(/data-jm-ad-click="[^"]*"/, '')}</div></div></div>` : '';
+    const miniHeight = Number(miniAd.match(/data-jm-mini-height="(\\d+)"/)?.[1] || 28);\n    const miniDuration = Number(miniAd.match(/data-jm-mini-duration="(\\d+)"/)?.[1] || 18);\n    const miniDirection = miniAd.match(/data-jm-mini-direction="(left-to-right|right-to-left)"/)?.[1] || "right-to-left";\n    const ticker = miniAd ? `<div class="jm-public-ticker" role="region" aria-label="Sponsored job and site ticker" style="--jm-mini-height:${miniHeight}px;--jm-mini-duration:${miniDuration}s;--jm-mini-direction:${miniDirection === "left-to-right" ? "reverse" : "normal"}"><div class="jm-public-ticker-track"><div class="jm-public-ticker-copy">${miniAd}</div><div class="jm-public-ticker-copy" aria-hidden="true">${miniAd.replace(/data-jm-ad-impression="[^"]*"/, '').replace(/data-jm-ad-click="[^"]*"/, '')}</div></div></div>` : '';
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell"><div class="jm-public-top-slot">${announcement}${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;
     const replaced = html.replace(mainMatch[0], shell);

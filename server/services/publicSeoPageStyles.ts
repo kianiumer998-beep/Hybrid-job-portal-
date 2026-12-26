@@ -34,7 +34,10 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-public-ticker .jm-sponsored small{display:inline!important;margin:0 4px 0 0!important;font-size:9px!important}
       .jm-public-ticker .jm-sponsored strong{display:inline!important;font-size:12px!important;white-space:nowrap!important}
       .jm-public-ticker .jm-sponsored span{display:inline!important;font-size:11px!important;white-space:nowrap!important}
-      .jm-public-ticker .jm-sponsored img{display:none!important}\n      .jm-public-ticker .jm-sponsored[data-jm-mini-sponsored="false"] small{display:none!important}\n      .jm-public-ticker .jm-sponsored strong{font-size:var(--jm-mini-mobile-font,10px)!important}\n      .jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-mobile-font,10px)!important}\n      @media(min-width:640px){.jm-public-ticker .jm-sponsored strong,.jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-desktop-font,11px)!important}}
+      .jm-public-ticker .jm-sponsored img{display:none!important}
+      .jm-public-ticker .jm-sponsored[data-jm-mini-sponsored="false"] small{display:none!important}
+      .jm-public-ticker .jm-sponsored strong{font-size:var(--jm-mini-mobile-font,10px)!important}
+      .jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-mobile-font,10px)!important}\n      @media(min-width:640px){.jm-public-ticker .jm-sponsored strong,.jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-desktop-font,11px)!important}}
       @keyframes jmPublicTickerMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
       .jm-public-content{width:min(1120px,calc(100% - 32px))!important;margin:16px auto 32px!important;padding:clamp(18px,3.5vw,30px)!important;background:#101c2d!important;border:1px solid #2b3b4e!important;border-radius:22px!important;line-height:1.75;box-shadow:0 20px 60px #0004}
       .jm-public-content h1{font-size:clamp(29px,5vw,44px)!important;line-height:1.14!important;letter-spacing:-.035em;color:#f8fafc!important;margin:8px 0 12px!important}

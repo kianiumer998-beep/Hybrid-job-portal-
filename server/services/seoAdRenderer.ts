@@ -43,7 +43,7 @@ function safeCreative(value: unknown): string {
   }
 }
 
-function renderCampaign(ad: any, placement: string, compact = false, cardSettings: any = {}, imageLayout: any = {}): string {
+function renderCampaign(ad: any, placement: string, compact = false, cardSettings: any = {}, imageLayout: any = {}, dimensions: any = {}, appearance: any = {}): string {
   const id = escapeAdHtml(ad.id);
   const title = escapeAdHtml(ad.headline || ad.title || 'Sponsored opportunity');
   const body = escapeAdHtml(ad.bodyText || '');
@@ -63,9 +63,24 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
   const imageHtml = showImage && placement !== 'top-header-mini-bar'
     ? '<img loading="lazy" decoding="async" width="220" height="120" src="' + escapeAdHtml(image) + '" alt="' + title + '" style="width:100%;max-width:220px;max-height:120px;object-fit:' + imageFit + ';border-radius:12px">'
     : '';
-  const style = compact
-    ? 'display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #334155;border-radius:14px;background:#0b1220;color:#e2e8f0'
-    : 'display:flex;align-items:center;gap:16px;padding:16px;border:1px solid #334155;border-radius:16px;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
+  const cssLength = (value: unknown, fallback: string) => {
+    const raw = String(value ?? '').trim();
+    return /^(auto|100%|\\d+(?:\\.\\d+)?(?:px|%|vw|rem))$/i.test(raw) ? raw : fallback;
+  };
+  const desktopWidth = cssLength(dimensions?.desktopWidth, '100%');
+  const mobileWidth = cssLength(dimensions?.mobileWidth, '100%');
+  const desktopHeight = cssLength(dimensions?.desktopHeight, 'auto');
+  const mobileHeight = cssLength(dimensions?.mobileHeight, 'auto');
+  const desktopMin = Math.max(0, Math.min(1200, Number(cardSettings?.desktopMinHeightPx) || 0));
+  const mobileMin = Math.max(0, Math.min(1200, Number(cardSettings?.mobileMinHeightPx) || 0));
+  const radiusMap: Record<string,string> = { none: '0', sm: '4px', md: '6px', lg: '8px', xl: '12px', '2xl': '16px', full: '9999px' };
+  const radius = radiusMap[String(appearance?.borderRadiusPreset || '')] || (compact ? '14px' : '16px');
+  const padding = appearance?.paddingPreset === 'compact' ? '8px 12px' : appearance?.paddingPreset === 'spacious' ? '20px 24px' : (compact ? '10px 14px' : '16px');
+  const textAlign = ['left','center','right'].includes(String(appearance?.textAlignment)) ? String(appearance.textAlignment) : 'left';
+  const baseStyle = compact
+    ? 'display:flex;align-items:center;gap:12px;border:1px solid #334155;background:#0b1220;color:#e2e8f0'
+    : 'display:flex;align-items:center;gap:16px;border:1px solid #334155;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
+  const style = baseStyle + ';box-sizing:border-box;width:100%;max-width:var(--jm-desktop-width);min-height:var(--jm-desktop-height);padding:' + padding + ';border-radius:' + radius + ';text-align:' + textAlign + ';--jm-desktop-width:' + desktopWidth + ';--jm-mobile-width:' + mobileWidth + ';--jm-desktop-height:' + (desktopHeight === 'auto' && desktopMin ? desktopMin + 'px' : desktopHeight) + ';--jm-mobile-height:' + (mobileHeight === 'auto' && mobileMin ? mobileMin + 'px' : mobileHeight);
   return '<section class="jm-sponsored" data-jm-ad-impression="' + id + '" data-jm-placement="' + escapeAdHtml(placement) + '" aria-label="Sponsored advertisement" style="' + style + '">' +
     linkOpen + imageHtml + (showText ? '<span style="min-width:0;display:block;flex:1"><small style="display:inline-block;color:#6ee7b7;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px;margin-bottom:5px">' + badge + ' · Sponsored</small><strong style="display:block;color:#f8fafc;font-size:16px">' + title + '</strong>' +
     (body ? '<span style="display:block;color:#cbd5e1;font-size:13px;margin-top:5px;line-height:1.6">' + body + '</span>' : '') +

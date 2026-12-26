@@ -142,7 +142,9 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const topAd = optionEnabled('top-header') && sectionEnabled('top-sponsor-ads') ? forPlacement('top-header')[0] : null;
     const miniOption = placementOptions.find((option: any) => option?.id === 'top-header-mini-bar');
     const miniLocations = Array.isArray(miniOption?.miniBarLocations) && miniOption.miniBarLocations.length ? miniOption.miniBarLocations : ['top-header'];
-    const miniAd = optionEnabled('top-header-mini-bar') && miniLocations.includes('below-navbar') ? forPlacement('top-header-mini-bar')[0] : null;
+    const validMiniLocations = ['top-header', 'below-announcement', 'below-top-header', 'below-navbar'];
+    const miniLocation = miniLocations.find((location: string) => validMiniLocations.includes(location)) || '';
+    const miniAd = optionEnabled('top-header-mini-bar') && miniLocation ? forPlacement('top-header-mini-bar')[0] : null;
     const promoOption = placementOptions.find((option: any) => option?.id === 'promo-discount-banner');
     const announcementOption = placementOptions.find((option: any) => option?.id === 'dynamic-announcement-card');
     const promoAds = optionEnabled('promo-discount-banner') && sectionEnabled('promo-banners')
@@ -159,7 +161,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const miniDesktopFont = miniOption?.miniBarDesktopFontSize === 'standard' ? 'standard' : 'compact';
     const miniMobileFont = miniOption?.miniBarMobileFontSize === 'standard' ? 'standard' : 'compact';
     const miniSponsoredLabel = miniOption?.miniBarShowSponsoredLabel === false ? 'false' : 'true';
-    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" data-jm-mini-desktop-font="' + miniDesktopFont + '" data-jm-mini-mobile-font="' + miniMobileFont + '" data-jm-mini-sponsored="' + miniSponsoredLabel + '" ') : '';
+    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-location="' + miniLocation + '" data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" data-jm-mini-desktop-font="' + miniDesktopFont + '" data-jm-mini-mobile-font="' + miniMobileFont + '" data-jm-mini-sponsored="' + miniSponsoredLabel + '" ') : '';
     const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
       ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
       : [];

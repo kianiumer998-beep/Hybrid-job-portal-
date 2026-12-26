@@ -136,7 +136,7 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const topAd = optionEnabled('top-header') && sectionEnabled('top-sponsor-ads') ? forPlacement('top-header')[0] : null;
     const miniOption = placementOptions.find((option: any) => option?.id === 'top-header-mini-bar');
     const miniLocations = Array.isArray(miniOption?.miniBarLocations) && miniOption.miniBarLocations.length ? miniOption.miniBarLocations : ['top-header'];
-    const miniAd = optionEnabled('top-header-mini-bar') && miniLocations.some((location: string) => ['top-header', 'below-top-header', 'below-navbar'].includes(location)) ? forPlacement('top-header-mini-bar')[0] : null;
+    const miniAd = optionEnabled('top-header-mini-bar') && miniLocations.includes('below-navbar') ? forPlacement('top-header-mini-bar')[0] : null;
     const promoOption = placementOptions.find((option: any) => option?.id === 'promo-discount-banner');
     const announcementOption = placementOptions.find((option: any) => option?.id === 'dynamic-announcement-card');
     const promoAds = optionEnabled('promo-discount-banner') && sectionEnabled('promo-banners')
@@ -147,8 +147,10 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const inlineAds = optionEnabled('feed-inline') && sectionEnabled('jobs-feed')
       ? forPlacement('feed-inline').slice(0, feedLimit).map((ad: any) => renderCampaign(ad, 'feed-inline', false, config.placementCardSettings?.['feed-inline'], config.placementImageLayouts?.['feed-inline'])) : [];
     const top = topAd ? renderCampaign(topAd, 'top-header', false, config.placementCardSettings?.['top-header'], config.placementImageLayouts?.['top-header']) : '';
-    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true) : '';
-    const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
+    const top = topAd ? renderCampaign(topAd, 'top-header', false, config.placementCardSettings?.['top-header'], config.placementImageLayouts?.['top-header'], config.bannerDimensions || {}, config.bannerAppearance || {}) : '';
+    const miniDirection = miniOption?.miniBarScrollDirection === 'left-to-right' ? 'left-to-right' : 'right-to-left';
+    const miniDuration = Math.max(8, Math.min(60, Number(miniOption?.miniBarScrollDurationSeconds) || 18));
+    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" ') : '';
       ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
       : [];
     const customAnnouncementCards = optionEnabled('dynamic-announcement-card') && sectionEnabled('custom-announcements')

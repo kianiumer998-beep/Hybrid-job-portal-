@@ -97,14 +97,18 @@ export function applyPublicSeoPageStyles(html: string): string {
     const activeDirectory = isDirectory ? ' aria-current="page"' : '';
     const activeCareer = !isDirectory ? ' aria-current="page"' : '';
     const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><strong>Job Markaz</strong></a><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Country and job browsing" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Live announcements and notifications" title="Notifications">🔔</a><a class="jm-login" href="/login">Login</a><details><summary>☰ Menu</summary><nav aria-label="Career Resources"><strong>Career Resources</strong><a href="/job-discovery"${activeDirectory}>Explore Job Directory</a><a href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
+    const miniLocation = miniAd.match(/data-jm-mini-location="(top-header|below-announcement|below-top-header|below-navbar)"/)?.[1] || "below-navbar";
     const miniHeight = Number(miniAd.match(/data-jm-mini-height="(\d+)"/)?.[1] || 28);
     const miniDuration = Number(miniAd.match(/data-jm-mini-duration="(\d+)"/)?.[1] || 18);
     const miniDirection = miniAd.match(/data-jm-mini-direction="(left-to-right|right-to-left)"/)?.[1] || "right-to-left";
     const miniDesktopFont = miniAd.match(/data-jm-mini-desktop-font="(standard|compact)"/)?.[1] === "standard" ? "13px" : "11px";
     const miniMobileFont = miniAd.match(/data-jm-mini-mobile-font="(standard|compact)"/)?.[1] === "standard" ? "12px" : "10px";
     const ticker = miniAd ? `<div class="jm-public-ticker" role="region" aria-label="Sponsored job and site ticker" style="--jm-mini-height:${miniHeight}px;--jm-mini-duration:${miniDuration}s;--jm-mini-direction:${miniDirection === "left-to-right" ? "reverse" : "normal"};--jm-mini-desktop-font:${miniDesktopFont};--jm-mini-mobile-font:${miniMobileFont}"><div class="jm-public-ticker-track"><div class="jm-public-ticker-copy">${miniAd}</div><div class="jm-public-ticker-copy" aria-hidden="true">${miniAd.replace(/data-jm-ad-impression="[^"]*"/, '').replace(/data-jm-ad-click="[^"]*"/, '')}</div></div></div>` : '';
-    const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
-    const shell = `<div class="jm-public-shell">${announcement}<div class="jm-public-top-slot">${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;
+    const miniAtTop = miniLocation === 'top-header' ? ticker : '';
+    const miniBelowAnnouncement = miniLocation === 'below-announcement' ? ticker : '';
+    const miniBelowTop = miniLocation === 'below-top-header' ? ticker : '';
+    const miniBelowNav = miniLocation === 'below-navbar' ? ticker : '';
+    const shell = `<div class="jm-public-shell">${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}</div>`;
     const replaced = html.replace(mainMatch[0], shell);
     return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
   }

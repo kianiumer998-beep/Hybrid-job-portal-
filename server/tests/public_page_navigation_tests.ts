@@ -36,8 +36,10 @@ assert.match(seoRoutes, /class="jm-site-header"/, 'public job directory uses the
 assert.match(seoRoutes, /Explore Job Directory/, 'public job directory is named clearly in navigation');
 assert.match(seoRoutes, /aria-current="page"/, 'public job directory marks its active navigation item');
 assert.match(extendedSeoRoutes, /Career Guidance &amp; Free Guides/, 'career guidance pages use the same navigation label');
-assert.match(publicSeoStyles, /\.jm-site-nav\s*\{[^}]*flex-wrap:wrap/s, 'shared navigation wraps on narrow screens');
-assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*header\{align-items:flex-start\}/, 'mobile public SEO header layout is explicitly responsive');
-assert.match(publicSeoStyles, /\.jm-site-header[\s\S]*border-bottom:1px solid/, 'shared header retains its bottom border');
+assert.match(publicSeoStyles, /\.jm-app-header-inner\s*\{[^}]*display:flex/s, 'public SEO pages use the shared app header layout');
+assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*\.jm-app-header-inner\{[^}]*padding/s, 'mobile public SEO header layout is explicitly responsive');
+assert.match(publicSeoStyles, /\.jm-app-header\{[^}]*border-bottom:1px solid/, 'shared app header retains its bottom border');
+assert.match(publicSeoStyles, /<div class="jm-public-top-slot">\\$\{announcement\}\\$\{topAd\}<\\/div>\\$\{appHeader\}\\$\{ticker\}\\$\{pageMain\}/, 'paid top placements render before navigation, ticker and page content');
+assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaign is rendered as a scrolling ticker');
 
 console.log('Public page navigation and SEO intro tests passed.');

@@ -116,8 +116,14 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const siteSeo = await SeoRepository.getConfig().catch(() => null);
     const banner = siteSeo?.announcementBanner;
     const bannerHref = safeDestination(banner?.linkUrl);
+    const announcementTone = ({
+      urgent: 'background:rgba(76,5,25,.92);color:#fecdd3;border-color:rgba(159,18,57,.8)',
+      warning: 'background:rgba(69,26,3,.92);color:#fde68a;border-color:rgba(180,83,9,.8)',
+      success: 'background:rgba(2,44,34,.92);color:#a7f3d0;border-color:rgba(5,150,105,.8)',
+      info: 'background:rgba(30,27,75,.92);color:#c7d2fe;border-color:rgba(99,102,241,.8)'
+    } as Record<string,string>)[String(banner?.bannerType || 'info')] || 'background:rgba(30,27,75,.92);color:#c7d2fe;border-color:rgba(99,102,241,.8)';
     const announcement = banner?.enabled === true && String(banner?.text || '').trim()
-      ? '<style>@keyframes jmSeoAnnouncementTicker{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}.jm-seo-announcement-track{display:inline-block;min-width:100%;white-space:nowrap;animation:jmSeoAnnouncementTicker 24s linear infinite}.jm-seo-announcement:hover .jm-seo-announcement-track,.jm-seo-announcement:focus-within .jm-seo-announcement-track{animation-play-state:paused}@media(prefers-reduced-motion:reduce){.jm-seo-announcement-track{animation:none;min-width:0;white-space:normal}}</style><aside class="jm-seo-announcement" tabindex="0" aria-label="Site announcement" style="overflow:hidden;margin:12px 0;padding:10px 14px;border:1px solid #047857;border-radius:12px;background:#064e3b;color:#ecfdf5;font-size:13px;font-weight:700"><div style="overflow:hidden"><span class="jm-seo-announcement-track">' + escapeAdHtml(banner.text) + (bannerHref ? ' <a href="' + escapeAdHtml(bannerHref) + '" rel="noopener" style="color:#a7f3d0;text-decoration:underline">' + escapeAdHtml(banner.linkText || 'Learn more') + '</a>' : '') + '</span></div></aside>'
+      ? '<aside id="global-admin-announcement" class="jm-seo-announcement" aria-label="Site announcement" style="box-sizing:border-box;position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:8px 16px;border-bottom:1px solid;font-size:12px;font-weight:700;' + announcementTone + '"><div style="width:min(1280px,100%);margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;flex:1;min-width:0"><span>' + escapeAdHtml(banner.text) + '</span>' + (bannerHref ? '<a href="' + escapeAdHtml(bannerHref) + '" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:800">' + escapeAdHtml(banner.linkText || 'Learn more') + ' →</a>' : '') + '</div><button type="button" aria-label="Dismiss announcement" onclick="var n=document.getElementById(\'global-admin-announcement\');if(n)n.remove()" style="flex:0 0 auto;border:0;background:transparent;color:inherit;font-size:18px;line-height:1;padding:2px 4px;cursor:pointer">×</button></aside>'
       : '';
     const config = pricing?.campaignCustomizationConfig || {};
     const landing = pricing?.landingPageConfig || {};

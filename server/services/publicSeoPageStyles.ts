@@ -9,18 +9,21 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:8px 16px 0}
       .jm-public-top-slot .jm-seo-announcement{margin:0 0 8px!important;border-radius:0 0 12px 12px!important}
       .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;border-radius:0 0 14px 14px!important}
-      .jm-app-header{position:relative;z-index:40;width:100%;background:rgba(15,23,42,.97);border-top:1px solid #1e293b;border-bottom:1px solid #26364a;box-shadow:0 8px 24px #0003;color:#f8fafc}
-      .jm-app-header-inner{width:min(1280px,100%);min-height:76px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}
-      .jm-app-brand{display:inline-flex;align-items:center;gap:12px;min-width:0;color:#f8fafc!important;text-decoration:none!important}
-      .jm-app-logo{width:48px;height:48px;flex:0 0 48px;display:inline-flex;align-items:center;justify-content:center;border:2px solid #10b981;border-radius:16px;color:#34d399;box-shadow:0 0 18px #10b98122}
-      .jm-app-logo svg{width:27px;height:27px}
-      .jm-app-brand strong{font-size:23px;line-height:1.1;font-weight:900;letter-spacing:-.04em;white-space:nowrap}
-      .jm-app-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
-      .jm-app-actions a,.jm-app-actions summary{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;border:1px solid #334155;border-radius:13px;background:#1e293b;color:#e2e8f0!important;text-decoration:none!important;font-weight:800;white-space:nowrap;cursor:pointer}
+      .jm-app-header{position:sticky;top:0;z-index:40;width:100%;background:rgba(15,23,42,.97);backdrop-filter:blur(12px);border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;box-shadow:0 8px 24px #0003;color:#f8fafc}
+      .jm-app-header-inner{width:min(1280px,100%);min-height:64px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+      .jm-app-brand{display:inline-flex;align-items:center;gap:10px;min-width:0;color:#f8fafc!important;text-decoration:none!important}
+      .jm-app-logo{width:40px;height:40px;flex:0 0 40px;display:inline-flex;align-items:center;justify-content:center;border-radius:13px;background:linear-gradient(135deg,#10b981,#0d9488,#4f46e5);padding:2px;color:#34d399;box-shadow:0 0 18px #10b98122}
+      .jm-app-logo svg{width:23px;height:23px;background:#020617;border-radius:10px;padding:4px;box-sizing:content-box}
+      .jm-app-brand strong{font-size:21px;line-height:1.1;font-weight:850;letter-spacing:-.03em;white-space:nowrap}
+      .jm-app-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
+      .jm-app-actions a,.jm-app-actions summary{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 11px;border:1px solid #334155;border-radius:13px;background:#1e293b;color:#e2e8f0!important;text-decoration:none!important;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
+      .jm-app-actions .jm-globe,.jm-app-actions .jm-bell{width:42px;padding:0;font-size:17px}
       .jm-app-actions .jm-login{background:#064e3b;border-color:#047857;color:#34d399!important}
       .jm-app-actions details{position:relative}
-      .jm-app-actions details nav{position:absolute;right:0;top:calc(100% + 8px);z-index:60;display:grid;min-width:220px;padding:8px;border:1px solid #334155;border-radius:14px;background:#0f172a;box-shadow:0 18px 38px #0008}
+      .jm-app-actions details nav{position:absolute;right:0;top:calc(100% + 8px);z-index:60;display:grid;min-width:245px;padding:8px;border:1px solid #334155;border-radius:14px;background:#0f172a;box-shadow:0 18px 38px #0008}
+      .jm-app-actions details nav strong{padding:8px 10px;color:#6ee7b7;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
       .jm-app-actions details nav a{justify-content:flex-start;border:0;background:transparent;font-size:13px}
+      .jm-app-actions details nav a:hover{background:#1e293b;color:#6ee7b7!important}
       .jm-site-nav{display:none}
       .jm-public-ticker{position:relative;z-index:30;width:100%;height:42px;overflow:hidden;border-bottom:1px solid #0f766e;background:linear-gradient(90deg,#063c38,#102044);color:#e2e8f0}
       .jm-public-ticker-track{display:flex;align-items:center;width:max-content;height:100%;white-space:nowrap;animation:jmPublicTickerMove 28s linear infinite}
@@ -53,12 +56,12 @@ export function applyPublicSeoPageStyles(html: string): string {
       @media(max-width:680px){
         .jm-public-top-slot{padding:0}
         .jm-public-top-slot>[data-jm-placement="top-header"]{border-radius:0!important}
-        .jm-app-header-inner{min-height:72px;padding:9px 14px;gap:8px}
-        .jm-app-logo{width:44px;height:44px;flex-basis:44px;border-radius:14px}
+        .jm-app-header-inner{min-height:60px;padding:8px 12px;gap:7px}
+        .jm-app-logo{width:38px;height:38px;flex-basis:38px;border-radius:12px}
         .jm-app-brand{gap:9px}
-        .jm-app-brand strong{font-size:20px}
+        .jm-app-brand strong{font-size:19px}
         .jm-app-actions{gap:6px}
-        .jm-app-actions a,.jm-app-actions summary{min-height:42px;padding:7px 9px;font-size:12px;border-radius:12px}
+        .jm-app-actions a,.jm-app-actions summary{min-height:40px;padding:6px 8px;font-size:12px;border-radius:12px}
         .jm-app-actions .jm-globe{width:42px;padding:0;font-size:18px}
         .jm-app-actions .jm-bell{width:42px;padding:0;font-size:17px}
         .jm-app-actions .jm-login{padding-left:11px;padding-right:11px}
@@ -67,7 +70,7 @@ export function applyPublicSeoPageStyles(html: string): string {
         .jm-public-content{width:calc(100% - 28px)!important;margin:14px auto 28px!important;padding:18px!important;border-radius:20px!important}
         .jm-public-content.jm-discovery-page section ul,.jm-public-content aside ul{grid-template-columns:1fr}
       }
-      @media(max-width:390px){.jm-app-brand strong{font-size:18px}.jm-app-actions a,.jm-app-actions summary{padding-left:7px;padding-right:7px}.jm-app-actions .jm-login{padding-left:9px;padding-right:9px}}
+      @media(max-width:390px){.jm-app-brand strong{font-size:17px}.jm-app-actions a,.jm-app-actions summary{padding-left:7px;padding-right:7px}.jm-app-actions .jm-login{padding-left:9px;padding-right:9px}}
       @media(prefers-reduced-motion:reduce){.jm-public-ticker-track{animation:none!important;transform:none!important}}
     </style>`;
   const scrollBootstrap = '<script>try{if("scrollRestoration" in history)history.scrollRestoration="manual";if(window.scrollY>0)window.scrollTo(0,0)}catch{}</script>';
@@ -90,7 +93,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const isDirectory = /class="jm-discovery-page"/.test(mainMatch[1]);
     const activeDirectory = isDirectory ? ' aria-current="page"' : '';
     const activeCareer = !isDirectory ? ' aria-current="page"' : '';
-    const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><strong>Job Markaz</strong></a><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Browse jobs" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Login for notifications" title="Notifications">🔔</a><a class="jm-login" href="/login">Login</a><details><summary>☰ Menu</summary><nav aria-label="Main menu"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery"${activeDirectory}>Explore Job Directory</a><a href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
+    const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><strong>Job Markaz</strong></a><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Country and job browsing" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Live announcements and notifications" title="Notifications">♧</a><a class="jm-login" href="/login">Login</a><details><summary>☰ Menu</summary><nav aria-label="Career Resources"><strong>Career Resources</strong><a href="/job-discovery"${activeDirectory}>Explore Job Directory</a><a href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
     const ticker = miniAd ? `<div class="jm-public-ticker" role="region" aria-label="Sponsored job and site ticker"><div class="jm-public-ticker-track"><div class="jm-public-ticker-copy">${miniAd}</div><div class="jm-public-ticker-copy" aria-hidden="true">${miniAd.replace(/data-jm-ad-impression="[^"]*"/, '').replace(/data-jm-ad-click="[^"]*"/, '')}</div></div></div>` : '';
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell"><div class="jm-public-top-slot">${announcement}${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;

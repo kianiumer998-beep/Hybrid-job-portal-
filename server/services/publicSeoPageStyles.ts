@@ -6,8 +6,8 @@ export function applyPublicSeoPageStyles(html: string): string {
       *{box-sizing:border-box}
       html,body{margin:0!important;min-height:100%;background:#07111f!important;color:#e2e8f0!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;line-height:1.7}
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b35 0,transparent 42%)!important;padding:0!important}
-      .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:8px 16px 0}
-      .jm-public-top-slot .jm-seo-announcement{margin:0 0 8px!important;border-radius:0 0 12px 12px!important}
+      .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:0 16px}
+      .jm-seo-announcement{width:100%;margin:0!important;border-radius:0!important}
       .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;max-width:var(--jm-desktop-width,100%)!important;min-height:var(--jm-desktop-height,auto)!important;border-radius:0 0 14px 14px!important}
       .jm-app-header{position:sticky;top:0;z-index:40;width:100%;background:rgba(15,23,42,.97);backdrop-filter:blur(12px);border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;box-shadow:0 8px 24px #0003;color:#f8fafc}
       .jm-app-header-inner{width:min(1280px,100%);min-height:64px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -99,7 +99,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const miniDirection = miniAd.match(/data-jm-mini-direction="(left-to-right|right-to-left)"/)?.[1] || "right-to-left";
     const ticker = miniAd ? `<div class="jm-public-ticker" role="region" aria-label="Sponsored job and site ticker" style="--jm-mini-height:${miniHeight}px;--jm-mini-duration:${miniDuration}s;--jm-mini-direction:${miniDirection === "left-to-right" ? "reverse" : "normal"}"><div class="jm-public-ticker-track"><div class="jm-public-ticker-copy">${miniAd}</div><div class="jm-public-ticker-copy" aria-hidden="true">${miniAd.replace(/data-jm-ad-impression="[^"]*"/, '').replace(/data-jm-ad-click="[^"]*"/, '')}</div></div></div>` : '';
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
-    const shell = `<div class="jm-public-shell"><div class="jm-public-top-slot">${announcement}${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;
+    const shell = `<div class="jm-public-shell">${announcement}<div class="jm-public-top-slot">${topAd}</div>${appHeader}${ticker}${pageMain}</div>`;
     const replaced = html.replace(mainMatch[0], shell);
     return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
   }

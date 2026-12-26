@@ -52,8 +52,8 @@ try {
   assert.match(guideHtml, /<h1>CV Writing Checklist/);
   assert.match(guideHtml, /og:type" content="article/);
   assert.match(guideHtml, /name="twitter:card"/);
-  assert.match(guideHtml, /class="jm-site-header"/, 'individual career guides use the shared public site header');
-  assert.match(guideHtml, /class="jm-site-nav"/, 'individual career guides expose the responsive site navigation');
+  assert.match(guideHtml, /class="jm-app-header"/, 'individual career guides use the shared app navigation header');
+  assert.match(guideHtml, /class="jm-app-actions"/, 'individual career guides expose the responsive app navigation controls');
   assert.match(guideHtml, /aria-current="page">Career Guidance &amp; Free Guides/, 'individual guides mark the guidance section as active');
   assert.match(guideHtml, /@media/);
   assert.ok(guideHtml.includes('history.scrollRestoration="manual"'));

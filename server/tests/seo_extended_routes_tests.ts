@@ -35,6 +35,10 @@ try {
   assert.match(indexHtml, /name="description" content="Read practical Pakistan job-search guides/);
   assert.match(indexHtml, /CollectionPage/);
   assert.match(indexHtml, /og:type/);
+  assert.match(indexHtml, /class="jm-site-header"/, 'career guidance uses the shared public site header');
+  assert.match(indexHtml, /class="jm-site-brand"/, 'career guidance keeps the branded home link');
+  assert.match(indexHtml, /href="\/" aria-current="page">Career Guidance &amp; Free Guides/, 'career guidance is marked as the active navigation destination');
+  assert.match(indexHtml, /href="\/job-discovery">Explore Job Directory/, 'career guidance links back to the public job directory');
   assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
   assert.match(indexHtml, /Categories &amp; Locations/);
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
@@ -48,6 +52,9 @@ try {
   assert.match(guideHtml, /<h1>CV Writing Checklist/);
   assert.match(guideHtml, /og:type" content="article/);
   assert.match(guideHtml, /name="twitter:card"/);
+  assert.match(guideHtml, /class="jm-site-header"/, 'individual career guides use the shared public site header');
+  assert.match(guideHtml, /class="jm-site-nav"/, 'individual career guides expose the responsive site navigation');
+  assert.match(guideHtml, /aria-current="page">Career Guidance &amp; Free Guides/, 'individual guides mark the guidance section as active');
   assert.match(guideHtml, /@media/);
   assert.ok(guideHtml.includes('history.scrollRestoration="manual"'));
   assert.match(guideHtml, /CV Writing Checklist for Job Applications/);

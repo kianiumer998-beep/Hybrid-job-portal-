@@ -108,6 +108,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const miniBelowAnnouncement = miniLocation === 'below-announcement' ? ticker : '';
     const miniBelowTop = miniLocation === 'below-top-header' ? ticker : '';
     const miniBelowNav = miniLocation === 'below-navbar' ? ticker : '';
+    const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell">${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}</div>`;
     const replaced = html.replace(mainMatch[0], shell);
     return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');

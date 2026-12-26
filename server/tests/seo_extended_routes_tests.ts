@@ -35,8 +35,13 @@ try {
   assert.match(indexHtml, /name="description" content="Read practical Pakistan job-search guides/);
   assert.match(indexHtml, /CollectionPage/);
   assert.match(indexHtml, /og:type/);
-  assert.match(indexHtml, /Browse Jobs/, 'career directory shares the public site navigation');
-  assert.match(indexHtml, /Categories &amp; Locations/);
+  assert.match(indexHtml, /class="jm-app-header"/, 'career guidance uses the shared app navigation header');
+  assert.ok(indexHtml.indexOf('jm-public-top-slot') < indexHtml.indexOf('jm-app-header') && indexHtml.indexOf('jm-app-header') < indexHtml.indexOf('jm-public-content'), 'career guidance renders top placements, shared navigation and page content in the correct order');
+  assert.match(indexHtml, /class="jm-app-brand"/, 'career guidance keeps the branded home link');
+  assert.match(indexHtml, /href="\/career-guidance" aria-current="page">Career Guidance &amp; Free Guides/, 'career guidance is marked as the active navigation destination');
+  assert.match(indexHtml, /href="\/job-discovery">Explore Job Directory/, 'career guidance links back to the public job directory');
+  assert.match(indexHtml, /Career Resources/, 'career guidance link is grouped in the shared public menu');
+  assert.match(indexHtml, /Explore Job Directory/, 'public menu exposes the job directory destination');
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
   assert.match(indexHtml, /@media/, 'career guide index includes mobile responsive styling');
@@ -48,6 +53,9 @@ try {
   assert.match(guideHtml, /<h1>CV Writing Checklist/);
   assert.match(guideHtml, /og:type" content="article/);
   assert.match(guideHtml, /name="twitter:card"/);
+  assert.match(guideHtml, /class="jm-app-header"/, 'individual career guides use the shared app navigation header');
+  assert.match(guideHtml, /class="jm-app-actions"/, 'individual career guides expose the responsive app navigation controls');
+  assert.match(guideHtml, /aria-current="page">Career Guidance &amp; Free Guides/, 'individual guides mark the guidance section as active');
   assert.match(guideHtml, /@media/);
   assert.ok(guideHtml.includes('history.scrollRestoration="manual"'));
   assert.match(guideHtml, /CV Writing Checklist for Job Applications/);

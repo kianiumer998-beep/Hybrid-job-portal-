@@ -8,6 +8,8 @@ const app = readFileSync(join(root, 'src', 'App.tsx'), 'utf8');
 const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
+const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedSeoRoutes.ts'), 'utf8');
+const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -23,12 +25,25 @@ assert.match(app, /seoFeedScope \? \([\s\S]*<SeoLandingIntro scope=\{seoFeedScop
 assert.match(app, /!seoFeedScope && <Filters/, 'SEO pages do not show redundant region and recent filters');
 assert.match(seoIntro, /Federal Government Jobs in Pakistan/);
 assert.match(seoIntro, /text-xl font-black leading-tight text-white sm:text-3xl/, 'SEO H1 is visually more compact without changing its text');
-assert.match(seoIntro, /seo-intro-card[\\s\\S]*p-4[\\s\\S]*sm:p-5/, 'SEO intro card uses compact padding');
+assert.match(seoIntro, /seo-intro-card[\s\S]*p-4[\s\S]*sm:p-5/, 'SEO intro card uses compact padding');
 assert.match(seoIntro, /break-words/, 'dynamic SEO tags wrap inside the card rather than overflowing');
 assert.match(seoIntro, /Provincial Government Jobs/);
 assert.match(seoIntro, /Eligibility.*How to Apply/);
 assert.match(seoRoutes, /Federal Government Jobs in Pakistan/);
 assert.match(seoRoutes, /Provincial Government Jobs/);
 assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);
+assert.match(seoRoutes, /class="jm-site-header"/, 'public job directory uses the shared site header');
+assert.match(seoRoutes, /Explore Job Directory/, 'public job directory is named clearly in navigation');
+assert.match(seoRoutes, /aria-current="page"/, 'public job directory marks its active navigation item');
+assert.match(extendedSeoRoutes, /Career Guidance &amp; Free Guides/, 'career guidance pages use the same navigation label');
+assert.match(publicSeoStyles, /\.jm-app-header-inner\s*\{[^}]*display:flex/s, 'public SEO pages use the shared app header layout');
+assert.match(publicSeoStyles, /@media\(max-width:680px\)[\s\S]*\.jm-app-header-inner\{[^}]*padding/s, 'mobile public SEO header layout is explicitly responsive');
+assert.match(publicSeoStyles, /\.jm-app-header\{[^}]*border-bottom:1px solid/, 'shared app header retains its bottom border');
+assert.ok(publicSeoStyles.includes('${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}'), 'announcement, paid top ad, navigation, ticker and page content follow admin-selected order');
+assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaign is rendered as a scrolling ticker');
+assert.match(publicSeoStyles, /--jm-desktop-width/ , 'top banner keeps admin desktop width configuration');
+assert.match(publicSeoStyles, /--jm-mobile-width/ , 'top banner keeps admin mobile width configuration');
+assert.match(publicSeoStyles, /--jm-mini-height/ , 'mini ticker keeps its configured height');
+assert.match(publicSeoStyles, /Career Resources/, 'public navigation groups the two requested links under Career Resources');
 
 console.log('Public page navigation and SEO intro tests passed.');

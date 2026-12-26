@@ -28,7 +28,7 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
     campaignCustomizationConfig: {
       placementOptions: [
         { id: 'top-header', isEnabled: true },
-        { id: 'top-header-mini-bar', isEnabled: true, miniBarLocations: ['top-header'] },
+        { id: 'top-header-mini-bar', isEnabled: true, miniBarLocations: ['below-navbar'], miniBarHeightPx: 34, miniBarScrollDirection: 'left-to-right', miniBarScrollDurationSeconds: 22, miniBarDesktopFontSize: 'standard', miniBarMobileFontSize: 'compact', miniBarShowSponsoredLabel: false },
         { id: 'promo-discount-banner', isEnabled: true, maxConcurrentSlots: 1 },
         { id: 'dynamic-announcement-card', isEnabled: dynamicAnnouncementEnabled },
         { id: 'feed-inline', isEnabled: true },
@@ -55,11 +55,17 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({
 try {
   const result = await renderSeoSponsoredPlacements('jobs');
   assert.match(result.announcement, /Test site announcement/);
-  assert.match(result.announcement, /jmSeoAnnouncementTicker/, 'enabled site announcements render as a sliding ticker');
-  assert.match(result.announcement, /prefers-reduced-motion/, 'announcement ticker respects reduced-motion preferences');
-  assert.match(result.announcement, /tabindex="0"/, 'announcement ticker can be paused with keyboard focus');
+  assert.match(result.announcement, /global-admin-announcement/, 'announcement uses the global site banner container');
+  assert.match(result.announcement, /Dismiss announcement/, 'announcement can be dismissed like the main app banner');
+  assert.match(result.announcement, /background:rgba\(30,27,75,.92\)/, 'announcement tone follows its configured banner type');
   assert.match(result.top, /Top Campaign/);
+  assert.match(result.top, /--jm-desktop-width/ , 'top banner uses admin responsive width settings');
+  assert.match(result.top, /--jm-mobile-height/ , 'top banner uses admin responsive height settings');
   assert.match(result.mini, /Mini Campaign/);
+  assert.match(result.mini, /data-jm-mini-location="below-navbar"/);
+  assert.match(result.mini, /data-jm-mini-height="34"/);
+  assert.match(result.mini, /data-jm-mini-duration="22"/);
+  assert.match(result.mini, /data-jm-mini-sponsored="false"/);
   assert.match(result.promos, /Promo Campaign/);
   assert.match(result.promos, /Admin Custom Announcement/, 'enabled Admin custom cards are rendered');
   assert.doesNotMatch(result.promos, /Sidebar Campaign/, 'sidebar inventory is not misplaced into the promo slot');

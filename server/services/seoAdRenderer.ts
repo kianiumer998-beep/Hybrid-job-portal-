@@ -156,7 +156,10 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const miniHeight = Math.max(20, Math.min(64, Math.floor(Number(miniOption?.miniBarHeightPx) || 28)));
     const miniDirection = miniOption?.miniBarScrollDirection === 'left-to-right' ? 'left-to-right' : 'right-to-left';
     const miniDuration = Math.max(8, Math.min(60, Number(miniOption?.miniBarScrollDurationSeconds) || 18));
-    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" ') : '';
+    const miniDesktopFont = miniOption?.miniBarDesktopFontSize === 'standard' ? 'standard' : 'compact';
+    const miniMobileFont = miniOption?.miniBarMobileFontSize === 'standard' ? 'standard' : 'compact';
+    const miniSponsoredLabel = miniOption?.miniBarShowSponsoredLabel === false ? 'false' : 'true';
+    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" data-jm-mini-desktop-font="' + miniDesktopFont + '" data-jm-mini-mobile-font="' + miniMobileFont + '" data-jm-mini-sponsored="' + miniSponsoredLabel + '" ') : '';
     const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
       ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
       : [];

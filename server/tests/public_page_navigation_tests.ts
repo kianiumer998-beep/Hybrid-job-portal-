@@ -33,6 +33,7 @@ assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);
 
 const publicPages = readFileSync(join(root, 'src', 'components', 'PublicSeoLandingPages.tsx'), 'utf8');
 const server = readFileSync(join(root, 'server.ts'), 'utf8');
+const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
 assert.match(app, /import \{ Header \} from '\.\/components\/Header';/, 'public landing pages keep the original shared React Header');
 assert.match(app, /import \{ TopBannerAd \} from '\.\/components\/ads\/TopBannerAd';/, 'public landing pages keep the original paid top banner component');
 assert.match(app, /import \{ MiniBarTicker \} from '\.\/components\/ads\/MiniBarTicker';/, 'public landing pages keep the original ticker component');
@@ -46,6 +47,11 @@ assert.match(publicPages, /data-public-seo-page="career"/, 'career guidance cont
 assert.match(publicPages, /CAREER_GUIDES\.map/, 'career guidance page renders the six existing guide destinations');
 assert.match(server, /if \(pathname === '\/job-discovery' \|\| pathname === '\/career-guidance'\)[\s\S]*?return next\(\);/, 'the two landing pages fall through to the React app instead of a duplicate server-rendered shell');
 assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
+for (const route of ['/job-discovery', '/career-guidance']) {
+  assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === route)?.destination, '/index.html', route + ' loads the shared React app on Vercel too');
+}
+assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance/:slug')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug', 'individual guide detail SEO routing remains unchanged');
+
 assert.match(publicPages, /link\[rel="canonical"\]/, 'the React-rendered landing pages update their canonical URL');
 assert.match(publicPages, /document\.title = isDirectory/, 'the React-rendered landing pages set purpose-specific page titles');
 

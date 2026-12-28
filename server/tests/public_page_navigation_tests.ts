@@ -47,6 +47,15 @@ assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidan
 assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content uses the shared responsive public shell');
 assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
+assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
+assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
+assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
+assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');
+assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
+assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');
+assert.match(extendedSeoRoutes, /BreadcrumbList/, 'career guidance exposes breadcrumb structured data');
+assert.match(extendedSeoRoutes, /numberOfItems: CAREER_GUIDES\.length/, 'career guidance schema reports its six guide destinations');
+assert.match(extendedSeoRoutes, /Free career guidance for job seekers in Pakistan/, 'career guidance includes keyword-relevant page content without changing its card layout');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/job-discovery')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-discovery', 'directory page is server-rendered through the SEO endpoint on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance', 'career guidance index is server-rendered through the SEO endpoint on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance/:slug')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug', 'individual guide detail SEO routing remains unchanged');

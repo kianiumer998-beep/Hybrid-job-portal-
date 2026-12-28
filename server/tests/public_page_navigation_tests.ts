@@ -44,7 +44,8 @@ assert.match(publicSeoStyles, /@keyframes jmPublicTickerMove/, 'mini-bar campaig
 assert.match(publicSeoStyles, /--jm-desktop-width/ , 'top banner keeps admin desktop width configuration');
 assert.match(publicSeoStyles, /--jm-mobile-width/ , 'top banner keeps admin mobile width configuration');
 assert.match(publicSeoStyles, /--jm-mini-height/ , 'mini ticker keeps its configured height');
-assert.match(publicSeoStyles, /Career Resources/, 'public navigation groups the two requested links under Career Resources');
+assert.match(publicSeoStyles, /Quick Navigation/, 'public navigation uses the main site guest menu heading');
+assert.match(publicSeoStyles, /Career Guidance &amp; Free Guides/, 'public menu exposes the career guidance destination');
 assert.match(publicSeoStyles, /jm-main-menu/, 'guest pages use the same menu control pattern as the main site');
 assert.match(publicSeoStyles, /Jobs by Category/, 'guest menu includes the same Jobs by Category destination group');
 assert.match(publicSeoStyles, /Jobs by City/, 'guest menu includes the same Jobs by City destination group');

@@ -25,11 +25,11 @@
     },
     {
       "source": "/job-discovery",
-      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-discovery"
+      "destination": "/index.html"
     },
     {
       "source": "/career-guidance",
-      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance"
+      "destination": "/index.html"
     },
     {
       "source": "/career-guidance/:slug",

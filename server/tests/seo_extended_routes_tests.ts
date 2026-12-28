@@ -35,6 +35,16 @@ try {
   assert.match(indexHtml, /name="description" content="Read practical Pakistan job-search guides/);
   assert.match(indexHtml, /CollectionPage/);
   assert.match(indexHtml, /og:type/);
+  assert.match(indexHtml, /name="twitter:card" content="summary"/, 'career guidance includes a social preview card in initial HTML');
+  assert.match(indexHtml, /Career Guidance in Pakistan \\| CV, Jobs &amp; Interview Guides/, 'career guidance exposes its purpose-specific SEO title before JavaScript');
+  assert.match(indexHtml, /name="description" content="Free career guidance for Pakistan job seekers/, 'career guidance exposes its description before JavaScript');
+  const indexSchemaMatch = indexHtml.match(/<script type="application\\/ld\\+json">([\\s\\S]*?)<\\/script>/);
+  assert.ok(indexSchemaMatch, 'career guidance emits structured data in initial HTML');
+  const indexSchema = JSON.parse(indexSchemaMatch[1]);
+  const collectionPage = indexSchema['@graph'].find((entry: any) => entry['@type'] === 'CollectionPage');
+  const breadcrumb = indexSchema['@graph'].find((entry: any) => entry['@type'] === 'BreadcrumbList');
+  assert.equal(collectionPage.mainEntity.numberOfItems, 6, 'career guidance structured data lists all six visible guide cards');
+  assert.equal(breadcrumb.itemListElement.length, 2, 'career guidance structured data includes its breadcrumb path');
   assert.match(indexHtml, /class="jm-app-header"/, 'career guidance uses the shared app navigation header');
   assert.ok(indexHtml.indexOf('jm-public-top-slot') < indexHtml.indexOf('jm-app-header') && indexHtml.indexOf('jm-app-header') < indexHtml.indexOf('jm-public-content'), 'career guidance renders top placements, shared navigation and page content in the correct order');
   assert.match(indexHtml, /class="jm-app-brand"/, 'career guidance keeps the branded home link');

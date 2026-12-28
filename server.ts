@@ -272,10 +272,11 @@ async function startServer() {
     let targetPath: string | null = null;
     let targetRouter: typeof seoRouter | typeof extendedSeoRouter | null = null;
 
-    if (pathname === '/job-discovery') {
-      targetPath = '/public-discovery';
-      targetRouter = seoRouter;
-    } else if (pathname === '/career-guidance' || /^[/]career-guidance[/][^/]+$/.test(pathname)) {
+    if (pathname === '/job-discovery' || pathname === '/career-guidance') {
+      // These two landing pages intentionally fall through to the React SPA so they reuse
+      // the exact same Header, TopBannerAd, MiniBarTicker and admin-driven placement logic.
+      return next();
+    } else if (/^[/]career-guidance[/][^/]+$/.test(pathname)) {
       targetPath = pathname.replace(/^[/]career-guidance/, '/public-career-guidance');
       targetRouter = extendedSeoRouter;
     } else if (/^[/]employers[/][^/]+$/.test(pathname)) {

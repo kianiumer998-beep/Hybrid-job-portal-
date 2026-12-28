@@ -8,8 +8,6 @@ const app = readFileSync(join(root, 'src', 'App.tsx'), 'utf8');
 const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
-const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedSeoRoutes.ts'), 'utf8');
-const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -47,7 +45,7 @@ assert.match(publicPages, /data-public-seo-page="directory"/, 'directory content
 assert.match(publicPages, /data-public-seo-page="career"/, 'career guidance content is purpose-specific');
 assert.match(publicPages, /CAREER_GUIDES\.map/, 'career guidance page renders the six existing guide destinations');
 assert.match(server, /if \(pathname === '\/job-discovery' \|\| pathname === '\/career-guidance'\)[\s\S]*?return next\(\);/, 'the two landing pages fall through to the React app instead of a duplicate server-rendered shell');
-assert.match(server, /else if \(\^?\[\/\]career-guidance\[\/\]\[\^\/\]\+\$\/.test\(pathname\)/, 'individual guide detail pages retain their existing SEO route');
+assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
 assert.match(publicPages, /link\[rel="canonical"\]/, 'the React-rendered landing pages update their canonical URL');
 assert.match(publicPages, /document\.title = isDirectory/, 'the React-rendered landing pages set purpose-specific page titles');
 

@@ -272,16 +272,10 @@ async function startServer() {
     let targetPath: string | null = null;
     let targetRouter: typeof seoRouter | typeof extendedSeoRouter | null = null;
 
-    if (pathname === '/job-discovery') {
-      // Keep this directory page server-rendered so its page-specific SEO metadata and
-      // directory content are present in the initial HTML response.
-      targetPath = '/public-discovery';
-      targetRouter = seoRouter;
-    } else if (pathname === '/career-guidance') {
-      // Keep the guide index server-rendered for reliable indexing while the shared
-      // public shell preserves the guest header, admin placements and ticker.
-      targetPath = '/public-career-guidance';
-      targetRouter = extendedSeoRouter;
+    if (pathname === '/job-discovery' || pathname === '/career-guidance') {
+      // These two landing pages intentionally fall through to the React SPA so they reuse
+      // the exact same Header, TopBannerAd, MiniBarTicker and admin-driven placement logic.
+      return next();
     } else if (/^[/]career-guidance[/][^/]+$/.test(pathname)) {
       targetPath = pathname.replace(/^[/]career-guidance/, '/public-career-guidance');
       targetRouter = extendedSeoRouter;

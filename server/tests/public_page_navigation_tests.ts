@@ -45,5 +45,16 @@ assert.match(publicSeoStyles, /--jm-desktop-width/ , 'top banner keeps admin des
 assert.match(publicSeoStyles, /--jm-mobile-width/ , 'top banner keeps admin mobile width configuration');
 assert.match(publicSeoStyles, /--jm-mini-height/ , 'mini ticker keeps its configured height');
 assert.match(publicSeoStyles, /Career Resources/, 'public navigation groups the two requested links under Career Resources');
+assert.match(publicSeoStyles, /jm-main-menu/, 'guest pages use the same menu control pattern as the main site');
+assert.match(publicSeoStyles, /Jobs by Category/, 'guest menu includes the same Jobs by Category destination group');
+assert.match(publicSeoStyles, /Jobs by City/, 'guest menu includes the same Jobs by City destination group');
+assert.match(publicSeoStyles, /Jobs by Province/, 'guest menu includes the same Jobs by Province destination group');
+assert.match(publicSeoStyles, /Employers/, 'guest menu includes the same employer destination group');
+assert.match(publicSeoStyles, /jm-menu-group/, 'guest menu groups use consistent bordered menu cards');
+assert.match(seoRoutes, /id="categories"/, 'directory category section is a direct menu destination');
+assert.match(seoRoutes, /id="cities"/, 'directory city section is a direct menu destination');
+assert.match(seoRoutes, /id="provinces"/, 'directory province section is a direct menu destination');
+assert.match(seoRoutes, /id="employers"/, 'directory employer section is a direct menu destination');
+
 
 console.log('Public page navigation and SEO intro tests passed.');

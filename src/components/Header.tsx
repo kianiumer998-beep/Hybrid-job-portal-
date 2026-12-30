@@ -99,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between h-14 sm:h-16">
           
           {/* Logo */}
-          <div className="flex items-center space-x-2 sm:space-x-3 cursor-pointer shrink-0" onClick={() => setActiveTab('jobs')}>
+          <a href="/" aria-label="Job Markaz home" className="flex items-center space-x-2 sm:space-x-3 cursor-pointer shrink-0 no-underline">
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-indigo-600 p-0.5 shadow-lg shadow-emerald-500/20 shrink-0">
               <div className="w-full h-full bg-slate-950 rounded-[9px] sm:rounded-[10px] flex items-center justify-center">
                 <Briefcase className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
@@ -116,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
               <p className="text-[10px] sm:text-xs text-slate-400 hidden sm:block">Pakistan Jobs & Career Platform</p>
             </div>
-          </div>
+          </a>
 
           {/* Desktop Navigation - Active on xl (1280px+) screens to prevent intermediate collision */}
           <nav className="hidden xl:flex items-center space-x-1">

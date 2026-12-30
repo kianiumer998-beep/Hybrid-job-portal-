@@ -49,7 +49,15 @@ try {
   assert.match(districtHtml, /Find 3 current job vacancies in Lahore, Pakistan/);
   assert.match(districtHtml, /rel="canonical" href="http:\/\/127\.0\.0\.1[^"]*\/jobs\/district\/lahore"/);
   assert.match(districtHtml, /data-jm-placement="top-header"/);
-  assert.match(districtHtml, /jm-public-ticker/);
+  assert.match(districtHtml, /class="jm-app-header"/, 'district pages use the shared public header');
+  assert.match(districtHtml, /jm-public-ticker/, 'district pages preserve the existing admin-controlled ticker placement');
+  assert.ok(districtHtml.indexOf('data-jm-placement="top-header"') < districtHtml.indexOf('class="jm-app-header"') && districtHtml.indexOf('class="jm-app-header"') < districtHtml.indexOf('jm-public-ticker') && districtHtml.indexOf('jm-public-ticker') < districtHtml.indexOf('class="jm-public-content"'), 'district page keeps the shared paid banner, header, ticker and content order');
+
+  const directoryApi = await fetch(base + '/directory');
+  const directoryPayload = await directoryApi.json() as any;
+  assert.equal(directoryApi.status, 200);
+  assert.equal(directoryPayload.totals.districts, 1);
+  assert.ok(directoryPayload.districts.some((item: any) => item.href === '/jobs/district/lahore' && item.count === 3));
 
   const sindh = await fetch(base + '/public-province/sindh');
   assert.equal(sindh.status, 200);

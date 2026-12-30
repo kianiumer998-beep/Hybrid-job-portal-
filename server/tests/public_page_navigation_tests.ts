@@ -23,12 +23,32 @@ assert.match(app, /seoFeedScope \? \([\s\S]*<SeoLandingIntro scope=\{seoFeedScop
 assert.match(app, /!seoFeedScope && <Filters/, 'SEO pages do not show redundant region and recent filters');
 assert.match(seoIntro, /Federal Government Jobs in Pakistan/);
 assert.match(seoIntro, /text-xl font-black leading-tight text-white sm:text-3xl/, 'SEO H1 is visually more compact without changing its text');
-assert.match(seoIntro, /seo-intro-card[\\s\\S]*p-4[\\s\\S]*sm:p-5/, 'SEO intro card uses compact padding');
+assert.match(seoIntro, /seo-intro-card[\s\S]*p-4[\s\S]*sm:p-5/, 'SEO intro card uses compact padding');
 assert.match(seoIntro, /break-words/, 'dynamic SEO tags wrap inside the card rather than overflowing');
 assert.match(seoIntro, /Provincial Government Jobs/);
 assert.match(seoIntro, /Eligibility.*How to Apply/);
 assert.match(seoRoutes, /Federal Government Jobs in Pakistan/);
 assert.match(seoRoutes, /Provincial Government Jobs/);
 assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);
+
+const server = readFileSync(join(root, 'server.ts'), 'utf8');
+const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedSeoRoutes.ts'), 'utf8');
+const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
+const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+assert.match(app, /import \{ Header \} from '\.\/components\/Header';/, 'the main landing page retains its shared React Header');
+assert.match(app, /import \{ TopBannerAd \} from '\.\/components\/ads\/TopBannerAd';/, 'the main landing page retains its paid top banner component');
+assert.match(app, /import \{ MiniBarTicker \} from '\.\/components\/ads\/MiniBarTicker';/, 'the main landing page retains its ticker component');
+assert.match(app, /siteSeoConfig\.announcementBanner\?\.enabled/, 'announcement bar still follows the authoritative admin enable switch');
+assert.match(app, /topSectionEnabled && !isAdsLoading/, 'paid top banner still follows the existing landing placement and inventory gates');
+assert.match(app, /!isPricingReady \|\| isAdsLoading \|\| !miniBarEnabled \|\| !miniBarLocations\.includes\(location\)/, 'ticker still follows admin placement locations and waits for authoritative settings');
+assert.match(server, /if \(pathname === '\/job-discovery'\)[\s\S]*targetPath = '\/public-discovery'[\s\S]*targetRouter = seoRouter[\s\S]*else if \(pathname === '\/career-guidance'\)[\s\S]*targetPath = '\/public-career-guidance'[\s\S]*targetRouter = extendedSeoRouter/, 'the two landing pages use their server-rendered SEO routes');
+assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
+assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidance'/, 'career guidance index remains a server-rendered route');
+assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content uses the shared responsive public shell');
+assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
+assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
+assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/job-discovery')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-discovery', 'directory page is server-rendered through the SEO endpoint on Vercel');
+assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance', 'career guidance index is server-rendered through the SEO endpoint on Vercel');
+assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance/:slug')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug', 'individual guide detail SEO routing remains unchanged');
 
 console.log('Public page navigation and SEO intro tests passed.');

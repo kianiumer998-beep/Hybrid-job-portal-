@@ -43,7 +43,7 @@ function safeCreative(value: unknown): string {
   }
 }
 
-function renderCampaign(ad: any, placement: string, compact = false, cardSettings: any = {}, imageLayout: any = {}): string {
+function renderCampaign(ad: any, placement: string, compact = false, cardSettings: any = {}, imageLayout: any = {}, dimensions: any = {}, appearance: any = {}): string {
   const id = escapeAdHtml(ad.id);
   const title = escapeAdHtml(ad.headline || ad.title || 'Sponsored opportunity');
   const body = escapeAdHtml(ad.bodyText || '');
@@ -63,9 +63,24 @@ function renderCampaign(ad: any, placement: string, compact = false, cardSetting
   const imageHtml = showImage && placement !== 'top-header-mini-bar'
     ? '<img loading="lazy" decoding="async" width="220" height="120" src="' + escapeAdHtml(image) + '" alt="' + title + '" style="width:100%;max-width:220px;max-height:120px;object-fit:' + imageFit + ';border-radius:12px">'
     : '';
-  const style = compact
-    ? 'display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #334155;border-radius:14px;background:#0b1220;color:#e2e8f0'
-    : 'display:flex;align-items:center;gap:16px;padding:16px;border:1px solid #334155;border-radius:16px;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
+  const cssLength = (value: unknown, fallback: string) => {
+    const raw = String(value ?? '').trim();
+    return /^(auto|100%|\d+(?:\\.\d+)?(?:px|%|vw|rem))$/i.test(raw) ? raw : fallback;
+  };
+  const desktopWidth = cssLength(dimensions?.desktopWidth, '100%');
+  const mobileWidth = cssLength(dimensions?.mobileWidth, '100%');
+  const desktopHeight = cssLength(dimensions?.desktopHeight, 'auto');
+  const mobileHeight = cssLength(dimensions?.mobileHeight, 'auto');
+  const desktopMin = Math.max(0, Math.min(1200, Number(cardSettings?.desktopMinHeightPx) || 0));
+  const mobileMin = Math.max(0, Math.min(1200, Number(cardSettings?.mobileMinHeightPx) || 0));
+  const radiusMap: Record<string,string> = { none: '0', sm: '4px', md: '6px', lg: '8px', xl: '12px', '2xl': '16px', full: '9999px' };
+  const radius = radiusMap[String(appearance?.borderRadiusPreset || '')] || (compact ? '14px' : '16px');
+  const padding = appearance?.paddingPreset === 'compact' ? '8px 12px' : appearance?.paddingPreset === 'spacious' ? '20px 24px' : (compact ? '10px 14px' : '16px');
+  const textAlign = ['left','center','right'].includes(String(appearance?.textAlignment)) ? String(appearance.textAlignment) : 'left';
+  const baseStyle = compact
+    ? 'display:flex;align-items:center;gap:12px;border:1px solid #334155;background:#0b1220;color:#e2e8f0'
+    : 'display:flex;align-items:center;gap:16px;border:1px solid #334155;background:linear-gradient(120deg,#0f172a,#102b2b);color:#e2e8f0;margin:14px 0';
+  const style = baseStyle + ';box-sizing:border-box;width:100%;max-width:var(--jm-desktop-width);min-height:var(--jm-desktop-height);padding:' + padding + ';border-radius:' + radius + ';text-align:' + textAlign + ';--jm-desktop-width:' + desktopWidth + ';--jm-mobile-width:' + mobileWidth + ';--jm-desktop-height:' + (desktopHeight === 'auto' && desktopMin ? desktopMin + 'px' : desktopHeight) + ';--jm-mobile-height:' + (mobileHeight === 'auto' && mobileMin ? mobileMin + 'px' : mobileHeight);
   return '<section class="jm-sponsored" data-jm-ad-impression="' + id + '" data-jm-placement="' + escapeAdHtml(placement) + '" aria-label="Sponsored advertisement" style="' + style + '">' +
     linkOpen + imageHtml + (showText ? '<span style="min-width:0;display:block;flex:1"><small style="display:inline-block;color:#6ee7b7;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px;margin-bottom:5px">' + badge + ' · Sponsored</small><strong style="display:block;color:#f8fafc;font-size:16px">' + title + '</strong>' +
     (body ? '<span style="display:block;color:#cbd5e1;font-size:13px;margin-top:5px;line-height:1.6">' + body + '</span>' : '') +
@@ -101,8 +116,14 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const siteSeo = await SeoRepository.getConfig().catch(() => null);
     const banner = siteSeo?.announcementBanner;
     const bannerHref = safeDestination(banner?.linkUrl);
+    const announcementTone = ({
+      urgent: 'background:rgba(76,5,25,.92);color:#fecdd3;border-color:rgba(159,18,57,.8)',
+      warning: 'background:rgba(69,26,3,.92);color:#fde68a;border-color:rgba(180,83,9,.8)',
+      success: 'background:rgba(2,44,34,.92);color:#a7f3d0;border-color:rgba(5,150,105,.8)',
+      info: 'background:rgba(30,27,75,.92);color:#c7d2fe;border-color:rgba(99,102,241,.8)'
+    } as Record<string,string>)[String(banner?.bannerType || 'info')] || 'background:rgba(30,27,75,.92);color:#c7d2fe;border-color:rgba(99,102,241,.8)';
     const announcement = banner?.enabled === true && String(banner?.text || '').trim()
-      ? '<style>@keyframes jmSeoAnnouncementTicker{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}.jm-seo-announcement-track{display:inline-block;min-width:100%;white-space:nowrap;animation:jmSeoAnnouncementTicker 24s linear infinite}.jm-seo-announcement:hover .jm-seo-announcement-track,.jm-seo-announcement:focus-within .jm-seo-announcement-track{animation-play-state:paused}@media(prefers-reduced-motion:reduce){.jm-seo-announcement-track{animation:none;min-width:0;white-space:normal}}</style><aside class="jm-seo-announcement" tabindex="0" aria-label="Site announcement" style="overflow:hidden;margin:12px 0;padding:10px 14px;border:1px solid #047857;border-radius:12px;background:#064e3b;color:#ecfdf5;font-size:13px;font-weight:700"><div style="overflow:hidden"><span class="jm-seo-announcement-track">' + escapeAdHtml(banner.text) + (bannerHref ? ' <a href="' + escapeAdHtml(bannerHref) + '" rel="noopener" style="color:#a7f3d0;text-decoration:underline">' + escapeAdHtml(banner.linkText || 'Learn more') + '</a>' : '') + '</span></div></aside>'
+      ? '<aside id="global-admin-announcement" class="jm-seo-announcement" aria-label="Site announcement" style="box-sizing:border-box;position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:8px 16px;border-bottom:1px solid;font-size:12px;font-weight:700;' + announcementTone + '"><div style="width:min(1280px,100%);margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;flex:1;min-width:0"><span>' + escapeAdHtml(banner.text) + '</span>' + (bannerHref ? '<a href="' + escapeAdHtml(bannerHref) + '" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:800">' + escapeAdHtml(banner.linkText || 'Learn more') + ' →</a>' : '') + '</div><button type="button" aria-label="Dismiss announcement" onclick="var n=document.getElementById(\'global-admin-announcement\');if(n)n.remove()" style="flex:0 0 auto;border:0;background:transparent;color:inherit;font-size:18px;line-height:1;padding:2px 4px;cursor:pointer">×</button></aside>'
       : '';
     const config = pricing?.campaignCustomizationConfig || {};
     const landing = pricing?.landingPageConfig || {};
@@ -121,7 +142,9 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const topAd = optionEnabled('top-header') && sectionEnabled('top-sponsor-ads') ? forPlacement('top-header')[0] : null;
     const miniOption = placementOptions.find((option: any) => option?.id === 'top-header-mini-bar');
     const miniLocations = Array.isArray(miniOption?.miniBarLocations) && miniOption.miniBarLocations.length ? miniOption.miniBarLocations : ['top-header'];
-    const miniAd = optionEnabled('top-header-mini-bar') && miniLocations.some((location: string) => ['top-header', 'below-top-header', 'below-navbar'].includes(location)) ? forPlacement('top-header-mini-bar')[0] : null;
+    const validMiniLocations = ['top-header', 'below-announcement', 'below-top-header', 'below-navbar'];
+    const miniLocation = miniLocations.find((location: string) => validMiniLocations.includes(location)) || '';
+    const miniAd = optionEnabled('top-header-mini-bar') && miniLocation ? forPlacement('top-header-mini-bar')[0] : null;
     const promoOption = placementOptions.find((option: any) => option?.id === 'promo-discount-banner');
     const announcementOption = placementOptions.find((option: any) => option?.id === 'dynamic-announcement-card');
     const promoAds = optionEnabled('promo-discount-banner') && sectionEnabled('promo-banners')
@@ -131,8 +154,14 @@ export async function renderSeoSponsoredPlacements(page: 'jobs' | 'career' = 'jo
     const feedLimit = Math.max(0, Math.min(10, Number(config.feedInlineSettings?.maxAdsPerPage ?? 3) || 0));
     const inlineAds = optionEnabled('feed-inline') && sectionEnabled('jobs-feed')
       ? forPlacement('feed-inline').slice(0, feedLimit).map((ad: any) => renderCampaign(ad, 'feed-inline', false, config.placementCardSettings?.['feed-inline'], config.placementImageLayouts?.['feed-inline'])) : [];
-    const top = topAd ? renderCampaign(topAd, 'top-header', false, config.placementCardSettings?.['top-header'], config.placementImageLayouts?.['top-header']) : '';
-    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true) : '';
+    const top = topAd ? renderCampaign(topAd, 'top-header', false, config.placementCardSettings?.['top-header'], config.placementImageLayouts?.['top-header'], config.bannerDimensions || {}, config.bannerAppearance || {}) : '';
+    const miniHeight = Math.max(20, Math.min(64, Math.floor(Number(miniOption?.miniBarHeightPx) || 28)));
+    const miniDirection = miniOption?.miniBarScrollDirection === 'left-to-right' ? 'left-to-right' : 'right-to-left';
+    const miniDuration = Math.max(8, Math.min(60, Number(miniOption?.miniBarScrollDurationSeconds) || 18));
+    const miniDesktopFont = miniOption?.miniBarDesktopFontSize === 'standard' ? 'standard' : 'compact';
+    const miniMobileFont = miniOption?.miniBarMobileFontSize === 'standard' ? 'standard' : 'compact';
+    const miniSponsoredLabel = miniOption?.miniBarShowSponsoredLabel === false ? 'false' : 'true';
+    const mini = miniAd ? renderCampaign(miniAd, 'top-header-mini-bar', true).replace('<section ', '<section data-jm-mini-location="' + miniLocation + '" data-jm-mini-height="' + miniHeight + '" data-jm-mini-direction="' + miniDirection + '" data-jm-mini-duration="' + miniDuration + '" data-jm-mini-desktop-font="' + miniDesktopFont + '" data-jm-mini-mobile-font="' + miniMobileFont + '" data-jm-mini-sponsored="' + miniSponsoredLabel + '" ') : '';
     const adminPromoBanners = sectionEnabled('promo-banners') && optionEnabled('promo-discount-banner')
       ? (config.promoBanners || []).filter((promo: any) => promo?.isEnabled === true && (!promo.validUntil || new Date(String(promo.validUntil) + 'T23:59:59').getTime() >= now)).slice(0, 3)
       : [];

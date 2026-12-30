@@ -10,13 +10,13 @@ function escapeMetaContent(value: unknown): string {
 
 function setMetaTag(html: string, attribute: 'name' | 'property', key: string, value: string): string {
   let found = false;
-  const updated = html.replace(/<meta\\b[^>]*>/gi, tag => {
-    const match = tag.match(new RegExp('\\\\b' + attribute + '\\\\s*=\\\\s*["\\\\\\']([^"\\\\\\']+)["\\\\\\']', 'i'));
+  const updated = html.replace(/<meta\b[^>]*>/gi, tag => {
+    const match = tag.match(new RegExp('\\b' + attribute + '\\s*=\\s*["\']([^"\']+)["\']', 'i'));
     if (!match || match[1].toLowerCase() !== key.toLowerCase()) return tag;
     found = true;
     return '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '">';
   });
-  return found ? updated : updated.replace(/<\\/head>/i, '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '"></head>');
+  return found ? updated : updated.replace(/<\/head>/i, '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '"></head>');
 }
 
 async function applyConfiguredSocialMetadata(html: string): Promise<string> {
@@ -44,6 +44,7 @@ async function applyConfiguredSocialMetadata(html: string): Promise<string> {
     return enrichedHtml;
   }
 }
+
 
 // Keep the crawlable HTML as a no-JavaScript fallback. In production, mount
 // the same client bundle as the homepage only after its build assets exist.

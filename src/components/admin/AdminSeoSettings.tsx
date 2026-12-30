@@ -246,13 +246,14 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
           </div>
         </div>
         {indexingError && <p className="text-xs text-rose-300">{indexingError}</p>}
-        {indexingStatus ? <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
+        {indexingStatus ? <>
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
           <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">API</div><strong className={indexingStatus.enabled ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.enabled ? 'Enabled' : 'On Hold'}</strong></div>
           {(['queued', 'processing', 'submitted', 'failed'] as const).map(key => <div key={key} className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500 capitalize">{key}</div><strong className="text-white">{indexingStatus[key] ?? 0}</strong></div>)}
           <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Service Account</div><strong className={indexingStatus.serviceAccountValid ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.serviceAccountValid ? 'Valid' : indexingStatus.serviceAccountPresent ? 'Invalid' : 'Missing'}</strong></div>
         </div>
         <p className="text-[10px] text-slate-500">Render runtime check: API switch {indexingStatus.apiSwitchEnabled ? 'ON' : 'OFF'} · Service JSON {indexingStatus.serviceAccountPresent ? 'found' : 'missing'} · Database {indexingStatus.databaseAvailable ? 'connected' : 'not connected'}.</p>
-        : <p className="text-[11px] text-slate-500">{indexingBusy ? 'Status load ho raha hai...' : 'Indexing status abhi available nahi.'}</p>}
+        </> : <p className="text-[11px] text-slate-500">{indexingBusy ? 'Status load ho raha hai...' : 'Indexing status abhi available nahi.'}</p>}
       </div>
 
       {isLoading && (

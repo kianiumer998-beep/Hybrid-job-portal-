@@ -247,6 +247,16 @@ function getSeoCities(jobs: any[]) {
   return [...cities.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function getSeoDistricts(jobs: any[]) {
+  const districts = new Map<string, { slug: string; name: string }>();
+  for (const job of jobs || []) {
+    const name = String(job.district || '').trim();
+    const slug = normalizeSeoCitySlug(name);
+    if (name && slug && !districts.has(slug)) districts.set(slug, { slug, name });
+  }
+  return [...districts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -273,7 +283,7 @@ function departmentsForSeo(jobs: any[]): string {
   return values.length ? '<p style="color:#94a3b8;line-height:1.5;margin-top:6px"><strong style="color:#e2e8f0">Departments in current listings:</strong> ' + values.map(escapeXml).join(', ') + '.</p>' : '';
 }
 
-async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province'): Promise<string> {
+async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district'): Promise<string> {
   const sponsored = await renderSeoSponsoredPlacements('jobs');
   const indexable = jobs.length >= 3;
   const origin = new URL(canonicalUrl).origin;
@@ -370,6 +380,9 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const provincePages: SitemapEntry[] = SEO_PROVINCES
       .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
       .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
+    const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
+      .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
+      .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
 
     const employerGroups = new Map<string, { name: string; count: number }>();
     for (const job of seoJobs) {
@@ -397,7 +410,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
         };
       });
 
-    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...employerPages, ...careerGuidePages, ...jobEntries];
+    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -785,6 +798,25 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/city/${citySlug}`, jobs, `${cityConfig.name} jobs`, 'city'));
   } catch {
     return res.status(500).send('Error rendering city page');
+  }
+});
+
+// District pages use the same approved, active inventory and shared public SEO shell.
+seoRouter.get('/public-district/:district', async (req, res) => {
+  try {
+    const districtSlug = normalizeSeoCitySlug(req.params.district);
+    const allJobs = await getPublicSeoJobs();
+    const districtConfig = getSeoDistricts(allJobs).find(item => item.slug === districtSlug);
+    if (!districtConfig) return res.status(404).send('District not found');
+    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.district) === districtSlug);
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
+    const title = `Latest Jobs in ${districtConfig.name}, Pakistan`;
+    const description = `Explore current approved job vacancies in ${districtConfig.name}, Pakistan. Review employer, location and application details on JobMarkaz.`;
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/district/${districtSlug}`, jobs, `${districtConfig.name} jobs`, 'district'));
+  } catch {
+    return res.status(500).send('Error rendering district page');
   }
 });
 

@@ -65,7 +65,7 @@ export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' | 'g
     }
     const canonicalPath = isDirectory ? '/job-discovery' : page === 'career' ? '/career-guidance' : '/career-guidance/' + encodeURIComponent(slug || '');
     canonical.href = window.location.origin + canonicalPath;
-  }, [page]);
+  }, [page, slug]);
 
   useEffect(() => {
     if (page !== 'guide' || !slug) return;

@@ -61,3 +61,9 @@ assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance/:slug')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug', 'individual guide detail SEO routing remains unchanged');
 
 console.log('Public page navigation and SEO intro tests passed.');
+
+assert.match(publicSeoStyles, /jm-public-page-root/, 'legacy centered wrapper is removed for full-width guest chrome');
+assert.match(publicSeoStyles, /miniAtTop.*announcement.*topAd.*appHeader.*miniBelowNav.*pageMain/, 'ad and navigation order is preserved');
+assert.match(publicSeoStyles, /max-height:min\(65vh,620px\)/, 'guest menu stays within viewport height');
+assert.match(publicSeoStyles, /max-width:calc\(100vw - 24px\)/, 'guest menu stays within viewport width');
+assert.match(publicSeoStyles, /jm-public-top-slot .jm-sponsored-link\{min-width:0;max-width:100%\}/, 'ad links cannot force horizontal overflow');

@@ -2,11 +2,35 @@
 // The content stays server-rendered for SEO, while the global chrome mirrors the main app.
 export function applyPublicSeoPageStyles(html: string): string {
   const styles = `
-    <style>
+    <style id="jm-public-seo-fallback-styles">
       *{box-sizing:border-box}
       html,body{margin:0!important;min-height:100%;background:#07111f!important;color:#e2e8f0!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;line-height:1.7}
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b35 0,transparent 42%)!important;padding:0!important}
-      .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:0 16px}
+      .jm-public-page-root,.jm-public-shell{width:100%;min-width:0;min-height:100vh}
+      .jm-public-shell{display:block}
+      .jm-public-top-slot{width:100%;margin:0 auto;padding:0;min-width:0}
+      .jm-public-top-slot:empty{display:none}
+      .jm-public-top-slot>[data-jm-placement="top-header"]{box-sizing:border-box;overflow:hidden}
+      .jm-app-header-inner{min-width:0}
+      .jm-app-actions{flex-shrink:0}
+      .jm-main-menu nav{max-width:calc(100vw - 24px);max-height:min(65vh,620px);overflow-y:auto;overscroll-behavior:contain}
+      .jm-main-menu>summary{min-height:40px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+      .jm-public-shell .jm-sponsored{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+      .jm-public-top-slot .jm-sponsored-link{min-width:0;max-width:100%}
+      .jm-public-top-slot img{max-width:100%;object-fit:contain}
+      .jm-public-shell .jm-app-actions details:not([open]) nav{display:none}
+      .jm-public-shell .jm-main-menu:not([open]) nav{display:none}
+      .jm-public-ticker{max-width:100%;min-width:0}
+      @media(max-width:680px){
+        .jm-app-header-inner{padding:6px 10px;gap:4px}
+        .jm-app-actions{gap:4px}
+        .jm-app-actions a,.jm-app-actions summary{min-height:36px;padding:5px 6px}
+        .jm-app-actions .jm-globe,.jm-app-actions .jm-bell{width:34px}
+        .jm-app-brand{gap:6px}
+        .jm-app-logo{width:32px;height:32px;flex-basis:32px}
+        .jm-app-brand strong{font-size:16px}
+        .jm-main-menu nav{right:0;max-height:65vh;overflow-y:auto}
+      }
       .jm-seo-announcement{width:100%;margin:0!important;border-radius:0!important}
       .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;max-width:var(--jm-desktop-width,100%)!important;min-height:var(--jm-desktop-height,auto)!important;border-radius:0 0 14px 14px!important}
       .jm-app-header{position:sticky;top:0;z-index:40;width:100%;background:rgba(15,23,42,.97);backdrop-filter:blur(12px);border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;box-shadow:0 8px 24px #0003;color:#f8fafc}
@@ -17,6 +41,13 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-app-brand strong{font-size:21px;line-height:1.1;font-weight:850;letter-spacing:-.03em;white-space:nowrap}
       .jm-app-brand-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
       .jm-app-brand-copy small{font-size:10px;line-height:1.2;font-weight:500;color:#94a3b8;white-space:nowrap}
+      .jm-main-menu{position:relative}
+      .jm-main-menu nav{position:absolute;right:0;top:calc(100% + 8px);z-index:60;padding:8px;border:1px solid #334155;border-radius:14px;background:#0f172a;box-shadow:0 18px 38px #0008}
+      .jm-main-menu nav a{display:flex;align-items:center;color:#e2e8f0!important;text-decoration:none!important}
+      .jm-main-menu nav a:hover{background:#1e293b;color:#6ee7b7!important}
+      .jm-desktop-nav{display:none;align-items:center;gap:4px}
+      .jm-desktop-nav a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;font-size:14px;font-weight:600;color:#cbd5e1!important;text-decoration:none!important}
+      .jm-desktop-nav a:hover,.jm-desktop-nav a[aria-current="page"]{background:#064e3b;color:#6ee7b7!important}
       .jm-main-menu>summary{list-style:none}
       .jm-main-menu>summary::-webkit-details-marker{display:none}
       .jm-main-menu[open]>summary{border-color:#10b981;background:#064e3b;color:#6ee7b7!important}
@@ -30,6 +61,7 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-menu-group a span{color:#34d399;font-weight:900}
       .jm-menu-group a:hover{background:#1e293b;color:#6ee7b7!important}
 
+      @media(min-width:1280px){.jm-desktop-nav{display:flex}}
       .jm-app-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
       .jm-app-actions a,.jm-app-actions summary{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 11px;border:1px solid #334155;border-radius:13px;background:#1e293b;color:#e2e8f0!important;text-decoration:none!important;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
       .jm-app-actions .jm-globe,.jm-app-actions .jm-bell{width:42px;padding:0;font-size:17px}
@@ -52,7 +84,8 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-public-ticker .jm-sponsored img{display:none!important}
       .jm-public-ticker .jm-sponsored[data-jm-mini-sponsored="false"] small{display:none!important}
       .jm-public-ticker .jm-sponsored strong{font-size:var(--jm-mini-mobile-font,10px)!important}
-      .jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-mobile-font,10px)!important}\n      @media(min-width:640px){.jm-public-ticker .jm-sponsored strong,.jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-desktop-font,11px)!important}}
+      .jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-mobile-font,10px)!important}
+      @media(min-width:640px){.jm-public-ticker .jm-sponsored strong,.jm-public-ticker .jm-sponsored span{font-size:var(--jm-mini-desktop-font,11px)!important}}
       @keyframes jmPublicTickerMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
       .jm-public-content{width:min(1120px,calc(100% - 32px))!important;margin:16px auto 32px!important;padding:clamp(18px,3.5vw,30px)!important;background:#101c2d!important;border:1px solid #2b3b4e!important;border-radius:22px!important;line-height:1.75;box-shadow:0 20px 60px #0004}
       .jm-public-content h1{font-size:clamp(29px,5vw,44px)!important;line-height:1.14!important;letter-spacing:-.035em;color:#f8fafc!important;margin:8px 0 12px!important}
@@ -111,7 +144,7 @@ export function applyPublicSeoPageStyles(html: string): string {
     const isDirectory = /class="jm-discovery-page"/.test(mainMatch[1]);
     const activeDirectory = isDirectory ? ' aria-current="page"' : '';
     const activeCareer = !isDirectory ? ' aria-current="page"' : '';
-    const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><span class="jm-app-brand-copy"><strong>Job Markaz</strong><small>Pakistan Jobs &amp; Career Platform</small></span></a><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Country and job browsing" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Live announcements and notifications" title="Notifications">♧</a><a class="jm-login" href="/login">Login</a><details class="jm-main-menu"><summary><span aria-hidden="true">☰</span> Menu</summary><nav aria-label="Guest site navigation"><div class="jm-menu-heading">Quick Navigation</div><a class="jm-menu-primary" href="/jobs">Explore Jobs</a><a class="jm-menu-primary" href="/job-discovery"${activeDirectory}>Explore Job Directory</a><section class="jm-menu-group"><h3>Jobs by Category</h3><a href="/job-discovery#categories">Browse all job categories <span>→</span></a></section><section class="jm-menu-group"><h3>Jobs by City</h3><a href="/job-discovery#cities">Browse jobs by city <span>→</span></a></section><section class="jm-menu-group"><h3>Jobs by Province</h3><a href="/job-discovery#provinces">Browse jobs by province <span>→</span></a></section><section class="jm-menu-group"><h3>Employers</h3><a href="/job-discovery#employers">Explore employers <span>→</span></a></section><a class="jm-menu-primary" href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
+    const appHeader = `<header class="jm-app-header"><div class="jm-app-header-inner"><a class="jm-app-brand" href="/" aria-label="JobMarkaz Home"><span class="jm-app-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><span class="jm-app-brand-copy"><strong>Job Markaz</strong><small>Pakistan Jobs &amp; Career Platform</small></span></a><nav class="jm-desktop-nav" aria-label="Main navigation"><a href="/jobs">Explore Jobs</a><a href="/job-discovery"${activeDirectory}>Explore Job Directory</a><a href="/career-guidance"${activeCareer}>Career Resources</a></nav><div class="jm-app-actions"><a class="jm-globe" href="/jobs" aria-label="Country and job browsing" title="Browse jobs">🌐</a><a class="jm-bell" href="/login" aria-label="Live announcements and notifications" title="Notifications">♧</a><a class="jm-login" href="/login">Login</a><details class="jm-main-menu"><summary><span aria-hidden="true">☰</span> Menu</summary><nav aria-label="Guest site navigation"><div class="jm-menu-heading">Quick Navigation</div><a class="jm-menu-primary" href="/jobs">Explore Jobs</a><a class="jm-menu-primary" href="/job-discovery"${activeDirectory}>Explore Job Directory</a><section class="jm-menu-group"><h3>Jobs by Category</h3><a href="/job-discovery#categories">Browse all job categories <span>→</span></a></section><section class="jm-menu-group"><h3>Jobs by City</h3><a href="/job-discovery#cities">Browse jobs by city <span>→</span></a></section><section class="jm-menu-group"><h3>Jobs by Province</h3><a href="/job-discovery#provinces">Browse jobs by province <span>→</span></a></section><section class="jm-menu-group"><h3>Employers</h3><a href="/job-discovery#employers">Explore employers <span>→</span></a></section><a class="jm-menu-primary" href="/career-guidance"${activeCareer}>Career Guidance &amp; Free Guides</a></nav></details></div></div></header>`;
     const miniLocation = miniAd.match(/data-jm-mini-location="(top-header|below-announcement|below-top-header|below-navbar)"/)?.[1] || "below-navbar";
     const miniHeight = Number(miniAd.match(/data-jm-mini-height="(\d+)"/)?.[1] || 28);
     const miniDuration = Number(miniAd.match(/data-jm-mini-duration="(\d+)"/)?.[1] || 18);
@@ -125,7 +158,13 @@ export function applyPublicSeoPageStyles(html: string): string {
     const miniBelowNav = miniLocation === 'below-navbar' ? ticker : '';
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell">${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}</div>`;
-    const replaced = html.replace(mainMatch[0], shell);
+    // Both directory routes wrap their original main in a padded, centred card.
+    // Remove that legacy wrapper styling after extracting the shared chrome;
+    // otherwise the header, ad slots and ticker inherit a narrower viewport.
+    const replaced = html.replace(mainMatch[0], shell).replace(
+      /<div style="min-height:100vh;background:radial-gradient\(ellipse at top,#064e3b 0%,#020617 48%\);padding:24px 16px">/i,
+      '<div class="jm-public-page-root">'
+    );
     return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
   }
   return html.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');

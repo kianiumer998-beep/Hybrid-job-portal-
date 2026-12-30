@@ -815,12 +815,12 @@ seoRouter.get('/directory', async (_req, res) => {
       label: category.title,
       href: '/jobs/category/' + category.slug,
       count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
-    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const cities = getSeoCities(jobs).map(city => ({
       label: city.name,
       href: '/jobs/city/' + city.slug,
       count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
-    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employerCounts = new Map<string, { label: string; count: number }>();
     for (const job of jobs) {
       const label = String(job.company || '').trim();
@@ -831,7 +831,7 @@ seoRouter.get('/directory', async (_req, res) => {
       employerCounts.set(slug, item);
     }
     const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
-      .filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+      .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = [...employerCounts.entries()]
       .filter(([, item]) => item.count >= 3)
       .map(([slug, item]) => ({ label: item.label, href: '/employers/' + slug, count: item.count }))
@@ -879,9 +879,39 @@ seoRouter.get('/public-discovery', async (req, res) => {
       ? '<ul>' + items.map(item => '<li><a style="color:#6ee7b7;text-decoration:none" href="' + escapeXml(item.href) + '">' + escapeXml(item.label) + '</a> (' + item.count + ')</li>').join('') + '</ul>'
       : '<p>Only sections with at least three active approved jobs are listed here. Thin pages remain available directly but are not linked for indexing.</p>';
     const directoryItems = [...categoryLinks, ...cityLinks, ...provinceLinks, ...employerLinks];
-    const directorySchema = JSON.stringify({ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Explore Jobs by Category, City and Province', description: 'Browse current approved job listings by category, city, province and employer on JobMarkaz.', mainEntity: { '@type': 'ItemList', itemListElement: directoryItems.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.label, url: baseUrl + item.href })) } }).replace(/</g, '\\u003c');
-    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Explore Jobs by Category, City and Province | JobMarkaz</title><meta name="description" content="Browse current JobMarkaz vacancies by job category, city, province and employer."><meta property="og:site_name" content="JobMarkaz"><meta property="og:title" content="Explore Jobs by Category, City and Province | JobMarkaz"><meta property="og:description" content="Browse current approved job listings by category, city, province and employer."><meta property="og:url" content="' + escapeXml(baseUrl + '/job-discovery') + '"><meta property="og:type" content="website"><script type="application/ld+json">' + directorySchema + '</script><meta name="robots" content="' + (discoveryIndexable ? 'index,follow' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(baseUrl + '/job-discovery') + '"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs</h1><p style="color:#cbd5e1">Browse live public vacancies by category, city, province and employer. Counts update automatically from approved active listings. Only sections with at least three active approved jobs are linked here; thin pages remain available directly but are not linked for indexing.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
-    return res.type('html').send(applyPublicSeoPageStyles(html));
+    const directoryCanonical = baseUrl + '/job-discovery';
+    const directorySchema = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'CollectionPage',
+          '@id': directoryCanonical + '#webpage',
+          name: 'Pakistan Job Directory: Jobs by City and Category',
+          description: 'Explore current approved jobs in Pakistan by category, city, province and employer.',
+          url: directoryCanonical,
+          inLanguage: 'en-PK',
+          isPartOf: { '@type': 'WebSite', '@id': baseUrl + '/#website', name: 'JobMarkaz', url: baseUrl + '/' },
+          publisher: { '@type': 'Organization', name: 'JobMarkaz', url: baseUrl + '/' },
+          mainEntity: {
+            '@type': 'ItemList',
+            name: 'Pakistan jobs by category, city, province and employer',
+            numberOfItems: directoryItems.length,
+            itemListElement: directoryItems.map((item, index) => ({
+              '@type': 'ListItem', position: index + 1, name: item.label, url: baseUrl + item.href
+            }))
+          }
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl + '/' },
+            { '@type': 'ListItem', position: 2, name: 'Job Directory', item: directoryCanonical }
+          ]
+        }
+      ]
+    }).replace(/</g, '\\u003c');
+    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pakistan Job Directory: Jobs by City &amp; Category | JobMarkaz</title><meta name="description" content="Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz."><meta name="robots" content="' + (discoveryIndexable ? 'index,follow,max-image-preview:large' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(directoryCanonical) + '"><meta property="og:site_name" content="JobMarkaz"><meta property="og:locale" content="en_PK"><meta property="og:title" content="Pakistan Job Directory: Jobs by City &amp; Category | JobMarkaz"><meta property="og:description" content="Explore current approved jobs in Pakistan by category, city, province and employer."><meta property="og:url" content="' + escapeXml(directoryCanonical) + '"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Pakistan Job Directory | JobMarkaz"><meta name="twitter:description" content="Browse approved jobs in Pakistan by category, city, province and employer."><script type="application/ld+json">' + directorySchema + '</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs by Category, City &amp; Province</h1><p style="color:#cbd5e1">Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
+    return res.type('html').send(enhanceSeoPage(applyPublicSeoPageStyles(html)));
   } catch {
     return res.status(500).send('Error rendering public job directory');
   }

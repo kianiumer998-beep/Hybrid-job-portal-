@@ -8,6 +8,7 @@ const app = readFileSync(join(root, 'src', 'App.tsx'), 'utf8');
 const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
+const publicSeoLandingPages = readFileSync(join(root, 'src', 'components', 'PublicSeoLandingPages.tsx'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -34,6 +35,7 @@ assert.match(seoRoutes, /departmentsForSeo\(jobs\)/);
 const server = readFileSync(join(root, 'server.ts'), 'utf8');
 const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedSeoRoutes.ts'), 'utf8');
 const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
+const seoInteractive = readFileSync(join(root, 'server', 'services', 'seoInteractivePage.ts'), 'utf8');
 const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
 assert.match(app, /import \{ Header \} from '\.\/components\/Header';/, 'the main landing page retains its shared React Header');
 assert.match(app, /import \{ TopBannerAd \} from '\.\/components\/ads\/TopBannerAd';/, 'the main landing page retains its paid top banner component');
@@ -44,11 +46,52 @@ assert.match(app, /!isPricingReady \|\| isAdsLoading \|\| !miniBarEnabled \|\| !
 assert.match(server, /if \(pathname === '\/job-discovery'\)[\s\S]*targetPath = '\/public-discovery'[\s\S]*targetRouter = seoRouter[\s\S]*else if \(pathname === '\/career-guidance'\)[\s\S]*targetPath = '\/public-career-guidance'[\s\S]*targetRouter = extendedSeoRouter/, 'the two landing pages use their server-rendered SEO routes');
 assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
 assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidance'/, 'career guidance index remains a server-rendered route');
-assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content uses the shared responsive public shell');
+assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content keeps its crawlable fallback shell');
+assert.match(seoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'directory SSR hands off to the real React landing page after preserving crawlable HTML');
+assert.match(extendedSeoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'career guidance SSR hands off to the real React landing page after preserving crawlable HTML');
+assert.match(seoInteractive, /type=\["'\]module\["'\]/);
+assert.match(seoInteractive, /jm-public-seo-fallback-styles/, 'fallback-only styling is removed when the shared React shell takes over');
+assert.match(app, /<TopBannerAd[\s\S]*?<Header[\s\S]*?<main className="flex-1">[\s\S]*?<PublicSeoLandingPages/, 'both pages render inside the same live landing-page shell and its configured top placements');
 assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
+assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
+assert.match(seoRoutes, /Explore Jobs by Category, City &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
+assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');
+const directoryApiStart = seoRoutes.indexOf("seoRouter.get('/directory'");
+const directoryApiEnd = seoRoutes.indexOf('// Public directory makes eligible', directoryApiStart);
+assert.ok(directoryApiStart >= 0 && directoryApiEnd > directoryApiStart, 'public directory API route can be isolated for inventory checks');
+const directoryApiRoute = seoRoutes.slice(directoryApiStart, directoryApiEnd);
+const categoriesStart = directoryApiRoute.indexOf('const categories =');
+const citiesStart = directoryApiRoute.indexOf('const cities =');
+const provincesStart = directoryApiRoute.indexOf('const provinces =');
+const employersStart = directoryApiRoute.indexOf('const employers =');
+assert.ok(categoriesStart >= 0 && citiesStart > categoriesStart && provincesStart > citiesStart && employersStart > provincesStart, 'directory API exposes all four distinct collections');
+assert.ok(directoryApiRoute.slice(categoriesStart, citiesStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes categories with fewer than three approved active jobs');
+assert.ok(directoryApiRoute.slice(citiesStart, provincesStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes cities with fewer than three approved active jobs');
+assert.ok(directoryApiRoute.slice(provincesStart, employersStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes provinces with fewer than three approved active jobs');
+
+
+
+assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
+assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
+assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');
+assert.ok(publicSeoLandingPages.includes('Pakistan Job Directory: Jobs by City & Category | JobMarkaz'), 'directory document title stays aligned with the server-rendered SEO title after React mounts');
+assert.ok(publicSeoLandingPages.includes('Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts'), 'directory meta description stays aligned with the server-rendered SEO description');
+assert.ok(publicSeoLandingPages.includes('Explore Jobs by Category, City &amp; Province'), 'directory React H1 matches the crawlable server-rendered H1');
+assert.ok(publicSeoLandingPages.includes('Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here'), 'directory React introduction matches the server-rendered purpose-specific content');
+assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
+assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');
+assert.match(extendedSeoRoutes, /BreadcrumbList/, 'career guidance exposes breadcrumb structured data');
+assert.match(extendedSeoRoutes, /numberOfItems: CAREER_GUIDES\.length/, 'career guidance schema reports its six guide destinations');
+assert.match(extendedSeoRoutes, /Free career guides for Pakistan job seekers/, 'career guidance includes keyword-relevant page content without changing its card layout');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/job-discovery')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-discovery', 'directory page is server-rendered through the SEO endpoint on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance', 'career guidance index is server-rendered through the SEO endpoint on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance/:slug')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance/:slug', 'individual guide detail SEO routing remains unchanged');
 
 console.log('Public page navigation and SEO intro tests passed.');
+
+assert.match(publicSeoStyles, /jm-public-page-root/, 'legacy centered wrapper is removed for full-width guest chrome');
+assert.match(publicSeoStyles, /miniAtTop.*announcement.*topAd.*appHeader.*miniBelowNav.*pageMain/, 'ad and navigation order is preserved');
+assert.match(publicSeoStyles, /max-height:min\(65vh,620px\)/, 'guest menu stays within viewport height');
+assert.match(publicSeoStyles, /max-width:calc\(100vw - 24px\)/, 'guest menu stays within viewport width');
+assert.match(publicSeoStyles, /jm-public-top-slot .jm-sponsored-link\{min-width:0;max-width:100%\}/, 'ad links cannot force horizontal overflow');

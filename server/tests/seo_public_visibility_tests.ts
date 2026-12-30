@@ -745,7 +745,7 @@ async function runTests() {
       assert.ok(html.includes('/jobs/city/lahore'), 'Eligible city page must be discoverable');
       assert.ok(html.includes('/employers/sitemap-employer-ltd'), 'Eligible employer page must be discoverable');
       assert.ok(html.includes('/career-guidance'), 'Career guidance must be discoverable');
-      assert.ok(html.includes('Only sections with at least three active'), 'Directory must explain the minimum live-job threshold');
+      assert.ok(html.includes('Only sections with enough current approved vacancies are linked here'), 'Directory must explain that only sufficiently populated live-job sections are linked');
       assert.ok(!html.includes('/jobs/category/private'), 'Category with insufficient matching jobs must not be linked');
     });
 

@@ -9,8 +9,12 @@ export function enhanceSeoPage(html: string): string {
   try {
     const shell = readFileSync(join(process.cwd(), 'dist', 'index.html'), 'utf8');
     const head = shell.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] || '';
-    const assets = (head.match(/<(?:script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>|link\b[^>]*\brel=["'](?:stylesheet|modulepreload)["'][^>]*>)/gi) || []).join('');
-    if (!assets || !/<script\b[^>]*\bsrc=/i.test(assets)) return html;
+    // Vite normally emits the entry module in the body, not the head. Collect
+    // styles/preloads from the head and the module entry from the whole shell.
+    const headLinks = head.match(/<link\b[^>]*\brel=["'](?:stylesheet|modulepreload)["'][^>]*>/gi) || [];
+    const entryScripts = shell.match(/<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=["'][^"']+["'])[^>]*>\s*<\/script>/gi) || [];
+    if (entryScripts.length === 0) return html;
+    const assets = [...headLinks, ...entryScripts].join('');
 
     const handoffScript = '<script>' +
       '(function () {' +
@@ -21,6 +25,8 @@ export function enhanceSeoPage(html: string): string {
       'var observer = new MutationObserver(function () {' +
       'if (!root.querySelector("[data-seo-fallback=true]") && root.childElementCount > 0) {' +
       'requestAnimationFrame(function () { requestAnimationFrame(function () {' +
+      'var fallbackStyles = document.getElementById("jm-public-seo-fallback-styles");' +
+      'if (fallbackStyles) fallbackStyles.remove();' +
       'root.style.visibility = "visible"; observer.disconnect();' +
       'if (revealTimer) clearTimeout(revealTimer);' +
       '}); });' +

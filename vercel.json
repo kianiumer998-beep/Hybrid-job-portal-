@@ -20,6 +20,10 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-province/:province"
     },
     {
+      "source": "/jobs/district/:district",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-district/:district"
+    },
+    {
       "source": "/jobs/category/:slug",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
     },

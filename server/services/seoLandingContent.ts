@@ -1,5 +1,5 @@
 export interface SeoLandingContentInput {
-  kind: 'category' | 'city' | 'province';
+  kind: 'category' | 'city' | 'province' | 'district';
   title: string;
   description: string;
   keyword: string;
@@ -53,7 +53,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const keyword = clean(input.keyword);
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
   const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
-  const metaLead = input.kind === 'city'
+  const metaLead = input.kind === 'city' || input.kind === 'district'
     ? 'Find ' + count + ' current job vacancies in ' + keywordCore + ', Pakistan on JobMarkaz.'
     : input.kind === 'province'
       ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
@@ -68,7 +68,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   }
 
   const paragraphs: string[] = [];
-  if (input.kind === 'city' || input.kind === 'province') {
+  if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district') {
     paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');

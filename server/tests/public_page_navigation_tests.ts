@@ -51,6 +51,9 @@ assert.match(app, /!isPricingReady \|\| isAdsLoading \|\| !miniBarEnabled \|\| !
 assert.match(server, /if \(pathname === '\/job-discovery'\)[\s\S]*targetPath = '\/public-discovery'[\s\S]*targetRouter = seoRouter[\s\S]*else if \(pathname === '\/career-guidance'\)[\s\S]*targetPath = '\/public-career-guidance'[\s\S]*targetRouter = extendedSeoRouter/, 'the two landing pages use their server-rendered SEO routes');
 assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
 assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidance'/, 'career guidance index remains a server-rendered route');
+assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/career-guide\/:slug'/, 'guide details expose their canonical public data to the React page');
+assert.match(extendedSeoRoutes, /public-career-guidance\/:slug[\s\S]*?enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)/, 'guide detail SSR hands off to the same shared React shell as category and directory pages');
+
 assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content keeps its crawlable fallback shell');
 assert.match(seoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'directory SSR hands off to the real React landing page after preserving crawlable HTML');
 assert.match(extendedSeoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'career guidance SSR hands off to the real React landing page after preserving crawlable HTML');

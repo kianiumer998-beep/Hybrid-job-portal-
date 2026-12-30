@@ -1105,11 +1105,11 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
       {/* SUB-TAB 1: MY CAMPAIGNS & STATUS TRACKER */}
       {/* ========================================================================= */}
       {activeSubTab === 'my-campaigns' && (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 max-w-full space-y-4">
           
           {/* Status Filter Chips */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 p-3.5 rounded-2xl">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold">
               <span className="text-slate-400 mr-1">Filter by Status:</span>
               {[
                 { id: 'all', label: `All (${userAds.length})` },
@@ -1260,7 +1260,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                                     <span>·</span>
                                     <span>Held in Escrow: <strong className="text-emerald-400 font-mono font-bold tabular-nums">PKR {reservedAmount.toLocaleString()}</strong></span>
                                     <span>·</span>
-                                    <span>Ref: <span className="font-mono">{String(tx.transactionId || tx.id)}</span></span>
+                                    <span className="min-w-0 break-all">Ref: <span className="font-mono break-all">{String(tx.transactionId || tx.id)}</span></span>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
@@ -1407,7 +1407,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                 return (
                   <div
                     key={ad.id}
-                    className={`bg-slate-900 border rounded-2xl p-5 shadow-xl transition-all space-y-4 ${
+                    className={`min-w-0 w-full bg-slate-900 border rounded-2xl p-3 sm:p-5 shadow-xl transition-all space-y-4 ${
                       isRunning
                         ? 'border-emerald-500/50 shadow-emerald-500/5'
                         : isPending
@@ -1420,7 +1420,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                       
                       {/* Left: Thumbnail & Main Info */}
-                      <div className="flex items-start space-x-4">
+                      <div className="flex min-w-0 items-start space-x-3 sm:space-x-4">
                         {ad.imageUrl ? (
                           <img
                             src={ad.imageUrl}
@@ -1433,7 +1433,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           </div>
                         )}
 
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             {/* Status Badge */}
                             {isRunning ? (
@@ -1494,7 +1494,7 @@ export const UserCampaignHub: React.FC<UserCampaignHubProps> = ({
                           </div>
                         )}
 
-                        <div className="flex items-center space-x-2 flex-wrap justify-end">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 justify-start sm:justify-end">
                           <button
                             onClick={() => setDetailsAd(ad)}
                             className="px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer"

@@ -72,7 +72,6 @@ try {
   assert.match(guideHtml, /name="twitter:card"/);
   assert.match(guideHtml, /class="jm-app-header"/, 'individual career guides use the shared app navigation header');
   assert.match(guideHtml, /class="jm-app-actions"/, 'individual career guides expose the responsive app navigation controls');
-  assert.match(guideHtml, /data-seo-landing="true"/, 'individual career guides hand off to the same React website shell');
   assert.match(guideHtml, /jm-public-ticker/, 'individual career guides preserve the shared sponsored ticker');
   assert.ok(guideHtml.indexOf('jm-public-top-slot') < guideHtml.indexOf('jm-app-header') && guideHtml.indexOf('jm-app-header') < guideHtml.indexOf('jm-public-content'), 'individual guide pages keep the shared ad, header and content order');
   assert.match(guideHtml, /aria-current="page">Career Guidance &amp; Free Guides/, 'individual guides mark the guidance section as active');

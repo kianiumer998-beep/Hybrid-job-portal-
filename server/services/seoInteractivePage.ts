@@ -90,7 +90,7 @@ export async function enhanceSeoPage(html: string): Promise<string> {
       .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true">' + handoffScript + '<div data-seo-fallback="true">')
       .replace(/<\/body>/i, '</div></div></body>');
   } catch {
-    // A missing build must not break the crawlable page.
-    return html;
+    // A missing build must not break the crawlable page or discard safe metadata.
+    return enrichedHtml;
   }
 }

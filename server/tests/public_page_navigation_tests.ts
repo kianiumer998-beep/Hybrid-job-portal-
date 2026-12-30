@@ -61,9 +61,14 @@ const directoryApiStart = seoRoutes.indexOf("seoRouter.get('/directory'");
 const directoryApiEnd = seoRoutes.indexOf('// Public directory makes eligible', directoryApiStart);
 assert.ok(directoryApiStart >= 0 && directoryApiEnd > directoryApiStart, 'public directory API route can be isolated for inventory checks');
 const directoryApiRoute = seoRoutes.slice(directoryApiStart, directoryApiEnd);
-assert.match(directoryApiRoute, /const categories =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes categories with fewer than three approved active jobs');
-assert.match(directoryApiRoute, /const cities =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes cities with fewer than three approved active jobs');
-assert.match(directoryApiRoute, /const provinces =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes provinces with fewer than three approved active jobs');
+const categoriesStart = directoryApiRoute.indexOf('const categories =');
+const citiesStart = directoryApiRoute.indexOf('const cities =');
+const provincesStart = directoryApiRoute.indexOf('const provinces =');
+const employersStart = directoryApiRoute.indexOf('const employers =');
+assert.ok(categoriesStart >= 0 && citiesStart > categoriesStart && provincesStart > citiesStart && employersStart > provincesStart, 'directory API exposes all four distinct collections');
+assert.ok(directoryApiRoute.slice(categoriesStart, citiesStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes categories with fewer than three approved active jobs');
+assert.ok(directoryApiRoute.slice(citiesStart, provincesStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes cities with fewer than three approved active jobs');
+assert.ok(directoryApiRoute.slice(provincesStart, employersStart).includes('.filter(item => item.count >= 3)'), 'React directory API excludes provinces with fewer than three approved active jobs');
 
 
 

@@ -54,6 +54,8 @@ assert.match(app, /<TopBannerAd[\s\S]*?<Header[\s\S]*?<main className="flex-1">[
 assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
 assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
+assert.match(seoRoutes, /Explore Jobs by Category, City &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
+assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');
 assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
 assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
 assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');

@@ -1,0 +1,63 @@
+name: Guest SEO SSR Safety Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server.ts'
+      - 'server/routes/seoRoutes.ts'
+      - 'server/routes/extendedSeoRoutes.ts'
+      - 'server/services/publicSeoPageStyles.ts'
+      - 'server/services/seoInteractivePage.ts'
+      - 'server/tests/seo_extended_routes_tests.ts'
+      - 'server/tests/seo_interactive_page_tests.ts'
+      - 'server/tests/public_page_navigation_tests.ts'
+      - 'src/components/PublicSeoLandingPages.tsx'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/guest-seo-ssr-validation.yml'
+  push:
+    branches:
+      - seo/strengthen-guest-landing-ssr-preserve-design-2026-12-28
+    paths:
+      - 'server.ts'
+      - 'server/routes/seoRoutes.ts'
+      - 'server/routes/extendedSeoRoutes.ts'
+      - 'server/services/publicSeoPageStyles.ts'
+      - 'server/services/seoInteractivePage.ts'
+      - 'server/tests/seo_extended_routes_tests.ts'
+      - 'server/tests/seo_interactive_page_tests.ts'
+      - 'server/tests/public_page_navigation_tests.ts'
+      - 'src/components/PublicSeoLandingPages.tsx'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/guest-seo-ssr-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  guest-seo-ssr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Production build (frontend and Express server bundle)
+        run: npm run build
+      - name: Career guidance SSR route tests
+        run: npm run test:seo-extended-routes
+      - name: SSR to React handoff tests
+        run: npm run test:seo-interactive-page
+      - name: Guest page layout, SEO metadata and navigation regression tests
+        run: npm run test:public-page-navigation

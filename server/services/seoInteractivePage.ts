@@ -9,48 +9,38 @@ function escapeMetaContent(value: unknown): string {
 }
 
 function setMetaTag(html: string, attribute: 'name' | 'property', key: string, value: string): string {
-  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\// Keep the crawlable HTML as a no-JavaScript fallback.');
-  const matcher = new RegExp('<meta\\b(?=[^>]*\\b' + attribute + '\\s*=\\s*([\\"\\'])' + escapedKey + '\\1)[^>]*>', 'i');
-  const tag = '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '">';
-  return matcher.test(html)
-    ? html.replace(matcher, tag)
-    : html.replace(/<\\/head>/i, tag + '</head>');
+  let found = false;
+  const updated = html.replace(/<meta\\b[^>]*>/gi, tag => {
+    const match = tag.match(new RegExp('\\\\b' + attribute + '\\\\s*=\\\\s*["\\\\\\']([^"\\\\\\']+)["\\\\\\']', 'i'));
+    if (!match || match[1].toLowerCase() !== key.toLowerCase()) return tag;
+    found = true;
+    return '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '">';
+  });
+  return found ? updated : updated.replace(/<\\/head>/i, '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '"></head>');
 }
 
 async function applyConfiguredSocialMetadata(html: string): Promise<string> {
   try {
     const config = await SeoRepository.getConfig();
     let output = html;
-    const rawImage = String(config?.ogImageUrl || '').trim();
     let imageUrl = '';
     try {
-      const parsed = new URL(rawImage);
+      const parsed = new URL(String(config?.ogImageUrl || '').trim());
       if (parsed.protocol === 'https:' && parsed.hostname && !parsed.username && !parsed.password) imageUrl = parsed.toString();
     } catch {}
-
     if (imageUrl) {
       output = setMetaTag(output, 'property', 'og:image', imageUrl);
       output = setMetaTag(output, 'name', 'twitter:image', imageUrl);
       output = setMetaTag(output, 'name', 'twitter:card', 'summary_large_image');
     }
-
-    const rawHandle = String(config?.twitterHandle || '').trim().replace(/^@+/, '');
-    if (/^[A-Za-z0-9_]{1,15}$/.test(rawHandle)) {
-      output = setMetaTag(output, 'name', 'twitter:site', '@' + rawHandle);
-    }
-
+    const handle = String(config?.twitterHandle || '').trim().replace(/^@+/, '');
+    if (/^[A-Za-z0-9_]{1,15}$/.test(handle)) output = setMetaTag(output, 'name', 'twitter:site', '@' + handle);
     const googleToken = String(config?.googleSearchConsoleVerification || '').trim().slice(0, 512);
-    if (googleToken && !/[<>]/.test(googleToken)) {
-      output = setMetaTag(output, 'name', 'google-site-verification', googleToken);
-    }
-
+    if (googleToken && !/[<>]/.test(googleToken)) output = setMetaTag(output, 'name', 'google-site-verification', googleToken);
     const bingToken = String(config?.bingWebmasterVerification || '').trim().slice(0, 512);
-    if (bingToken && !/[<>]/.test(bingToken)) {
-      output = setMetaTag(output, 'name', 'msvalidate.01', bingToken);
-    }
+    if (bingToken && !/[<>]/.test(bingToken)) output = setMetaTag(output, 'name', 'msvalidate.01', bingToken);
     return output;
   } catch {
-    // Metadata enrichment must never make an otherwise valid public SEO page fail.
     return enrichedHtml;
   }
 }
@@ -95,7 +85,7 @@ export async function enhanceSeoPage(html: string): Promise<string> {
       '</script>';
 
     const scrollBootstrap = '<script>try{if("scrollRestoration" in history)history.scrollRestoration="manual";if(window.scrollY>0)window.scrollTo(0,0)}catch{}</script>';
-    return html.replace(/<\/head>/i, scrollBootstrap + assets + '</head>')
+    return enrichedHtml.replace(/<\/head>/i, scrollBootstrap + assets + '</head>')
       .replace(/(<body\b[^>]*>)/i, '$1<div id="root" data-seo-landing="true">' + handoffScript + '<div data-seo-fallback="true">')
       .replace(/<\/body>/i, '</div></div></body>');
   } catch {

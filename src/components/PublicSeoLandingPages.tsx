@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, BookOpenCheck, Building2, Layers3, MapPin } from 'lucide-react';
 
 type DirectoryItem = { label: string; href: string; count: number };
+type CareerGuidePayload = {
+  slug: string;
+  title: string;
+  description: string;
+  categoryLinks: Array<{ label: string; href: string }>;
+  sections: Array<{ heading: string; paragraphs?: string[]; bullets?: string[] }>;
+};
 type DirectoryPayload = {
   success?: boolean;
   totals?: { jobs?: number; categories?: number; cities?: number; provinces?: number; employers?: number };
@@ -27,33 +34,52 @@ const directoryGroups = [
   { key: 'employers' as const, title: 'Employers', description: 'Explore employers with multiple current listings.', icon: BookOpenCheck }
 ];
 
-export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' }> = ({ page }) => {
+export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' | 'guide'; slug?: string }> = ({ page, slug }) => {
   const [directory, setDirectory] = useState<DirectoryPayload | null>(null);
   const [loading, setLoading] = useState(page === 'directory');
+  const [careerGuide, setCareerGuide] = useState<CareerGuidePayload | null>(null);
+  const [guideLoading, setGuideLoading] = useState(page === 'guide');
 
   useEffect(() => {
     const isDirectory = page === 'directory';
-    document.title = isDirectory
-      ? 'Pakistan Job Directory: Jobs by City & Category | JobMarkaz'
-      : 'Career Guidance & Free Guides | JobMarkaz';
-    const description = isDirectory
-      ? 'Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz.'
-      : 'Read practical Pakistan job-search guides on CV writing, government job applications, NGO and UN careers, interviews and application tracking.';
-    let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'description';
-      document.head.appendChild(meta);
+    if (page !== 'guide') {
+      document.title = isDirectory
+        ? 'Pakistan Job Directory: Jobs by City & Category | JobMarkaz'
+        : 'Career Guidance & Free Guides | JobMarkaz';
+      const description = isDirectory
+        ? 'Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz.'
+        : 'Read practical Pakistan job-search guides on CV writing, government job applications, NGO and UN careers, interviews and application tracking.';
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'description';
+        document.head.appendChild(meta);
+      }
+      meta.content = description;
     }
-    meta.content = description;
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
       canonical = document.createElement('link');
       canonical.rel = 'canonical';
       document.head.appendChild(canonical);
     }
-    canonical.href = window.location.origin + (isDirectory ? '/job-discovery' : '/career-guidance');
-  }, [page]);
+    const canonicalPath = isDirectory ? '/job-discovery' : page === 'career' ? '/career-guidance' : '/career-guidance/' + encodeURIComponent(slug || '');
+    canonical.href = window.location.origin + canonicalPath;
+  }, [page, slug]);
+
+  useEffect(() => {
+    if (page !== 'guide' || !slug) return;
+    let active = true;
+    setGuideLoading(true);
+    fetch('/api/seo/career-guide/' + encodeURIComponent(slug), { headers: { Accept: 'application/json' } })
+      .then(response => response.ok ? response.json() : null)
+      .then(payload => {
+        if (active && payload?.success && payload.guide) setCareerGuide(payload.guide);
+      })
+      .catch(() => { if (active) setCareerGuide(null); })
+      .finally(() => { if (active) setGuideLoading(false); });
+    return () => { active = false; };
+  }, [page, slug]);
 
   useEffect(() => {
     if (page !== 'directory') return;
@@ -69,6 +95,48 @@ export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' }> =
     return () => { active = false; };
   }, [page]);
 
+  if (page === 'guide') {
+    return (
+      <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8" data-public-seo-page="guide">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-xl sm:p-8">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-[.14em] text-emerald-300">
+            <BookOpenCheck className="h-3.5 w-3.5" /> JobMarkaz Career Resources
+          </div>
+          {guideLoading ? (
+            <p className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-sm font-semibold text-slate-400">Loading career guide…</p>
+          ) : careerGuide ? (
+            <>
+              <h1 className="text-2xl font-black tracking-tight text-white sm:text-4xl">{careerGuide.title}</h1>
+              <p className="mt-3 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">{careerGuide.description}</p>
+              <article className="mt-7 space-y-6 rounded-xl border border-slate-700/80 bg-slate-950/60 p-5 sm:p-7">
+                {careerGuide.sections.map((section, index) => (
+                  <section key={section.heading || index}>
+                    <h2 className="text-lg font-extrabold text-white">{section.heading}</h2>
+                    {section.paragraphs?.map((paragraph, paragraphIndex) => <p key={paragraphIndex} className="mt-2 text-sm leading-7 text-slate-300">{paragraph}</p>)}
+                    {section.bullets?.length ? <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-7 text-slate-300">{section.bullets.map((bullet, bulletIndex) => <li key={bulletIndex}>{bullet}</li>)}</ul> : null}
+                  </section>
+                ))}
+              </article>
+              {careerGuide.categoryLinks?.length ? (
+                <aside className="mt-7 rounded-xl border border-slate-700/80 bg-slate-950/60 p-5">
+                  <h2 className="text-lg font-extrabold text-white">Related job categories</h2>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {careerGuide.categoryLinks.map(link => <a key={link.href + link.label} href={link.href} className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2.5 text-sm font-semibold text-emerald-300 transition hover:border-emerald-500/50">{link.label}<ArrowRight className="ml-2 inline h-3.5 w-3.5" /></a>)}
+                  </div>
+                </aside>
+              ) : null}
+              <div className="mt-7 flex flex-wrap gap-3 border-t border-slate-800 pt-5">
+                <a href="/career-guidance" className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-bold text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300">All Career Guides</a>
+                <a href="/jobs" className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400">Browse Current Jobs</a>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">This guide is temporarily unavailable. Please return to Career Guidance &amp; Free Guides.</div>
+          )}
+        </div>
+      </section>
+    );
+  }
   if (page === 'career') {
     return (
       <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8" data-public-seo-page="career">

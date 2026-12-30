@@ -64,6 +64,15 @@ extendedSeoRouter.get('/public-career-guidance', async (_req, res) => {
   res.type('html').send(enhanceSeoPage(applyPublicSeoPageStyles(html)));
 });
 
+extendedSeoRouter.get('/career-guide/:slug', (req, res) => {
+  const guide = getCareerGuide(req.params.slug);
+  if (!guide) {
+    res.setHeader('X-Robots-Tag', 'noindex,follow');
+    return res.status(404).json({ success: false, message: 'Career guide not found.' });
+  }
+  return res.json({ success: true, guide });
+});
+
 extendedSeoRouter.get('/public-career-guidance/:slug', async (req, res) => {
   const sponsored = await renderSeoSponsoredPlacements('career');
   const guide = getCareerGuide(req.params.slug);
@@ -73,7 +82,7 @@ extendedSeoRouter.get('/public-career-guidance/:slug', async (req, res) => {
   const links = guide.categoryLinks.map(link => `<li><a style="color:#6ee7b7;text-decoration:none" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('');
   const schema = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Article', headline: guide.title, description: guide.description, mainEntityOfPage: canonical, author: { '@type': 'Organization', name: 'JobMarkaz' }, publisher: { '@type': 'Organization', name: 'JobMarkaz', url: 'https://jobmarkaz.pk' } }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(guide.title)} | JobMarkaz</title><meta name="description" content="${escapeHtml(guide.description)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeHtml(canonical)}"><meta property="og:site_name" content="JobMarkaz"><meta property="og:type" content="article"><meta property="og:title" content="${escapeHtml(guide.title)}"><meta property="og:description" content="${escapeHtml(guide.description)}"><meta property="og:url" content="${escapeHtml(canonical)}"><meta name="twitter:card" content="summary"><script type="application/ld+json">${schema}</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main style="max-width:1000px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><div><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><span class="jm-header-separator"> / </span><a class="jm-header-current" href="/career-guidance">Career Guidance</a></div><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery">Explore Job Directory</a><a href="/career-guidance" aria-current="page">Career Guidance &amp; Free Guides</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}${sponsored.promos}<article><h1>${escapeHtml(guide.title)}</h1><p>${escapeHtml(guide.description)}</p>${sections}</article><aside><h2>Related job categories</h2><ul>${links}</ul></aside><footer><a style="color:#6ee7b7" href="/jobs">Browse current jobs</a></footer></main></div>${sponsored.trackingScript}</body></html>`;
-  res.type('html').send(applyPublicSeoPageStyles(html));
+  res.type('html').send(enhanceSeoPage(applyPublicSeoPageStyles(html)));
 });
 
 extendedSeoRouter.get('/public-employer/:companySlug', async (req, res) => {

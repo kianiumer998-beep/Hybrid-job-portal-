@@ -9,6 +9,7 @@ const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
 const publicSeoLandingPages = readFileSync(join(root, 'src', 'components', 'PublicSeoLandingPages.tsx'), 'utf8');
+const header = readFileSync(join(root, 'src', 'components', 'Header.tsx'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -37,6 +38,10 @@ const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedS
 const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
 const seoInteractive = readFileSync(join(root, 'server', 'services', 'seoInteractivePage.ts'), 'utf8');
 const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+assert.match(header, /<a href="\/" aria-label="Job Markaz home"/, 'the Job Markaz brand is a real home link on every React-rendered guest page');
+assert.doesNotMatch(header, /onClick=\{\(\) => setActiveTab\('jobs'\)\}/, 'the logo no longer relies on a same-state tab update to navigate home');
+assert.match(app, /publicCareerGuideSlug[\s\S]*?\? 'guide'/, 'individual career guide URLs render in the shared React guest shell');
+assert.match(publicSeoLandingPages, /api\/seo\/career-guide\//, 'career guide detail content is loaded from the canonical server guide source');
 assert.match(app, /import \{ Header \} from '\.\/components\/Header';/, 'the main landing page retains its shared React Header');
 assert.match(app, /import \{ TopBannerAd \} from '\.\/components\/ads\/TopBannerAd';/, 'the main landing page retains its paid top banner component');
 assert.match(app, /import \{ MiniBarTicker \} from '\.\/components\/ads\/MiniBarTicker';/, 'the main landing page retains its ticker component');
@@ -46,6 +51,9 @@ assert.match(app, /!isPricingReady \|\| isAdsLoading \|\| !miniBarEnabled \|\| !
 assert.match(server, /if \(pathname === '\/job-discovery'\)[\s\S]*targetPath = '\/public-discovery'[\s\S]*targetRouter = seoRouter[\s\S]*else if \(pathname === '\/career-guidance'\)[\s\S]*targetPath = '\/public-career-guidance'[\s\S]*targetRouter = extendedSeoRouter/, 'the two landing pages use their server-rendered SEO routes');
 assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
 assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidance'/, 'career guidance index remains a server-rendered route');
+assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/career-guide\/:slug'/, 'guide details expose their canonical public data to the React page');
+assert.match(extendedSeoRoutes, /public-career-guidance\/:slug[\s\S]*?enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)/, 'guide detail SSR hands off to the same shared React shell as category and directory pages');
+
 assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content keeps its crawlable fallback shell');
 assert.match(seoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'directory SSR hands off to the real React landing page after preserving crawlable HTML');
 assert.match(extendedSeoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'career guidance SSR hands off to the real React landing page after preserving crawlable HTML');

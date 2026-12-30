@@ -50,7 +50,7 @@ assert.match(app, /topSectionEnabled && !isAdsLoading/, 'paid top banner still f
 assert.match(app, /!isPricingReady \|\| isAdsLoading \|\| !miniBarEnabled \|\| !miniBarLocations\.includes\(location\)/, 'ticker still follows admin placement locations and waits for authoritative settings');
 assert.match(server, /if \(pathname === '\/job-discovery'\)[\s\S]*targetPath = '\/public-discovery'[\s\S]*targetRouter = seoRouter[\s\S]*else if \(pathname === '\/career-guidance'\)[\s\S]*targetPath = '\/public-career-guidance'[\s\S]*targetRouter = extendedSeoRouter/, 'the two landing pages use their server-rendered SEO routes');
 assert.ok(server.includes("else if (/^[/]career-guidance[/][^/]+$/.test(pathname))"), 'individual guide detail pages retain their existing SEO route');
-assert.match(server, /jobs\\[/]district[\\/]\[\^/\]\+\$[\s\S]*?public-district/, 'district SEO URLs route through the existing SEO router');
+assert.ok(server.includes("targetPath = pathname.replace(/^[/]jobs[/]district/, '/public-district')"), 'district SEO URLs route through the existing SEO router');
 assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/public-career-guidance'/, 'career guidance index remains a server-rendered route');
 assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/career-guide\/:slug'/, 'guide details expose their canonical public data to the React page');
 assert.match(extendedSeoRoutes, /public-career-guidance\/:slug[\s\S]*?enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)/, 'guide detail SSR hands off to the same shared React shell as category and directory pages');
@@ -63,7 +63,7 @@ assert.match(seoInteractive, /jm-public-seo-fallback-styles/, 'fallback-only sty
 assert.match(app, /<TopBannerAd[\s\S]*?<Header[\s\S]*?<main className="flex-1">[\s\S]*?<PublicSeoLandingPages/, 'both pages render inside the same live landing-page shell and its configured top placements');
 assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
-assert.match(publicSeoStyles, /Jobs by District[\\s\\S]*?job-discovery#districts/, 'the shared guest header exposes the district directory');
+assert.ok(publicSeoStyles.includes('<h3>Jobs by District</h3><a href="/job-discovery#districts">Browse jobs by district'), 'the shared guest header exposes the district directory');
 assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City, District &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
 assert.match(seoRoutes, /Explore Jobs by Category, City, District &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
 assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');

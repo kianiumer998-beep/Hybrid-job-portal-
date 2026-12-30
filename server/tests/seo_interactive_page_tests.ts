@@ -31,7 +31,7 @@ async function run(): Promise<void> {
     process.env.NODE_ENV = 'production';
     process.env.RENDER = 'true';
 
-    const source = '<!doctype html><html><head><title>SEO page</title><meta property="og:title" content="Existing title"><meta name="twitter:card" content="summary"><link rel="canonical" href="https://jobmarkaz.pk/jobs/lahore"></head><body><main><h1>Latest jobs in Lahore</h1></main></body></html>';
+    const source = '<!doctype html><html><head><title>SEO page</title><meta property="og:title" content="Existing title"><meta property="og:image" content="https://old.example/image.png"><meta property="og:image" content="https://duplicate.example/image.png"><meta name="twitter:card" content="summary"><link rel="canonical" href="https://jobmarkaz.pk/jobs/lahore"></head><body><main><h1>Latest jobs in Lahore</h1></main></body></html>';
     const enhanced = await enhanceSeoPage(source);
 
     assert.match(enhanced, /data-seo-landing="true"/);

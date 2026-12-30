@@ -51,7 +51,7 @@ try {
   assert.match(districtHtml, /data-jm-placement="top-header"/);
   assert.match(districtHtml, /class="jm-app-header"/, 'district pages use the shared public header');
   assert.match(districtHtml, /jm-public-ticker/, 'district pages preserve the existing admin-controlled ticker placement');
-  assert.ok(districtHtml.indexOf('data-jm-placement="top-header"') < districtHtml.indexOf('class="jm-app-header"') && districtHtml.indexOf('class="jm-app-header"') < districtHtml.indexOf('jm-public-ticker') && districtHtml.indexOf('jm-public-ticker') < districtHtml.indexOf('class="jm-public-content"'), 'district page keeps the shared paid banner, header, ticker and content order');
+  assert.ok(districtHtml.indexOf('data-jm-placement="top-header"') < districtHtml.indexOf('class="jm-app-header"') && districtHtml.indexOf('class="jm-app-header"') < districtHtml.indexOf('class="jm-public-ticker"') && districtHtml.indexOf('jm-public-ticker') < districtHtml.indexOf('class="jm-public-content"'), 'district page keeps the shared paid banner, header, ticker and content order');
 
   const directoryApi = await fetch(base + '/directory');
   const directoryPayload = await directoryApi.json() as any;

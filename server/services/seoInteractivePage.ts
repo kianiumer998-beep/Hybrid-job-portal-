@@ -13,6 +13,7 @@ function setMetaTag(html: string, attribute: 'name' | 'property', key: string, v
   const updated = html.replace(/<meta\b[^>]*>/gi, tag => {
     const match = tag.match(new RegExp('\\b' + attribute + '\\s*=\\s*["\']([^"\']+)["\']', 'i'));
     if (!match || match[1].toLowerCase() !== key.toLowerCase()) return tag;
+    if (found) return '';
     found = true;
     return '<meta ' + attribute + '="' + escapeMetaContent(key) + '" content="' + escapeMetaContent(value) + '">';
   });

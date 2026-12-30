@@ -57,9 +57,16 @@ assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages 
 assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
 assert.match(seoRoutes, /Explore Jobs by Category, City &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
 assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');
-assert.match(seoRoutes, /seoRouter\.get\('\/directory'[\s\S]*?categories[\s\S]*?filter\(item => item\.count >= 3\)/, 'React directory API excludes categories with fewer than three approved active jobs');
-assert.match(seoRoutes, /seoRouter\.get\('\/directory'[\s\S]*?cities[\s\S]*?filter\(item => item\.count >= 3\)/, 'React directory API excludes cities with fewer than three approved active jobs');
-assert.match(seoRoutes, /seoRouter\.get\('\/directory'[\s\S]*?provinces[\s\S]*?filter\(item => item\.count >= 3\)/, 'React directory API excludes provinces with fewer than three approved active jobs');
+const directoryApiStart = seoRoutes.indexOf("seoRouter.get('/directory'");
+const directoryApiEnd = seoRoutes.indexOf('// Public directory makes eligible', directoryApiStart);
+assert.ok(directoryApiStart >= 0 && directoryApiEnd > directoryApiStart, 'public directory API route can be isolated for inventory checks');
+const directoryApiRoute = seoRoutes.slice(directoryApiStart, directoryApiEnd);
+assert.match(directoryApiRoute, /const categories =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes categories with fewer than three approved active jobs');
+assert.match(directoryApiRoute, /const cities =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes cities with fewer than three approved active jobs');
+assert.match(directoryApiRoute, /const provinces =[\\s\\S]*?\\.filter\\(item => item\\.count >= 3\\)/, 'React directory API excludes provinces with fewer than three approved active jobs');
+
+
+
 assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
 assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
 assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');

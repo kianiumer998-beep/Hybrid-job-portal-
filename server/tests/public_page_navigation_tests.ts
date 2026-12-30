@@ -9,6 +9,7 @@ const css = readFileSync(join(root, 'src', 'index.css'), 'utf8');
 const seoIntro = readFileSync(join(root, 'src', 'components', 'SeoLandingIntro.tsx'), 'utf8');
 const seoRoutes = readFileSync(join(root, 'server', 'routes', 'seoRoutes.ts'), 'utf8');
 const publicSeoLandingPages = readFileSync(join(root, 'src', 'components', 'PublicSeoLandingPages.tsx'), 'utf8');
+const header = readFileSync(join(root, 'src', 'components', 'Header.tsx'), 'utf8');
 
 const bootstrapIndex = html.indexOf("history.scrollRestoration = 'manual'");
 const moduleIndex = html.indexOf('type="module"');
@@ -37,6 +38,10 @@ const extendedSeoRoutes = readFileSync(join(root, 'server', 'routes', 'extendedS
 const publicSeoStyles = readFileSync(join(root, 'server', 'services', 'publicSeoPageStyles.ts'), 'utf8');
 const seoInteractive = readFileSync(join(root, 'server', 'services', 'seoInteractivePage.ts'), 'utf8');
 const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+assert.match(header, /<a href="\/" aria-label="Job Markaz home"/, 'the Job Markaz brand is a real home link on every React-rendered guest page');
+assert.doesNotMatch(header, /onClick=\{\(\) => setActiveTab\('jobs'\)\}/, 'the logo no longer relies on a same-state tab update to navigate home');
+assert.match(app, /publicCareerGuideSlug[\s\S]*?\? 'guide'/, 'individual career guide URLs render in the shared React guest shell');
+assert.match(publicSeoLandingPages, /api\/seo\/career-guide\//, 'career guide detail content is loaded from the canonical server guide source');
 assert.match(app, /import \{ Header \} from '\.\/components\/Header';/, 'the main landing page retains its shared React Header');
 assert.match(app, /import \{ TopBannerAd \} from '\.\/components\/ads\/TopBannerAd';/, 'the main landing page retains its paid top banner component');
 assert.match(app, /import \{ MiniBarTicker \} from '\.\/components\/ads\/MiniBarTicker';/, 'the main landing page retains its ticker component');

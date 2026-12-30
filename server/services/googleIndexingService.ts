@@ -223,9 +223,26 @@ export function startGoogleIndexingWorker(): void {
   console.log(getServiceAccount() ? '[Google Indexing] Queue worker started with conservative submission limits.' : '[Google Indexing] Queue worker ready; submissions are disabled until service-account settings are provided.');
 }
 
+function getGoogleIndexingRuntimeConfigStatus() {
+  const raw = process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
+  let serviceAccountValid = false;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      serviceAccountValid = Boolean(parsed?.client_email && parsed?.private_key);
+    } catch {}
+  }
+  return {
+    apiSwitchEnabled: process.env.GOOGLE_INDEXING_API_ENABLED === 'true',
+    serviceAccountPresent: Boolean(raw),
+    serviceAccountValid
+  };
+}
+
 export async function getGoogleIndexingQueueStatus(): Promise<any> {
   const configured = Boolean(getServiceAccount());
-  if (!isMongoConfigured()) return { enabled: configured, configured, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
+  const runtimeConfig = getGoogleIndexingRuntimeConfigStatus();
+  if (!isMongoConfigured()) return { enabled: configured, configured, ...runtimeConfig, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
   const collection = (await getMongoDb()).collection(COLLECTION);
   const [queued, processingCount, submitted, failed] = await Promise.all([
     collection.countDocuments({ status: 'queued' }),
@@ -233,7 +250,7 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
     collection.countDocuments({ status: 'submitted' }),
     collection.countDocuments({ status: 'failed' })
   ]);
-  return { enabled: configured, configured, queued, processing: processingCount, submitted, failed, databaseAvailable: true };
+  return { enabled: configured, configured, ...runtimeConfig, queued, processing: processingCount, submitted, failed, databaseAvailable: true };
 }
 
 export async function retryFailedGoogleIndexingNotifications(): Promise<number> {

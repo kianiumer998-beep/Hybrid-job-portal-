@@ -815,12 +815,12 @@ seoRouter.get('/directory', async (_req, res) => {
       label: category.title,
       href: '/jobs/category/' + category.slug,
       count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
-    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const cities = getSeoCities(jobs).map(city => ({
       label: city.name,
       href: '/jobs/city/' + city.slug,
       count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
-    })).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employerCounts = new Map<string, { label: string; count: number }>();
     for (const job of jobs) {
       const label = String(job.company || '').trim();
@@ -831,7 +831,7 @@ seoRouter.get('/directory', async (_req, res) => {
       employerCounts.set(slug, item);
     }
     const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
-      .filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+      .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = [...employerCounts.entries()]
       .filter(([, item]) => item.count >= 3)
       .map(([slug, item]) => ({ label: item.label, href: '/employers/' + slug, count: item.count }))

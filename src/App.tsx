@@ -5479,11 +5479,16 @@ export default function App() {
     />
   );
 
+  const publicCareerGuideSlug = typeof window !== 'undefined'
+    ? window.location.pathname.match(/^\/career-guidance\/([^/]+)$/)?.[1]
+    : undefined;
   const publicSeoLandingPage = typeof window !== 'undefined' && window.location.pathname === '/job-discovery'
     ? 'directory'
     : typeof window !== 'undefined' && window.location.pathname === '/career-guidance'
       ? 'career'
-      : null;
+      : publicCareerGuideSlug
+        ? 'guide'
+        : null;
 
   return (
     <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-slate-950 ${activeTab === 'jobs' && (landingDesignSystem.activeDesignId === 'design-4' || landingDesignSystem.activeDesignId === 'design-5') ? 'pb-20 md:pb-0' : ''}`}>
@@ -5618,7 +5623,7 @@ export default function App() {
       <main className="flex-1">
         
         {/* SECRET ADMIN DASHBOARD VIEW */}
-        {publicSeoLandingPage ? <PublicSeoLandingPages page={publicSeoLandingPage} /> : showAdminView && isAdminLoggedIn ? (
+        {publicSeoLandingPage ? <PublicSeoLandingPages page={publicSeoLandingPage} slug={publicCareerGuideSlug ? decodeURIComponent(publicCareerGuideSlug) : undefined} /> : showAdminView && isAdminLoggedIn ? (
           <AdminDashboard
             jobs={jobs.filter(j => j.status !== 'Pending')}
             pendingJobs={pendingJobs}

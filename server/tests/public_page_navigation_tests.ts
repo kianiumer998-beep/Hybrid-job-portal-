@@ -75,10 +75,10 @@ assert.ok(directoryApiRoute.slice(provincesStart, employersStart).includes('.fil
 assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
 assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
 assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');
-assert.match(publicSeoLandingPages, /Pakistan Job Directory: Jobs by City & Category \\| JobMarkaz/, 'directory document title stays aligned with the server-rendered SEO title after React mounts');
-assert.match(publicSeoLandingPages, /Explore current approved jobs in Pakistan by category, city, province and employer\\. Browse updated vacancy counts/, 'directory meta description stays aligned with the server-rendered SEO description');
-assert.match(publicSeoLandingPages, /Explore Jobs by Category, City &amp; Province/, 'directory React H1 matches the crawlable server-rendered H1');
-assert.match(publicSeoLandingPages, /Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer\\. Counts update from active public listings\\. Only sections with enough current approved vacancies are linked here/, 'directory React introduction matches the server-rendered purpose-specific content');
+assert.ok(publicSeoLandingPages.includes('Pakistan Job Directory: Jobs by City & Category | JobMarkaz'), 'directory document title stays aligned with the server-rendered SEO title after React mounts');
+assert.ok(publicSeoLandingPages.includes('Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts'), 'directory meta description stays aligned with the server-rendered SEO description');
+assert.ok(publicSeoLandingPages.includes('Explore Jobs by Category, City &amp; Province'), 'directory React H1 matches the crawlable server-rendered H1');
+assert.ok(publicSeoLandingPages.includes('Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here'), 'directory React introduction matches the server-rendered purpose-specific content');
 assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
 assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');
 assert.match(extendedSeoRoutes, /BreadcrumbList/, 'career guidance exposes breadcrumb structured data');

@@ -6,7 +6,25 @@ export function applyPublicSeoPageStyles(html: string): string {
       *{box-sizing:border-box}
       html,body{margin:0!important;min-height:100%;background:#07111f!important;color:#e2e8f0!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;line-height:1.7}
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b35 0,transparent 42%)!important;padding:0!important}
-      .jm-public-top-slot{width:min(1280px,100%);margin:0 auto;padding:0 16px}
+      .jm-public-page-root,.jm-public-shell{width:100%;min-width:0;min-height:100vh}
+      .jm-public-shell{display:block}
+      .jm-public-top-slot{width:100%;margin:0 auto;padding:0;min-width:0}
+      .jm-public-top-slot:empty{display:none}
+      .jm-public-top-slot>[data-jm-placement="top-header"]{box-sizing:border-box;overflow:hidden}
+      .jm-app-header-inner{min-width:0}
+      .jm-app-actions{flex-shrink:0}
+      .jm-main-menu nav{max-width:calc(100vw - 24px);overscroll-behavior:contain}
+      .jm-public-ticker{max-width:100%;min-width:0}
+      @media(max-width:680px){
+        .jm-app-header-inner{padding:6px 10px;gap:4px}
+        .jm-app-actions{gap:4px}
+        .jm-app-actions a,.jm-app-actions summary{min-height:36px;padding:5px 6px}
+        .jm-app-actions .jm-globe,.jm-app-actions .jm-bell{width:34px}
+        .jm-app-brand{gap:6px}
+        .jm-app-logo{width:32px;height:32px;flex-basis:32px}
+        .jm-app-brand strong{font-size:16px}
+        .jm-main-menu nav{right:0;max-height:65vh;overflow-y:auto}
+      }
       .jm-seo-announcement{width:100%;margin:0!important;border-radius:0!important}
       .jm-public-top-slot>[data-jm-placement="top-header"]{margin:0!important;width:100%;max-width:var(--jm-desktop-width,100%)!important;min-height:var(--jm-desktop-height,auto)!important;border-radius:0 0 14px 14px!important}
       .jm-app-header{position:sticky;top:0;z-index:40;width:100%;background:rgba(15,23,42,.97);backdrop-filter:blur(12px);border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;box-shadow:0 8px 24px #0003;color:#f8fafc}
@@ -134,7 +152,13 @@ export function applyPublicSeoPageStyles(html: string): string {
     const miniBelowNav = miniLocation === 'below-navbar' ? ticker : '';
     const pageMain = `<main class="jm-public-content${isDirectory ? ' jm-discovery-page' : ''}">${inner}</main>`;
     const shell = `<div class="jm-public-shell">${miniAtTop}${announcement}${miniBelowAnnouncement}<div class="jm-public-top-slot">${topAd}</div>${miniBelowTop}${appHeader}${miniBelowNav}${pageMain}</div>`;
-    const replaced = html.replace(mainMatch[0], shell);
+    // Both directory routes wrap their original main in a padded, centred card.
+    // Remove that legacy wrapper styling after extracting the shared chrome;
+    // otherwise the header, ad slots and ticker inherit a narrower viewport.
+    const replaced = html.replace(mainMatch[0], shell).replace(
+      /<div style="min-height:100vh;background:radial-gradient\(ellipse at top,#064e3b 0%,#020617 48%\);padding:24px 16px">/i,
+      '<div class="jm-public-page-root">'
+    );
     return replaced.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');
   }
   return html.replace(/<\/head>/i, scrollBootstrap + styles + '</head>');

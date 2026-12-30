@@ -346,6 +346,8 @@ async function initMongoIndexes(db: Db): Promise<void> {
           { key: { id: 1 }, options: { unique: true } },
           { key: { slug: 1 } },
           { key: { status: 1, createdAt: -1 } },
+          // Supports the public jobs default ordering (status -> pinned -> newest -> stable id).
+          { key: { status: 1, isPinnedTop: -1, createdAt: -1, _id: 1 } },
           { key: { isSuspended: 1, status: 1, isPinnedTop: -1, createdAt: -1 } },
           { key: { company: 1 } },
           { key: { region: 1 } },

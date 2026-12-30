@@ -41,7 +41,7 @@ async function applyConfiguredSocialMetadata(html: string): Promise<string> {
     if (bingToken && !/[<>]/.test(bingToken)) output = setMetaTag(output, 'name', 'msvalidate.01', bingToken);
     return output;
   } catch {
-    return enrichedHtml;
+    return html;
   }
 }
 

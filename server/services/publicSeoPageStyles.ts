@@ -2,7 +2,7 @@
 // The content stays server-rendered for SEO, while the global chrome mirrors the main app.
 export function applyPublicSeoPageStyles(html: string): string {
   const styles = `
-    <style>
+    <style id="jm-public-seo-fallback-styles">
       *{box-sizing:border-box}
       html,body{margin:0!important;min-height:100%;background:#07111f!important;color:#e2e8f0!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;line-height:1.7}
       body>div{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#064e3b35 0,transparent 42%)!important;padding:0!important}

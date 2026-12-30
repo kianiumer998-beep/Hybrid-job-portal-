@@ -13,7 +13,13 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-public-top-slot>[data-jm-placement="top-header"]{box-sizing:border-box;overflow:hidden}
       .jm-app-header-inner{min-width:0}
       .jm-app-actions{flex-shrink:0}
-      .jm-main-menu nav{max-width:calc(100vw - 24px);overscroll-behavior:contain}
+      .jm-main-menu nav{max-width:calc(100vw - 24px);max-height:min(65vh,620px);overflow-y:auto;overscroll-behavior:contain}
+      .jm-main-menu>summary{min-height:40px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+      .jm-public-shell .jm-sponsored{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+      .jm-public-top-slot .jm-sponsored-link{min-width:0;max-width:100%}
+      .jm-public-top-slot img{max-width:100%;object-fit:contain}
+      .jm-public-shell .jm-app-actions details:not([open]) nav{display:none}
+      .jm-public-shell .jm-main-menu:not([open]) nav{display:none}
       .jm-public-ticker{max-width:100%;min-width:0}
       @media(max-width:680px){
         .jm-app-header-inner{padding:6px 10px;gap:4px}
@@ -55,7 +61,7 @@ export function applyPublicSeoPageStyles(html: string): string {
       .jm-menu-group a span{color:#34d399;font-weight:900}
       .jm-menu-group a:hover{background:#1e293b;color:#6ee7b7!important}
 
-      @media(min-width:1280px){.jm-desktop-nav{display:flex}.jm-main-menu{display:none}}
+      @media(min-width:1280px){.jm-desktop-nav{display:flex}}
       .jm-app-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
       .jm-app-actions a,.jm-app-actions summary{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 11px;border:1px solid #334155;border-radius:13px;background:#1e293b;color:#e2e8f0!important;text-decoration:none!important;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
       .jm-app-actions .jm-globe,.jm-app-actions .jm-bell{width:42px;padding:0;font-size:17px}

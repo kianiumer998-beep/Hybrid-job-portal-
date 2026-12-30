@@ -55,8 +55,8 @@ assert.match(extendedSeoRoutes, /extendedSeoRouter\.get\('\/career-guide\/:slug'
 assert.match(extendedSeoRoutes, /public-career-guidance\/:slug[\s\S]*?enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)/, 'guide detail SSR hands off to the same shared React shell as category and directory pages');
 
 assert.match(extendedSeoRoutes, /applyPublicSeoPageStyles\(html\)/, 'server-rendered career content keeps its crawlable fallback shell');
-assert.match(seoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'directory SSR hands off to the real React landing page after preserving crawlable HTML');
-assert.match(extendedSeoRoutes, /send\(enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'career guidance SSR hands off to the real React landing page after preserving crawlable HTML');
+assert.match(seoRoutes, /send\(await enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'directory SSR hands off to the real React landing page after preserving crawlable HTML');
+assert.match(extendedSeoRoutes, /send\(await enhanceSeoPage\(applyPublicSeoPageStyles\(html\)\)\)/, 'career guidance SSR hands off to the real React landing page after preserving crawlable HTML');
 assert.match(seoInteractive, /type=\["'\]module\["'\]/);
 assert.match(seoInteractive, /jm-public-seo-fallback-styles/, 'fallback-only styling is removed when the shared React shell takes over');
 assert.match(app, /<TopBannerAd[\s\S]*?<Header[\s\S]*?<main className="flex-1">[\s\S]*?<PublicSeoLandingPages/, 'both pages render inside the same live landing-page shell and its configured top placements');

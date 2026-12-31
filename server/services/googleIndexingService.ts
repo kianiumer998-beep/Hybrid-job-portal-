@@ -46,9 +46,16 @@ export function normalizeGoogleCountryCode(value: unknown): string | null {
   return COUNTRY_NAME_TO_CODE[raw.toLowerCase()] || null;
 }
 export function isRemoteGoogleJob(job: any): boolean {
-  const type = String(job?.jobType || job?.workplaceType || '').trim().toLowerCase();
-  return ['remote', 'fully remote', 'work from home'].includes(type) ||
+  const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());
+  return types.some(type => ['remote', 'fully remote', 'work from home'].includes(type)) ||
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
+}
+export function getGoogleJobCountryCode(job: any): string | null {
+  for (const value of [job?.country, job?.addressCountry, job?.region]) {
+    const code = normalizeGoogleCountryCode(value);
+    if (code) return code;
+  }
+  return null;
 }
 
 
@@ -109,7 +116,7 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
   const remote = isRemoteGoogleJob(job);
   const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);
-  const country = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
+  const country = getGoogleJobCountryCode(job);
   if (!title) reasons.push('missing_title');
   // Google permits anonymous employers when hiringOrganization.name is 'confidential'.
   // Do not reject a public vacancy solely because the employer name is undisclosed.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   buildGoogleIndexingJobUrl,
   isEligibleGoogleIndexingJob,
+  getGoogleIndexingEligibilityReasons,
   getGoogleIndexingRetryDelayMs
 } from '../services/googleIndexingService';
 
@@ -10,6 +11,11 @@ assert.equal(buildGoogleIndexingJobUrl({ id: 'legacy-job-2' }), 'https://jobmark
 assert.equal(buildGoogleIndexingJobUrl({}), '');
 const validJob = { id: '1', slug: 'valid-job', status: 'Approved', title: 'Project Officer', company: 'Example Organization', description: 'A current vacancy with responsibilities, eligibility requirements and application instructions.', datePosted: '2026-12-20T00:00:00.000Z', city: 'Islamabad', province: 'ICT', region: 'Pakistan' };
 assert.equal(isEligibleGoogleIndexingJob(validJob), true);
+assert.deepEqual(getGoogleIndexingEligibilityReasons(validJob), []);
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, company: '' }).includes('missing_company'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, datePosted: '' }).includes('missing_or_invalid_date_posted'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, city: '', province: '', jobType: 'On-site' }).includes('missing_location'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, status: 'Pending' }).includes('status_not_approved'));
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, status: 'Pending' }), false);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, isDuplicate: true }), false);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, isSuspended: true }), false);

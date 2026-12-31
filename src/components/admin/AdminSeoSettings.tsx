@@ -118,7 +118,16 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
       const payload = await response.json();
       if (!response.ok || !payload.success) throw new Error(payload.message || 'Active job URLs could not be queued.');
       setIndexingQueueOffset(payload.hasMore ? Number(payload.nextOffset || 0) : 0);
-      alert(`${payload.queued || 0} job URL(s) queue mein add huay. ${payload.hasMore ? 'Agla batch queue karne ke liye button dobara dabayen.' : 'Tamam eligible jobs check ho gaye.'}`);
+      const reasonSummary = Object.entries(payload.reasonCounts || {})
+        .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
+        .slice(0, 5)
+        .map(([reason, count]) => `• ${reason}: ${count}`)
+        .join('\n');
+      alert(
+        `Batch check complete\n\nPublic approved active jobs: ${payload.publicActiveApproved ?? 0}\\nChecked in this batch: ${payload.checked ?? 0}\\nSchema-eligible: ${payload.schemaEligible ?? 0}\\nAdded to queue: ${payload.queued ?? 0}\\nSkipped/not queued: ${payload.notQueued ?? 0}` +
+        (reasonSummary ? `\n\nSkip details:\n${reasonSummary}` : '') +
+        (payload.hasMore ? '\n\nMore jobs remain. Press the next-batch button to continue.' : '\n\nAll public approved active jobs have been checked.')
+      );
       await loadGoogleIndexingStatus();
     } catch (error: any) {
       setIndexingError(error?.message || 'Active job URLs could not be queued.');
@@ -241,16 +250,19 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void loadGoogleIndexingStatus()} disabled={indexingBusy} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50"><RefreshCw className={`inline w-3 h-3 mr-1 ${indexingBusy ? 'animate-spin' : ''}`} />Refresh</button>
-            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">{indexingQueueOffset ? 'Queue Next 1,000' : 'Queue Active Jobs'}</button>
+            <button type="button" onClick={() => void queueActiveJobUrls()} disabled={indexingBusy || !indexingStatus?.enabled} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold disabled:opacity-40">{indexingQueueOffset ? 'Queue Next 50' : 'Check Active Jobs (50)'}</button>
             <button type="button" onClick={() => void retryGoogleIndexingFailures()} disabled={indexingBusy || !indexingStatus?.enabled || !indexingStatus?.failed} className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-40">Retry Failed</button>
           </div>
         </div>
         {indexingError && <p className="text-xs text-rose-300">{indexingError}</p>}
-        {indexingStatus ? <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
+        {indexingStatus ? <>
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
           <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">API</div><strong className={indexingStatus.enabled ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.enabled ? 'Enabled' : 'On Hold'}</strong></div>
           {(['queued', 'processing', 'submitted', 'failed'] as const).map(key => <div key={key} className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500 capitalize">{key}</div><strong className="text-white">{indexingStatus[key] ?? 0}</strong></div>)}
-          <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Service Account</div><strong className={indexingStatus.configured ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.configured ? 'Ready' : 'Not Set'}</strong></div>
-        </div> : <p className="text-[11px] text-slate-500">{indexingBusy ? 'Status load ho raha hai...' : 'Indexing status abhi available nahi.'}</p>}
+          <div className="rounded-lg bg-slate-950 p-2"><div className="text-slate-500">Service Account</div><strong className={indexingStatus.serviceAccountValid ? 'text-emerald-300' : 'text-amber-300'}>{indexingStatus.serviceAccountValid ? 'Valid' : indexingStatus.serviceAccountPresent ? 'Invalid' : 'Missing'}</strong></div>
+        </div>
+        <p className="text-[10px] text-slate-500">Render runtime check: API switch {indexingStatus.apiSwitchEnabled ? 'ON' : 'OFF'} · Service JSON {indexingStatus.serviceAccountPresent ? 'found' : 'missing'} · Database {indexingStatus.databaseAvailable ? 'connected' : 'not connected'}.</p>
+        </> : <p className="text-[11px] text-slate-500">{indexingBusy ? 'Status load ho raha hai...' : 'Indexing status abhi available nahi.'}</p>}
       </div>
 
       {isLoading && (

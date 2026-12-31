@@ -11,10 +11,11 @@ type CareerGuidePayload = {
 };
 type DirectoryPayload = {
   success?: boolean;
-  totals?: { jobs?: number; categories?: number; cities?: number; provinces?: number; employers?: number };
+  totals?: { jobs?: number; categories?: number; cities?: number; provinces?: number; districts?: number; employers?: number };
   categories?: DirectoryItem[];
   cities?: DirectoryItem[];
   provinces?: DirectoryItem[];
+  districts?: DirectoryItem[];
   employers?: DirectoryItem[];
 };
 
@@ -31,6 +32,7 @@ const directoryGroups = [
   { key: 'categories' as const, title: 'Jobs by Category', description: 'Explore vacancies across different career fields.', icon: Layers3 },
   { key: 'cities' as const, title: 'Jobs by City', description: 'Find opportunities in cities across Pakistan.', icon: MapPin },
   { key: 'provinces' as const, title: 'Jobs by Province', description: 'Browse vacancies by province and region.', icon: Building2 },
+  { key: 'districts' as const, title: 'Jobs by District', description: 'Find approved vacancies by district.', icon: MapPin },
   { key: 'employers' as const, title: 'Employers', description: 'Explore employers with multiple current listings.', icon: BookOpenCheck }
 ];
 
@@ -44,10 +46,10 @@ export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' | 'g
     const isDirectory = page === 'directory';
     if (page !== 'guide') {
       document.title = isDirectory
-        ? 'Pakistan Job Directory: Jobs by City & Category | JobMarkaz'
+        ? 'Pakistan Job Directory: Jobs by City, District & Category | JobMarkaz'
         : 'Career Guidance & Free Guides | JobMarkaz';
       const description = isDirectory
-        ? 'Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz.'
+        ? 'Explore current approved jobs in Pakistan by category, city, district, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz.'
         : 'Read practical Pakistan job-search guides on CV writing, government job applications, NGO and UN careers, interviews and application tracking.';
       let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
       if (!meta) {
@@ -173,9 +175,9 @@ export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' | 'g
         <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-[.14em] text-emerald-300">
           <Layers3 className="h-3.5 w-3.5" /> JobMarkaz · Pakistan Job Directory
         </div>
-        <h1 className="text-2xl font-black tracking-tight text-white sm:text-4xl">Explore Jobs by Category, City &amp; Province</h1>
+        <h1 className="text-2xl font-black tracking-tight text-white sm:text-4xl">Explore Jobs by Category, City, District &amp; Province</h1>
         <p className="mt-3 max-w-4xl text-sm leading-7 text-slate-300 sm:text-base">
-          Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.
+          Explore current approved job opportunities in Pakistan and overseas by category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.
         </p>
         {loading ? (
           <div className="mt-7 rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-sm font-semibold text-slate-400">Loading current directory…</div>

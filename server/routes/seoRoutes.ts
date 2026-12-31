@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, isEligibleGoogleIndexingJob } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -247,6 +247,16 @@ function getSeoCities(jobs: any[]) {
   return [...cities.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function getSeoDistricts(jobs: any[]) {
+  const districts = new Map<string, { slug: string; name: string }>();
+  for (const job of jobs || []) {
+    const name = String(job.district || '').trim();
+    const slug = normalizeSeoCitySlug(name);
+    if (name && slug && !districts.has(slug)) districts.set(slug, { slug, name });
+  }
+  return [...districts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -273,7 +283,7 @@ function departmentsForSeo(jobs: any[]): string {
   return values.length ? '<p style="color:#94a3b8;line-height:1.5;margin-top:6px"><strong style="color:#e2e8f0">Departments in current listings:</strong> ' + values.map(escapeXml).join(', ') + '.</p>' : '';
 }
 
-async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province'): Promise<string> {
+async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district'): Promise<string> {
   const sponsored = await renderSeoSponsoredPlacements('jobs');
   const indexable = jobs.length >= 3;
   const origin = new URL(canonicalUrl).origin;
@@ -320,7 +330,7 @@ async function renderSeoLandingPage(title: string, description: string, canonica
       <section><h2 style="color:#6ee7b7;font-size:19px;font-weight:800">Eligibility, Documents &amp; How to Apply</h2><p style="color:#cbd5e1;line-height:1.8">Check education, experience, age limit, domicile, quota, required documents, test or interview process, fee (if any) and closing date in the official advertisement. Apply only through the official portal or address named in that notice. JobMarkaz is an independent job listing platform, not a government department.</p></section>
     </div>` : '';
   const highlightsHtml = seoContent.highlights.map(item => `<li><strong>${escapeXml(item.label)}:</strong> ${escapeXml(item.value)}</li>`).join('');
-  return enhanceSeoPage(`<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><div style="max-width:1120px;margin:0 auto"><header style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 0 22px;border-bottom:1px solid #1e293b"><a href="/" style="font-weight:900;font-size:22px;letter-spacing:-.03em;color:#34d399;text-decoration:none">JobMarkaz</a><nav aria-label="Main navigation" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700"><a href="/jobs" style="color:#cbd5e1;text-decoration:none">Browse Jobs</a><a href="/job-discovery" style="color:#cbd5e1;text-decoration:none">Categories &amp; Locations</a><a href="/career-guidance" style="color:#cbd5e1;text-decoration:none">Career Guidance</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}<nav aria-label="Breadcrumb" style="margin:22px 0;color:#94a3b8;font-size:13px"><a style="color:#6ee7b7" href="/">Home</a> / <a style="color:#6ee7b7" href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><main style="margin-top:24px;background:rgba(15,23,42,.86);border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);box-shadow:0 24px 70px rgba(0,0,0,.28)"><div style="display:inline-flex;padding:6px 10px;border:1px solid #047857;border-radius:999px;color:#6ee7b7;background:#064e3b55;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">JobMarkaz Career & Jobs</div><h1 style="font-size:clamp(28px,5vw,42px);line-height:1.15;margin:18px 0 12px;color:#f8fafc;font-weight:900">${escapeXml(title)}</h1><section aria-label="About these job listings" style="color:#cbd5e1;line-height:1.8">${introHtml}${governmentDetailsHtml}</section>${locationFeedLink}<section aria-label="Current hiring snapshot" style="margin:24px 0;padding:18px;background:#0b1220;border:1px solid #334155;border-radius:16px"><h2 style="font-size:18px;color:#6ee7b7;margin-top:0">Current hiring snapshot</h2><ul style="line-height:1.8;color:#cbd5e1">${highlightsHtml}</ul></section><p style="color:#94a3b8;font-size:13px">${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p>${sponsored.promos}<section style="margin-top:20px">${jobCards || '<div style="padding:24px;border:1px dashed #475569;border-radius:14px;color:#cbd5e1">No active approved vacancies are available right now. Please check again soon.</div>'}</section><footer style="margin-top:32px;padding-top:18px;border-top:1px solid #334155;display:flex;gap:18px;flex-wrap:wrap"><a style="color:#6ee7b7;text-decoration:none" href="/jobs">Browse all jobs on JobMarkaz</a><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance">Career guidance</a></footer></main></div></div>${sponsored.trackingScript}</body></html>`);
+  return enhanceSeoPage(applyPublicSeoPageStyles(`<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeXml(seoContent.pageTitle)}</title><meta name="description" content="${escapeXml(seoContent.metaDescription)}"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'},max-image-preview:large"><link rel="canonical" href="${escapeXml(canonicalUrl)}"><script type="application/ld+json">${breadcrumbJsonLd}</script><meta property="og:site_name" content="Job Markaz"><meta property="og:title" content="${escapeXml(seoContent.pageTitle)}"><meta property="og:description" content="${escapeXml(seoContent.metaDescription)}"><meta property="og:url" content="${escapeXml(canonicalUrl)}"><meta property="og:type" content="website"></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><div style="max-width:1120px;margin:0 auto"><main><header class="jm-site-header" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 0 22px;border-bottom:1px solid #1e293b"><a href="/" style="font-weight:900;font-size:22px;letter-spacing:-.03em;color:#34d399;text-decoration:none">JobMarkaz</a><nav aria-label="Main navigation" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;font-weight:700"><a href="/jobs" style="color:#cbd5e1;text-decoration:none">Browse Jobs</a><a href="/job-discovery" style="color:#cbd5e1;text-decoration:none">Categories &amp; Locations</a><a href="/career-guidance" style="color:#cbd5e1;text-decoration:none">Career Guidance</a></nav></header>${sponsored.announcement}${sponsored.top}${sponsored.mini}<nav aria-label="Breadcrumb" style="margin:22px 0;color:#94a3b8;font-size:13px"><a style="color:#6ee7b7" href="/">Home</a> / <a style="color:#6ee7b7" href="/jobs">Jobs</a> / ${escapeXml(headingLabel)}</nav><section style="margin-top:24px;background:rgba(15,23,42,.86);border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);box-shadow:0 24px 70px rgba(0,0,0,.28)"><div style="display:inline-flex;padding:6px 10px;border:1px solid #047857;border-radius:999px;color:#6ee7b7;background:#064e3b55;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">JobMarkaz Career & Jobs</div><h1 style="font-size:clamp(28px,5vw,42px);line-height:1.15;margin:18px 0 12px;color:#f8fafc;font-weight:900">${escapeXml(title)}</h1><section aria-label="About these job listings" style="color:#cbd5e1;line-height:1.8">${introHtml}${governmentDetailsHtml}</section>${locationFeedLink}<section aria-label="Current hiring snapshot" style="margin:24px 0;padding:18px;background:#0b1220;border:1px solid #334155;border-radius:16px"><h2 style="font-size:18px;color:#6ee7b7;margin-top:0">Current hiring snapshot</h2><ul style="line-height:1.8;color:#cbd5e1">${highlightsHtml}</ul></section><p style="color:#94a3b8;font-size:13px">${jobs.length} current matching opportunities are available. Showing the first ${visibleJobs.length}; check each vacancy for eligibility and its application deadline.</p>${sponsored.promos}<section style="margin-top:20px">${jobCards || '<div style="padding:24px;border:1px dashed #475569;border-radius:14px;color:#cbd5e1">No active approved vacancies are available right now. Please check again soon.</div>'}</section><footer style="margin-top:32px;padding-top:18px;border-top:1px solid #334155;display:flex;gap:18px;flex-wrap:wrap"><a style="color:#6ee7b7;text-decoration:none" href="/jobs">Browse all jobs on JobMarkaz</a><a style="color:#6ee7b7;text-decoration:none" href="/career-guidance">Career guidance</a></footer></section></main></div></div>${sponsored.trackingScript}</body></html>`));
 }
 let publicSeoJobsCache: { expiresAt: number; jobs: any[] } | null = null;
 
@@ -370,6 +380,9 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const provincePages: SitemapEntry[] = SEO_PROVINCES
       .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
       .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
+    const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
+      .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
+      .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
 
     const employerGroups = new Map<string, { name: string; count: number }>();
     for (const job of seoJobs) {
@@ -397,7 +410,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
         };
       });
 
-    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...employerPages, ...careerGuidePages, ...jobEntries];
+    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -788,6 +801,25 @@ seoRouter.get('/public-city/:city', async (req, res) => {
   }
 });
 
+// District pages use the same approved, active inventory and shared public SEO shell.
+seoRouter.get('/public-district/:district', async (req, res) => {
+  try {
+    const districtSlug = normalizeSeoCitySlug(req.params.district);
+    const allJobs = await getPublicSeoJobs();
+    const districtConfig = getSeoDistricts(allJobs).find(item => item.slug === districtSlug);
+    if (!districtConfig) return res.status(404).send('District not found');
+    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.district) === districtSlug);
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
+    const title = `Latest Jobs in ${districtConfig.name}, Pakistan`;
+    const description = `Explore current approved job vacancies in ${districtConfig.name}, Pakistan. Review employer, location and application details on JobMarkaz.`;
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/district/${districtSlug}`, jobs, `${districtConfig.name} jobs`, 'district'));
+  } catch {
+    return res.status(500).send('Error rendering district page');
+  }
+});
+
 // Province pages are generated from the same approved, active and non-Early-Access inventory.
 seoRouter.get('/public-province/:province', async (req, res) => {
   try {
@@ -832,12 +864,14 @@ seoRouter.get('/directory', async (_req, res) => {
     }
     const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    const districts = getSeoDistricts(jobs).map(district => ({ label: district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+      .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = [...employerCounts.entries()]
       .filter(([, item]) => item.count >= 3)
       .map(([slug, item]) => ({ label: item.label, href: '/employers/' + slug, count: item.count }))
       .sort((a, b) => b.count - a.count);
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-    return res.json({ success: true, totals: { jobs: jobs.length, categories: categories.length, cities: cities.length, provinces: provinces.length, employers: employers.length }, categories, cities, provinces, employers });
+    return res.json({ success: true, totals: { jobs: jobs.length, categories: categories.length, cities: cities.length, provinces: provinces.length, districts: districts.length, employers: employers.length }, categories, cities, provinces, districts, employers });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: 'Could not load public job directory.' });
   }
@@ -863,6 +897,8 @@ seoRouter.get('/public-discovery', async (req, res) => {
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    const districtLinks = getSeoDistricts(jobs).map(district => ({ label: 'Jobs in ' + district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+      .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = new Map<string, { name: string; count: number }>();
     for (const job of jobs) {
       const name = String(job.company || '').trim();
@@ -878,7 +914,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const renderLinks = (items: Array<{ label: string; href: string; count: number }>) => items.length
       ? '<ul>' + items.map(item => '<li><a style="color:#6ee7b7;text-decoration:none" href="' + escapeXml(item.href) + '">' + escapeXml(item.label) + '</a> (' + item.count + ')</li>').join('') + '</ul>'
       : '<p>Only sections with at least three active approved jobs are listed here. Thin pages remain available directly but are not linked for indexing.</p>';
-    const directoryItems = [...categoryLinks, ...cityLinks, ...provinceLinks, ...employerLinks];
+    const directoryItems = [...categoryLinks, ...cityLinks, ...provinceLinks, ...districtLinks, ...employerLinks];
     const directoryCanonical = baseUrl + '/job-discovery';
     const directorySchema = JSON.stringify({
       '@context': 'https://schema.org',
@@ -886,15 +922,15 @@ seoRouter.get('/public-discovery', async (req, res) => {
         {
           '@type': 'CollectionPage',
           '@id': directoryCanonical + '#webpage',
-          name: 'Pakistan Job Directory: Jobs by City and Category',
-          description: 'Explore current approved jobs in Pakistan by category, city, province and employer.',
+          name: 'Pakistan Job Directory: Jobs by City, District and Category',
+          description: 'Explore current approved jobs in Pakistan by category, city, district, province and employer.',
           url: directoryCanonical,
           inLanguage: 'en-PK',
           isPartOf: { '@type': 'WebSite', '@id': baseUrl + '/#website', name: 'JobMarkaz', url: baseUrl + '/' },
           publisher: { '@type': 'Organization', name: 'JobMarkaz', url: baseUrl + '/' },
           mainEntity: {
             '@type': 'ItemList',
-            name: 'Pakistan jobs by category, city, province and employer',
+            name: 'Pakistan jobs by category, city, district, province and employer',
             numberOfItems: directoryItems.length,
             itemListElement: directoryItems.map((item, index) => ({
               '@type': 'ListItem', position: index + 1, name: item.label, url: baseUrl + item.href
@@ -910,8 +946,8 @@ seoRouter.get('/public-discovery', async (req, res) => {
         }
       ]
     }).replace(/</g, '\\u003c');
-    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pakistan Job Directory: Jobs by City &amp; Category | JobMarkaz</title><meta name="description" content="Explore current approved jobs in Pakistan by category, city, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz."><meta name="robots" content="' + (discoveryIndexable ? 'index,follow,max-image-preview:large' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(directoryCanonical) + '"><meta property="og:site_name" content="JobMarkaz"><meta property="og:locale" content="en_PK"><meta property="og:title" content="Pakistan Job Directory: Jobs by City &amp; Category | JobMarkaz"><meta property="og:description" content="Explore current approved jobs in Pakistan by category, city, province and employer."><meta property="og:url" content="' + escapeXml(directoryCanonical) + '"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Pakistan Job Directory | JobMarkaz"><meta name="twitter:description" content="Browse approved jobs in Pakistan by category, city, province and employer."><script type="application/ld+json">' + directorySchema + '</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs by Category, City &amp; Province</h1><p style="color:#cbd5e1">Explore current approved job opportunities in Pakistan and overseas by category, city, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
-    return res.type('html').send(enhanceSeoPage(applyPublicSeoPageStyles(html)));
+    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pakistan Job Directory: Jobs by City, District &amp; Category | JobMarkaz</title><meta name="description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz."><meta name="robots" content="' + (discoveryIndexable ? 'index,follow,max-image-preview:large' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(directoryCanonical) + '"><meta property="og:site_name" content="JobMarkaz"><meta property="og:locale" content="en_PK"><meta property="og:title" content="Pakistan Job Directory: Jobs by City, District &amp; Category | JobMarkaz"><meta property="og:description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer."><meta property="og:url" content="' + escapeXml(directoryCanonical) + '"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Pakistan Job Directory by City and District | JobMarkaz"><meta name="twitter:description" content="Browse approved jobs in Pakistan by category, city, district, province and employer."><script type="application/ld+json">' + directorySchema + '</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs by Category, City, District &amp; Province</h1><p style="color:#cbd5e1">Explore current approved job opportunities in Pakistan and overseas by category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="districts"><h2 style="color:#6ee7b7">Jobs by District</h2>' + renderLinks(districtLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
+    return res.type('html').send(await enhanceSeoPage(applyPublicSeoPageStyles(html)));
   } catch {
     return res.status(500).send('Error rendering public job directory');
   }
@@ -928,16 +964,51 @@ seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_
 
 seoRouter.post('/indexing/queue-active', requireAdminPermission('seo.manage'), async (req, res) => {
   try {
+    // Public SEO source already excludes Pending, Rejected, Suspended and expired jobs.
+    // Process a small, visible batch so the admin can see genuine progress on mobile.
     const jobs = await getPublicSeoJobs();
     const offset = Math.max(0, Math.min(jobs.length, Math.floor(Number(req.body?.offset) || 0)));
-    const batch = jobs.slice(offset, offset + 1000);
+    const batch = jobs.slice(offset, offset + 50);
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+    const reasonCounts: Record<string, number> = {};
+    let schemaEligible = 0;
+    let earlyAccessSkipped = 0;
     let queued = 0;
+    let notQueued = 0;
+
     for (let index = 0; index < batch.length; index += 25) {
-      const chunkResults = await Promise.all(batch.slice(index, index + 25).map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
-      queued += chunkResults.filter(Boolean).length;
+      const chunk = batch.slice(index, index + 25);
+      const results = await Promise.all(chunk.map(async (job) => {
+        const reasons = getGoogleIndexingEligibilityReasons(job);
+        if (reasons.length) return { queued: false, reasons };
+        if (isEarlyAccessJobLocked(job, pricing?.earlyAccess)) return { queued: false, reasons: ['early_access_policy_locked'] };
+        schemaEligible += 1;
+        const added = await enqueueGoogleIndexingNotification(job, 'URL_UPDATED');
+        return { queued: added, reasons: added ? [] : ['already_queued_submitted_or_enqueue_skipped'] };
+      }));
+      for (const result of results) {
+        if (result.queued) queued += 1;
+        else notQueued += 1;
+        for (const reason of result.reasons) reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
+        if (result.reasons.includes('early_access_policy_locked')) earlyAccessSkipped += 1;
+      }
     }
+
     const nextOffset = offset + batch.length;
-    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued, offset, nextOffset: nextOffset < jobs.length ? nextOffset : 0, hasMore: nextOffset < jobs.length, message: 'Eligible active job URLs checked for Google Indexing. Queue worker submits at a conservative rate.' });
+    res.json({
+      success: true,
+      publicActiveApproved: jobs.length,
+      checked: batch.length,
+      schemaEligible,
+      queued,
+      notQueued,
+      earlyAccessSkipped,
+      reasonCounts,
+      offset,
+      nextOffset: nextOffset < jobs.length ? nextOffset : 0,
+      hasMore: nextOffset < jobs.length,
+      message: 'This batch was checked. Pending and non-public jobs are excluded. Google notifications are sent later by the scheduled worker.'
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not queue active job URLs.' });
   }

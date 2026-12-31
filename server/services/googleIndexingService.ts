@@ -62,19 +62,24 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
 
   // Match the rendered JobPosting requirements; do not relax these checks just to increase submissions.
   const title = String(job.title || '').trim();
-  const company = String(job.company || '').trim();
   const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
-  const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
-  const location = Boolean(job.city || job.province);
-  const country = String(job.region || 'Pakistan').trim();
-  const supportedCountries = new Set(['Pakistan', 'US', 'UK', 'UAE', 'Saudi Arabia', 'Canada', 'Australia']);
+  // Keep date selection aligned with the public Job Detail card: datePosted, then
+  // createdAt, then postedAt. createdAt is the portal publication timestamp used
+  // by the UI when an imported/original date is unavailable.
+  const postedValue = job.datePosted || job.createdAt || job.postedAt;
+  const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
+  const jobType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
+  const remote = jobType === 'remote' || jobType === 'fully remote' || jobType === 'work from home' || job.jobLocationType === 'TELECOMMUTE';
+  const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);
+  const country = String(job.country || job.addressCountry || job.region || '').trim();
   if (!title) reasons.push('missing_title');
-  if (!company) reasons.push('missing_company');
+  // Google permits anonymous employers when hiringOrganization.name is 'confidential'.
+  // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
   if (!remote && !location) reasons.push('missing_location');
-  if (!remote && location && !supportedCountries.has(country)) reasons.push('unsupported_country');
+  if (!country || (remote && country.toLowerCase() === 'global')) reasons.push('missing_applicant_or_job_country');
+  // Accept country names or ISO country codes; schema generation normalizes known names.
   if (!job.id && !job.slug) reasons.push('missing_job_identifier');
   return [...new Set(reasons)];
 }

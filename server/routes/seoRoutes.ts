@@ -628,9 +628,11 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const metaKeywords = Array.isArray(job.seoKeywords)
       ? job.seoKeywords.filter((value: unknown) => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean).slice(0, 20).join(', ')
       : '';
-    const rawPostedDate = job.datePosted;
-    const postedDate = rawPostedDate && !Number.isNaN(new Date(rawPostedDate).getTime())
-      ? new Date(rawPostedDate).toISOString().slice(0, 10)
+    // Match the date shown on the public job detail page without inventing a date.
+    const rawPostedDate = job.datePosted || job.createdAt || job.postedAt;
+    const parsedPostedDate = rawPostedDate ? new Date(rawPostedDate) : null;
+    const postedDate = parsedPostedDate && !Number.isNaN(parsedPostedDate.getTime())
+      ? parsedPostedDate.toISOString().slice(0, 10)
       : '';
     const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
     const deadlineDate = rawDeadline && !Number.isNaN(new Date(rawDeadline).getTime())
@@ -644,31 +646,38 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     };
     if (postedDate) jobPosting.datePosted = postedDate;
     if (deadlineDate) jobPosting.validThrough = deadlineDate;
-    if (job.company && String(job.company).trim()) {
-      jobPosting.hiringOrganization = { '@type': 'Organization', name: job.company };
-    }
-    if (job.jobType === 'Remote') {
+    const employerName = String(job.company || '').trim() || 'confidential';
+    jobPosting.hiringOrganization = { '@type': 'Organization', name: employerName };
+    const workplaceType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
+    const isRemoteJob = workplaceType === 'remote' || workplaceType === 'fully remote' || workplaceType === 'work from home' || job.jobLocationType === 'TELECOMMUTE';
+    const rawCountry = String(job.country || job.addressCountry || job.region || '').trim();
+    const countryCodes: Record<string, string> = {
+      Pakistan: 'PK', 'United States': 'US', USA: 'US', US: 'US',
+      'United Kingdom': 'GB', UK: 'GB', UAE: 'AE', 'United Arab Emirates': 'AE',
+      'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU', India: 'IN',
+      Germany: 'DE', France: 'FR', 'New Zealand': 'NZ', Singapore: 'SG',
+      Malaysia: 'MY', Qatar: 'QA', Kuwait: 'KW', Oman: 'OM',
+      Bangladesh: 'BD', Nigeria: 'NG', Ireland: 'IE', Japan: 'JP',
+      'South Africa': 'ZA', Turkey: 'TR', Türkiye: 'TR'
+    };
+    const countryValue = /^[A-Za-z]{2}$/.test(rawCountry)
+      ? rawCountry.toUpperCase()
+      : countryCodes[rawCountry] || rawCountry;
+    if (isRemoteJob) {
       jobPosting.jobLocationType = 'TELECOMMUTE';
-      if (job.region && job.region !== 'Global') {
-        jobPosting.applicantLocationRequirements = { '@type': 'Country', name: job.region };
+      if (countryValue && rawCountry.toLowerCase() !== 'global') {
+        jobPosting.applicantLocationRequirements = { '@type': 'Country', name: countryValue };
       }
-    } else if (job.city || job.province) {
-      const countryCodes: Record<string, string> = {
-        Pakistan: 'PK', US: 'US', UK: 'GB', UAE: 'AE',
-        'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU'
+    } else if (job.city || job.province || job.location) {
+      jobPosting.jobLocation = {
+        '@type': 'Place',
+        address: {
+          '@type': 'PostalAddress',
+          ...(job.city ? { addressLocality: job.city } : {}),
+          ...(job.province ? { addressRegion: job.province } : {}),
+          ...(countryValue ? { addressCountry: countryValue } : {})
+        }
       };
-      const countryCode = countryCodes[String(job.region || 'Pakistan')];
-      if (countryCode) {
-        jobPosting.jobLocation = {
-          '@type': 'Place',
-          address: {
-            '@type': 'PostalAddress',
-            ...(job.city ? { addressLocality: job.city } : {}),
-            ...(job.province ? { addressRegion: job.province } : {}),
-            addressCountry: countryCode
-          }
-        };
-      }
     }
     const employmentTypes: Record<string, string> = {
       'Full-time': 'FULL_TIME',
@@ -677,7 +686,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       Internship: 'INTERN'
     };
     if (job.jobType && employmentTypes[job.jobType]) jobPosting.employmentType = employmentTypes[job.jobType];
-    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (String(job.jobType || '').trim().toLowerCase() === 'remote' || Boolean(jobPosting.jobLocation))
+    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (isRemoteJob || Boolean(jobPosting.jobLocation))
       ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
       : '';
 

@@ -34,6 +34,7 @@ assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', 
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), true, 'remote vacancies can use the telecommute schema when applicant country is known');
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: '', country: '', addressCountry: '' }).includes('missing_applicant_or_job_country'));
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false, 'global remote roles without a defined applicant country are not marked eligible');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: '', workplaceType: 'Remote' }), true, 'remote classification is consistent when workplaceType carries the remote value');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '2026-12-20T00:00:00.000Z' }), true, 'SSR schema uses the same safe createdAt fallback as the public detail UI');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '', postedAt: '2026-12-19T00:00:00.000Z' }), true, 'legacy postedAt fallback is accepted when valid');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom' }), true, 'valid international locations are not blocked by a narrow country allow-list');

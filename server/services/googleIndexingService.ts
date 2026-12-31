@@ -13,6 +13,9 @@ let cachedEarlyAccessPolicy: { expiresAt: number; config: any } | null = null;
 
 type IndexingAction = 'URL_UPDATED' | 'URL_DELETED';
 
+// ISO 3166-1 alpha-2 country/territory codes. The display-name map below is
+// generated from the runtime's ICU data so valid country names are not limited
+// to a short hand-maintained English-name list.
 const ISO_COUNTRY_CODES = new Set((
   'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
   'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO ' +
@@ -21,29 +24,46 @@ const ISO_COUNTRY_CODES = new Set((
   'MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY ' +
   'QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN ' +
   'TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
-).split(/\s+/));
-const COUNTRY_NAME_TO_CODE: Record<string, string> = {
-  'pakistan': 'PK', 'united states': 'US', 'united states of america': 'US', 'usa': 'US',
-  'united kingdom': 'GB', 'uk': 'GB', 'great britain': 'GB', 'uae': 'AE',
-  'united arab emirates': 'AE', 'saudi arabia': 'SA', 'canada': 'CA', 'australia': 'AU',
-  'india': 'IN', 'germany': 'DE', 'france': 'FR', 'new zealand': 'NZ', 'singapore': 'SG',
-  'malaysia': 'MY', 'qatar': 'QA', 'kuwait': 'KW', 'oman': 'OM', 'bangladesh': 'BD',
-  'nigeria': 'NG', 'ireland': 'IE', 'japan': 'JP', 'south africa': 'ZA', 'turkey': 'TR',
-  'türkiye': 'TR', 'turkiye': 'TR', 'china': 'CN', 'indonesia': 'ID', 'italy': 'IT',
-  'spain': 'ES', 'netherlands': 'NL', 'switzerland': 'CH', 'sweden': 'SE', 'norway': 'NO',
-  'denmark': 'DK', 'finland': 'FI', 'poland': 'PL', 'portugal': 'PT', 'belgium': 'BE',
-  'austria': 'AT', 'brazil': 'BR', 'mexico': 'MX', 'argentina': 'AR', 'egypt': 'EG',
-  'kenya': 'KE', 'ghana': 'GH', 'nepal': 'NP', 'sri lanka': 'LK', 'philippines': 'PH',
-  'thailand': 'TH', 'vietnam': 'VN', 'ukraine': 'UA', 'russia': 'RU', 'israel': 'IL'
-};
+).split(/\\s+/));
+const normalizeCountryName = (value: string): string => value
+  .normalize('NFKD')
+  .replace(/[\\u0300-\\u036f]/g, '')
+  .toLowerCase()
+  .replace(/&/g, ' and ')
+  .replace(/[^a-z0-9]+/g, ' ')
+  .trim()
+  .replace(/\\s+/g, ' ');
+const COUNTRY_NAME_TO_CODE: Record<string, string> = {};
+const countryDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+for (const code of ISO_COUNTRY_CODES) {
+  const displayName = countryDisplayNames.of(code);
+  if (displayName && displayName !== code) {
+    COUNTRY_NAME_TO_CODE[normalizeCountryName(displayName)] = code;
+  }
+}
+// Common short forms and alternate official names used in job forms and feeds.
+for (const [name, code] of Object.entries({
+  'uk': 'GB', 'great britain': 'GB', 'britain': 'GB',
+  'usa': 'US', 'us': 'US', 'united states of america': 'US',
+  'uae': 'AE', 'turkey': 'TR', 'turkiye': 'TR',
+  'south korea': 'KR', 'north korea': 'KP',
+  'russia': 'RU', 'iran': 'IR', 'syria': 'SY',
+  'ivory coast': 'CI', 'cote d ivoire': 'CI',
+  'cape verde': 'CV', 'swaziland': 'SZ',
+  'macedonia': 'MK', 'republic of macedonia': 'MK',
+  'moldova': 'MD', 'brunei': 'BN', 'vatican': 'VA',
+  'holy see': 'VA', ' palestine': 'PS'
+})) {
+  COUNTRY_NAME_TO_CODE[normalizeCountryName(name)] = code;
+}
 export function normalizeGoogleCountryCode(value: unknown): string | null {
   const raw = String(value ?? '').trim();
-  if (!raw || raw.toLowerCase() === 'global') return null;
+  if (!raw || normalizeCountryName(raw) === 'global') return null;
   if (/^[a-z]{2}$/i.test(raw)) {
     const code = raw.toUpperCase();
     return ISO_COUNTRY_CODES.has(code) ? code : null;
   }
-  return COUNTRY_NAME_TO_CODE[raw.toLowerCase()] || null;
+  return COUNTRY_NAME_TO_CODE[normalizeCountryName(raw)] || null;
 }
 export function isRemoteGoogleJob(job: any): boolean {
   const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());

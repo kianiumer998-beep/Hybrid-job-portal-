@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, isEligibleGoogleIndexingJob } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -964,16 +964,51 @@ seoRouter.get('/indexing/status', requireAdminPermission('seo.manage'), async (_
 
 seoRouter.post('/indexing/queue-active', requireAdminPermission('seo.manage'), async (req, res) => {
   try {
+    // Public SEO source already excludes Pending, Rejected, Suspended and expired jobs.
+    // Process a small, visible batch so the admin can see genuine progress on mobile.
     const jobs = await getPublicSeoJobs();
     const offset = Math.max(0, Math.min(jobs.length, Math.floor(Number(req.body?.offset) || 0)));
-    const batch = jobs.slice(offset, offset + 1000);
+    const batch = jobs.slice(offset, offset + 50);
+    const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
+    const reasonCounts: Record<string, number> = {};
+    let schemaEligible = 0;
+    let earlyAccessSkipped = 0;
     let queued = 0;
+    let notQueued = 0;
+
     for (let index = 0; index < batch.length; index += 25) {
-      const chunkResults = await Promise.all(batch.slice(index, index + 25).map(job => enqueueGoogleIndexingNotification(job, 'URL_UPDATED')));
-      queued += chunkResults.filter(Boolean).length;
+      const chunk = batch.slice(index, index + 25);
+      const results = await Promise.all(chunk.map(async (job) => {
+        const reasons = getGoogleIndexingEligibilityReasons(job);
+        if (reasons.length) return { queued: false, reasons };
+        if (isEarlyAccessJobLocked(job, pricing?.earlyAccess)) return { queued: false, reasons: ['early_access_policy_locked'] };
+        schemaEligible += 1;
+        const added = await enqueueGoogleIndexingNotification(job, 'URL_UPDATED');
+        return { queued: added, reasons: added ? [] : ['already_queued_submitted_or_enqueue_skipped'] };
+      }));
+      for (const result of results) {
+        if (result.queued) queued += 1;
+        else notQueued += 1;
+        for (const reason of result.reasons) reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
+        if (result.reasons.includes('early_access_policy_locked')) earlyAccessSkipped += 1;
+      }
     }
+
     const nextOffset = offset + batch.length;
-    res.json({ success: true, eligible: jobs.length, checked: batch.length, queued, offset, nextOffset: nextOffset < jobs.length ? nextOffset : 0, hasMore: nextOffset < jobs.length, message: 'Eligible active job URLs checked for Google Indexing. Queue worker submits at a conservative rate.' });
+    res.json({
+      success: true,
+      publicActiveApproved: jobs.length,
+      checked: batch.length,
+      schemaEligible,
+      queued,
+      notQueued,
+      earlyAccessSkipped,
+      reasonCounts,
+      offset,
+      nextOffset: nextOffset < jobs.length ? nextOffset : 0,
+      hasMore: nextOffset < jobs.length,
+      message: 'This batch was checked. Pending and non-public jobs are excluded. Google notifications are sent later by the scheduled worker.'
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not queue active job URLs.' });
   }

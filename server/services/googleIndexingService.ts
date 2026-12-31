@@ -77,7 +77,7 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
-  if (!location) reasons.push('missing_location');
+  if (!remote && !location) reasons.push('missing_location');
   if (!country || (remote && country.toLowerCase() === 'global')) reasons.push('missing_applicant_or_job_country');
   // Accept country names or ISO country codes; schema generation normalizes known names.
   if (!job.id && !job.slug) reasons.push('missing_job_identifier');

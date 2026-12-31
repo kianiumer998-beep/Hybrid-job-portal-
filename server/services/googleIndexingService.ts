@@ -254,49 +254,107 @@ async function submitUrlNotification(url: string, action: IndexingAction): Promi
 }
 
 export async function processGoogleIndexingQueue(): Promise<void> {
-  if (processing || !getServiceAccount() || !isMongoConfigured()) return;
+  if (processing) {
+    console.info('[Google Indexing] Queue cycle skipped; another cycle is already running.');
+    return;
+  }
+  if (!getServiceAccount()) {
+    console.warn('[Google Indexing] Queue cycle skipped; API is disabled or service-account configuration is invalid.');
+    return;
+  }
+  if (!isMongoConfigured()) {
+    console.warn('[Google Indexing] Queue cycle skipped; MongoDB is not configured.');
+    return;
+  }
+
   processing = true;
+  const cycleStartedAt = Date.now();
   try {
     const db = await getMongoDb();
     const collection = db.collection(COLLECTION);
     const now = new Date().toISOString();
     const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    await collection.updateMany(
+    const recovered = await collection.updateMany(
       { status: 'processing', updatedAt: { $lte: staleBefore } },
       { $set: { status: 'queued', nextAttemptAt: now, updatedAt: now, lastError: 'Recovered after a stale worker lock.' } }
     );
+    const queuedCount = await collection.countDocuments({ status: 'queued' });
+    console.info('[Google Indexing] Queue cycle started:', JSON.stringify({
+      queued: queuedCount,
+      staleLocksRecovered: Number(recovered.modifiedCount || 0),
+      policy: 'one URL per 10-minute scheduler tick'
+    }));
+
     const pending = await collection.find({
       status: 'queued',
       nextAttemptAt: { $lte: now }
     }).sort({ createdAt: 1 }).limit(1).toArray();
+
+    if (!pending.length) {
+      console.info('[Google Indexing] Queue cycle idle; no due URL notifications are waiting.');
+      return;
+    }
+
     for (const item of pending) {
+      const safeUrl = String(item.url || '');
       const claimed = await collection.updateOne(
         { _id: item._id, status: 'queued' },
         { $set: { status: 'processing', updatedAt: new Date().toISOString() } }
       );
-      if (!claimed.modifiedCount) continue;
+      if (!claimed.modifiedCount) {
+        console.warn('[Google Indexing] Queue item was not claimed; it may have been changed by another worker.', JSON.stringify({
+          queueId: String(item._id),
+          url: safeUrl
+        }));
+        continue;
+      }
+
+      console.info('[Google Indexing] Submitting URL notification:', JSON.stringify({
+        queueId: String(item._id),
+        url: safeUrl,
+        action: item.action,
+        attempt: Number(item.attempts || 0) + 1
+      }));
+
       try {
-        await submitUrlNotification(String(item.url), item.action as IndexingAction);
+        await submitUrlNotification(safeUrl, item.action as IndexingAction);
         await collection.updateOne({ _id: item._id }, {
           $set: { status: 'submitted', submittedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastError: '' }
         });
+        console.info('[Google Indexing] URL notification accepted by Google API:', JSON.stringify({
+          queueId: String(item._id),
+          url: safeUrl,
+          action: item.action
+        }));
       } catch (error: any) {
         const attempts = Number(item.attempts || 0) + 1;
         const failed = attempts >= 8;
+        const errorMessage = String(error?.message || error).slice(0, 1000);
         await collection.updateOne({ _id: item._id }, {
           $set: {
             status: failed ? 'failed' : 'queued',
             attempts,
             nextAttemptAt: new Date(Date.now() + getGoogleIndexingRetryDelayMs(attempts)).toISOString(),
-            lastError: String(error?.message || error).slice(0, 1000),
+            lastError: errorMessage,
             updatedAt: new Date().toISOString()
           }
         });
+        console.error('[Google Indexing] URL notification failed:', JSON.stringify({
+          queueId: String(item._id),
+          url: safeUrl,
+          action: item.action,
+          attempts,
+          nextStatus: failed ? 'failed' : 'queued',
+          error: errorMessage
+        }));
       }
     }
   } catch (error: any) {
     console.warn('[Google Indexing] Queue worker warning:', error?.message || error);
   } finally {
+    console.info('[Google Indexing] Queue cycle finished:', JSON.stringify({
+      durationMs: Date.now() - cycleStartedAt
+    }));
     processing = false;
   }
 }

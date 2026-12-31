@@ -686,7 +686,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       Internship: 'INTERN'
     };
     if (job.jobType && employmentTypes[job.jobType]) jobPosting.employmentType = employmentTypes[job.jobType];
-    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (String(job.jobType || '').trim().toLowerCase() === 'remote' || Boolean(jobPosting.jobLocation))
+    const jobPostingJsonLd = isEligibleGoogleIndexingJob(job) && postedDate && (isRemoteJob || Boolean(jobPosting.jobLocation))
       ? JSON.stringify(jobPosting).replace(/</g, '\\u003c')
       : '';
 

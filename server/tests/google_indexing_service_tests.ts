@@ -28,10 +28,14 @@ assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '' }), false
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '2026-12-20T00:00:00.000Z' }), true, 'portal publication date fallback matches the public job detail card');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '', postedAt: '2026-12-19T00:00:00.000Z' }), true, 'legacy postedAt fallback is accepted when valid');
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, datePosted: '', createdAt: 'not-a-date', postedAt: 'also-invalid' }).includes('missing_or_invalid_date_posted'));
-assert.equal(isEligibleGoogleIndexingJob({ ...validJob, company: '' }), false, 'hiring organization is required by the rendered JobPosting schema');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, company: '' }), true, 'anonymous employers are represented as confidential in public schema');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, description: '' }), false, 'description is required by the rendered JobPosting schema');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'On-site' }), false, 'a valid job location is required');
-assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), true, 'remote vacancies can use the telecommute schema');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), true, 'remote vacancies can use the telecommute schema when applicant country is known');
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: '', country: '', addressCountry: '' }).includes('missing_applicant_or_job_country'));
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false, 'global remote roles without a defined applicant country are not marked eligible');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '2026-12-20T00:00:00.000Z' }), true, 'SSR schema uses the same safe createdAt fallback as the public detail UI');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '', postedAt: '2026-12-19T00:00:00.000Z' }), true, 'legacy postedAt fallback is accepted when valid');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom' }), true, 'valid international locations are not blocked by a narrow country allow-list');
 assert.equal(getGoogleIndexingRetryDelayMs(1), 60_000);
 assert.equal(getGoogleIndexingRetryDelayMs(2), 120_000);

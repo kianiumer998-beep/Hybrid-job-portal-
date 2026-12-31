@@ -46,27 +46,41 @@ function parseIndexingDeadline(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function isEligibleGoogleIndexingJob(job: any): boolean {
-  if (!job || typeof job !== 'object' || job.isDuplicate === true || job.isSuspended === true || job.isExpired === true || job.isEarlyAccess === true) return false;
-  if (job.status && String(job.status).trim().toLowerCase() !== 'approved') return false;
+export function getGoogleIndexingEligibilityReasons(job: any): string[] {
+  const reasons: string[] = [];
+  if (!job || typeof job !== 'object') return ['invalid_job_record'];
+  if (job.isDuplicate === true) reasons.push('duplicate');
+  if (job.isSuspended === true) reasons.push('suspended');
+  if (job.isExpired === true) reasons.push('expired_flag');
+  if (job.isEarlyAccess === true) reasons.push('early_access');
+  if (job.status && String(job.status).trim().toLowerCase() !== 'approved') reasons.push('status_not_approved');
+
   const restoredLive = Boolean(job.restoredAt && job.isExpired === false && (!job.status || String(job.status).toLowerCase() === 'approved'));
   const deadline = job.deadlineDate || job.deadline || job.closingDeadline;
   const deadlineTime = parseIndexingDeadline(deadline);
-  // Match the portal's default expiry rule: the deadline date plus one full grace day.
-  if (!restoredLive && deadlineTime !== null && Date.now() > deadlineTime + 24 * 60 * 60 * 1000) return false;
+  if (!restoredLive && deadlineTime !== null && Date.now() > deadlineTime + 24 * 60 * 60 * 1000) reasons.push('deadline_expired');
 
-  // Google only accepts Indexing API notifications for pages that genuinely render JobPosting schema.
-  // Keep this policy aligned with the SSR schema builder to avoid notifying Google about ordinary/thin pages.
+  // Match the rendered JobPosting requirements; do not relax these checks just to increase submissions.
   const title = String(job.title || '').trim();
   const company = String(job.company || '').trim();
-  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
   const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
   const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
   const location = Boolean(job.city || job.province);
   const country = String(job.region || 'Pakistan').trim();
   const supportedCountries = new Set(['Pakistan', 'US', 'UK', 'UAE', 'Saudi Arabia', 'Canada', 'Australia']);
-  if (!title || !company || !description || !Number.isFinite(postedAt) || (!remote && (!location || !supportedCountries.has(country)))) return false;
-  return Boolean(job.id || job.slug);
+  if (!title) reasons.push('missing_title');
+  if (!company) reasons.push('missing_company');
+  if (!description) reasons.push('missing_description');
+  if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
+  if (!remote && !location) reasons.push('missing_location');
+  if (!remote && location && !supportedCountries.has(country)) reasons.push('unsupported_country');
+  if (!job.id && !job.slug) reasons.push('missing_job_identifier');
+  return [...new Set(reasons)];
+}
+
+export function isEligibleGoogleIndexingJob(job: any): boolean {
+  return getGoogleIndexingEligibilityReasons(job).length === 0;
 }
 
 export function getGoogleIndexingRetryDelayMs(attempt: number): number {

@@ -122,11 +122,11 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
         .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
         .slice(0, 5)
         .map(([reason, count]) => `• ${reason}: ${count}`)
-        .join('\\n');
+        .join('\n');
       alert(
-        `Batch check complete\\n\\nPublic approved active jobs: ${payload.publicActiveApproved ?? 0}\\nChecked in this batch: ${payload.checked ?? 0}\\nSchema-eligible: ${payload.schemaEligible ?? 0}\\nAdded to queue: ${payload.queued ?? 0}\\nSkipped/not queued: ${payload.notQueued ?? 0}` +
-        (reasonSummary ? `\\n\\nSkip details:\\n${reasonSummary}` : '') +
-        (payload.hasMore ? '\\n\\nMore jobs remain. Press the next-batch button to continue.' : '\\n\\nAll public approved active jobs have been checked.')
+        `Batch check complete\n\nPublic approved active jobs: ${payload.publicActiveApproved ?? 0}\\nChecked in this batch: ${payload.checked ?? 0}\\nSchema-eligible: ${payload.schemaEligible ?? 0}\\nAdded to queue: ${payload.queued ?? 0}\\nSkipped/not queued: ${payload.notQueued ?? 0}` +
+        (reasonSummary ? `\n\nSkip details:\n${reasonSummary}` : '') +
+        (payload.hasMore ? '\n\nMore jobs remain. Press the next-batch button to continue.' : '\n\nAll public approved active jobs have been checked.')
       );
       await loadGoogleIndexingStatus();
     } catch (error: any) {

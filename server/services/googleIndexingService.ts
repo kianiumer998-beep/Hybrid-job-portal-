@@ -262,7 +262,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
     console.info('[Google Indexing] Queue cycle started:', JSON.stringify({
       queued: queuedCount,
       staleLocksRecovered: Number(recovered.modifiedCount || 0),
-      policy: 'one URL per 10-minute scheduler tick'
+      policy: 'one URL per 1-minute scheduler tick'
     }));
 
     const pending = await collection.find({
@@ -341,7 +341,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
 
 export function startGoogleIndexingWorker(): void {
   if (workerTask) return;
-  workerTask = cron.schedule('*/10 * * * *', () => { void processGoogleIndexingQueue(); });
+  workerTask = cron.schedule('* * * * *', () => { void processGoogleIndexingQueue(); });
   console.log(getServiceAccount() ? '[Google Indexing] Queue worker started with conservative submission limits.' : '[Google Indexing] Queue worker ready; submissions are disabled until service-account settings are provided.');
 }
 

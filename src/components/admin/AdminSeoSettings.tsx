@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SiteSeoConfig } from '../../types/adminSuite';
 import { API_BASE } from '../../services/api';
+import { formatGoogleIndexingBatchAlert } from '../../utils/googleIndexingBatchAlert';
 
 interface AdminSeoSettingsProps {
   seoConfig: SiteSeoConfig;
@@ -118,16 +119,7 @@ export const AdminSeoSettings: React.FC<AdminSeoSettingsProps> = ({
       const payload = await response.json();
       if (!response.ok || !payload.success) throw new Error(payload.message || 'Active job URLs could not be queued.');
       setIndexingQueueOffset(payload.hasMore ? Number(payload.nextOffset || 0) : 0);
-      const reasonSummary = Object.entries(payload.reasonCounts || {})
-        .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
-        .slice(0, 5)
-        .map(([reason, count]) => `• ${reason}: ${count}`)
-        .join('\n');
-      alert(
-        `Batch check complete\n\nPublic approved active jobs: ${payload.publicActiveApproved ?? 0}\\nChecked in this batch: ${payload.checked ?? 0}\\nSchema-eligible: ${payload.schemaEligible ?? 0}\\nAdded to queue: ${payload.queued ?? 0}\\nSkipped/not queued: ${payload.notQueued ?? 0}` +
-        (reasonSummary ? `\n\nSkip details:\n${reasonSummary}` : '') +
-        (payload.hasMore ? '\n\nMore jobs remain. Press the next-batch button to continue.' : '\n\nAll public approved active jobs have been checked.')
-      );
+      alert(formatGoogleIndexingBatchAlert(payload));
       await loadGoogleIndexingStatus();
     } catch (error: any) {
       setIndexingError(error?.message || 'Active job URLs could not be queued.');

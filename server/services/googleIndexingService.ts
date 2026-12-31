@@ -24,15 +24,15 @@ const ISO_COUNTRY_CODES = new Set((
   'MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY ' +
   'QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN ' +
   'TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
-).split(/\\s+/));
+).split(/\s+/));
 const normalizeCountryName = (value: string): string => value
   .normalize('NFKD')
-  .replace(/[\\u0300-\\u036f]/g, '')
+  .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
   .replace(/&/g, ' and ')
   .replace(/[^a-z0-9]+/g, ' ')
   .trim()
-  .replace(/\\s+/g, ' ');
+  .replace(/\s+/g, ' ');
 const COUNTRY_NAME_TO_CODE: Record<string, string> = {};
 const countryDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 for (const code of ISO_COUNTRY_CODES) {
@@ -52,7 +52,7 @@ for (const [name, code] of Object.entries({
   'cape verde': 'CV', 'swaziland': 'SZ',
   'macedonia': 'MK', 'republic of macedonia': 'MK',
   'moldova': 'MD', 'brunei': 'BN', 'vatican': 'VA',
-  'holy see': 'VA', ' palestine': 'PS'
+  'holy see': 'VA', 'palestine': 'PS'
 })) {
   COUNTRY_NAME_TO_CODE[normalizeCountryName(name)] = code;
 }

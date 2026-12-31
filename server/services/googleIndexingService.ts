@@ -13,6 +13,72 @@ let cachedEarlyAccessPolicy: { expiresAt: number; config: any } | null = null;
 
 type IndexingAction = 'URL_UPDATED' | 'URL_DELETED';
 
+// ISO 3166-1 alpha-2 country/territory codes. The display-name map below is
+// generated from the runtime's ICU data so valid country names are not limited
+// to a short hand-maintained English-name list.
+const ISO_COUNTRY_CODES = new Set((
+  'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
+  'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO ' +
+  'FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM ' +
+  'JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP ' +
+  'MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY ' +
+  'QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN ' +
+  'TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
+).split(/\s+/));
+const normalizeCountryName = (value: string): string => value
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/&/g, ' and ')
+  .replace(/[^a-z0-9]+/g, ' ')
+  .trim()
+  .replace(/\s+/g, ' ');
+const COUNTRY_NAME_TO_CODE: Record<string, string> = {};
+const countryDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+for (const code of ISO_COUNTRY_CODES) {
+  const displayName = countryDisplayNames.of(code);
+  if (displayName && displayName !== code) {
+    COUNTRY_NAME_TO_CODE[normalizeCountryName(displayName)] = code;
+  }
+}
+// Common short forms and alternate official names used in job forms and feeds.
+for (const [name, code] of Object.entries({
+  'uk': 'GB', 'great britain': 'GB', 'britain': 'GB',
+  'usa': 'US', 'us': 'US', 'united states of america': 'US',
+  'uae': 'AE', 'turkey': 'TR', 'turkiye': 'TR',
+  'south korea': 'KR', 'north korea': 'KP',
+  'russia': 'RU', 'iran': 'IR', 'syria': 'SY',
+  'ivory coast': 'CI', 'cote d ivoire': 'CI',
+  'cape verde': 'CV', 'swaziland': 'SZ',
+  'macedonia': 'MK', 'republic of macedonia': 'MK',
+  'moldova': 'MD', 'brunei': 'BN', 'vatican': 'VA',
+  'holy see': 'VA', 'palestine': 'PS'
+})) {
+  COUNTRY_NAME_TO_CODE[normalizeCountryName(name)] = code;
+}
+export function normalizeGoogleCountryCode(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw || normalizeCountryName(raw) === 'global') return null;
+  if (/^[a-z]{2}$/i.test(raw)) {
+    const code = raw.toUpperCase();
+    if (ISO_COUNTRY_CODES.has(code)) return code;
+  }
+  return COUNTRY_NAME_TO_CODE[normalizeCountryName(raw)] || null;
+}
+export function isRemoteGoogleJob(job: any): boolean {
+  const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());
+  return types.some(type => ['remote', 'fully remote', 'work from home'].includes(type)) ||
+    String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
+}
+export function getGoogleJobCountryCode(job: any): string | null {
+  for (const value of [job?.country, job?.addressCountry, job?.region]) {
+    const code = normalizeGoogleCountryCode(value);
+    if (code) return code;
+  }
+  return null;
+}
+
+
 function getServiceAccount(): { client_email: string; private_key: string; token_uri?: string } | null {
   if (process.env.GOOGLE_INDEXING_API_ENABLED !== 'true') return null;
   const raw = process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
@@ -68,17 +134,16 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // by the UI when an imported/original date is unavailable.
   const postedValue = job.datePosted || job.createdAt || job.postedAt;
   const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
-  const jobType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
-  const remote = jobType === 'remote' || jobType === 'fully remote' || jobType === 'work from home' || job.jobLocationType === 'TELECOMMUTE';
+  const remote = isRemoteGoogleJob(job);
   const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);
-  const country = String(job.country || job.addressCountry || job.region || '').trim();
+  const country = getGoogleJobCountryCode(job);
   if (!title) reasons.push('missing_title');
   // Google permits anonymous employers when hiringOrganization.name is 'confidential'.
   // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
   if (!remote && !location) reasons.push('missing_location');
-  if (!country || (remote && country.toLowerCase() === 'global')) reasons.push('missing_applicant_or_job_country');
+  if (!country) reasons.push('missing_applicant_or_job_country');
   // Accept country names or ISO country codes; schema generation normalizes known names.
   if (!job.id && !job.slug) reasons.push('missing_job_identifier');
   return [...new Set(reasons)];

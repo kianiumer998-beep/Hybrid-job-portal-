@@ -3,7 +3,10 @@ import {
   buildGoogleIndexingJobUrl,
   isEligibleGoogleIndexingJob,
   getGoogleIndexingEligibilityReasons,
-  getGoogleIndexingRetryDelayMs
+  getGoogleIndexingRetryDelayMs,
+  normalizeGoogleCountryCode,
+  isRemoteGoogleJob,
+  getGoogleJobCountryCode
 } from '../services/googleIndexingService';
 
 assert.equal(buildGoogleIndexingJobUrl({ id: 'job-1', slug: 'assistant-director-islamabad' }), 'https://jobmarkaz.pk/jobs/assistant-director-islamabad');
@@ -11,6 +14,24 @@ assert.equal(buildGoogleIndexingJobUrl({ id: 'legacy-job-2' }), 'https://jobmark
 assert.equal(buildGoogleIndexingJobUrl({}), '');
 const validJob = { id: '1', slug: 'valid-job', status: 'Approved', title: 'Project Officer', company: 'Example Organization', description: 'A current vacancy with responsibilities, eligibility requirements and application instructions.', datePosted: '2026-12-20T00:00:00.000Z', city: 'Islamabad', province: 'ICT', region: 'Pakistan' };
 assert.equal(isEligibleGoogleIndexingJob(validJob), true);
+assert.equal(normalizeGoogleCountryCode('Pakistan'), 'PK');
+assert.equal(normalizeGoogleCountryCode('pk'), 'PK');
+assert.equal(normalizeGoogleCountryCode('United Kingdom'), 'GB');
+assert.equal(normalizeGoogleCountryCode('UK'), 'GB', 'common UK alias is accepted without treating it as an ISO alpha-2 code');
+assert.equal(normalizeGoogleCountryCode('Åland Islands'), 'AX', 'ICU country display names cover ISO-listed territories');
+assert.equal(normalizeGoogleCountryCode('Côte d’Ivoire'), 'CI', 'accented country names normalize consistently');
+assert.equal(normalizeGoogleCountryCode('Brazil'), 'BR', 'country names beyond the legacy short list are accepted');
+assert.equal(normalizeGoogleCountryCode('Ghana'), 'GH', 'country names are resolved from the ISO display-name table');
+assert.equal(normalizeGoogleCountryCode('Zimbabwe'), 'ZW', 'country names across the ISO list are accepted');
+assert.equal(normalizeGoogleCountryCode('Egypt'), 'EG', 'the ISO country-code list includes Egypt');
+assert.equal(normalizeGoogleCountryCode('xk'), null, 'unassigned pseudo-country codes are not accepted');
+assert.equal(normalizeGoogleCountryCode('XX'), null);
+assert.equal(normalizeGoogleCountryCode('Atlantis'), null);
+assert.equal(normalizeGoogleCountryCode('Global'), null);
+assert.equal(isRemoteGoogleJob({ workplaceType: 'Remote' }), true);
+assert.equal(isRemoteGoogleJob({ jobType: 'Full-time', workplaceType: 'Remote' }), true);
+assert.equal(getGoogleJobCountryCode({ country: 'invalid', addressCountry: 'PK' }), 'PK');
+assert.equal(isRemoteGoogleJob({ jobLocationType: 'TELECOMMUTE' }), true);
 assert.deepEqual(getGoogleIndexingEligibilityReasons(validJob), []);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, company: '' }), true, 'anonymous employers can use the Google-supported confidential organization value');
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, datePosted: '' }).includes('missing_or_invalid_date_posted'));
@@ -33,6 +54,11 @@ assert.equal(isEligibleGoogleIndexingJob({ ...validJob, description: '' }), fals
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'On-site' }), false, 'a valid job location is required');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), true, 'remote vacancies can use the telecommute schema when applicant country is known');
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: '', country: '', addressCountry: '' }).includes('missing_applicant_or_job_country'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: 'Atlantis' }).includes('missing_applicant_or_job_country'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: 'XX' }).includes('missing_applicant_or_job_country'));
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom' }), true);
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'GB' }), true);
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false, 'global remote roles without a defined applicant country are not marked eligible');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: '', workplaceType: 'Remote' }), true, 'remote classification is consistent when workplaceType carries the remote value');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '2026-12-20T00:00:00.000Z' }), true, 'SSR schema uses the same safe createdAt fallback as the public detail UI');

@@ -5,7 +5,8 @@ import {
   getGoogleIndexingEligibilityReasons,
   getGoogleIndexingRetryDelayMs,
   normalizeGoogleCountryCode,
-  isRemoteGoogleJob
+  isRemoteGoogleJob,
+  getGoogleJobCountryCode
 } from '../services/googleIndexingService';
 
 assert.equal(buildGoogleIndexingJobUrl({ id: 'job-1', slug: 'assistant-director-islamabad' }), 'https://jobmarkaz.pk/jobs/assistant-director-islamabad');
@@ -20,6 +21,8 @@ assert.equal(normalizeGoogleCountryCode('XX'), null);
 assert.equal(normalizeGoogleCountryCode('Atlantis'), null);
 assert.equal(normalizeGoogleCountryCode('Global'), null);
 assert.equal(isRemoteGoogleJob({ workplaceType: 'Remote' }), true);
+assert.equal(isRemoteGoogleJob({ jobType: 'Full-time', workplaceType: 'Remote' }), true);
+assert.equal(getGoogleJobCountryCode({ country: 'invalid', addressCountry: 'PK' }), 'PK');
 assert.equal(isRemoteGoogleJob({ jobLocationType: 'TELECOMMUTE' }), true);
 assert.deepEqual(getGoogleIndexingEligibilityReasons(validJob), []);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, company: '' }), true, 'anonymous employers can use the Google-supported confidential organization value');

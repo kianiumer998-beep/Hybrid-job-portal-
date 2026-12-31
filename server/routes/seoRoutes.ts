@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, normalizeGoogleCountryCode, isRemoteGoogleJob } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -508,7 +508,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       '@type': 'JobPosting',
       title: job.title,
       description: job.description || metaDescription,
-      datePosted: job.datePosted && !Number.isNaN(new Date(job.datePosted).getTime()) ? new Date(job.datePosted).toISOString().slice(0, 10) : undefined
+      datePosted: (job.datePosted || job.createdAt || job.postedAt) && !Number.isNaN(new Date(job.datePosted || job.createdAt || job.postedAt).getTime()) ? new Date(job.datePosted || job.createdAt || job.postedAt).toISOString().slice(0, 10) : undefined
     };
 
     // Valid identifier if available
@@ -537,43 +537,29 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       else if (job.jobType === 'Full-time' || job.jobType === 'On-site') jsonLd.employmentType = 'FULL_TIME';
     }
 
-    // Remote handling
-    if (String(job.jobType || '').trim().toLowerCase() === 'remote') {
+    // Emit location data only when the country can be normalized to a recognized ISO 3166-1 alpha-2 code.
+    const metaCountryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
+    if (isRemoteGoogleJob(job)) {
       jsonLd.jobLocationType = 'TELECOMMUTE';
-      if (job.region && job.region !== 'Global') {
-        jsonLd.applicantLocationRequirements = {
-          '@type': 'Country',
-          name: job.region
-        };
-      }
-    } else if (job.city || job.province) {
-      // Only emit a location when both the locality and country can be represented factually.
-      const countryCodes: Record<string, string> = {
-        Pakistan: 'PK', US: 'US', UK: 'GB', UAE: 'AE',
-        'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU'
+      if (metaCountryCode) jsonLd.applicantLocationRequirements = { '@type': 'Country', name: metaCountryCode };
+    } else if ((job.city || job.province || job.location) && metaCountryCode) {
+      jsonLd.jobLocation = {
+        '@type': 'Place',
+        address: {
+          '@type': 'PostalAddress',
+          ...(job.city ? { addressLocality: job.city } : {}),
+          ...(job.province ? { addressRegion: job.province } : {}),
+          addressCountry: metaCountryCode
+        }
       };
-      const countryCode = countryCodes[String(job.region || 'Pakistan')];
-      if (countryCode) {
-        jsonLd.jobLocation = {
-          '@type': 'Place',
-          address: {
-            '@type': 'PostalAddress',
-            ...(job.city ? { addressLocality: job.city } : {}),
-            ...(job.province ? { addressRegion: job.province } : {}),
-            addressCountry: countryCode
-          }
-        };
-      }
     }
 
-    // Hiring organization: only if genuine company exists
-    if (job.company && job.company.trim()) {
-      jsonLd.hiringOrganization = {
-        '@type': 'Organization',
-        name: job.company,
-        ...(job.companyWebsite ? { sameAs: job.companyWebsite } : {})
-      };
-    }
+    // Google supports confidential employers when the organization is not disclosed.
+    jsonLd.hiringOrganization = {
+      '@type': 'Organization',
+      name: String(job.company || '').trim() || 'confidential',
+      ...(job.companyWebsite ? { sameAs: job.companyWebsite } : {})
+    };
 
     if (baseSalary) {
       jsonLd.baseSalary = baseSalary;
@@ -648,34 +634,19 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     if (deadlineDate) jobPosting.validThrough = deadlineDate;
     const employerName = String(job.company || '').trim() || 'confidential';
     jobPosting.hiringOrganization = { '@type': 'Organization', name: employerName };
-    const workplaceType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
-    const isRemoteJob = workplaceType === 'remote' || workplaceType === 'fully remote' || workplaceType === 'work from home' || job.jobLocationType === 'TELECOMMUTE';
-    const rawCountry = String(job.country || job.addressCountry || job.region || '').trim();
-    const countryCodes: Record<string, string> = {
-      Pakistan: 'PK', 'United States': 'US', USA: 'US', US: 'US',
-      'United Kingdom': 'GB', UK: 'GB', UAE: 'AE', 'United Arab Emirates': 'AE',
-      'Saudi Arabia': 'SA', Canada: 'CA', Australia: 'AU', India: 'IN',
-      Germany: 'DE', France: 'FR', 'New Zealand': 'NZ', Singapore: 'SG',
-      Malaysia: 'MY', Qatar: 'QA', Kuwait: 'KW', Oman: 'OM',
-      Bangladesh: 'BD', Nigeria: 'NG', Ireland: 'IE', Japan: 'JP',
-      'South Africa': 'ZA', Turkey: 'TR', Türkiye: 'TR'
-    };
-    const countryValue = /^[A-Za-z]{2}$/.test(rawCountry)
-      ? rawCountry.toUpperCase()
-      : countryCodes[rawCountry] || rawCountry;
+    const isRemoteJob = isRemoteGoogleJob(job);
+    const countryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
     if (isRemoteJob) {
       jobPosting.jobLocationType = 'TELECOMMUTE';
-      if (countryValue && rawCountry.toLowerCase() !== 'global') {
-        jobPosting.applicantLocationRequirements = { '@type': 'Country', name: countryValue };
-      }
-    } else if (job.city || job.province || job.location) {
+      if (countryCode) jobPosting.applicantLocationRequirements = { '@type': 'Country', name: countryCode };
+    } else if ((job.city || job.province || job.location) && countryCode) {
       jobPosting.jobLocation = {
         '@type': 'Place',
         address: {
           '@type': 'PostalAddress',
           ...(job.city ? { addressLocality: job.city } : {}),
           ...(job.province ? { addressRegion: job.province } : {}),
-          ...(countryValue ? { addressCountry: countryValue } : {})
+          addressCountry: countryCode
         }
       };
     }

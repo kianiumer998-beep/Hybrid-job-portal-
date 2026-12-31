@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, normalizeGoogleCountryCode, isRemoteGoogleJob } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, normalizeGoogleCountryCode, isRemoteGoogleJob, getGoogleJobCountryCode } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -538,7 +538,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     }
 
     // Emit location data only when the country can be normalized to a recognized ISO 3166-1 alpha-2 code.
-    const metaCountryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
+    const metaCountryCode = getGoogleJobCountryCode(job);
     if (isRemoteGoogleJob(job)) {
       jsonLd.jobLocationType = 'TELECOMMUTE';
       if (metaCountryCode) jsonLd.applicantLocationRequirements = { '@type': 'Country', name: metaCountryCode };

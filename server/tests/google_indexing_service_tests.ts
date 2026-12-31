@@ -23,6 +23,7 @@ assert.equal(normalizeGoogleCountryCode('Côte d’Ivoire'), 'CI', 'accented cou
 assert.equal(normalizeGoogleCountryCode('Brazil'), 'BR', 'country names beyond the legacy short list are accepted');
 assert.equal(normalizeGoogleCountryCode('Ghana'), 'GH', 'country names are resolved from the ISO display-name table');
 assert.equal(normalizeGoogleCountryCode('Zimbabwe'), 'ZW', 'country names across the ISO list are accepted');
+assert.equal(normalizeGoogleCountryCode('Egypt'), 'EG', 'the ISO country-code list includes Egypt');
 assert.equal(normalizeGoogleCountryCode('xk'), null, 'unassigned pseudo-country codes are not accepted');
 assert.equal(normalizeGoogleCountryCode('XX'), null);
 assert.equal(normalizeGoogleCountryCode('Atlantis'), null);

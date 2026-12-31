@@ -64,17 +64,23 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   const title = String(job.title || '').trim();
   const company = String(job.company || '').trim();
   const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
-  const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
-  const location = Boolean(job.city || job.province);
-  const country = String(job.region || 'Pakistan').trim();
-  const supportedCountries = new Set(['Pakistan', 'US', 'UK', 'UAE', 'Saudi Arabia', 'Canada', 'Australia']);
+  // Keep date selection aligned with the public Job Detail card: datePosted, then
+  // createdAt, then postedAt. createdAt is the portal publication timestamp used
+  // by the UI when an imported/original date is unavailable.
+  const postedValue = job.datePosted || job.createdAt || job.postedAt;
+  const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
+  const jobType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
+  const remote = jobType === 'remote' || jobType === 'fully remote' || job.jobLocationType === 'TELECOMMUTE';
+  const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);
+  const country = String(job.region || job.country || job.addressCountry || '').trim();
   if (!title) reasons.push('missing_title');
-  if (!company) reasons.push('missing_company');
+  // Google permits anonymous employers when hiringOrganization.name is 'confidential'.
+  // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
   if (!remote && !location) reasons.push('missing_location');
-  if (!remote && location && !supportedCountries.has(country)) reasons.push('unsupported_country');
+  // Do not hard-code a small country allow-list: Google Jobs supports Pakistan and
+  // many other regions. A supplied country is passed through to schema validation.
   if (!job.id && !job.slug) reasons.push('missing_job_identifier');
   return [...new Set(reasons)];
 }

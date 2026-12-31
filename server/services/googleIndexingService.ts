@@ -63,7 +63,7 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // Match the rendered JobPosting requirements; do not relax these checks just to increase submissions.
   const title = String(job.title || '').trim();
   const company = String(job.company || '').trim();
-  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+  const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const postedAt = job.datePosted ? new Date(job.datePosted).getTime() : NaN;
   const remote = String(job.jobType || '').trim().toLowerCase() === 'remote';
   const location = Boolean(job.city || job.province);

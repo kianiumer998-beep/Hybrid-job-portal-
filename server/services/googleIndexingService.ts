@@ -61,7 +61,7 @@ export function normalizeGoogleCountryCode(value: unknown): string | null {
   if (!raw || normalizeCountryName(raw) === 'global') return null;
   if (/^[a-z]{2}$/i.test(raw)) {
     const code = raw.toUpperCase();
-    return ISO_COUNTRY_CODES.has(code) ? code : null;
+    if (ISO_COUNTRY_CODES.has(code)) return code;
   }
   return COUNTRY_NAME_TO_CODE[normalizeCountryName(raw)] || null;
 }

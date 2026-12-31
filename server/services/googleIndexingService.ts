@@ -13,6 +13,45 @@ let cachedEarlyAccessPolicy: { expiresAt: number; config: any } | null = null;
 
 type IndexingAction = 'URL_UPDATED' | 'URL_DELETED';
 
+const ISO_COUNTRY_CODES = new Set((
+  'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
+  'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO ' +
+  'FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM ' +
+  'JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP ' +
+  'MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY ' +
+  'QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN ' +
+  'TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
+).split(/\\s+/));
+const COUNTRY_NAME_TO_CODE: Record<string, string> = {
+  'pakistan': 'PK', 'united states': 'US', 'united states of america': 'US', 'usa': 'US',
+  'united kingdom': 'GB', 'uk': 'GB', 'great britain': 'GB', 'uae': 'AE',
+  'united arab emirates': 'AE', 'saudi arabia': 'SA', 'canada': 'CA', 'australia': 'AU',
+  'india': 'IN', 'germany': 'DE', 'france': 'FR', 'new zealand': 'NZ', 'singapore': 'SG',
+  'malaysia': 'MY', 'qatar': 'QA', 'kuwait': 'KW', 'oman': 'OM', 'bangladesh': 'BD',
+  'nigeria': 'NG', 'ireland': 'IE', 'japan': 'JP', 'south africa': 'ZA', 'turkey': 'TR',
+  'türkiye': 'TR', 'turkiye': 'TR', 'china': 'CN', 'indonesia': 'ID', 'italy': 'IT',
+  'spain': 'ES', 'netherlands': 'NL', 'switzerland': 'CH', 'sweden': 'SE', 'norway': 'NO',
+  'denmark': 'DK', 'finland': 'FI', 'poland': 'PL', 'portugal': 'PT', 'belgium': 'BE',
+  'austria': 'AT', 'brazil': 'BR', 'mexico': 'MX', 'argentina': 'AR', 'egypt': 'EG',
+  'kenya': 'KE', 'ghana': 'GH', 'nepal': 'NP', 'sri lanka': 'LK', 'philippines': 'PH',
+  'thailand': 'TH', 'vietnam': 'VN', 'ukraine': 'UA', 'russia': 'RU', 'israel': 'IL'
+};
+export function normalizeGoogleCountryCode(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw.toLowerCase() === 'global') return null;
+  if (/^[a-z]{2}$/i.test(raw)) {
+    const code = raw.toUpperCase();
+    return ISO_COUNTRY_CODES.has(code) ? code : null;
+  }
+  return COUNTRY_NAME_TO_CODE[raw.toLowerCase()] || null;
+}
+export function isRemoteGoogleJob(job: any): boolean {
+  const type = String(job?.jobType || job?.workplaceType || '').trim().toLowerCase();
+  return ['remote', 'fully remote', 'work from home'].includes(type) ||
+    String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
+}
+
+
 function getServiceAccount(): { client_email: string; private_key: string; token_uri?: string } | null {
   if (process.env.GOOGLE_INDEXING_API_ENABLED !== 'true') return null;
   const raw = process.env.GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON;
@@ -68,17 +107,16 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // by the UI when an imported/original date is unavailable.
   const postedValue = job.datePosted || job.createdAt || job.postedAt;
   const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
-  const jobType = String(job.jobType || job.workplaceType || '').trim().toLowerCase();
-  const remote = jobType === 'remote' || jobType === 'fully remote' || jobType === 'work from home' || job.jobLocationType === 'TELECOMMUTE';
+  const remote = isRemoteGoogleJob(job);
   const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);
-  const country = String(job.country || job.addressCountry || job.region || '').trim();
+  const country = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
   if (!title) reasons.push('missing_title');
   // Google permits anonymous employers when hiringOrganization.name is 'confidential'.
   // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
   if (!remote && !location) reasons.push('missing_location');
-  if (!country || (remote && country.toLowerCase() === 'global')) reasons.push('missing_applicant_or_job_country');
+  if (!country) reasons.push('missing_applicant_or_job_country');
   // Accept country names or ISO country codes; schema generation normalizes known names.
   if (!job.id && !job.slug) reasons.push('missing_job_identifier');
   return [...new Set(reasons)];

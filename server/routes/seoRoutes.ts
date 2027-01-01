@@ -237,9 +237,22 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
   return '';
 }
 
+const PAKISTAN_SEO_PROVINCES = new Set(SEO_PROVINCES.map(province => normalizeSeoCitySlug(province.name)));
+
+function isPakistanSeoJob(job: any): boolean {
+  const countryCode = getGoogleJobCountryCode(job);
+  if (countryCode) return countryCode === 'PK';
+  // Only use province-only legacy inference when no country/region was supplied.
+  // An explicit but unrecognized country/region is ambiguous and must not be
+  // silently rewritten as Pakistan.
+  if (job?.country || job?.addressCountry || job?.region) return false;
+  return PAKISTAN_SEO_PROVINCES.has(normalizeSeoCitySlug(job?.province || job?.state));
+}
+
 function getSeoCities(jobs: any[]) {
   const cities = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
+    if (!isPakistanSeoJob(job)) continue;
     const name = String(job.city || '').trim();
     const slug = normalizeSeoCitySlug(name);
     if (name && slug && !cities.has(slug)) cities.set(slug, { slug, name });
@@ -250,6 +263,7 @@ function getSeoCities(jobs: any[]) {
 function getSeoDistricts(jobs: any[]) {
   const districts = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
+    if (!isPakistanSeoJob(job)) continue;
     const name = String(job.district || '').trim();
     const slug = normalizeSeoCitySlug(name);
     if (name && slug && !districts.has(slug)) districts.set(slug, { slug, name });
@@ -390,13 +404,13 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
     .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
   const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
-    .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
+    .filter(city => seoJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
     .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
   const provincePages: SitemapEntry[] = SEO_PROVINCES
-    .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
+    .filter(province => seoJobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length >= 3)
     .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
   const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
-    .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
+    .filter(district => seoJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
     .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
   // Country landing pages are created only for countries with enough current,
   // approved vacancies to provide useful content; the picker still lists every ISO country.
@@ -821,7 +835,7 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const cityConfig = getSeoCities(allJobs).find(item => item.slug === citySlug);
     if (!cityConfig) return res.status(404).send('City not found');
-    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.city) === citySlug);
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === citySlug);
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${cityConfig.name}`;
     const description = `Explore current job vacancies in ${cityConfig.name}. Review employer, location and application details on JobMarkaz.`;
@@ -840,7 +854,7 @@ seoRouter.get('/public-district/:district', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const districtConfig = getSeoDistricts(allJobs).find(item => item.slug === districtSlug);
     if (!districtConfig) return res.status(404).send('District not found');
-    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.district) === districtSlug);
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === districtSlug);
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${districtConfig.name}, Pakistan`;
     const description = `Explore current approved job vacancies in ${districtConfig.name}, Pakistan. Review employer, location and application details on JobMarkaz.`;
@@ -877,7 +891,7 @@ seoRouter.get('/public-province/:province', async (req, res) => {
     const province = getSeoProvince(req.params.province);
     if (!province) return res.status(404).send('Province not found');
     const allJobs = await getPublicSeoJobs();
-    const jobs = allJobs.filter(job => jobMatchesSeoProvince(job, province));
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province));
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${province.name}, Pakistan`;
     const description = `Explore current approved job vacancies across ${province.name}, Pakistan. Review city, employer and application details on JobMarkaz.`;
@@ -902,7 +916,7 @@ seoRouter.get('/directory', async (_req, res) => {
     const cities = getSeoCities(jobs).map(city => ({
       label: city.name,
       href: '/jobs/city/' + city.slug,
-      count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
+      count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === city.slug).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const countries = getSeoCountries(jobs).map(country => ({
       label: country.name,
@@ -918,9 +932,9 @@ seoRouter.get('/directory', async (_req, res) => {
       item.count += 1;
       employerCounts.set(slug, item);
     }
-    const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
+    const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const districts = getSeoDistricts(jobs).map(district => ({ label: district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+    const districts = getSeoDistricts(jobs).map(district => ({ label: district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = [...employerCounts.entries()]
       .filter(([, item]) => item.count >= 3)

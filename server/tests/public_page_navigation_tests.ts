@@ -93,7 +93,7 @@ assert.ok(publicSeoLandingPages.includes('Global & Pakistan Job Directory by Cou
 assert.ok(publicSeoLandingPages.includes('Explore current approved jobs across countries, including Pakistan, by country, category, city, district, province and employer. Browse updated vacancy counts'), 'directory meta description stays aligned with the server-rendered SEO description');
 assert.ok(publicSeoLandingPages.includes('Explore Jobs by Country, Category, City, District &amp; Province'), 'directory React H1 matches the crawlable server-rendered H1');
 assert.ok(publicSeoLandingPages.includes('Explore current approved job opportunities in Pakistan and worldwide by country, category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here'), 'directory React introduction matches the server-rendered purpose-specific content');
-assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
+assert.match(extendedSeoRoutes, /Career Guidance for Pakistan &amp; Global Job Seekers \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
 assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');
 assert.match(extendedSeoRoutes, /BreadcrumbList/, 'career guidance exposes breadcrumb structured data');
 assert.match(extendedSeoRoutes, /numberOfItems: CAREER_GUIDES\.length/, 'career guidance schema reports all eight guide destinations');

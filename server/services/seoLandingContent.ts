@@ -56,14 +56,16 @@ function countryLabel(value: unknown): string {
 export function inferSeoLocationCountry(jobs: any[]): string {
   const records = Array.isArray(jobs) ? jobs : [];
   const countries = new Map<string, string>();
+  let unknownCountry = false;
   for (const job of records) {
     const codes = getGoogleJobCountryCodes(job);
     if (codes.length > 1) return '';
     const code = codes[0] || getGoogleJobCountryCode(job);
     const label = code ? countryLabel(code) : '';
+    if (!label) unknownCountry = true;
     if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }
-  if (countries.size === 1) return [...countries.values()][0];
+  if (countries.size === 1) return unknownCountry ? '' : [...countries.values()][0];
   if (countries.size > 1 || !records.length) return '';
 
   // Older Pakistani listings may not have a country field. Infer Pakistan only

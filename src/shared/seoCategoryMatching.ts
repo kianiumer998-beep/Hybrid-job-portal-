@@ -43,15 +43,26 @@ export function matchesSeoCategory(job: any, slug: string): boolean {
     'healthcare & medical',
     'education & academic',
     'engineering & construction',
-    'international remote'
+    'international remote',
+    'development sector',
+    'ngo / non-profit',
+    'non-profit organization',
+    'armed forces',
+    'defense',
+    'defence'
   ].includes(category);
+  const manuallyCorrectedFields = [
+    ...(Array.isArray(job.manuallyCorrectedFields) ? job.manuallyCorrectedFields : []),
+    ...(Array.isArray(job.metadata?.manuallyCorrectedFields) ? job.metadata.manuallyCorrectedFields : [])
+  ].map((field: unknown) => String(field || '').trim().toLowerCase());
+  const isAdminEditedCategory = manuallyCorrectedFields.includes('jobcategory') || manuallyCorrectedFields.includes('category');
 
   if (slug === 'government') {
     // An administrator's explicit category choice takes precedence over stale
     // scraper-derived government flags/scales, without removing those admin controls.
     if (isExplicitPrivate) return false;
     if (isExplicitGovernment) return true;
-    if (isKnownAdminCategory) return false;
+    if (isAdminEditedCategory || isKnownAdminCategory) return false;
     if (job.isGovtJob === true || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
     return config.pattern.test(getSeoJobText(job));
   }

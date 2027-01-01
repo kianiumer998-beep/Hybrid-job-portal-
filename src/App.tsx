@@ -3349,9 +3349,13 @@ export default function App() {
             ...(selectedCountry ? getCountrySearchValues(selectedCountry) : [])
           ].filter(Boolean).map(value => String(value).trim().toLowerCase())
         );
-        const jobCountryValues = [job.country, job.addressCountry, job.region]
-          .filter(Boolean).map(value => String(value).trim().toLowerCase());
-        if (!jobCountryValues.some(value => expectedCountryValues.has(value))) return false;
+        // Keep browser filtering consistent with server/SEO country precedence:
+        // explicit country first, then addressCountry, then legacy region.
+        // A stale lower-priority field must not leak a job into another country.
+        const country = String(job.country || '').trim();
+        const addressCountry = String(job.addressCountry || '').trim();
+        const effectiveCountry = country || addressCountry || String(job.region || '').trim();
+        if (!effectiveCountry || !expectedCountryValues.has(effectiveCountry.toLowerCase())) return false;
       }
 
       if (filters.region === 'Pakistan') {

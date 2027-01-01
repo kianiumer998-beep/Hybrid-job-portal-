@@ -20,6 +20,7 @@ on:
       - 'server/tests/seo_category_matching_tests.ts'
       - 'server/tests/country_catalog_tests.ts'
       - 'server/tests/seo_country_routes_tests.ts'
+      - 'server/tests/job_country_filter_tests.ts'
       - 'server/services/googleIndexingService.ts'
       - 'server/tests/google_indexing_service_tests.ts'
       - 'server/routes/extendedSeoRoutes.ts'
@@ -87,6 +88,8 @@ jobs:
         run: npm run test:country-catalog
       - name: International country SEO route and sitemap tests
         run: npm run test:seo-country-routes
+      - name: Priority job country filter regression tests
+        run: npm run test:job-country-filter
       - name: SEO category matching regression tests
         run: npm run test:seo-category-matching
       - name: Google Indexing API policy tests

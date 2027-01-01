@@ -668,6 +668,9 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ? parsedPostedDate.toISOString().slice(0, 10)
       : '';
     const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
+    const normalizedDeadline = normalizeGoogleJobDeadline(rawDeadline);
+    const deadlineDate = normalizedDeadline || '';
+    const employerName = String(job.company || '').trim() || 'confidential';
     const jobPosting: Record<string, any> = {
       '@context': 'https://schema.org',
       '@type': 'JobPosting',
@@ -678,19 +681,11 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
         '@type': 'PropertyValue',
         name: employerName,
         value: String(job.sourceJobId || job.id || job.slug)
-      }
+      },
+      hiringOrganization: { '@type': 'Organization', name: employerName }
     };
     if (postedDate) jobPosting.datePosted = postedDate;
-    const normalizedDeadline = normalizeGoogleJobDeadline(rawDeadline);
     if (normalizedDeadline) jobPosting.validThrough = normalizedDeadline;
-    const employerName = String(job.company || '').trim() || 'confidential';
-    jobPosting.url = canonicalUrl;
-    jobPosting.identifier = {
-      '@type': 'PropertyValue',
-      name: employerName,
-      value: String(job.sourceJobId || job.id || job.slug)
-    };
-    jobPosting.hiringOrganization = { '@type': 'Organization', name: employerName };
     const isRemoteJob = isRemoteGoogleJob(job);
     const countryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
     if (isRemoteJob) {

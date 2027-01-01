@@ -4,6 +4,7 @@ import {
   isEligibleGoogleIndexingJob,
   getGoogleIndexingEligibilityReasons,
   getGoogleIndexingRetryDelayMs,
+  getGoogleIndexingDailySubmissionLimit,
   normalizeGoogleCountryCode,
   isRemoteGoogleJob,
   getGoogleJobCountryCode
@@ -67,4 +68,9 @@ assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom'
 assert.equal(getGoogleIndexingRetryDelayMs(1), 60_000);
 assert.equal(getGoogleIndexingRetryDelayMs(2), 120_000);
 assert.equal(getGoogleIndexingRetryDelayMs(20), 24 * 60 * 60 * 1000);
+assert.equal(getGoogleIndexingDailySubmissionLimit(180), 180);
+assert.equal(getGoogleIndexingDailySubmissionLimit(999), 200, 'configured quota cannot exceed the conservative hard safety ceiling');
+assert.equal(getGoogleIndexingDailySubmissionLimit(0), 180, 'invalid or disabled quota values fall back to the safe default');
+assert.equal(getGoogleIndexingDailySubmissionLimit('not-a-number'), 180);
+
 console.log('Google Indexing API policy tests passed.');

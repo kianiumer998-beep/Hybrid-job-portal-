@@ -4,6 +4,63 @@ import cron from 'node-cron';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 
 const COLLECTION = 'google_indexing_outbox';
+const DAILY_QUOTA_COLLECTION = 'google_indexing_daily_quota';
+const DEFAULT_DAILY_SUBMISSION_LIMIT = 180;
+const GOOGLE_DAILY_HARD_LIMIT = 200;
+
+export function getGoogleIndexingDailySubmissionLimit(raw: unknown = process.env.GOOGLE_INDEXING_DAILY_LIMIT): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_DAILY_SUBMISSION_LIMIT;
+  return Math.max(1, Math.min(GOOGLE_DAILY_HARD_LIMIT, Math.floor(parsed)));
+}
+
+function getGoogleQuotaDateParts(now = new Date()): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(now);
+  const value = (type: string) => Number(parts.find(part => part.type === type)?.value || 0);
+  return { year: value('year'), month: value('month'), day: value('day'), hour: value('hour'), minute: value('minute'), second: value('second') };
+}
+
+function getGoogleQuotaDay(now = new Date()): string {
+  const parts = getGoogleQuotaDateParts(now);
+  return [parts.year, String(parts.month).padStart(2, '0'), String(parts.day).padStart(2, '0')].join('-');
+}
+
+function getNextGoogleQuotaReset(now = new Date()): Date {
+  const local = getGoogleQuotaDateParts(now);
+  const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second);
+  const offsetMs = localAsUtc - now.getTime();
+  const nextLocalMidnightAsUtc = Date.UTC(local.year, local.month - 1, local.day + 1, 0, 0, 0);
+  return new Date(nextLocalMidnightAsUtc - offsetMs);
+}
+
+// The counter lives in MongoDB, not process memory, so all Render instances
+// share one atomic daily budget. Reservations are intentionally not refunded:
+// after a network timeout Google may still have accepted the request.
+async function reserveGoogleIndexingDailyQuota(db: any): Promise<boolean> {
+  const day = getGoogleQuotaDay();
+  const quota = db.collection(DAILY_QUOTA_COLLECTION);
+  const limit = getGoogleIndexingDailySubmissionLimit();
+  await quota.updateOne(
+    { _id: day },
+    { $setOnInsert: { count: 0, createdAt: new Date().toISOString() } },
+    { upsert: true }
+  );
+  const reservation = await quota.updateOne(
+    { _id: day, count: { $lt: limit } },
+    { $inc: { count: 1 }, $set: { updatedAt: new Date().toISOString(), limit } }
+  );
+  return Number(reservation.modifiedCount || 0) === 1;
+}
+
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/indexing';
 let workerTask: ReturnType<typeof cron.schedule> | null = null;
 let cachedAccessToken = '';
@@ -309,6 +366,38 @@ export async function processGoogleIndexingQueue(): Promise<void> {
         continue;
       }
 
+      let quotaReserved = false;
+      try {
+        quotaReserved = await reserveGoogleIndexingDailyQuota(db);
+      } catch (quotaError: any) {
+        await collection.updateOne({ _id: item._id, status: 'processing' }, {
+          $set: {
+            status: 'queued',
+            nextAttemptAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastError: ('Daily quota reservation failed safely: ' + String(quotaError?.message || quotaError)).slice(0, 1000)
+          }
+        });
+        console.warn('[Google Indexing] Shared quota could not be reserved; URL safely deferred:', quotaError?.message || quotaError);
+        continue;
+      }
+      if (!quotaReserved) {
+        const nextQuotaReset = getNextGoogleQuotaReset();
+        await collection.updateOne({ _id: item._id, status: 'processing' }, {
+          $set: {
+            status: 'queued',
+            nextAttemptAt: nextQuotaReset.toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastError: 'Daily Google Indexing API safety limit reached; deferred until the next Google quota reset.'
+          }
+        });
+        console.warn('[Google Indexing] Daily shared quota reached; URL deferred until the next Google quota reset.', JSON.stringify({
+          queueId: String(item._id),
+          dailyLimit: getGoogleIndexingDailySubmissionLimit()
+        }));
+        continue;
+      }
+
       console.info('[Google Indexing] Submitting URL notification:', JSON.stringify({
         queueId: String(item._id),
         url: safeUrl,
@@ -386,13 +475,30 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
   const runtimeConfig = getGoogleIndexingRuntimeConfigStatus();
   if (!isMongoConfigured()) return { enabled: configured, configured, ...runtimeConfig, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
   const collection = (await getMongoDb()).collection(COLLECTION);
-  const [queued, processingCount, submitted, failed] = await Promise.all([
+  const quotaCollection = (await getMongoDb()).collection<any>(DAILY_QUOTA_COLLECTION);
+  const quotaDay = getGoogleQuotaDay();
+  const [queued, processingCount, submitted, failed, quotaRecord] = await Promise.all([
     collection.countDocuments({ status: 'queued' }),
     collection.countDocuments({ status: 'processing' }),
     collection.countDocuments({ status: 'submitted' }),
-    collection.countDocuments({ status: 'failed' })
+    collection.countDocuments({ status: 'failed' }),
+    quotaCollection.findOne({ _id: quotaDay })
   ]);
-  return { enabled: configured, configured, ...runtimeConfig, queued, processing: processingCount, submitted, failed, databaseAvailable: true };
+  const dailyQuotaLimit = getGoogleIndexingDailySubmissionLimit();
+  const dailyQuotaUsed = Math.max(0, Number(quotaRecord?.count || 0));
+  return {
+    enabled: configured,
+    configured,
+    ...runtimeConfig,
+    queued,
+    processing: processingCount,
+    submitted,
+    failed,
+    dailyQuotaUsed,
+    dailyQuotaLimit,
+    dailyQuotaRemaining: Math.max(0, dailyQuotaLimit - dailyQuotaUsed),
+    databaseAvailable: true
+  };
 }
 
 export async function retryFailedGoogleIndexingNotifications(): Promise<number> {

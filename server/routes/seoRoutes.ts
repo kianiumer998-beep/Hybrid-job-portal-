@@ -338,11 +338,14 @@ export async function getPublicSeoJobs(): Promise<any[]> {
   if (publicSeoJobsCache && publicSeoJobsCache.expiresAt > Date.now()) return publicSeoJobsCache.jobs;
   const pageSize = 1000;
   const first = await JobRepository.getAll({ status: 'Approved', page: 1, limit: pageSize, includeExpired: false });
-  const totalPages = Math.min(49, Math.max(1, Math.ceil(Number(first.total || first.jobs?.length || 0) / pageSize)));
+  const total = Math.max(Number(first.total || first.jobs?.length || 0), (first.jobs || []).length);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const allJobs = [...(first.jobs || [])];
+  // Fetch every reported page; do not silently omit approved jobs after the first 49,000.
   for (let page = 2; page <= totalPages; page += 1) {
     const result = await JobRepository.getAll({ status: 'Approved', page, limit: pageSize, includeExpired: false });
     allJobs.push(...(result.jobs || []));
+    if (!(result.jobs || []).length) break;
   }
   const { pricing } = await PricingRepository.getResilientReadOnlyConfig();
   const eligibleJobs = allJobs.filter((job: any) => isJobEligibleForPublicSeo(job) && !isEarlyAccessJobLocked(job, pricing?.earlyAccess));
@@ -350,81 +353,106 @@ export async function getPublicSeoJobs(): Promise<any[]> {
   return eligibleJobs;
 }
 
-// 1. Authoritative Dynamic XML Sitemap Generator (Excludes Expired, Duplicate, Rejected, Suspended)
-seoRouter.get('/sitemap.xml', async (req, res) => {
-  try {
-    // Only include non-expired, approved, non-suspended jobs
-    const activeApprovedJobs = await getPublicSeoJobs();
-    const baseUrl = await resolveRequestBaseUrl(req);
+interface SitemapEntry {
+  url: string;
+  priority: string;
+  changefreq: string;
+  lastmod?: string;
+}
 
-    interface SitemapEntry {
-      url: string;
-      priority: string;
-      changefreq: string;
-      lastmod?: string;
-    }
+async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
+  const seoJobs = await getPublicSeoJobs();
+  const staticPages: SitemapEntry[] = [
+    { url: '/', priority: '1.0', changefreq: 'hourly' },
+    { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
+    ...(seoJobs.length >= 3 ? [{ url: '/job-discovery', priority: '0.8', changefreq: 'daily' }] : []),
+    { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
+  ];
+  const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
+    .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
+    .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
+  const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
+    .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
+    .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
+  const provincePages: SitemapEntry[] = SEO_PROVINCES
+    .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
+    .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
+  const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
+    .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
+    .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
+  const employerGroups = new Map<string, { name: string; count: number }>();
+  for (const job of seoJobs) {
+    const name = String(job.company || '').trim();
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!name || !slug) continue;
+    const group = employerGroups.get(slug) || { name, count: 0 };
+    group.count += 1;
+    employerGroups.set(slug, group);
+  }
+  const employerPages: SitemapEntry[] = [...employerGroups.entries()]
+    .filter(([, group]) => group.count >= 3)
+    .map(([slug]) => ({ url: '/employers/' + slug, priority: '0.7', changefreq: 'daily' }));
+  const careerGuidePages: SitemapEntry[] = CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }));
+  const jobEntries: SitemapEntry[] = seoJobs.map((job: any) => {
+    const modifiedValue = job.updatedAt || job.createdAt || job.scrapedAt;
+    const modifiedDate = modifiedValue ? new Date(modifiedValue) : null;
+    return {
+      url: `/jobs/${encodeURIComponent(String(job.slug || job.id))}`,
+      lastmod: modifiedDate && !Number.isNaN(modifiedDate.getTime()) ? modifiedDate.toISOString().slice(0, 10) : undefined,
+      priority: job.featured ? '0.9' : '0.7',
+      changefreq: 'daily'
+    };
+  });
+  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
+  const uniqueEntries = new Map<string, SitemapEntry>();
+  for (const entry of combinedEntries) {
+    if (!uniqueEntries.has(entry.url)) uniqueEntries.set(entry.url, entry);
+  }
+  return [...uniqueEntries.values()];
+}
 
-    const seoJobs = activeApprovedJobs;
-    const staticPages: SitemapEntry[] = [
-      { url: '/', priority: '1.0', changefreq: 'hourly' },
-      { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
-      ...(seoJobs.length >= 3 ? [{ url: '/job-discovery', priority: '0.8', changefreq: 'daily' }] : []),
-      { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
-    ];
-    const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
-      .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
-      .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
-    const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
-      .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
-      .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
-    const provincePages: SitemapEntry[] = SEO_PROVINCES
-      .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
-      .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
-    const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
-      .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
-      .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
+const SITEMAP_URL_LIMIT = 45_000;
 
-    const employerGroups = new Map<string, { name: string; count: number }>();
-    for (const job of seoJobs) {
-      const name = String(job.company || '').trim();
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      if (!name || !slug) continue;
-      const group = employerGroups.get(slug) || { name, count: 0 };
-      group.count += 1;
-      employerGroups.set(slug, group);
-    }
-    const employerPages: SitemapEntry[] = [...employerGroups.entries()]
-      .filter(([, group]) => group.count >= 3)
-      .map(([slug]) => ({ url: '/employers/' + slug, priority: '0.7', changefreq: 'daily' }));
-    const careerGuidePages: SitemapEntry[] = CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }));
-
-    const jobEntries: SitemapEntry[] = (activeApprovedJobs || [])
-      .map((j: any) => {
-        const modifiedValue = j.updatedAt || j.createdAt || j.scrapedAt;
-        const modifiedDate = modifiedValue ? new Date(modifiedValue) : null;
-        return {
-          url: `/jobs/${encodeURIComponent(String(j.slug || j.id))}`,
-          lastmod: modifiedDate && !Number.isNaN(modifiedDate.getTime()) ? modifiedDate.toISOString().slice(0, 10) : undefined,
-          priority: j.featured ? '0.9' : '0.7',
-          changefreq: 'daily'
-        };
-      });
-
-    const allUrls: SitemapEntry[] = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+function renderSitemapUrlSet(entries: SitemapEntry[], baseUrl: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${allUrls.map(u => `  <url>
-    <loc>${escapeXml(baseUrl + u.url)}</loc>
-    ${u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ''}
-    <changefreq>${u.changefreq}</changefreq>
-    <priority>${u.priority}</priority>
+${entries.map(entry => `  <url>
+    <loc>${escapeXml(baseUrl + entry.url)}</loc>
+    ${entry.lastmod ? `<lastmod>${escapeXml(entry.lastmod)}</lastmod>` : ''}
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
   </url>`).join('\n')}
 </urlset>`;
+}
 
+// Sitemap index keeps each child sitemap below Google's 50,000-URL limit.
+seoRouter.get('/sitemap.xml', async (req, res) => {
+  try {
+    const baseUrl = await resolveRequestBaseUrl(req);
+    const entries = await buildPublicSitemapEntries();
+    const pageCount = Math.max(1, Math.ceil(entries.length / SITEMAP_URL_LIMIT));
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${Array.from({ length: pageCount }, (_, index) => `  <sitemap><loc>${escapeXml(baseUrl + '/sitemap-' + (index + 1) + '.xml')}</loc></sitemap>`).join('\n')}
+</sitemapindex>`;
     res.header('Content-Type', 'application/xml; charset=utf-8');
     res.send(xml);
-  } catch (err: any) {
+  } catch {
+    res.status(500).send('Error generating sitemap index');
+  }
+});
+
+seoRouter.get('/sitemap-:page.xml', async (req, res) => {
+  try {
+    const page = Number(req.params.page);
+    if (!Number.isSafeInteger(page) || page < 1) return res.status(404).send('Sitemap not found');
+    const baseUrl = await resolveRequestBaseUrl(req);
+    const entries = await buildPublicSitemapEntries();
+    const start = (page - 1) * SITEMAP_URL_LIMIT;
+    if (start >= entries.length) return res.status(404).send('Sitemap not found');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
+    res.send(renderSitemapUrlSet(entries.slice(start, start + SITEMAP_URL_LIMIT), baseUrl));
+  } catch {
     res.status(500).send('Error generating sitemap');
   }
 });

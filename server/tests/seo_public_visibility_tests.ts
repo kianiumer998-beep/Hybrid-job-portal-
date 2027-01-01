@@ -754,7 +754,14 @@ async function runTests() {
       const res = await fetch(`${baseUrl}/sitemap.xml`);
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.headers.get('content-type')?.includes('application/xml'), true);
-      const xml = await res.text();
+      const sitemapIndex = await res.text();
+      assert.ok(sitemapIndex.includes('<sitemapindex'), 'Sitemap endpoint must return a sitemap index');
+
+      // Job URLs are stored in the paginated child sitemap, not directly in the index.
+      const childRes = await fetch(`${baseUrl}/sitemap-1.xml`);
+      assert.strictEqual(childRes.status, 200);
+      assert.strictEqual(childRes.headers.get('content-type')?.includes('application/xml'), true);
+      const xml = await childRes.text();
 
       // Must include approved active jobs
       assert.ok(xml.includes('/jobs/senior-full-stack-engineer-lahore'), 'Approved job slug must be in sitemap');

@@ -88,7 +88,13 @@ try {
   assert.ok(!discoveryHtml.includes('/jobs/category/government'), 'category pages with fewer than three jobs are not promoted in the SEO directory');
 
   const sitemap = await fetch(base + '/sitemap.xml');
-  const xml = await sitemap.text();
+  const sitemapIndex = await sitemap.text();
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemapIndex, /<sitemapindex/);
+  const childSitemap = await fetch(base + '/sitemap-1.xml');
+  const xml = await childSitemap.text();
+  assert.equal(childSitemap.status, 200);
+  assert.match(xml, /<urlset/);
   assert.match(xml, /\/jobs\/province\/punjab/);
   assert.match(xml, /\/jobs\/district\/lahore/);
   assert.doesNotMatch(xml, /\/jobs\/province\/sindh/);

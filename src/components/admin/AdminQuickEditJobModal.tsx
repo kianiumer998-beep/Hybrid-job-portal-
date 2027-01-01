@@ -4,6 +4,7 @@ import { X, Save, Edit3, Briefcase, Building2, MapPin, DollarSign, Calendar, Tag
 import { PAKISTAN_LOCATIONS } from '../../data/pakistanLocations';
 import { calculateJobMissingFields, isScrapedJob } from '../../utils/jobValidation';
 import { getProvinceForCity, isKnownCity } from '../../utils/locationCatalog';
+import { SUPPORTED_COUNTRIES } from '../../types/landing';
 import { api } from '../../services/api';
 
 interface AdminQuickEditJobModalProps {
@@ -649,7 +650,7 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl border border-slate-800 bg-slate-950/50">
                   <label className="flex items-center gap-2 text-slate-200 font-bold mb-2"><input type="checkbox" checked={bulkFields.applyCountry} onChange={e => setBulkFields(p => ({ ...p, applyCountry: e.target.checked }))} /> Country</label>
-                  <input disabled={!bulkFields.applyCountry} value={bulkFields.country} onChange={e => setBulkFields(p => ({ ...p, country: e.target.value }))} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white disabled:opacity-40" />
+                  <input list="admin-job-country-options" disabled={!bulkFields.applyCountry} value={bulkFields.country} onChange={e => setBulkFields(p => ({ ...p, country: e.target.value }))} placeholder="Choose or type a country" className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white disabled:opacity-40" />
                 </div>
                 <div className="p-3 rounded-xl border border-slate-800 bg-slate-950/50">
                   <label className="flex items-center gap-2 text-slate-200 font-bold mb-2"><input type="checkbox" checked={bulkFields.applyDistrict} onChange={e => setBulkFields(p => ({ ...p, applyDistrict: e.target.checked }))} /> District</label>
@@ -889,6 +890,19 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               )}
 
               <div className="space-y-1">
+                <label className="font-bold text-slate-300 text-xs">Country</label>
+                <input
+                  type="text"
+                  list="admin-job-country-options"
+                  value={formData.country || ''}
+                  onChange={(e) => setFormData(p => ({ ...p, country: e.target.value }))}
+                  placeholder="Choose or type a country, e.g. Pakistan, Philippines, Germany"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-amber-400 outline-none text-xs"
+                />
+                <p className="text-[10px] text-slate-500">Country suggestions include all ISO countries and territories. Admin can still type a custom value.</p>
+              </div>
+
+              <div className="space-y-1">
                 <label className="font-bold text-slate-300 text-xs">Province / Region</label>
                 <select
                   value={formData.province || ''}
@@ -902,6 +916,13 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
                   <option value="Gulf / Middle East">Gulf / Middle East</option>
                 </select>
               </div>
+
+              <datalist id="admin-job-country-options">
+                {SUPPORTED_COUNTRIES.filter(country => country.code !== 'GL').map(country => (
+                  <option key={country.code} value={country.name} />
+                ))}
+                <option value="Global" />
+              </datalist>
 
               <div className="space-y-1">
                 <label className="font-bold text-slate-300">Job Type</label>

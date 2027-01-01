@@ -52,12 +52,12 @@ function countryLabel(value: unknown): string {
  * international city pages from being incorrectly labelled as Pakistan pages.
  */
 export function inferSeoLocationCountry(jobs: any[]): string {
-  const countries = new Set<string>();
+  const countries = new Map<string, string>();
   for (const job of Array.isArray(jobs) ? jobs : []) {
     const label = countryLabel(job?.country || job?.addressCountry || job?.region);
-    if (label) countries.add(label.toLowerCase());
+    if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }
-  return countries.size === 1 ? [...countries][0] : '';
+  return countries.size === 1 ? [...countries.values()][0] : '';
 }
 
 /**

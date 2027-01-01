@@ -29,6 +29,7 @@ on:
   push:
     branches:
       - seo/strengthen-guest-landing-ssr-preserve-design-2026-12-28
+      - fix/seo-safety-audit-2027-01-01
     paths:
       - 'server.ts'
       - 'server/routes/seoRoutes.ts'

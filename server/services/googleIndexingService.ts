@@ -143,9 +143,7 @@ export function isRemoteGoogleJob(job: any): boolean {
 }
 export function getGoogleJobCountryCodes(job: any): string[] {
   const explicitCountryValues: unknown[] = [job?.country, job?.addressCountry].filter(value => String(value ?? '').trim());
-  const values: unknown[] = explicitCountryValues.length
-    ? explicitCountryValues
-    : (job?.country || job?.addressCountry ? [] : [job?.region]);
+  const values: unknown[] = explicitCountryValues.length ? explicitCountryValues : [job?.region];
   const requirements = job?.applicantLocationRequirements || job?.eligibleCountries || job?.applicantCountries || job?.allowedCountries;
   const requirementList = Array.isArray(requirements) ? requirements : requirements ? [requirements] : [];
   for (const requirement of requirementList) {

@@ -142,8 +142,22 @@ export function isRemoteGoogleJob(job: any): boolean {
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
 }
 export function getGoogleJobCountryCodes(job: any): string[] {
-  const explicitCountryValues: unknown[] = [job?.country, job?.addressCountry].filter(value => String(value ?? '').trim());
-  const values: unknown[] = explicitCountryValues.length ? explicitCountryValues : [job?.region];
+  const countryValue = String(job?.country ?? '').trim();
+  const addressCountryValue = String(job?.addressCountry ?? '').trim();
+  const primaryCountryCode = normalizeGoogleCountryCode(countryValue);
+  const addressCountryCode = normalizeGoogleCountryCode(addressCountryValue);
+  // The admin-editable country field is authoritative. A stale addressCountry
+  // must not turn one vacancy into two country pages or mislabel its location.
+  // Explicit Global / Worldwide also must not inherit a legacy Pakistan default.
+  const values: unknown[] = primaryCountryCode
+    ? [primaryCountryCode]
+    : /^(global|worldwide)$/i.test(countryValue)
+      ? []
+      : addressCountryValue
+        ? (addressCountryCode ? [addressCountryCode] : [])
+        : countryValue
+          ? []
+          : [job?.region];
   const requirements = job?.applicantLocationRequirements || job?.eligibleCountries || job?.applicantCountries || job?.allowedCountries;
   const requirementList = Array.isArray(requirements) ? requirements : requirements ? [requirements] : [];
   for (const requirement of requirementList) {

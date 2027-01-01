@@ -11,11 +11,12 @@ import {
 } from '../mongodb';
 import { Database } from '../database';
 import { applySmartJobMetadata } from '../../services/smartJobMetadata';
-import { enqueueGoogleIndexingNotification, isEligibleGoogleIndexingJob } from '../../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, isEligibleGoogleIndexingJob, normalizeGoogleCountryCode } from '../../services/googleIndexingService';
 import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
 import { DEFAULT_HOMEPAGE_PRIORITY_SLOT_CONFIG } from '../../../src/types/job';
+import { getCountrySearchValues, SUPPORTED_COUNTRIES } from '../../../src/types/landing';
 import { isEarlyAccessJobLocked } from '../../services/earlyAccessPolicy';
 import {
   normalizeExactJobUrl,
@@ -60,6 +61,70 @@ export interface JobFilterOptions {
   visibility?: string;
   moveExpiredJobsToEnd?: boolean;
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
+}
+
+export function getPriorityCountryFilterValues(region: unknown): string[] {
+  const raw = String(region || '').trim();
+  if (!raw || raw.toLowerCase() === 'all') return [];
+  const code = normalizeGoogleCountryCode(raw);
+  const displayName = code ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : '';
+  const selectedCountry = code
+    ? SUPPORTED_COUNTRIES.find(country => country.code === code || (country.code === 'GLD' && code === 'GL'))
+    : undefined;
+  const aliases = selectedCountry ? getCountrySearchValues(selectedCountry) : [];
+  // Imported feeds may store ISO codes in lowercase; MongoDB equality is
+  // case-sensitive, so include both forms rather than missing valid country jobs.
+  return [...new Set([raw, raw.toLowerCase(), code, code?.toLowerCase(), displayName, ...aliases, ...aliases.map(alias => alias.toLowerCase())]
+    .filter((value): value is string => Boolean(value)))];
+}
+
+export function matchesPriorityJobCountry(job: any, region: unknown): boolean {
+  const rawRegion = String(region ?? '').trim();
+  if (!rawRegion || rawRegion.toLowerCase() === 'all') return true;
+  if (rawRegion.toLowerCase() === 'global') {
+    return String(job?.region ?? '').trim().toLowerCase() === 'global';
+  }
+
+  const expected = new Set(getPriorityCountryFilterValues(rawRegion).map(value => value.toLowerCase()));
+  if (!expected.size) return true;
+
+  // Match only the highest-priority populated location field. The admin-editable
+  // country is authoritative; stale addressCountry/region values are fallbacks,
+  // not additional countries for the same vacancy.
+  const country = String(job?.country ?? '').trim();
+  const addressCountry = String(job?.addressCountry ?? '').trim();
+  const effectiveCountry = country || addressCountry || String(job?.region ?? '').trim();
+  return Boolean(effectiveCountry) && expected.has(effectiveCountry.toLowerCase());
+}
+
+export function buildPriorityCountryMongoClause(region: unknown): any {
+  const rawRegion = String(region ?? '').trim();
+  if (!rawRegion || rawRegion.toLowerCase() === 'all') return null;
+  if (rawRegion.toLowerCase() === 'global') {
+    return { region: { $regex: /^global$/i } };
+  }
+
+  const values = getPriorityCountryFilterValues(rawRegion);
+  if (!values.length) return null;
+  const emptyOrMissing = [null, ''];
+  return {
+    $or: [
+      { country: { $in: values } },
+      {
+        $and: [
+          { country: { $in: emptyOrMissing } },
+          { addressCountry: { $in: values } }
+        ]
+      },
+      {
+        $and: [
+          { country: { $in: emptyOrMissing } },
+          { addressCountry: { $in: emptyOrMissing } },
+          { region: { $in: values } }
+        ]
+      }
+    ]
+  };
 }
 
 function validJobTimestamp(value: any): string | null {
@@ -912,7 +977,8 @@ export class JobRepository {
       }
 
       if (filter.region && filter.region !== 'All') {
-        andClauses.push({ region: filter.region });
+        const countryClause = buildPriorityCountryMongoClause(filter.region);
+        if (countryClause) andClauses.push(countryClause);
       }
 
       if (filter.province && filter.province !== 'All') {
@@ -1000,7 +1066,7 @@ export class JobRepository {
         }
 
         if (filter.jobType && filter.jobType !== 'All' && job.jobType !== filter.jobType) return false;
-        if (filter.region && filter.region !== 'All' && job.region !== filter.region) return false;
+        if (filter.region && filter.region !== 'All' && !matchesPriorityJobCountry(job, filter.region)) return false;
         if (filter.province && filter.province !== 'All' && job.province !== filter.province) return false;
         if (filter.city && filter.city !== 'All' && job.city !== filter.city) return false;
         if (filter.district && filter.district !== 'All' && job.district !== filter.district) return false;

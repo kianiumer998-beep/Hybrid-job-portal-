@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Globe, Search, Check, MapPin, Sparkles, X, ChevronRight } from 'lucide-react';
-import { CountryOption, SUPPORTED_COUNTRIES } from '../types/landing';
+import { CountryOption, SUPPORTED_COUNTRIES, filterSupportedCountries } from '../types/landing';
 import { api } from '../services/api';
 
 interface CountrySelectionModalProps {
@@ -38,15 +38,7 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
       const rank = (country: CountryOption) => country.code === 'GL' ? 0 : country.code === 'PK' ? 1 : 2;
       return rank(a) - rank(b);
     });
-    if (!searchQuery.trim()) return orderedCountries;
-    const q = searchQuery.toLowerCase();
-    return orderedCountries.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.nameUrdu.includes(q) ||
-        c.code.toLowerCase().includes(q) ||
-        c.region.toLowerCase().includes(q)
-    );
+    return filterSupportedCountries(searchQuery, orderedCountries);
   }, [searchQuery]);
 
   if (!isOpen) return null;

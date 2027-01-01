@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, normalizeGoogleCountryCode } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleJobDeadline } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -237,9 +237,45 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
   return '';
 }
 
+const PAKISTAN_SEO_PROVINCES = new Set(SEO_PROVINCES.map(province => normalizeSeoCitySlug(province.name)));
+
+function isPakistanSeoJob(job: any): boolean {
+  const countryCodes = getGoogleJobCountryCodes(job);
+  if (countryCodes.length) return countryCodes.length === 1 && countryCodes[0] === 'PK';
+  // Only use province-only legacy inference when no country/region was supplied.
+  // An explicit but unrecognized country/region is ambiguous and must not be
+  // silently rewritten as Pakistan.
+  if (job?.country || job?.addressCountry || job?.region) return false;
+  return PAKISTAN_SEO_PROVINCES.has(normalizeSeoCitySlug(job?.province || job?.state));
+}
+
+function getSeoJobLocationLabel(job: any): string {
+  const parts = [job?.city, job?.province].map(value => String(value || '').trim()).filter(Boolean);
+  const countryCodes = getGoogleJobCountryCodes(job);
+  const displayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+  const countries = [...new Set(countryCodes.map(code => displayNames.of(code) || code))];
+  if (countries.length > 1 && isRemoteGoogleJob(job)) {
+    parts.push('Remote (' + countries.join(', ') + ')');
+  } else if (countries.length) {
+    parts.push(countries.join(', '));
+  } else {
+    const fallbackRegion = String(job?.region || '').trim();
+    const fallbackCountry = String(job?.country || job?.addressCountry || '').trim();
+    const fallback = fallbackRegion && !/^(global|worldwide)$/i.test(fallbackRegion)
+      ? fallbackRegion
+      : fallbackCountry && !/^(global|worldwide)$/i.test(fallbackCountry)
+        ? fallbackCountry
+        : '';
+    if (fallback) parts.push(fallback);
+    else if (isRemoteGoogleJob(job)) parts.push('Remote');
+  }
+  return parts.join(', ') || 'Location not specified';
+}
+
 function getSeoCities(jobs: any[]) {
   const cities = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
+    if (!isPakistanSeoJob(job)) continue;
     const name = String(job.city || '').trim();
     const slug = normalizeSeoCitySlug(name);
     if (name && slug && !cities.has(slug)) cities.set(slug, { slug, name });
@@ -250,11 +286,32 @@ function getSeoCities(jobs: any[]) {
 function getSeoDistricts(jobs: any[]) {
   const districts = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
+    if (!isPakistanSeoJob(job)) continue;
     const name = String(job.district || '').trim();
     const slug = normalizeSeoCitySlug(name);
     if (name && slug && !districts.has(slug)) districts.set(slug, { slug, name });
   }
   return [...districts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function normalizeSeoCountrySlug(value: unknown): string {
+  return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function getSeoCountries(jobs: any[]) {
+  const countries = new Map<string, { code: string; slug: string; name: string }>();
+  const names = new Intl.DisplayNames(['en'], { type: 'region' });
+  for (const job of jobs || []) {
+    const codes = getGoogleJobCountryCodes(job);
+    if (!codes.length && isPakistanSeoJob(job)) codes.push('PK');
+    for (const code of codes) {
+      const name = names.of(code) || code;
+      const slug = normalizeSeoCountrySlug(name);
+      if (slug && !countries.has(code)) countries.set(code, { code, slug, name });
+    }
+  }
+  return [...countries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function normalizeSeoCitySlug(value: unknown): string {
@@ -272,10 +329,15 @@ function getSeoCategories(jobs: any[]) {
     const title = String(job.jobCategory || '').trim();
     const slug = normalizeSeoCitySlug(title);
     if (title && slug && !categories.has(slug)) {
-      categories.set(slug, { slug, title: title + ' Jobs in Pakistan', description: 'Explore current approved ' + title + ' job opportunities on JobMarkaz.', custom: true });
+      categories.set(slug, { slug, title: title + ' Jobs', description: 'Explore current approved ' + title + ' job opportunities across the locations represented in current JobMarkaz listings.', custom: true });
     }
   }
   return [...categories.values()];
+}
+
+function matchesSeoLandingCategory(job: any, category: { slug: string; title: string }): boolean {
+  const pakistanOnly = /pakistan/i.test(category.title);
+  return matchesSeoCategory(job, category.slug) && (!pakistanOnly || isPakistanSeoJob(job));
 }
 
 function departmentsForSeo(jobs: any[]): string {
@@ -283,7 +345,7 @@ function departmentsForSeo(jobs: any[]): string {
   return values.length ? '<p style="color:#94a3b8;line-height:1.5;margin-top:6px"><strong style="color:#e2e8f0">Departments in current listings:</strong> ' + values.map(escapeXml).join(', ') + '.</p>' : '';
 }
 
-async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district'): Promise<string> {
+async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district' | 'country'): Promise<string> {
   const sponsored = await renderSeoSponsoredPlacements('jobs');
   const indexable = jobs.length >= 3;
   const origin = new URL(canonicalUrl).origin;
@@ -366,20 +428,26 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     { url: '/', priority: '1.0', changefreq: 'hourly' },
     { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
     ...(seoJobs.length >= 3 ? [{ url: '/job-discovery', priority: '0.8', changefreq: 'daily' }] : []),
-    { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
+    { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' },
+    ...CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }))
   ];
   const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
-    .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
+    .filter(category => seoJobs.filter(job => matchesSeoLandingCategory(job, category)).length >= 3)
     .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
   const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
-    .filter(city => seoJobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
+    .filter(city => seoJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
     .map(city => ({ url: `/jobs/city/${city.slug}`, priority: '0.8', changefreq: 'daily' }));
   const provincePages: SitemapEntry[] = SEO_PROVINCES
-    .filter(province => seoJobs.filter(job => jobMatchesSeoProvince(job, province)).length >= 3)
+    .filter(province => seoJobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length >= 3)
     .map(province => ({ url: `/jobs/province/${province.slug}`, priority: '0.8', changefreq: 'daily' }));
   const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
-    .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
+    .filter(district => seoJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
     .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
+  // Country landing pages are created only for countries with enough current,
+  // approved vacancies to provide useful content; the picker still lists every ISO country.
+  const countryPages: SitemapEntry[] = getSeoCountries(seoJobs)
+    .filter(country => seoJobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length >= 3)
+    .map(country => ({ url: `/jobs/country/${country.slug}`, priority: '0.8', changefreq: 'daily' }));
   const employerGroups = new Map<string, { name: string; count: number }>();
   for (const job of seoJobs) {
     const name = String(job.company || '').trim();
@@ -403,7 +471,7 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
       changefreq: 'daily'
     };
   });
-  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
+  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...countryPages, ...employerPages, ...careerGuidePages, ...jobEntries];
   const uniqueEntries = new Map<string, SitemapEntry>();
   for (const entry of combinedEntries) {
     if (!uniqueEntries.has(entry.url)) uniqueEntries.set(entry.url, entry);
@@ -498,7 +566,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
 
     const baseUrl = await resolveRequestBaseUrl(req);
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
+    const locationStr = getSeoJobLocationLabel(job);
     const scaleStr = job.govtScale ? ` (${job.govtScale})` : '';
 
     const generatedMetaTitle = `${job.title}${scaleStr} at ${job.company} - ${locationStr} | Apply Online`;
@@ -508,22 +576,27 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const generatedMetaDescription = excerpt ? `${excerpt}... Apply for ${cleanTitle} at ${job.company}.` : `Apply online for ${cleanTitle} at ${job.company} in ${locationStr}.`;
     const metaDescription = String(job.seoDescription || generatedMetaDescription).slice(0, 320);
 
-    // FACTUAL SALARY: Only emit baseSalary if genuine numeric values exist
+    // Only emit salary when both the numeric amount and an explicit, recognized
+    // ISO currency are present. A bare "$" or missing currency is ambiguous and
+    // must not be silently labelled PKR or USD on an international vacancy.
     let baseSalary: any = undefined;
-    if (job.salary && !['salary not disclosed', 'negotiable', 'confidential'].includes(job.salary.toLowerCase().trim())) {
-      const numbers = job.salary.replace(/,/g, '').match(/\d+/g);
-      if (numbers && numbers.length > 0) {
+    const supportedCurrencyCodes = new Set<string>((Intl as any).supportedValuesOf('currency'));
+    if (job.salary && !['salary not disclosed', 'negotiable', 'confidential'].includes(String(job.salary).toLowerCase().trim())) {
+      const numbers = String(job.salary).replace(/,/g, '').match(/\d+/g);
+      const salaryCurrencyToken = String(job.salary).match(/\b[A-Z]{3}\b/i)?.[0] || '';
+      const currency = String(job.currency || salaryCurrencyToken).trim().toUpperCase();
+      if (numbers && numbers.length > 0 && supportedCurrencyCodes.has(currency)) {
         const minVal = parseInt(numbers[0], 10);
         const maxVal = numbers.length > 1 ? parseInt(numbers[1], 10) : minVal;
         if (minVal > 0) {
           baseSalary = {
             '@type': 'MonetaryAmount',
-            currency: job.currency || (job.salary.includes('$') ? 'USD' : 'PKR'),
+            currency,
             value: {
               '@type': 'QuantitativeValue',
               minValue: minVal,
               maxValue: maxVal,
-              unitText: job.salary.toLowerCase().includes('hour') ? 'HOUR' : job.salary.toLowerCase().includes('year') ? 'YEAR' : 'MONTH'
+              unitText: String(job.salary).toLowerCase().includes('hour') ? 'HOUR' : String(job.salary).toLowerCase().includes('year') ? 'YEAR' : 'MONTH'
             }
           };
         }
@@ -548,14 +621,10 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       };
     }
 
-    // Only emit validThrough if genuinely present
-    const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
-    if (rawDeadline) {
-      const deadlineDate = new Date(rawDeadline);
-      if (!isNaN(deadlineDate.getTime())) {
-        jsonLd.validThrough = deadlineDate.toISOString().substring(0, 10);
-      }
-    }
+    // Emit the same validated deadline format used by Google indexing eligibility.
+    const normalizedDeadline = normalizeGoogleJobDeadline(job.deadline || job.deadlineDate || job.closingDeadline);
+    if (normalizedDeadline) jsonLd.validThrough = normalizedDeadline;
+    jsonLd.url = `${baseUrl}/jobs/${encodeURIComponent(String(job.slug || job.id))}`;
 
     // Only emit employmentType if specified
     if (job.jobType) {
@@ -569,7 +638,9 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const metaCountryCode = getGoogleJobCountryCode(job);
     if (isRemoteGoogleJob(job)) {
       jsonLd.jobLocationType = 'TELECOMMUTE';
-      if (metaCountryCode) jsonLd.applicantLocationRequirements = { '@type': 'Country', name: metaCountryCode };
+      const applicantCountryRequirements = getGoogleJobCountryCodes(job).map(code => ({ '@type': 'Country', name: new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code }));
+      if (applicantCountryRequirements.length === 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements[0];
+      else if (applicantCountryRequirements.length > 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && metaCountryCode) {
       jsonLd.jobLocation = {
         '@type': 'Place',
@@ -630,7 +701,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const baseUrl = await resolveRequestBaseUrl(req);
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
+    const locationStr = getSeoJobLocationLabel(job);
     const employerSlug = normalizeSeoCompanySlug(job.company);
     const employerJobs = employerSlug ? (await getPublicSeoJobs()).filter(item => normalizeSeoCompanySlug(item.company) === employerSlug) : [];
     const employerProfileLink = employerSlug && employerJobs.length >= 3 ? `<p><a href="/employers/${escapeXml(employerSlug)}">View ${escapeXml(job.company)} employer profile and current vacancies</a></p>` : '';
@@ -649,24 +720,32 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ? parsedPostedDate.toISOString().slice(0, 10)
       : '';
     const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
-    const deadlineDate = rawDeadline && !Number.isNaN(new Date(rawDeadline).getTime())
-      ? new Date(rawDeadline).toISOString().slice(0, 10)
-      : '';
+    const normalizedDeadline = normalizeGoogleJobDeadline(rawDeadline);
+    const deadlineDate = normalizedDeadline || '';
+    const employerName = String(job.company || '').trim() || 'confidential';
     const jobPosting: Record<string, any> = {
       '@context': 'https://schema.org',
       '@type': 'JobPosting',
       title: job.title,
-      description: cleanDesc || metaDesc
+      description: cleanDesc || metaDesc,
+      url: canonicalUrl,
+      identifier: {
+        '@type': 'PropertyValue',
+        name: employerName,
+        value: String(job.sourceJobId || job.id || job.slug)
+      },
+      hiringOrganization: { '@type': 'Organization', name: employerName }
     };
     if (postedDate) jobPosting.datePosted = postedDate;
-    if (deadlineDate) jobPosting.validThrough = deadlineDate;
-    const employerName = String(job.company || '').trim() || 'confidential';
-    jobPosting.hiringOrganization = { '@type': 'Organization', name: employerName };
+    if (normalizedDeadline) jobPosting.validThrough = normalizedDeadline;
     const isRemoteJob = isRemoteGoogleJob(job);
-    const countryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
+    const applicantCountryCodes = getGoogleJobCountryCodes(job);
+    const countryCode = getGoogleJobCountryCode(job);
     if (isRemoteJob) {
       jobPosting.jobLocationType = 'TELECOMMUTE';
-      if (countryCode) jobPosting.applicantLocationRequirements = { '@type': 'Country', name: countryCode };
+      const applicantCountryRequirements = applicantCountryCodes.map(code => ({ '@type': 'Country', name: new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code }));
+      if (applicantCountryRequirements.length === 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements[0];
+      else if (applicantCountryRequirements.length > 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && countryCode) {
       jobPosting.jobLocation = {
         '@type': 'Place',
@@ -780,7 +859,7 @@ seoRouter.get('/public-category/:slug', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const category = getSeoCategories(allJobs).find(item => item.slug === slug);
     if (!category) return res.status(404).send('Category not found');
-    const jobs = allJobs.filter(job => matchesSeoCategory(job, slug));
+    const jobs = allJobs.filter(job => matchesSeoLandingCategory(job, category));
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const baseUrl = await resolveRequestBaseUrl(req);
     res.header('Content-Type', 'text/html; charset=utf-8');
@@ -797,7 +876,7 @@ seoRouter.get('/public-city/:city', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const cityConfig = getSeoCities(allJobs).find(item => item.slug === citySlug);
     if (!cityConfig) return res.status(404).send('City not found');
-    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.city) === citySlug);
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === citySlug);
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${cityConfig.name}`;
     const description = `Explore current job vacancies in ${cityConfig.name}. Review employer, location and application details on JobMarkaz.`;
@@ -816,7 +895,7 @@ seoRouter.get('/public-district/:district', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const districtConfig = getSeoDistricts(allJobs).find(item => item.slug === districtSlug);
     if (!districtConfig) return res.status(404).send('District not found');
-    const jobs = allJobs.filter(job => normalizeSeoCitySlug(job.district) === districtSlug);
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === districtSlug);
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${districtConfig.name}, Pakistan`;
     const description = `Explore current approved job vacancies in ${districtConfig.name}, Pakistan. Review employer, location and application details on JobMarkaz.`;
@@ -828,13 +907,32 @@ seoRouter.get('/public-district/:district', async (req, res) => {
   }
 });
 
+// International country pages use only the matching ISO country code and active public inventory.
+seoRouter.get('/public-country/:country', async (req, res) => {
+  try {
+    const countrySlug = normalizeSeoCountrySlug(req.params.country);
+    const allJobs = await getPublicSeoJobs();
+    const countryConfig = getSeoCountries(allJobs).find(item => item.slug === countrySlug);
+    if (!countryConfig) return res.status(404).send('Country not found');
+    const jobs = allJobs.filter(job => getGoogleJobCountryCodes(job).includes(countryConfig.code) || (countryConfig.code === 'PK' && isPakistanSeoJob(job)));
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
+    const title = `Latest Jobs in ${countryConfig.name}`;
+    const description = `Explore current approved job vacancies in ${countryConfig.name}. Review employer, work location and application details on JobMarkaz.`;
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/country/${countrySlug}`, jobs, `${countryConfig.name} jobs`, 'country'));
+  } catch {
+    return res.status(500).send('Error rendering country page');
+  }
+});
+
 // Province pages are generated from the same approved, active and non-Early-Access inventory.
 seoRouter.get('/public-province/:province', async (req, res) => {
   try {
     const province = getSeoProvince(req.params.province);
     if (!province) return res.status(404).send('Province not found');
     const allJobs = await getPublicSeoJobs();
-    const jobs = allJobs.filter(job => jobMatchesSeoProvince(job, province));
+    const jobs = allJobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province));
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${province.name}, Pakistan`;
     const description = `Explore current approved job vacancies across ${province.name}, Pakistan. Review city, employer and application details on JobMarkaz.`;
@@ -854,12 +952,17 @@ seoRouter.get('/directory', async (_req, res) => {
     const categories = getSeoCategories(jobs).map(category => ({
       label: category.title,
       href: '/jobs/category/' + category.slug,
-      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+      count: jobs.filter(job => matchesSeoLandingCategory(job, category)).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const cities = getSeoCities(jobs).map(city => ({
       label: city.name,
       href: '/jobs/city/' + city.slug,
-      count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
+      count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === city.slug).length
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    const countries = getSeoCountries(jobs).map(country => ({
+      label: country.name,
+      href: '/jobs/country/' + country.slug,
+      count: jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employerCounts = new Map<string, { label: string; count: number }>();
     for (const job of jobs) {
@@ -870,16 +973,16 @@ seoRouter.get('/directory', async (_req, res) => {
       item.count += 1;
       employerCounts.set(slug, item);
     }
-    const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
+    const provinces = SEO_PROVINCES.map(province => ({ label: province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const districts = getSeoDistricts(jobs).map(district => ({ label: district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+    const districts = getSeoDistricts(jobs).map(district => ({ label: district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = [...employerCounts.entries()]
       .filter(([, item]) => item.count >= 3)
       .map(([slug, item]) => ({ label: item.label, href: '/employers/' + slug, count: item.count }))
       .sort((a, b) => b.count - a.count);
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-    return res.json({ success: true, totals: { jobs: jobs.length, categories: categories.length, cities: cities.length, provinces: provinces.length, districts: districts.length, employers: employers.length }, categories, cities, provinces, districts, employers });
+    return res.json({ success: true, totals: { jobs: jobs.length, categories: categories.length, cities: cities.length, countries: countries.length, provinces: provinces.length, districts: districts.length, employers: employers.length }, categories, cities, countries, provinces, districts, employers });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: 'Could not load public job directory.' });
   }
@@ -896,16 +999,21 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const categoryLinks = getSeoCategories(jobs).map(category => ({
       label: category.title,
       href: '/jobs/category/' + category.slug,
-      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+      count: jobs.filter(job => matchesSeoLandingCategory(job, category)).length
     })).filter(item => item.count >= 3);
     const cityLinks = getSeoCities(jobs).map(city => ({
       label: 'Jobs in ' + city.name,
       href: '/jobs/city/' + city.slug,
       count: jobs.filter(job => normalizeSeoCitySlug(job.city) === city.slug).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
+    const countryLinks = getSeoCountries(jobs).map(country => ({
+      label: 'Jobs in ' + country.name,
+      href: '/jobs/country/' + country.slug,
+      count: jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length
+    })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
+    const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const districtLinks = getSeoDistricts(jobs).map(district => ({ label: 'Jobs in ' + district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+    const districtLinks = getSeoDistricts(jobs).map(district => ({ label: 'Jobs in ' + district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = new Map<string, { name: string; count: number }>();
     for (const job of jobs) {
@@ -922,7 +1030,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const renderLinks = (items: Array<{ label: string; href: string; count: number }>) => items.length
       ? '<ul>' + items.map(item => '<li><a style="color:#6ee7b7;text-decoration:none" href="' + escapeXml(item.href) + '">' + escapeXml(item.label) + '</a> (' + item.count + ')</li>').join('') + '</ul>'
       : '<p>Only sections with at least three active approved jobs are listed here. Thin pages remain available directly but are not linked for indexing.</p>';
-    const directoryItems = [...categoryLinks, ...cityLinks, ...provinceLinks, ...districtLinks, ...employerLinks];
+    const directoryItems = [...categoryLinks, ...cityLinks, ...countryLinks, ...provinceLinks, ...districtLinks, ...employerLinks];
     const directoryCanonical = baseUrl + '/job-discovery';
     const directorySchema = JSON.stringify({
       '@context': 'https://schema.org',
@@ -930,8 +1038,8 @@ seoRouter.get('/public-discovery', async (req, res) => {
         {
           '@type': 'CollectionPage',
           '@id': directoryCanonical + '#webpage',
-          name: 'Pakistan Job Directory: Jobs by City, District and Category',
-          description: 'Explore current approved jobs in Pakistan by category, city, district, province and employer.',
+          name: 'Global & Pakistan Job Directory: Jobs by Country, City, District and Category',
+          description: 'Explore current approved jobs across countries, including Pakistan, by country, category, city, district, province and employer.',
           url: directoryCanonical,
           inLanguage: 'en-PK',
           isPartOf: { '@type': 'WebSite', '@id': baseUrl + '/#website', name: 'JobMarkaz', url: baseUrl + '/' },
@@ -954,7 +1062,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
         }
       ]
     }).replace(/</g, '\\u003c');
-    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pakistan Job Directory: Jobs by City, District &amp; Category | JobMarkaz</title><meta name="description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz."><meta name="robots" content="' + (discoveryIndexable ? 'index,follow,max-image-preview:large' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(directoryCanonical) + '"><meta property="og:site_name" content="JobMarkaz"><meta property="og:locale" content="en_PK"><meta property="og:title" content="Pakistan Job Directory: Jobs by City, District &amp; Category | JobMarkaz"><meta property="og:description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer."><meta property="og:url" content="' + escapeXml(directoryCanonical) + '"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Pakistan Job Directory by City and District | JobMarkaz"><meta name="twitter:description" content="Browse approved jobs in Pakistan by category, city, district, province and employer."><script type="application/ld+json">' + directorySchema + '</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs by Category, City, District &amp; Province</h1><p style="color:#cbd5e1">Explore current approved job opportunities in Pakistan and overseas by category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="districts"><h2 style="color:#6ee7b7">Jobs by District</h2>' + renderLinks(districtLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
+    const html = '<!doctype html><html lang="en-PK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Global &amp; Pakistan Job Directory by Country, City &amp; Category | JobMarkaz</title><meta name="description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz."><meta name="robots" content="' + (discoveryIndexable ? 'index,follow,max-image-preview:large' : 'noindex,follow') + '"><link rel="canonical" href="' + escapeXml(directoryCanonical) + '"><meta property="og:site_name" content="JobMarkaz"><meta property="og:locale" content="en_PK"><meta property="og:title" content="Pakistan Job Directory: Jobs by City, District &amp; Category | JobMarkaz"><meta property="og:description" content="Explore current approved jobs in Pakistan by category, city, district, province and employer."><meta property="og:url" content="' + escapeXml(directoryCanonical) + '"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Global Job Directory by Country and City | JobMarkaz"><meta name="twitter:description" content="Browse approved jobs across countries by country, category, city, district, province and employer."><script type="application/ld+json">' + directorySchema + '</script></head><body style="margin:0;background:#020617;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif"><div style="min-height:100vh;background:radial-gradient(ellipse at top,#064e3b 0%,#020617 48%);padding:24px 16px"><main class="jm-discovery-page" style="max-width:1120px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:22px;padding:clamp(18px,4vw,36px);line-height:1.8"><header class="jm-site-header"><a class="jm-site-brand" href="/" aria-label="JobMarkaz Home">JobMarkaz</a><nav class="jm-site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/jobs">Browse Jobs</a><a href="/job-discovery" aria-current="page">Explore Job Directory</a><a href="/career-guidance">Career Guidance &amp; Free Guides</a></nav></header>' + sponsored.announcement + sponsored.top + sponsored.mini + '<h1 style="font-size:clamp(28px,5vw,42px);font-weight:900;color:#f8fafc">Explore Jobs by Country, Category, City, District &amp; Province</h1><p style="color:#cbd5e1">Explore current approved job opportunities in Pakistan and worldwide by country, category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here, helping visitors reach useful job listings.</p><section id="categories"><h2 style="color:#6ee7b7">Jobs by Category</h2>' + renderLinks(categoryLinks) + '</section>' + sponsored.promos + '<section id="countries"><h2 style="color:#6ee7b7">Jobs by Country</h2>' + renderLinks(countryLinks) + '</section><section id="cities"><h2 style="color:#6ee7b7">Jobs by City</h2>' + renderLinks(cityLinks) + '</section><section id="provinces"><h2 style="color:#6ee7b7">Jobs by Province</h2>' + renderLinks(provinceLinks) + '</section><section id="districts"><h2 style="color:#6ee7b7">Jobs by District</h2>' + renderLinks(districtLinks) + '</section><section id="employers"><h2 style="color:#6ee7b7">Employer Job Pages</h2>' + renderLinks(employerLinks) + '</section><section><h2 style="color:#6ee7b7">Career Guidance</h2><p><a style="color:#6ee7b7" href="/career-guidance">View free career guides</a></p></section><footer style="margin-top:28px;border-top:1px solid #334155;padding-top:18px"><a style="color:#6ee7b7" href="/jobs">Browse all jobs</a></footer></main></div>' + sponsored.trackingScript + '</body></html>';
     return res.type('html').send(await enhanceSeoPage(applyPublicSeoPageStyles(html)));
   } catch {
     return res.status(500).send('Error rendering public job directory');

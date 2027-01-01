@@ -2,6 +2,7 @@ export interface SeoProvinceConfig { slug: string; name: string; aliases: string
 
 export const SEO_PROVINCES: SeoProvinceConfig[] = [
   { slug: 'punjab', name: 'Punjab', aliases: ['punjab'] },
+  { slug: 'islamabad-capital-territory', name: 'Islamabad Capital Territory', aliases: ['islamabad capital territory', 'islamabad', 'ict'] },
   { slug: 'khyber-pakhtunkhwa', name: 'Khyber Pakhtunkhwa', aliases: ['khyber pakhtunkhwa', 'kpk', 'khyber-pakhtunkhwa', 'nwfp'] },
   { slug: 'sindh', name: 'Sindh', aliases: ['sindh'] },
   { slug: 'balochistan', name: 'Balochistan', aliases: ['balochistan', 'baluchistan'] },

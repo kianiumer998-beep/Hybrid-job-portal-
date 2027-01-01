@@ -85,7 +85,8 @@ import {
   normalizeFooterAlertsCard,
   LandingDesignSystem,
   CountryOption, 
-  SUPPORTED_COUNTRIES 
+  SUPPORTED_COUNTRIES,
+  getCountrySearchValues
 } from './types/landing';
 import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
@@ -1762,7 +1763,7 @@ export default function App() {
         return {
           searchQuery: '',
           jobType: 'All',
-          region: c.code === 'GL' ? 'All' : (c.region || c.name),
+          region: c.code === 'GL' ? 'All' : c.name,
           province: '',
           city: '',
           district: '',
@@ -2260,7 +2261,7 @@ export default function App() {
     } catch (e) {}
     setShowCountryModal(false);
 
-    const targetRegion = country.code === 'GL' ? 'All' : (country.region || country.name);
+    const targetRegion = country.code === 'GL' ? 'All' : country.name;
     setFilters(prev => ({
       ...prev,
       region: targetRegion,
@@ -2304,7 +2305,7 @@ export default function App() {
     setFilters({
       searchQuery: '',
       jobType: 'All',
-      region: userSelectedCountry ? (userSelectedCountry.code === 'GL' ? 'All' : (userSelectedCountry.region || userSelectedCountry.name)) : 'All',
+      region: userSelectedCountry ? (userSelectedCountry.code === 'GL' ? 'All' : userSelectedCountry.name) : 'All',
       province: '',
       city: '',
       district: '',
@@ -3336,7 +3337,26 @@ export default function App() {
       }
 
       if (filters.jobType !== 'All' && job.jobType !== filters.jobType) return false;
-      if (filters.region !== 'All' && job.region !== filters.region) return false;
+      if (filters.region === 'Global') {
+        if (String(job.region || '').trim().toLowerCase() !== 'global') return false;
+      } else if (filters.region !== 'All') {
+        const selectedCountry = SUPPORTED_COUNTRIES.find(country =>
+          country.code !== 'GL' && (country.name === filters.region || country.region === filters.region)
+        );
+        const expectedCountryValues = new Set(
+          [
+            filters.region,
+            ...(selectedCountry ? getCountrySearchValues(selectedCountry) : [])
+          ].filter(Boolean).map(value => String(value).trim().toLowerCase())
+        );
+        // Keep browser filtering consistent with server/SEO country precedence:
+        // explicit country first, then addressCountry, then legacy region.
+        // A stale lower-priority field must not leak a job into another country.
+        const country = String(job.country || '').trim();
+        const addressCountry = String(job.addressCountry || '').trim();
+        const effectiveCountry = country || addressCountry || String(job.region || '').trim();
+        if (!effectiveCountry || !expectedCountryValues.has(effectiveCountry.toLowerCase())) return false;
+      }
 
       if (filters.region === 'Pakistan') {
         if (filters.province && job.province !== filters.province) return false;

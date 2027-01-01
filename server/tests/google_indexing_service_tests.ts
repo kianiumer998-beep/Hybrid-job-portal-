@@ -7,18 +7,54 @@ import {
   getGoogleIndexingDailySubmissionLimit,
   normalizeGoogleCountryCode,
   isRemoteGoogleJob,
-  getGoogleJobCountryCode
+  getGoogleJobCountryCode,
+  getGoogleJobCountryCodes,
+  normalizeGoogleJobDeadline
 } from '../services/googleIndexingService';
 
 assert.equal(buildGoogleIndexingJobUrl({ id: 'job-1', slug: 'assistant-director-islamabad' }), 'https://jobmarkaz.pk/jobs/assistant-director-islamabad');
 assert.equal(buildGoogleIndexingJobUrl({ id: 'legacy-job-2' }), 'https://jobmarkaz.pk/jobs/legacy-job-2');
 assert.equal(buildGoogleIndexingJobUrl({}), '');
+assert.deepEqual(getGoogleJobCountryCodes({ applicantLocationRequirements: [{ '@type': 'Country', name: 'Pakistan' }, { '@type': 'Country', name: 'Philippines' }] }), ['PK', 'PH']);
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', applicantCountries: ['PK', 'PH', 'PK'] }), ['PK', 'PH']);
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'PH', region: 'Pakistan' }), ['PH'], 'an explicit country overrides a stale broad region field');
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Philippines', addressCountry: 'PK', region: 'Pakistan' }), ['PH'], 'admin-edited country overrides stale addressCountry and region fields');
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', addressCountry: 'PK', region: 'Pakistan', applicantCountries: ['PH', 'IN'] }), ['PH', 'IN'], 'explicit Global uses applicant countries instead of stale Pakistan defaults');
+assert.deepEqual(getGoogleJobCountryCodes({ country: '', addressCountry: 'PK', region: 'Pakistan' }), ['PK'], 'legacy addressCountry remains a fallback when primary country is blank');
+
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', region: 'Pakistan', applicantCountries: ['PK', 'PH'] }), ['PK', 'PH'], 'explicit Global does not inherit a stale default Pakistan region when applicant countries are specified');
+assert.deepEqual(getGoogleJobCountryCodes({ country: ' ', region: 'Pakistan' }), ['PK'], 'legacy region fallback remains available when the country field is blank');
+assert.equal(normalizeGoogleJobDeadline('31-12-2099'), '2099-12-31', 'day-month-year deadline is normalized for JobPosting schema');
+assert.equal(normalizeGoogleJobDeadline('31st December 2099'), '2099-12-31', 'ordinal date formats are normalized');
+assert.equal(normalizeGoogleJobDeadline('2099-12-31'), '2099-12-31');
+assert.equal(normalizeGoogleJobDeadline('31-13-2099'), null, 'invalid calendar dates are not emitted');
+assert.equal(normalizeGoogleJobDeadline('not-a-date'), null);
 const validJob = { id: '1', slug: 'valid-job', status: 'Approved', title: 'Project Officer', company: 'Example Organization', description: 'A current vacancy with responsibilities, eligibility requirements and application instructions.', datePosted: '2026-12-20T00:00:00.000Z', city: 'Islamabad', province: 'ICT', region: 'Pakistan' };
 assert.equal(isEligibleGoogleIndexingJob(validJob), true);
+const multiCountryRemoteJob = {
+  id: 'remote-global-1',
+  slug: 'remote-global-project-officer',
+  status: 'Approved',
+  title: 'Remote Project Officer',
+  company: 'Global Employer',
+  description: 'A remote role open to applicants in Pakistan and the Philippines.',
+  jobType: 'Remote',
+  datePosted: '2026-12-20T00:00:00.000Z',
+  applicantLocationRequirements: [
+    { '@type': 'Country', name: 'Pakistan' },
+    { '@type': 'Country', name: 'Philippines' }
+  ]
+};
+assert.equal(isEligibleGoogleIndexingJob(multiCountryRemoteJob), true, 'remote jobs with multiple valid applicant countries are eligible for Google indexing');
+assert.deepEqual(getGoogleIndexingEligibilityReasons(multiCountryRemoteJob), []);
 assert.equal(normalizeGoogleCountryCode('Pakistan'), 'PK');
 assert.equal(normalizeGoogleCountryCode('pk'), 'PK');
 assert.equal(normalizeGoogleCountryCode('United Kingdom'), 'GB');
 assert.equal(normalizeGoogleCountryCode('UK'), 'GB', 'common UK alias is accepted without treating it as an ISO alpha-2 code');
+assert.equal(normalizeGoogleCountryCode('UAE'), 'AE', 'UAE alias resolves to United Arab Emirates');
+assert.equal(normalizeGoogleCountryCode('USA'), 'US', 'USA alias resolves to United States');
+assert.equal(normalizeGoogleCountryCode('KSA'), 'SA', 'KSA alias resolves to Saudi Arabia');
+assert.equal(normalizeGoogleCountryCode('GLD'), 'GL', 'Greenland picker alias resolves to ISO code GL');
 assert.equal(normalizeGoogleCountryCode('Åland Islands'), 'AX', 'ICU country display names cover ISO-listed territories');
 assert.equal(normalizeGoogleCountryCode('Côte d’Ivoire'), 'CI', 'accented country names normalize consistently');
 assert.equal(normalizeGoogleCountryCode('Brazil'), 'BR', 'country names beyond the legacy short list are accepted');

@@ -113,6 +113,19 @@ for (const [name, code] of Object.entries({
 })) {
   COUNTRY_NAME_TO_CODE[normalizeCountryName(name)] = code;
 }
+const COUNTRY_CODE_ALIASES: Record<string, string> = {
+  uk: 'GB',
+  gld: 'GL',
+  usa: 'US',
+  'u s a': 'US',
+  uae: 'AE',
+  'u a e': 'AE',
+  ksa: 'SA',
+  'south korea': 'KR',
+  'north korea': 'KP',
+  'ivory coast': 'CI'
+};
+
 export function normalizeGoogleCountryCode(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!raw || normalizeCountryName(raw) === 'global') return null;
@@ -120,19 +133,46 @@ export function normalizeGoogleCountryCode(value: unknown): string | null {
     const code = raw.toUpperCase();
     if (ISO_COUNTRY_CODES.has(code)) return code;
   }
-  return COUNTRY_NAME_TO_CODE[normalizeCountryName(raw)] || null;
+  const normalized = normalizeCountryName(raw);
+  return COUNTRY_CODE_ALIASES[normalized] || COUNTRY_NAME_TO_CODE[normalized] || null;
 }
 export function isRemoteGoogleJob(job: any): boolean {
   const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());
   return types.some(type => ['remote', 'fully remote', 'work from home'].includes(type)) ||
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
 }
-export function getGoogleJobCountryCode(job: any): string | null {
-  for (const value of [job?.country, job?.addressCountry, job?.region]) {
-    const code = normalizeGoogleCountryCode(value);
-    if (code) return code;
+export function getGoogleJobCountryCodes(job: any): string[] {
+  const countryValue = String(job?.country ?? '').trim();
+  const addressCountryValue = String(job?.addressCountry ?? '').trim();
+  const primaryCountryCode = normalizeGoogleCountryCode(countryValue);
+  const addressCountryCode = normalizeGoogleCountryCode(addressCountryValue);
+  // The admin-editable country field is authoritative. A stale addressCountry
+  // must not turn one vacancy into two country pages or mislabel its location.
+  // Explicit Global / Worldwide also must not inherit a legacy Pakistan default.
+  const values: unknown[] = primaryCountryCode
+    ? [primaryCountryCode]
+    : /^(global|worldwide)$/i.test(countryValue)
+      ? []
+      : addressCountryValue
+        ? (addressCountryCode ? [addressCountryCode] : [])
+        : countryValue
+          ? []
+          : [job?.region];
+  const requirements = job?.applicantLocationRequirements || job?.eligibleCountries || job?.applicantCountries || job?.allowedCountries;
+  const requirementList = Array.isArray(requirements) ? requirements : requirements ? [requirements] : [];
+  for (const requirement of requirementList) {
+    if (typeof requirement === 'string') values.push(requirement);
+    else if (requirement && typeof requirement === 'object') {
+      values.push((requirement as any).name, (requirement as any).country, (requirement as any).addressCountry);
+    }
   }
-  return null;
+  // Explicit country fields outrank broad region labels. This prevents a job
+  // changed to Philippines, for example, from inheriting a stale Pakistan region.
+  return [...new Set(values.map(normalizeGoogleCountryCode).filter((code): code is string => Boolean(code)))];
+}
+
+export function getGoogleJobCountryCode(job: any): string | null {
+  return getGoogleJobCountryCodes(job)[0] || null;
 }
 
 
@@ -156,17 +196,28 @@ export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz
   return baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
 }
 
-function parseIndexingDeadline(value: unknown): number | null {
+export function normalizeGoogleJobDeadline(value: unknown): string | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
   const normalized = raw.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
   const dmy = normalized.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})$/);
   if (dmy) {
-    const date = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59);
-    return Number.isNaN(date.getTime()) ? null : date.getTime();
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return date.toISOString().slice(0, 10);
   }
-  const parsed = new Date(normalized).getTime();
-  return Number.isFinite(parsed) ? parsed : null;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+
+function parseIndexingDeadline(value: unknown): number | null {
+  const normalized = normalizeGoogleJobDeadline(value);
+  if (!normalized) return null;
+  const [year, month, day] = normalized.split('-').map(Number);
+  return Date.UTC(year, month - 1, day, 23, 59, 59);
 }
 
 export function getGoogleIndexingEligibilityReasons(job: any): string[] {

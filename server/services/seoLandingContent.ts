@@ -1,5 +1,7 @@
+import { getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleCountryCode } from './googleIndexingService';
+
 export interface SeoLandingContentInput {
-  kind: 'category' | 'city' | 'province' | 'district';
+  kind: 'category' | 'city' | 'province' | 'district' | 'country';
   title: string;
   description: string;
   keyword: string;
@@ -35,6 +37,47 @@ function sentenceList(values: string[]): string {
   return values.slice(0, -1).join(', ') + ' and ' + values[values.length - 1];
 }
 
+function countryLabel(value: unknown): string {
+  const raw = clean(value);
+  if (!raw || /^(global|worldwide|remote|unknown|not specified)$/i.test(raw)) return '';
+  const code = normalizeGoogleCountryCode(raw);
+  if (!code) return '';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Infer a country only when the supplied active listings agree. This prevents
+ * international city pages from being incorrectly labelled as Pakistan pages.
+ */
+export function inferSeoLocationCountry(jobs: any[]): string {
+  const records = Array.isArray(jobs) ? jobs : [];
+  const countries = new Map<string, string>();
+  for (const job of records) {
+    const codes = getGoogleJobCountryCodes(job);
+    if (codes.length > 1) return '';
+    const code = codes[0] || getGoogleJobCountryCode(job);
+    const label = code ? countryLabel(code) : '';
+    if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
+  }
+  if (countries.size === 1) return [...countries.values()][0];
+  if (countries.size > 1 || !records.length) return '';
+
+  // Older Pakistani listings may not have a country field. Infer Pakistan only
+  // when every supplied province is an unambiguous Pakistan province/territory.
+  const pakistanRegions = new Set([
+    'punjab', 'sindh', 'khyber pakhtunkhwa', 'kpk', 'balochistan',
+    'islamabad capital territory', 'islamabad', 'azad jammu and kashmir',
+    'ajk', 'gilgit-baltistan', 'gilgit baltistan'
+  ]);
+  const provinces = records.map(job => clean(job.province || job.state || job.administrativeArea).toLowerCase());
+  if (provinces.every(Boolean) && provinces.every(province => pakistanRegions.has(province))) return 'Pakistan';
+  return '';
+}
+
 /**
  * Builds page-specific copy only from the active, approved job records supplied by the SEO route.
  * No employer, salary, deadline, location or vacancy details are invented.
@@ -53,11 +96,27 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const keyword = clean(input.keyword);
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
   const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
+  const inferredCountry = inferSeoLocationCountry(jobs);
+  const isPakistanCategory = input.kind === 'category' && /pakistan/i.test(input.title);
+  const locationCountry = input.kind === 'city'
+    ? inferredCountry
+    : input.kind === 'country'
+      ? ''
+      : input.kind === 'district'
+      ? inferredCountry || 'Pakistan'
+      : input.kind === 'province'
+        ? 'Pakistan'
+        : '';
+  const countrySuffix = locationCountry ? ', ' + locationCountry : '';
   const metaLead = input.kind === 'city' || input.kind === 'district'
-    ? 'Find ' + count + ' current job vacancies in ' + keywordCore + ', Pakistan on JobMarkaz.'
-    : input.kind === 'province'
-      ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
-      : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
+    ? 'Find ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'
+    : input.kind === 'country'
+      ? 'Browse ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'
+      : input.kind === 'province'
+        ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
+        : input.kind === 'category' && !isPakistanCategory
+          ? 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs across available locations on JobMarkaz.'
+          : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
   const roleDetail = roles.length ? ' Roles include ' + roleText + '.' : '';
   const actionDetail = ' Check employer, eligibility and application details.';
   let metaDescription = metaLead + roleDetail + actionDetail;
@@ -68,12 +127,16 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   }
 
   const paragraphs: string[] = [];
-  if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district') {
-    paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
+  if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district' || input.kind === 'country') {
+    paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + (countrySuffix || '') + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');
+  } else if (input.kind === 'category' && !isPakistanCategory) {
+    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' across the locations represented in current JobMarkaz listings. Listings are included only while they meet the site\'s public visibility and expiry checks.');
+    if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
+    if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
   } else {
-    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
+    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' in Pakistan from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
     if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
     if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
   }

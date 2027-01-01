@@ -197,7 +197,7 @@ export const Filters: React.FC<FiltersProps> = ({
             <option value="All">🌐 All Regions</option>
             <option value="Global">🌐 Global Remote</option>
             {SUPPORTED_COUNTRIES.filter(c => c.code !== 'GL').map((c) => (
-              <option key={c.code} value={c.region || c.name}>
+              <option key={c.code} value={c.name}>
                 {c.flag} {c.name} {c.code === 'PK' ? '(Provinces)' : ''}
               </option>
             ))}

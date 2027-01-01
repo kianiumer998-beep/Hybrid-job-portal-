@@ -300,6 +300,9 @@ async function startServer() {
     } else if (/^[/]jobs[/]district[/][^/]+$/.test(pathname)) {
       targetPath = pathname.replace(/^[/]jobs[/]district/, '/public-district');
       targetRouter = seoRouter;
+    } else if (/^[/]jobs[/]country[/][^/]+$/.test(pathname)) {
+      targetPath = pathname.replace(/^[/]jobs[/]country/, '/public-country');
+      targetRouter = seoRouter;
     } else if (/^[/]jobs[/][^/]+$/.test(pathname) && !/^[/]jobs[/](category|city)$/.test(pathname)) {
       targetPath = pathname.replace(/^[/]jobs[/]/, '/public-job/');
       targetRouter = seoRouter;

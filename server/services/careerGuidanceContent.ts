@@ -78,6 +78,28 @@ export const CAREER_GUIDES: CareerGuide[] = [
       { heading: 'Keep a simple application tracker', paragraphs: [], bullets: ['Record the employer, role, application date and official source.', 'Note the next action or follow-up date when the employer provides one.', 'Keep copies of the submitted CV and application confirmation.', 'Update or close the record when the employer responds or the vacancy closes.'] },
       { heading: 'Protect your information', paragraphs: ['Use official employer application pages where available. Never send passwords, OTPs or account recovery codes to someone claiming to be a recruiter.'] }
     ]
+  },
+  {
+    slug: 'international-job-search-checklist',
+    title: 'How to Search and Apply for Jobs in Other Countries',
+    description: 'A practical checklist for checking country eligibility, work authorization, employer details and international application requirements.',
+    categoryLinks: [{ label: 'Explore Job Directory', href: '/job-discovery' }, { label: 'Browse All Jobs', href: '/jobs' }, { label: 'Development Jobs', href: '/jobs/category/development' }],
+    sections: [
+      { heading: 'Check whether the role accepts applicants in your country', paragraphs: ['Read the vacancy location and applicant eligibility carefully. A role based in another country may require existing work authorization, relocation or a specific right to work before you apply.', 'Confirm whether the employer accepts applications from overseas candidates and whether visa sponsorship or relocation support is explicitly offered. Do not assume either is available.'] },
+      { heading: 'Verify the employer and application route', paragraphs: ['Find the vacancy on the employer’s official careers website where possible. Check the organization name, job title, location, closing date and application destination before sharing personal information.', 'Be cautious of anyone promising a guaranteed visa, interview or job in exchange for an advance fee, password or one-time code.'] },
+      { heading: 'Prepare a country-aware application', paragraphs: [], bullets: ['Use the CV format and document requirements requested by the employer; do not assume every country uses the same format.', 'Explain relevant experience and qualifications clearly, and provide translations or credential evidence only when requested.', 'Check local work authorization, professional licensing and language requirements from official sources.', 'Keep the employer’s original vacancy link and application confirmation with your records.'] }
+    ]
+  },
+  {
+    slug: 'remote-job-country-eligibility',
+    title: 'Remote Jobs: Country Eligibility and Work Arrangements',
+    description: 'Understand why remote vacancies may still limit eligible countries, time zones, contracts and payroll arrangements.',
+    categoryLinks: [{ label: 'Remote Jobs', href: '/jobs/category/remote' }, { label: 'Explore Job Directory', href: '/job-discovery' }, { label: 'Browse All Jobs', href: '/jobs' }],
+    sections: [
+      { heading: 'Remote does not always mean worldwide', paragraphs: ['Some employers hire remotely only within named countries or regions because of payroll, tax, legal, security or customer-support requirements. Check the applicant country list in the vacancy before applying.', 'If the listing names a time zone or working hours, compare them with your availability and ask the employer to clarify any unclear requirement.'] },
+      { heading: 'Understand the work arrangement', paragraphs: ['Confirm whether the role is employment, a fixed-term contract or independent contracting. Ask how pay, equipment, leave, benefits and local tax responsibilities are handled before accepting an offer.', 'Do not treat a remote label as proof that the employer can legally hire in every country.'] },
+      { heading: 'Prepare for a remote application', paragraphs: [], bullets: ['Describe relevant remote collaboration, communication and self-management experience.', 'Check internet, equipment and any data-security requirements stated by the employer.', 'Provide accurate country and time-zone details when the application asks for them.', 'Use the employer’s official application system and keep a copy of the submitted details.'] }
+    ]
   }
 ];
 

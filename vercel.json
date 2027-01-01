@@ -24,6 +24,10 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-district/:district"
     },
     {
+      "source": "/jobs/country/:country",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-country/:country"
+    },
+    {
       "source": "/jobs/category/:slug",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/public-category/:slug"
     },

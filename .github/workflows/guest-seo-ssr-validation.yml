@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'server.ts'
+      - 'vercel.json'
       - 'server/routes/seoRoutes.ts'
       - 'server/routes/extendedSeoRoutes.ts'
       - 'server/services/publicSeoPageStyles.ts'

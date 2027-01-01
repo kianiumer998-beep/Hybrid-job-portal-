@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { SEO_PROVINCES, getSeoProvince, normalizeSeoProvinceSlug, jobMatchesSeoProvince } from '../services/seoProvince';
 
-assert.equal(SEO_PROVINCES.length, 6);
+assert.equal(SEO_PROVINCES.length, 7);
 assert.equal(normalizeSeoProvinceSlug('Punjab'), 'punjab');
+assert.equal(normalizeSeoProvinceSlug('Islamabad Capital Territory'), 'islamabad-capital-territory');
+assert.equal(normalizeSeoProvinceSlug('ICT'), 'islamabad-capital-territory');
 assert.equal(normalizeSeoProvinceSlug('KPK'), 'khyber-pakhtunkhwa');
 assert.equal(normalizeSeoProvinceSlug('Khyber Pakhtunkhwa'), 'khyber-pakhtunkhwa');
 assert.equal(normalizeSeoProvinceSlug('Khyber Pakhtunkhwa (KPK)'), 'khyber-pakhtunkhwa');
@@ -10,6 +12,8 @@ assert.equal(normalizeSeoProvinceSlug('AJK'), 'azad-kashmir');
 assert.equal(normalizeSeoProvinceSlug('Azad Jammu & Kashmir'), 'azad-kashmir');
 assert.equal(normalizeSeoProvinceSlug('Gilgit Baltistan'), 'gilgit-baltistan');
 assert.equal(getSeoProvince('not-a-province'), undefined);
+const islamabad = getSeoProvince('islamabad')!;
+assert.equal(jobMatchesSeoProvince({ province: 'Islamabad Capital Territory' }, islamabad), true);
 const punjab = getSeoProvince('punjab')!;
 assert.equal(jobMatchesSeoProvince({ province: 'Punjab' }, punjab), true);
 assert.equal(jobMatchesSeoProvince({ province: 'Sindh' }, punjab), false);

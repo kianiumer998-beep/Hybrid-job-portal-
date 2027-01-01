@@ -1,5 +1,5 @@
 export const SEO_CATEGORIES = [
-  { slug: 'government', title: 'Government Jobs in Pakistan', description: 'Explore current public-sector vacancies, federal and provincial recruitment, and government career opportunities in Pakistan.', pattern: /government|public sector|federal|provincial|fpsc|ppsc|spsc|kppsc|bps|civil service/i },
+  { slug: 'government', title: 'Government Jobs in Pakistan', description: 'Explore current public-sector vacancies, federal and provincial recruitment, and government career opportunities in Pakistan.', pattern: /government|public sector|federal|provincial|fpsc|ppsc|spsc|kppsc|civil service/i },
   { slug: 'private', title: 'Private Jobs in Pakistan', description: 'Browse private-sector and corporate vacancies from employers across Pakistan.', pattern: /private sector|private company|private employer|corporate employer|private limited/i },
   { slug: 'remote', title: 'Remote and Online Jobs', description: 'Find remote, online and work-from-home opportunities with location requirements shown on each listing.', pattern: /remote|work.?from.?home|online|telecommute/i },
   { slug: 'development', title: 'Development Sector Jobs', description: 'Find development-sector roles in programmes, community services, research, projects and humanitarian work.', pattern: /development sector|development project|humanitarian|donor funded|programme officer|project officer/i },
@@ -34,16 +34,41 @@ export function matchesSeoCategory(job: any, slug: string): boolean {
   const category = String(job.jobCategory || job.category || '').trim().toLowerCase();
   const isExplicitPrivate = /private|corporate|commercial company/.test(category);
   const isExplicitGovernment = /government|public sector|federal|provincial|civil service/.test(category);
+  const isKnownAdminCategory = [
+    'government sector',
+    'private corporate',
+    'newspaper classified',
+    'tech / it & software',
+    'banking & finance',
+    'healthcare & medical',
+    'education & academic',
+    'engineering & construction',
+    'international remote',
+    'development sector',
+    'ngo / non-profit',
+    'non-profit organization',
+    'armed forces',
+    'defense',
+    'defence'
+  ].includes(category);
+  const manuallyCorrectedFields = [
+    ...(Array.isArray(job.manuallyCorrectedFields) ? job.manuallyCorrectedFields : []),
+    ...(Array.isArray(job.metadata?.manuallyCorrectedFields) ? job.metadata.manuallyCorrectedFields : [])
+  ].map((field: unknown) => String(field || '').trim().toLowerCase());
+  const isAdminEditedCategory = manuallyCorrectedFields.includes('jobcategory') || manuallyCorrectedFields.includes('category');
 
   if (slug === 'government') {
-    if (job.isGovtJob === true || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
+    // An administrator's explicit category choice takes precedence over stale
+    // scraper-derived government flags/scales, without removing those admin controls.
     if (isExplicitPrivate) return false;
     if (isExplicitGovernment) return true;
+    if (isAdminEditedCategory || isKnownAdminCategory) return false;
+    if (job.isGovtJob === true || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'private') {
-    if (isExplicitGovernment || job.isGovtJob === true || job.govtDepartment || job.govtCategory || job.govtScale) return false;
     if (isExplicitPrivate) return true;
+    if (isExplicitGovernment || isKnownAdminCategory || job.isGovtJob === true || job.govtDepartment || job.govtCategory || job.govtScale) return false;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'newspaper') {

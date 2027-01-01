@@ -251,6 +251,38 @@ async function runTests() {
       deadline: futureDeadline,
       createdAt: '2026-01-01T00:00:00.000Z'
     },
+    'job-international-1': {
+      id: 'job-international-1',
+      slug: 'project-manager-manila',
+      title: 'Project Manager',
+      company: 'Global Development Group',
+      city: 'Manila',
+      country: 'Philippines',
+      region: 'Pakistan',
+      jobType: 'Full-time',
+      salary: '1000 - 1200',
+      description: '<p>International programme management role based in Manila.</p>',
+      status: 'Approved',
+      deadline: '31-12-2099',
+      deadlineDate: futureDeadline,
+      createdAt: '2026-12-20T00:00:00.000Z'
+    },
+    'job-remote-global-1': {
+      id: 'job-remote-global-1',
+      slug: 'remote-global-programme-officer',
+      title: 'Remote Programme Officer',
+      company: 'Global Development Group',
+      country: 'Global',
+      jobType: 'Remote',
+      description: '<p>Remote programme role open to applicants in Pakistan and the Philippines.</p>',
+      applicantLocationRequirements: [
+        { '@type': 'Country', name: 'Pakistan' },
+        { '@type': 'Country', name: 'Philippines' }
+      ],
+      status: 'Approved',
+      deadlineDate: futureDeadline,
+      createdAt: '2026-12-21T00:00:00.000Z'
+    },
     'job-legacy-1': {
       id: 'job-legacy-1',
       slug: 'backend-dev-karachi',
@@ -451,6 +483,38 @@ async function runTests() {
       assert.ok(data.canonicalUrl.includes('/jobs/senior-full-stack-engineer-lahore'));
       assert.strictEqual(data.jsonLd['@type'], 'JobPosting');
       assert.strictEqual(data.jsonLd.title, 'Senior Full Stack Engineer');
+      assert.equal(data.jsonLd.baseSalary.currency, 'PKR', 'explicit PKR salary currency is retained');
+    });
+
+    await runTest('2.1A. International JobPosting uses its real country, URL and normalized deadline', async () => {
+      const res = await fetch(`${baseUrl}/job-meta/job-international-1`);
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.ok(data.metaTitle.includes('Manila, Philippines'));
+      assert.strictEqual(data.jsonLd.jobLocation.address.addressCountry, 'PH');
+      assert.equal(data.jsonLd.baseSalary, undefined, 'salary without a stated currency must not be assigned an invented currency');
+      assert.strictEqual(data.jsonLd.validThrough, '2099-12-31');
+      assert.ok(data.jsonLd.url.endsWith('/jobs/project-manager-manila'));
+      assert.ok(!data.metaTitle.includes('Pakistan'));
+    });
+
+    await runTest('2.1A-2. Multi-country remote jobs emit all applicant countries', async () => {
+      const res = await fetch(`${baseUrl}/job-meta/job-remote-global-1`);
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.jsonLd.jobLocationType, 'TELECOMMUTE');
+      assert.deepEqual(data.jsonLd.applicantLocationRequirements.map((item: any) => item.name), ['Pakistan', 'Philippines']);
+    });
+
+    await runTest('2.1B. International public job SSR emits matching JobPosting location and deadline', async () => {
+      const res = await fetch(`${baseUrl}/public-job/job-international-1`);
+      assert.strictEqual(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('Manila, Philippines'));
+      assert.ok(html.includes('"addressCountry":"PH"'));
+      assert.ok(html.includes('"validThrough":"2099-12-31"'));
+      assert.ok(html.includes('"url":"http://127.0.0.1:'));
+      assert.ok(!html.includes('in Pakistan'));
     });
 
     // 2.2 GET /job-meta/:id for approved job by slug returns 200

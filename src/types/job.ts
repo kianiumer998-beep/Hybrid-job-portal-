@@ -210,6 +210,8 @@ export interface Job {
   jobType: JobType;
   region: Region;
   country?: string;
+  /** ISO code or source-provided country label used by international job listings. */
+  addressCountry?: string;
   province?: string;
   city?: string;
   district?: string;

@@ -630,7 +630,26 @@ export interface CountryOption {
   popular?: boolean;
 }
 
-export const SUPPORTED_COUNTRIES: CountryOption[] = [
+// ISO 3166-1 alpha-2 countries and territories. Keep this list aligned with
+// server/services/googleIndexingService.ts so country selection and Google schema
+// validation accept the same real-world country codes.
+const ISO_COUNTRY_CODES = `
+AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ
+CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO
+FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM
+JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP
+MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY
+QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN
+TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
+`.trim().split(/\s+/);
+
+const COUNTRY_DISPLAY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function countryFlagFromIsoCode(code: string): string {
+  return String.fromCodePoint(...code.toUpperCase().split('').map(char => 127397 + char.charCodeAt(0)));
+}
+
+const POPULAR_COUNTRIES: CountryOption[] = [
   { code: 'PK', name: 'Pakistan', nameUrdu: 'پاکستان', flag: '🇵🇰', region: 'Pakistan', popular: true },
   { code: 'SA', name: 'Saudi Arabia', nameUrdu: 'سعودی عرب', flag: '🇸🇦', region: 'Saudi Arabia', popular: true },
   { code: 'AE', name: 'United Arab Emirates', nameUrdu: 'متحدہ عرب امارات (UAE)', flag: '🇦🇪', region: 'UAE', popular: true },
@@ -642,6 +661,95 @@ export const SUPPORTED_COUNTRIES: CountryOption[] = [
   { code: 'US', name: 'United States', nameUrdu: 'امریکا (USA)', flag: '🇺🇸', region: 'US', popular: true },
   { code: 'CA', name: 'Canada', nameUrdu: 'کینیڈا', flag: '🇨🇦', region: 'Canada', popular: true },
   { code: 'AU', name: 'Australia', nameUrdu: 'آسٹریلیا', flag: '🇦🇺', region: 'Australia', popular: true },
-  { code: 'DE', name: 'Germany', nameUrdu: 'جرمنی', flag: '🇩🇪', region: 'Europe', popular: true },
+  { code: 'DE', name: 'Germany', nameUrdu: 'جرمنی', flag: '🇩🇪', region: 'Germany', popular: true }
+];
+
+const popularCountryCodes = new Set(POPULAR_COUNTRIES.map(country => country.code));
+const allCountryOptions = ISO_COUNTRY_CODES
+  .filter(code => code !== 'GL')
+  .map(code => {
+    const existing = POPULAR_COUNTRIES.find(country => country.code === code);
+    if (existing) return existing;
+    const name = COUNTRY_DISPLAY_NAMES.of(code) || code;
+    return {
+      code,
+      name,
+      // Urdu translations are maintained for the core popular countries; other
+      // names remain readable in English rather than showing blank values.
+      nameUrdu: name,
+      flag: countryFlagFromIsoCode(code),
+      region: name
+    };
+  })
+  // GL is reserved by the existing app for Global / Worldwide. Greenland's
+  // canonical ISO code remains GL in job data and Google validation; GLD is
+  // only this picker option's unique local preference key.
+  .concat([{ code: 'GLD', name: 'Greenland', nameUrdu: 'Greenland', flag: '🇬🇱', region: 'Greenland' }])
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+export const SUPPORTED_COUNTRIES: CountryOption[] = [
+  ...POPULAR_COUNTRIES,
+  ...allCountryOptions.filter(country => !popularCountryCodes.has(country.code)),
   { code: 'GL', name: 'Global / Worldwide', nameUrdu: 'تمام ممالک (گلوبل)', flag: '🌐', region: 'All', popular: true }
 ];
+
+const COUNTRY_SEARCH_ALIASES: Record<string, string[]> = {
+  GB: ['UK', 'Britain', 'Great Britain'],
+  US: ['USA', 'US', 'United States of America', 'America'],
+  AE: ['UAE'],
+  SA: ['KSA'],
+  TR: ['Turkey', 'Turkiye'],
+  KR: ['South Korea'],
+  KP: ['North Korea'],
+  CI: ['Ivory Coast', 'Cote d Ivoire'],
+  CV: ['Cape Verde'],
+  SZ: ['Swaziland'],
+  MK: ['Macedonia', 'Republic of Macedonia'],
+  MD: ['Moldova'],
+  BN: ['Brunei'],
+  VA: ['Vatican', 'Holy See'],
+  PS: ['Palestine']
+};
+
+export function getCountrySearchValues(country: CountryOption): string[] {
+  return [...new Set([
+    country.name,
+    country.region,
+    country.code === 'GLD' ? 'GL' : country.code,
+    ...(COUNTRY_SEARCH_ALIASES[country.code === 'GLD' ? 'GL' : country.code] || [])
+  ].map(value => String(value || '').trim()).filter(Boolean))];
+}
+
+export function filterSupportedCountries(query: string, countries: CountryOption[] = SUPPORTED_COUNTRIES): CountryOption[] {
+  const normalizedQuery = String(query || '').trim().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!normalizedQuery) return [...countries];
+  const normalize = (value: string) => String(value || '').normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+  // A single typed letter is a prefix search (P shows P-countries first),
+  // avoiding noisy matches such as Japan when the visitor enters "P".
+  if (normalizedQuery.length === 1) {
+    return countries.filter(country =>
+      normalize(country.name).startsWith(normalizedQuery) ||
+      normalize(country.region).startsWith(normalizedQuery)
+    );
+  }
+  const matches = (value: string) => {
+    const normalizedValue = String(value || '').normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalizedValue.includes(normalizedQuery)) return true;
+    let cursor = 0;
+    for (const character of normalizedValue) {
+      if (character === normalizedQuery[cursor]) cursor += 1;
+      if (cursor === normalizedQuery.length) return true;
+    }
+    return false;
+  };
+  return countries.filter(country =>
+    matches(country.name) ||
+    country.nameUrdu.includes(String(query || '').trim()) ||
+    matches(country.code) ||
+    matches(country.region) ||
+    getCountrySearchValues(country).some(matches)
+  );
+}

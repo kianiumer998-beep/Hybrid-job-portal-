@@ -152,6 +152,10 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   if (pakistanLocation) {
     paragraphs.push('For government vacancies, check the original notice for domicile, quota, age limits, BPS and the closing date. These requirements vary by post; do not assume that every listing is a government job.');
   }
+  if (input.kind === 'country' && count > 0) {
+    paragraphs.push('Check each vacancy for the stated work location, applicant eligibility, application method and closing date. A country listing does not imply visa sponsorship or permission to work.');
+    if (areas.length) paragraphs.push('The locations shown are taken from current listings; confirm the actual duty station and any remote-work restrictions in the original vacancy notice.');
+  }
   if (typeText) paragraphs.push('Work arrangements or employment types currently recorded include ' + typeText + '.');
   if (areaText) paragraphs.push('Locations represented in the current results include ' + areaText + '. Check each vacancy because eligibility and work location can differ by employer.');
 

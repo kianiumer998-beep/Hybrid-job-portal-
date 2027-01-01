@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, normalizeGoogleCountryCode } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, normalizeGoogleCountryCode, normalizeGoogleJobDeadline } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -516,7 +516,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
 
     const baseUrl = await resolveRequestBaseUrl(req);
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
+    const locationStr = [job.city, job.province, job.region || job.country || job.addressCountry].filter(Boolean).join(', ') || 'Location not specified';
     const scaleStr = job.govtScale ? ` (${job.govtScale})` : '';
 
     const generatedMetaTitle = `${job.title}${scaleStr} at ${job.company} - ${locationStr} | Apply Online`;
@@ -566,14 +566,10 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       };
     }
 
-    // Only emit validThrough if genuinely present
-    const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
-    if (rawDeadline) {
-      const deadlineDate = new Date(rawDeadline);
-      if (!isNaN(deadlineDate.getTime())) {
-        jsonLd.validThrough = deadlineDate.toISOString().substring(0, 10);
-      }
-    }
+    // Emit the same validated deadline format used by Google indexing eligibility.
+    const normalizedDeadline = normalizeGoogleJobDeadline(job.deadline || job.deadlineDate || job.closingDeadline);
+    if (normalizedDeadline) jsonLd.validThrough = normalizedDeadline;
+    jsonLd.url = `${baseUrl}/jobs/${encodeURIComponent(String(job.slug || job.id))}`;
 
     // Only emit employmentType if specified
     if (job.jobType) {
@@ -674,11 +670,24 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       '@context': 'https://schema.org',
       '@type': 'JobPosting',
       title: job.title,
-      description: cleanDesc || metaDesc
+      description: cleanDesc || metaDesc,
+      url: canonicalUrl,
+      identifier: {
+        '@type': 'PropertyValue',
+        name: employerName,
+        value: String(job.sourceJobId || job.id || job.slug)
+      }
     };
     if (postedDate) jobPosting.datePosted = postedDate;
-    if (deadlineDate) jobPosting.validThrough = deadlineDate;
+    const normalizedDeadline = normalizeGoogleJobDeadline(rawDeadline);
+    if (normalizedDeadline) jobPosting.validThrough = normalizedDeadline;
     const employerName = String(job.company || '').trim() || 'confidential';
+    jobPosting.url = canonicalUrl;
+    jobPosting.identifier = {
+      '@type': 'PropertyValue',
+      name: employerName,
+      value: String(job.sourceJobId || job.id || job.slug)
+    };
     jobPosting.hiringOrganization = { '@type': 'Organization', name: employerName };
     const isRemoteJob = isRemoteGoogleJob(job);
     const countryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);

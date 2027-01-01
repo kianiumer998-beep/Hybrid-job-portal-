@@ -75,6 +75,12 @@ try {
   assert.match(childXml, /\/jobs\/country\/philippines/);
   assert.match(childXml, /\/jobs\/country\/pakistan/);
   assert.doesNotMatch(childXml, /\/jobs\/country\/atlantis/);
+  assert.doesNotMatch(childXml, /\/jobs\/city\/manila/);
+  assert.doesNotMatch(childXml, /\/jobs\/city\/amritsar/);
+  assert.doesNotMatch(childXml, /\/jobs\/district\/metro-manila/);
+  assert.doesNotMatch(childXml, /\/jobs\/district\/amritsar/);
+  assert.match(childXml, /\/career-guidance\/international-job-search-checklist/);
+  assert.match(childXml, /\/career-guidance\/remote-job-country-eligibility/);
 } finally {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   JobRepository.getAll = originalGetAll;

@@ -41,7 +41,7 @@
     "test:central-history-api": "tsx server/tests/central_history_api_tests.ts",
     "test:manual-scraper-safety": "tsx server/tests/manual_scraper_duplicate_safety_tests.ts",
     "test:smart-job-metadata": "tsx server/tests/smart_job_metadata_tests.ts",
-    "test:seo-regression": "npm run test:seo-category-matching && npm run test:seo-sitemap && npm run test:google-indexing && npm run test:seo-public-visibility && npm run test:seo-feed-scope && npm run test:smart-job-metadata && npm run test:seo-extended-routes && npm run test:seo-interactive-page && npm run test:public-page-navigation && npm run test:seo-location-country && npm run test:country-catalog && npm run test:seo-country-routes",
+    "test:seo-regression": "npm run test:seo-category-matching && npm run test:seo-sitemap && npm run test:google-indexing && npm run test:seo-public-visibility && npm run test:seo-feed-scope && npm run test:smart-job-metadata && npm run test:seo-extended-routes && npm run test:seo-interactive-page && npm run test:public-page-navigation && npm run test:seo-location-country && npm run test:country-catalog && npm run test:seo-country-routes && npm run test:job-country-filter",
     "test:seo-landing-content": "tsx server/tests/seo_landing_content_tests.ts",
     "test:google-indexing": "tsx server/tests/google_indexing_service_tests.ts",
     "test:seo-extended-routes": "tsx server/tests/seo_extended_routes_tests.ts",
@@ -57,7 +57,8 @@
     "test:seo-feed-scope": "tsx server/tests/seo_feed_scope_tests.ts",
     "test:seo-location-country": "tsx server/tests/seo_landing_content_country_tests.ts",
     "test:country-catalog": "tsx server/tests/country_catalog_tests.ts",
-    "test:seo-country-routes": "tsx server/tests/seo_country_routes_tests.ts"
+    "test:seo-country-routes": "tsx server/tests/seo_country_routes_tests.ts",
+    "test:job-country-filter": "tsx server/tests/job_country_filter_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

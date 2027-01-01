@@ -95,6 +95,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
   const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
   const inferredCountry = inferSeoLocationCountry(jobs);
+  const isPakistanCategory = input.kind === 'category' && /pakistan/i.test(input.title);
   const locationCountry = input.kind === 'city'
     ? inferredCountry
     : input.kind === 'country'
@@ -111,7 +112,9 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
       ? 'Browse ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'
       : input.kind === 'province'
         ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
-        : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
+        : input.kind === 'category' && !isPakistanCategory
+          ? 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs across available locations on JobMarkaz.'
+          : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
   const roleDetail = roles.length ? ' Roles include ' + roleText + '.' : '';
   const actionDetail = ' Check employer, eligibility and application details.';
   let metaDescription = metaLead + roleDetail + actionDetail;
@@ -126,8 +129,12 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
     paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + (countrySuffix || '') + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');
+  } else if (input.kind === 'category' && !isPakistanCategory) {
+    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' across the locations represented in current JobMarkaz listings. Listings are included only while they meet the site\'s public visibility and expiry checks.');
+    if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
+    if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
   } else {
-    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
+    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' in Pakistan from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
     if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
     if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
   }

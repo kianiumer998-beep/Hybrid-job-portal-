@@ -142,7 +142,10 @@ export function isRemoteGoogleJob(job: any): boolean {
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
 }
 export function getGoogleJobCountryCodes(job: any): string[] {
-  const values: unknown[] = [job?.country, job?.addressCountry, job?.region];
+  const explicitCountryValues: unknown[] = [job?.country, job?.addressCountry].filter(value => String(value ?? '').trim());
+  const values: unknown[] = explicitCountryValues.length
+    ? explicitCountryValues
+    : (job?.country || job?.addressCountry ? [] : [job?.region]);
   const requirements = job?.applicantLocationRequirements || job?.eligibleCountries || job?.applicantCountries || job?.allowedCountries;
   const requirementList = Array.isArray(requirements) ? requirements : requirements ? [requirements] : [];
   for (const requirement of requirementList) {
@@ -151,6 +154,8 @@ export function getGoogleJobCountryCodes(job: any): string[] {
       values.push((requirement as any).name, (requirement as any).country, (requirement as any).addressCountry);
     }
   }
+  // Explicit country fields outrank broad region labels. This prevents a job
+  // changed to Philippines, for example, from inheriting a stale Pakistan region.
   return [...new Set(values.map(normalizeGoogleCountryCode).filter((code): code is string => Boolean(code)))];
 }
 

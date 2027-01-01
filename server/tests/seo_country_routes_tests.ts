@@ -26,12 +26,12 @@ PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAc
 JobRepository.getAll = async () => ({ jobs, total: jobs.length, page: 1, limit: 1000 } as any);
 
 const app = express();
-app.use('/api/seo', seoRouter);
+app.use('/', seoRouter);
 const server: Server = createServer(app);
 await new Promise<void>(resolve => server.listen(0, resolve));
 const address = server.address() as { port: number };
 process.env.SITE_BASE_URL = 'http://127.0.0.1:' + address.port;
-const base = 'http://127.0.0.1:' + address.port + '/api/seo';
+const base = 'http://127.0.0.1:' + address.port;
 
 try {
   const response = await fetch(base + '/public-country/philippines');

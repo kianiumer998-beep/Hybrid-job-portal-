@@ -266,6 +266,22 @@ async function runTests() {
       deadlineDate: futureDeadline,
       createdAt: '2026-12-20T00:00:00.000Z'
     },
+    'job-remote-global-1': {
+      id: 'job-remote-global-1',
+      slug: 'remote-global-programme-officer',
+      title: 'Remote Programme Officer',
+      company: 'Global Development Group',
+      country: 'Global',
+      jobType: 'Remote',
+      description: '<p>Remote programme role open to applicants in Pakistan and the Philippines.</p>',
+      applicantLocationRequirements: [
+        { '@type': 'Country', name: 'Pakistan' },
+        { '@type': 'Country', name: 'Philippines' }
+      ],
+      status: 'Approved',
+      deadlineDate: futureDeadline,
+      createdAt: '2026-12-21T00:00:00.000Z'
+    },
     'job-legacy-1': {
       id: 'job-legacy-1',
       slug: 'backend-dev-karachi',
@@ -477,6 +493,14 @@ async function runTests() {
       assert.strictEqual(data.jsonLd.validThrough, '2099-12-31');
       assert.ok(data.jsonLd.url.endsWith('/jobs/project-manager-manila'));
       assert.ok(!data.metaTitle.includes('Pakistan'));
+    });
+
+    await runTest('2.1A-2. Multi-country remote jobs emit all applicant countries', async () => {
+      const res = await fetch(`${baseUrl}/job-meta/job-remote-global-1`);
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.jsonLd.jobLocationType, 'TELECOMMUTE');
+      assert.deepEqual(data.jsonLd.applicantLocationRequirements.map((item: any) => item.name), ['Pakistan', 'Philippines']);
     });
 
     await runTest('2.1B. International public job SSR emits matching JobPosting location and deadline', async () => {

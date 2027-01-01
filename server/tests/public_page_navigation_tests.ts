@@ -96,8 +96,8 @@ assert.ok(publicSeoLandingPages.includes('Explore current approved job opportuni
 assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
 assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');
 assert.match(extendedSeoRoutes, /BreadcrumbList/, 'career guidance exposes breadcrumb structured data');
-assert.match(extendedSeoRoutes, /numberOfItems: CAREER_GUIDES\.length/, 'career guidance schema reports its six guide destinations');
-assert.match(extendedSeoRoutes, /Free career guides for Pakistan job seekers/, 'career guidance includes keyword-relevant page content without changing its card layout');
+assert.match(extendedSeoRoutes, /numberOfItems: CAREER_GUIDES\.length/, 'career guidance schema reports all eight guide destinations');
+assert.match(extendedSeoRoutes, /Free career guides for Pakistan and global job seekers/, 'career guidance includes keyword-relevant page content without changing its card layout');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/jobs/country/:country')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-country/:country', 'international country pages are server-rendered through Render on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/job-discovery')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-discovery', 'directory page is server-rendered through the SEO endpoint on Vercel');
 assert.equal(vercel.rewrites.find((rewrite: any) => rewrite.source === '/career-guidance')?.destination, 'https://hybrid-job-portal.onrender.com/api/seo/public-career-guidance', 'career guidance index is server-rendered through the SEO endpoint on Vercel');

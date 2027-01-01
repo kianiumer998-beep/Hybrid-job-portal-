@@ -405,7 +405,8 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     { url: '/', priority: '1.0', changefreq: 'hourly' },
     { url: '/jobs', priority: '0.9', changefreq: 'hourly' },
     ...(seoJobs.length >= 3 ? [{ url: '/job-discovery', priority: '0.8', changefreq: 'daily' }] : []),
-    { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
+    { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' },
+    ...CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }))
   ];
   const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
     .filter(category => seoJobs.filter(job => matchesSeoLandingCategory(job, category)).length >= 3)

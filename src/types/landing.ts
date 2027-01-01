@@ -695,11 +695,11 @@ export const SUPPORTED_COUNTRIES: CountryOption[] = [
 
 export function filterSupportedCountries(query: string, countries: CountryOption[] = SUPPORTED_COUNTRIES): CountryOption[] {
   const normalizedQuery = String(query || '').trim().normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
   if (!normalizedQuery) return [...countries];
   const matches = (value: string) => {
     const normalizedValue = String(value || '').normalize('NFKD')
-      .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
     if (normalizedValue.includes(normalizedQuery)) return true;
     let cursor = 0;
     for (const character of normalizedValue) {

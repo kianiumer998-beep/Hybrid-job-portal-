@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { SUPPORTED_COUNTRIES, filterSupportedCountries } from '../../src/types/landing';
 
 const byCode = new Map(SUPPORTED_COUNTRIES.map(country => [country.code, country]));
-assert.equal(SUPPORTED_COUNTRIES.length, 249, 'country picker includes all 248 ISO-listed countries and territories plus Global / Worldwide');
+assert.equal(SUPPORTED_COUNTRIES.length, 250, 'country picker includes all 249 ISO-listed countries and territories plus Global / Worldwide');
 assert.equal(byCode.get('PK')?.name, 'Pakistan');
 assert.equal(byCode.get('PH')?.name, 'Philippines');
 assert.equal(byCode.get('GB')?.name, 'United Kingdom');

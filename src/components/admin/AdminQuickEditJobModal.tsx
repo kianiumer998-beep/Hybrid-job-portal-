@@ -903,19 +903,24 @@ export const AdminQuickEditJobModal: React.FC<AdminQuickEditJobModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-slate-300 text-xs">Province / Region</label>
-                <select
+                <label className="font-bold text-slate-300 text-xs">Province / State / Region</label>
+                <input
+                  type="text"
+                  list="admin-job-province-options"
                   value={formData.province || ''}
                   onChange={(e) => setFormData(p => ({ ...p, province: e.target.value }))}
+                  placeholder="Choose or type any province, state or region"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold focus:border-amber-400 outline-none text-xs"
-                >
-                  <option value="">-- Select Province --</option>
-                  {locationCatalog.map(p => (
-                    <option key={p.province} value={p.province}>{p.province}</option>
-                  ))}
-                  <option value="Gulf / Middle East">Gulf / Middle East</option>
-                </select>
+                />
+                <p className="text-[10px] text-slate-500">Existing Pakistan provinces are suggested, but admin can enter any international state, province or region.</p>
               </div>
+
+              <datalist id="admin-job-province-options">
+                {locationCatalog.map(p => (
+                  <option key={p.province} value={p.province} />
+                ))}
+                <option value="Gulf / Middle East" />
+              </datalist>
 
               <datalist id="admin-job-country-options">
                 {SUPPORTED_COUNTRIES.filter(country => country.code !== 'GL').map(country => (

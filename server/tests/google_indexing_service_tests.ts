@@ -47,6 +47,7 @@ assert.equal(normalizeGoogleCountryCode('UK'), 'GB', 'common UK alias is accepte
 assert.equal(normalizeGoogleCountryCode('UAE'), 'AE', 'UAE alias resolves to United Arab Emirates');
 assert.equal(normalizeGoogleCountryCode('USA'), 'US', 'USA alias resolves to United States');
 assert.equal(normalizeGoogleCountryCode('KSA'), 'SA', 'KSA alias resolves to Saudi Arabia');
+assert.equal(normalizeGoogleCountryCode('GLD'), 'GL', 'Greenland picker alias resolves to ISO code GL');
 assert.equal(normalizeGoogleCountryCode('Åland Islands'), 'AX', 'ICU country display names cover ISO-listed territories');
 assert.equal(normalizeGoogleCountryCode('Côte d’Ivoire'), 'CI', 'accented country names normalize consistently');
 assert.equal(normalizeGoogleCountryCode('Brazil'), 'BR', 'country names beyond the legacy short list are accepted');

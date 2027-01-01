@@ -56,7 +56,7 @@ try {
   const discoveryHtml = await discoveryResponse.text();
   assert.equal(discoveryResponse.status, 200);
   assert.match(discoveryHtml, /Jobs by Country/);
-  assert.match(discoveryHtml, /href="\\/jobs\\/country\\/philippines"/);
+  assert.match(discoveryHtml, /href="\/jobs\/country\/philippines"/);
 
   const sitemap = await fetch(base + '/sitemap.xml');
   const indexXml = await sitemap.text();

@@ -34,18 +34,30 @@ export function matchesSeoCategory(job: any, slug: string): boolean {
   const category = String(job.jobCategory || job.category || '').trim().toLowerCase();
   const isExplicitPrivate = /private|corporate|commercial company/.test(category);
   const isExplicitGovernment = /government|public sector|federal|provincial|civil service/.test(category);
+  const isKnownAdminCategory = [
+    'government sector',
+    'private corporate',
+    'newspaper classified',
+    'tech / it & software',
+    'banking & finance',
+    'healthcare & medical',
+    'education & academic',
+    'engineering & construction',
+    'international remote'
+  ].includes(category);
 
   if (slug === 'government') {
     // An administrator's explicit category choice takes precedence over stale
     // scraper-derived government flags/scales, without removing those admin controls.
     if (isExplicitPrivate) return false;
     if (isExplicitGovernment) return true;
+    if (isKnownAdminCategory) return false;
     if (job.isGovtJob === true || Boolean(job.govtDepartment || job.govtCategory || job.govtScale)) return true;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'private') {
     if (isExplicitPrivate) return true;
-    if (isExplicitGovernment || job.isGovtJob === true || job.govtDepartment || job.govtCategory || job.govtScale) return false;
+    if (isExplicitGovernment || isKnownAdminCategory || job.isGovtJob === true || job.govtDepartment || job.govtCategory || job.govtScale) return false;
     return config.pattern.test(getSeoJobText(job));
   }
   if (slug === 'newspaper') {

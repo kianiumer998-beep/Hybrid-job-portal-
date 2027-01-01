@@ -310,6 +310,11 @@ function getSeoCategories(jobs: any[]) {
   return [...categories.values()];
 }
 
+function matchesSeoLandingCategory(job: any, category: { slug: string; title: string }): boolean {
+  const pakistanOnly = /pakistan/i.test(category.title);
+  return matchesSeoCategory(job, category.slug) && (!pakistanOnly || isPakistanSeoJob(job));
+}
+
 function departmentsForSeo(jobs: any[]): string {
   const values = [...new Set((jobs || []).map(job => String(job.govtDepartment || job.department || '').trim()).filter(Boolean))].slice(0, 6);
   return values.length ? '<p style="color:#94a3b8;line-height:1.5;margin-top:6px"><strong style="color:#e2e8f0">Departments in current listings:</strong> ' + values.map(escapeXml).join(', ') + '.</p>' : '';
@@ -401,7 +406,7 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     { url: '/career-guidance', priority: '0.7', changefreq: 'monthly' }
   ];
   const categoryPages: SitemapEntry[] = getSeoCategories(seoJobs)
-    .filter(category => seoJobs.filter(job => matchesSeoCategory(job, category.slug)).length >= 3)
+    .filter(category => seoJobs.filter(job => matchesSeoLandingCategory(job, category)).length >= 3)
     .map(category => ({ url: `/jobs/category/${category.slug}`, priority: '0.8', changefreq: 'daily' }));
   const cityPages: SitemapEntry[] = getSeoCities(seoJobs)
     .filter(city => seoJobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.city) === city.slug).length >= 3)
@@ -818,7 +823,7 @@ seoRouter.get('/public-category/:slug', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const category = getSeoCategories(allJobs).find(item => item.slug === slug);
     if (!category) return res.status(404).send('Category not found');
-    const jobs = allJobs.filter(job => matchesSeoCategory(job, slug));
+    const jobs = allJobs.filter(job => matchesSeoLandingCategory(job, category));
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const baseUrl = await resolveRequestBaseUrl(req);
     res.header('Content-Type', 'text/html; charset=utf-8');
@@ -911,7 +916,7 @@ seoRouter.get('/directory', async (_req, res) => {
     const categories = getSeoCategories(jobs).map(category => ({
       label: category.title,
       href: '/jobs/category/' + category.slug,
-      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+      count: jobs.filter(job => matchesSeoLandingCategory(job, category)).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const cities = getSeoCities(jobs).map(city => ({
       label: city.name,

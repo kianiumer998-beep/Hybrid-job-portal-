@@ -43,6 +43,18 @@ try {
   const unknown = await fetch(base + '/public-country/atlantis');
   assert.equal(unknown.status, 404);
 
+  const directoryResponse = await fetch(base + '/directory');
+  const directoryPayload = await directoryResponse.json() as any;
+  assert.equal(directoryResponse.status, 200);
+  assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/philippines'));
+  assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/pakistan'));
+
+  const discoveryResponse = await fetch(base + '/public-discovery');
+  const discoveryHtml = await discoveryResponse.text();
+  assert.equal(discoveryResponse.status, 200);
+  assert.match(discoveryHtml, /Jobs by Country/);
+  assert.match(discoveryHtml, /href="\\/jobs\\/country\\/philippines"/);
+
   const sitemap = await fetch(base + '/sitemap.xml');
   const indexXml = await sitemap.text();
   const firstChildUrl = indexXml.match(/<loc>(.*?)<\/loc>/)?.[1];

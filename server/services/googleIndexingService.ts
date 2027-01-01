@@ -115,6 +115,7 @@ for (const [name, code] of Object.entries({
 }
 const COUNTRY_CODE_ALIASES: Record<string, string> = {
   uk: 'GB',
+  gld: 'GL',
   usa: 'US',
   'u s a': 'US',
   uae: 'AE',

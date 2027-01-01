@@ -63,6 +63,12 @@ try {
   assert.equal(directoryPayload.totals.districts, 1);
   assert.ok(directoryPayload.districts.some((item: any) => item.href === '/jobs/district/lahore' && item.count === 3));
 
+  const islamabad = await fetch(base + '/public-province/islamabad-capital-territory');
+  const islamabadHtml = await islamabad.text();
+  assert.equal(islamabad.status, 200);
+  assert.match(islamabadHtml, /Latest Jobs in Islamabad Capital Territory, Pakistan/);
+  assert.equal(islamabad.headers.get('x-robots-tag'), 'noindex,follow', 'a province page with fewer than three jobs stays noindex');
+
   const sindh = await fetch(base + '/public-province/sindh');
   assert.equal(sindh.status, 200);
   assert.equal(sindh.headers.get('x-robots-tag'), 'noindex,follow');

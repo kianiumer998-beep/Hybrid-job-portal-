@@ -22,6 +22,9 @@ for (const job of unFixtures) assert.equal(matchesSeoCategory(job, 'un'), true, 
 assert.equal(matchesSeoCategory({ title: 'Accountant', company: 'Sunrise Traders' }, 'un'), false, 'UN acronym matching must not match inside unrelated words');
 assert.equal(matchesSeoCategory({ title: 'Specialist BPS-17', company: 'Asian Development Bank', jobCategory: 'Development Sector' }, 'government'), false, 'BPS text alone must not classify an international development role as a government vacancy');
 assert.equal(matchesSeoCategory({ title: 'Specialist BPS-17', company: 'Public Department', govtScale: 'BPS-17' }, 'government'), true, 'an explicit government scale field remains authoritative');
+assert.equal(matchesSeoCategory({ title: 'Project Officer', company: 'Private Employer', jobCategory: 'Private Corporate', govtScale: 'BPS-17', isGovtJob: true }, 'government'), false, 'admin-selected Private category overrides stale scraped government metadata');
+assert.equal(matchesSeoCategory({ title: 'Project Officer', company: 'Private Employer', jobCategory: 'Private Corporate', govtScale: 'BPS-17', isGovtJob: true }, 'private'), true, 'admin-selected Private category remains visible in the private category');
+assert.equal(matchesSeoCategory({ title: 'Officer', company: 'Public Department', jobCategory: 'Government Sector' }, 'government'), true, 'admin-selected Government category remains authoritative');
 assert.equal(matchesSeoCategory({ title: 'NGO', company: 'Private Company' }, 'ngo'), true, 'standalone NGO wording should match');
 assert.equal(matchesSeoCategory({ title: 'Developer', company: 'Private Company' }, 'ngo'), false);
 console.log('SEO NGO and UN category matching tests passed.');

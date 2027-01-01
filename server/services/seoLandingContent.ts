@@ -95,9 +95,11 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
   const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
   const inferredCountry = inferSeoLocationCountry(jobs);
-  const locationCountry = input.kind === 'city' || input.kind === 'country'
+  const locationCountry = input.kind === 'city'
     ? inferredCountry
-    : input.kind === 'district'
+    : input.kind === 'country'
+      ? ''
+      : input.kind === 'district'
       ? inferredCountry || 'Pakistan'
       : input.kind === 'province'
         ? 'Pakistan'

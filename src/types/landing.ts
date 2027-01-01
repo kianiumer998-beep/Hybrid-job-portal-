@@ -693,6 +693,33 @@ export const SUPPORTED_COUNTRIES: CountryOption[] = [
   { code: 'GL', name: 'Global / Worldwide', nameUrdu: 'تمام ممالک (گلوبل)', flag: '🌐', region: 'All', popular: true }
 ];
 
+const COUNTRY_SEARCH_ALIASES: Record<string, string[]> = {
+  GB: ['UK', 'Britain', 'Great Britain'],
+  US: ['USA', 'US', 'United States of America', 'America'],
+  AE: ['UAE'],
+  SA: ['KSA'],
+  TR: ['Turkey', 'Turkiye'],
+  KR: ['South Korea'],
+  KP: ['North Korea'],
+  CI: ['Ivory Coast', 'Cote d Ivoire'],
+  CV: ['Cape Verde'],
+  SZ: ['Swaziland'],
+  MK: ['Macedonia', 'Republic of Macedonia'],
+  MD: ['Moldova'],
+  BN: ['Brunei'],
+  VA: ['Vatican', 'Holy See'],
+  PS: ['Palestine']
+};
+
+export function getCountrySearchValues(country: CountryOption): string[] {
+  return [...new Set([
+    country.name,
+    country.region,
+    country.code === 'GLD' ? 'GL' : country.code,
+    ...(COUNTRY_SEARCH_ALIASES[country.code === 'GLD' ? 'GL' : country.code] || [])
+  ].map(value => String(value || '').trim()).filter(Boolean))];
+}
+
 export function filterSupportedCountries(query: string, countries: CountryOption[] = SUPPORTED_COUNTRIES): CountryOption[] {
   const normalizedQuery = String(query || '').trim().normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
@@ -718,18 +745,11 @@ export function filterSupportedCountries(query: string, countries: CountryOption
     }
     return false;
   };
-  const searchAliases: Record<string, string[]> = {
-    GB: ['UK', 'Britain', 'Great Britain'],
-    US: ['USA', 'United States of America', 'America'],
-    AE: ['UAE'],
-    SA: ['KSA'],
-    TR: ['Turkey', 'Turkiye']
-  };
   return countries.filter(country =>
     matches(country.name) ||
     country.nameUrdu.includes(String(query || '').trim()) ||
     matches(country.code) ||
     matches(country.region) ||
-    (searchAliases[country.code] || []).some(matches)
+    getCountrySearchValues(country).some(matches)
   );
 }

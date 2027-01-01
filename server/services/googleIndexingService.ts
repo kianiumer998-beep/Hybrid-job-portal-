@@ -14,15 +14,39 @@ export function getGoogleIndexingDailySubmissionLimit(raw: unknown = process.env
   return Math.max(1, Math.min(GOOGLE_DAILY_HARD_LIMIT, Math.floor(parsed)));
 }
 
-function getUtcQuotaDay(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+function getGoogleQuotaDateParts(now = new Date()): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(now);
+  const value = (type: string) => Number(parts.find(part => part.type === type)?.value || 0);
+  return { year: value('year'), month: value('month'), day: value('day'), hour: value('hour'), minute: value('minute'), second: value('second') };
+}
+
+function getGoogleQuotaDay(now = new Date()): string {
+  const parts = getGoogleQuotaDateParts(now);
+  return [parts.year, String(parts.month).padStart(2, '0'), String(parts.day).padStart(2, '0')].join('-');
+}
+
+function getNextGoogleQuotaReset(now = new Date()): Date {
+  const local = getGoogleQuotaDateParts(now);
+  const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second);
+  const offsetMs = localAsUtc - now.getTime();
+  const nextLocalMidnightAsUtc = Date.UTC(local.year, local.month - 1, local.day + 1, 0, 0, 0);
+  return new Date(nextLocalMidnightAsUtc - offsetMs);
 }
 
 // The counter lives in MongoDB, not process memory, so all Render instances
 // share one atomic daily budget. Reservations are intentionally not refunded:
 // after a network timeout Google may still have accepted the request.
 async function reserveGoogleIndexingDailyQuota(db: any): Promise<boolean> {
-  const day = getUtcQuotaDay();
+  const day = getGoogleQuotaDay();
   const quota = db.collection(DAILY_QUOTA_COLLECTION);
   const limit = getGoogleIndexingDailySubmissionLimit();
   await quota.updateOne(
@@ -358,14 +382,13 @@ export async function processGoogleIndexingQueue(): Promise<void> {
         continue;
       }
       if (!quotaReserved) {
-        const nextUtcDay = new Date();
-        nextUtcDay.setUTCHours(24, 0, 0, 0);
+        const nextQuotaReset = getNextGoogleQuotaReset();
         await collection.updateOne({ _id: item._id, status: 'processing' }, {
           $set: {
             status: 'queued',
-            nextAttemptAt: nextUtcDay.toISOString(),
+            nextAttemptAt: nextQuotaReset.toISOString(),
             updatedAt: new Date().toISOString(),
-            lastError: 'Daily Google Indexing API safety limit reached; deferred until the next UTC day.'
+            lastError: 'Daily Google Indexing API safety limit reached; deferred until the next Google quota reset.'
           }
         });
         console.warn('[Google Indexing] Daily shared quota reached; URL deferred until next UTC day.', JSON.stringify({
@@ -453,7 +476,7 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
   if (!isMongoConfigured()) return { enabled: configured, configured, ...runtimeConfig, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
   const collection = (await getMongoDb()).collection(COLLECTION);
   const quotaCollection = (await getMongoDb()).collection(DAILY_QUOTA_COLLECTION);
-  const quotaDay = getUtcQuotaDay();
+  const quotaDay = getGoogleQuotaDay();
   const [queued, processingCount, submitted, failed, quotaRecord] = await Promise.all([
     collection.countDocuments({ status: 'queued' }),
     collection.countDocuments({ status: 'processing' }),

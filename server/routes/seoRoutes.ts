@@ -1140,6 +1140,58 @@ seoRouter.post('/indexing/retry-failed', requireAdminPermission('seo.manage'), a
   }
 });
 
+// Read-only inventory report. Counts use the same public, approved, non-expired
+// inventory as landing pages; this is not a Google indexing-status report.
+seoRouter.get('/coverage', requireAdminPermission('seo.manage'), async (_req, res) => {
+  try {
+    const jobs = await getPublicSeoJobs();
+    const summarize = (key: (job: any) => string[]) => {
+      const groups = new Map<string, { jobs: number; employers: Set<string> }>();
+      for (const job of jobs) {
+        for (const name of new Set(key(job).filter(Boolean))) {
+          const group = groups.get(name) || { jobs: 0, employers: new Set<string>() };
+          group.jobs++;
+          const employer = normalizeSeoCompanySlug(job.company);
+          if (employer) group.employers.add(employer);
+          groups.set(name, group);
+        }
+      }
+      return [...groups.entries()].map(([name, group]) => ({
+        name, jobs: group.jobs, employers: group.employers.size,
+        meetsLandingJobCount: group.jobs >= 3
+      })).sort((a, b) => b.jobs - a.jobs || a.name.localeCompare(b.name));
+    };
+    const clean = (value: unknown) => String(value || '').trim();
+    const categories = getSeoCategories(jobs).map(category => ({
+      name: category.title,
+      slug: category.slug,
+      jobs: jobs.filter(job => matchesSeoLandingCategory(job, category)).length,
+      employers: new Set(jobs.filter(job => matchesSeoLandingCategory(job, category))
+        .map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size
+    }));
+    res.json({
+      success: true,
+      publicActiveApproved: jobs.length,
+      pakistanCities: summarize(job => isPakistanSeoJob(job) ? [clean(job.city)] : []),
+      pakistanDistricts: summarize(job => isPakistanSeoJob(job) ? [clean(job.district)] : []),
+      pakistanProvinces: SEO_PROVINCES.map(province => {
+        const matches = jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province));
+        return { name: province.name, slug: province.slug, jobs: matches.length,
+          employers: new Set(matches.map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size };
+      }),
+      countries: getSeoCountries(jobs).map(country => {
+        const matches = jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job)));
+        return { ...country, jobs: matches.length,
+          employers: new Set(matches.map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size };
+      }),
+      categories,
+      note: 'Counts are inventory only; Google indexing and page quality require separate verification.'
+    });
+  } catch {
+    res.status(500).json({ success: false, message: 'Could not load SEO coverage.' });
+  }
+});
+
 // 5. Site SEO Config (GET / PUT)
 seoRouter.get('/config', async (req, res) => {
   try {

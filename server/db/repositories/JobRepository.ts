@@ -977,14 +977,8 @@ export class JobRepository {
       }
 
       if (filter.region && filter.region !== 'All') {
-        const countryValues = getPriorityCountryFilterValues(filter.region);
-        andClauses.push({
-          $or: [
-            { region: { $in: countryValues } },
-            { country: { $in: countryValues } },
-            { addressCountry: { $in: countryValues } }
-          ]
-        });
+        const countryClause = buildPriorityCountryMongoClause(filter.region);
+        if (countryClause) andClauses.push(countryClause);
       }
 
       if (filter.province && filter.province !== 'All') {

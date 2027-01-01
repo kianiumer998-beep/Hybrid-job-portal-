@@ -38,9 +38,9 @@ try {
   assert.match(childXml, /\/jobs\/hr-officer-lahore/);
   assert.match(childXml, /\/jobs\/finance-officer-lahore/);
   assert.match(childXml, /\/jobs\/it-officer-lahore/);
-  assert.match(childXml, /\\/jobs\\/city\\/lahore/);
-  assert.match(childXml, /\\/jobs\\/province\\/punjab/);
-  assert.match(childXml, /\\/employers\\/example-pakistan-ltd/);
+  assert.match(childXml, /\/jobs\/city\/lahore/);
+  assert.match(childXml, /\/jobs\/province\/punjab/);
+  assert.match(childXml, /\/employers\/example-pakistan-ltd/);
   assert.ok(childXml.includes('\n'), 'child sitemap uses real line breaks');
 
   const missing = await fetch(base + '/sitemap-999.xml');

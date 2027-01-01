@@ -280,7 +280,7 @@ function getSeoCountries(jobs: any[]) {
   const countries = new Map<string, { code: string; slug: string; name: string }>();
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   for (const job of jobs || []) {
-    const code = getGoogleJobCountryCode(job);
+    const code = getGoogleJobCountryCode(job) || (isPakistanSeoJob(job) ? 'PK' : '');
     if (!code) continue;
     const name = names.of(code) || code;
     const slug = normalizeSeoCountrySlug(name);
@@ -420,7 +420,7 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
   // Country landing pages are created only for countries with enough current,
   // approved vacancies to provide useful content; the picker still lists every ISO country.
   const countryPages: SitemapEntry[] = getSeoCountries(seoJobs)
-    .filter(country => seoJobs.filter(job => getGoogleJobCountryCode(job) === country.code).length >= 3)
+    .filter(country => seoJobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length >= 3)
     .map(country => ({ url: `/jobs/country/${country.slug}`, priority: '0.8', changefreq: 'daily' }));
   const employerGroups = new Map<string, { name: string; count: number }>();
   for (const job of seoJobs) {
@@ -878,7 +878,7 @@ seoRouter.get('/public-country/:country', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const countryConfig = getSeoCountries(allJobs).find(item => item.slug === countrySlug);
     if (!countryConfig) return res.status(404).send('Country not found');
-    const jobs = allJobs.filter(job => getGoogleJobCountryCode(job) === countryConfig.code);
+    const jobs = allJobs.filter(job => countryConfig.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === countryConfig.code);
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${countryConfig.name}`;
     const description = `Explore current approved job vacancies in ${countryConfig.name}. Review employer, work location and application details on JobMarkaz.`;
@@ -926,7 +926,7 @@ seoRouter.get('/directory', async (_req, res) => {
     const countries = getSeoCountries(jobs).map(country => ({
       label: country.name,
       href: '/jobs/country/' + country.slug,
-      count: jobs.filter(job => getGoogleJobCountryCode(job) === country.code).length
+      count: jobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employerCounts = new Map<string, { label: string; count: number }>();
     for (const job of jobs) {
@@ -973,7 +973,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const countryLinks = getSeoCountries(jobs).map(country => ({
       label: 'Jobs in ' + country.name,
       href: '/jobs/country/' + country.slug,
-      count: jobs.filter(job => getGoogleJobCountryCode(job) === country.code).length
+      count: jobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);

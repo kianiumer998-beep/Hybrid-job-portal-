@@ -65,7 +65,7 @@ assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
 assert.ok(publicSeoStyles.includes('<h3>Jobs by District</h3><a href="/job-discovery#districts">Browse jobs by district'), 'the shared guest header exposes the district directory');
 assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City, District &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
-assert.match(seoRoutes, /Explore Jobs by Category, City, District &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
+assert.match(seoRoutes, /Explore Jobs by Country, Category, City, District &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
 assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');
 const directoryApiStart = seoRoutes.indexOf("seoRouter.get('/directory'");
 const directoryApiEnd = seoRoutes.indexOf('// Public directory makes eligible', directoryApiStart);
@@ -85,9 +85,9 @@ assert.ok(directoryApiRoute.slice(provincesStart, employersStart).includes('.fil
 assert.match(seoRoutes, /twitter:card/, 'directory page provides social preview metadata in the initial HTML');
 assert.match(seoRoutes, /BreadcrumbList/, 'directory page exposes breadcrumb structured data');
 assert.match(seoRoutes, /numberOfItems: directoryItems\.length/, 'directory schema reports the number of crawlable internal links');
-assert.ok(publicSeoLandingPages.includes('Pakistan Job Directory: Jobs by City, District & Category | JobMarkaz'), 'directory document title stays aligned with the server-rendered SEO title after React mounts');
+assert.ok(publicSeoLandingPages.includes('Global & Pakistan Job Directory by Country, City & Category | JobMarkaz'), 'directory document title stays aligned with the server-rendered SEO title after React mounts');
 assert.ok(publicSeoLandingPages.includes('Explore current approved jobs in Pakistan by category, city, district, province and employer. Browse updated vacancy counts'), 'directory meta description stays aligned with the server-rendered SEO description');
-assert.ok(publicSeoLandingPages.includes('Explore Jobs by Category, City, District &amp; Province'), 'directory React H1 matches the crawlable server-rendered H1');
+assert.ok(publicSeoLandingPages.includes('Explore Jobs by Country, Category, City, District &amp; Province'), 'directory React H1 matches the crawlable server-rendered H1');
 assert.ok(publicSeoLandingPages.includes('Explore current approved job opportunities in Pakistan and overseas by category, city, district, province and employer. Counts update from active public listings. Only sections with enough current approved vacancies are linked here'), 'directory React introduction matches the server-rendered purpose-specific content');
 assert.match(extendedSeoRoutes, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance has a purpose-specific page title in the initial server HTML');
 assert.match(extendedSeoRoutes, /twitter:card/, 'career guidance provides social preview metadata in the initial HTML');

@@ -4,6 +4,39 @@ import cron from 'node-cron';
 import { getMongoDb, isMongoConfigured } from '../db/mongodb';
 
 const COLLECTION = 'google_indexing_outbox';
+const DAILY_QUOTA_COLLECTION = 'google_indexing_daily_quota';
+const DEFAULT_DAILY_SUBMISSION_LIMIT = 180;
+const GOOGLE_DAILY_HARD_LIMIT = 200;
+
+export function getGoogleIndexingDailySubmissionLimit(raw: unknown = process.env.GOOGLE_INDEXING_DAILY_LIMIT): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_DAILY_SUBMISSION_LIMIT;
+  return Math.max(1, Math.min(GOOGLE_DAILY_HARD_LIMIT, Math.floor(parsed)));
+}
+
+function getUtcQuotaDay(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+// The counter lives in MongoDB, not process memory, so all Render instances
+// share one atomic daily budget. Reservations are intentionally not refunded:
+// after a network timeout Google may still have accepted the request.
+async function reserveGoogleIndexingDailyQuota(db: any): Promise<boolean> {
+  const day = getUtcQuotaDay();
+  const quota = db.collection(DAILY_QUOTA_COLLECTION);
+  const limit = getGoogleIndexingDailySubmissionLimit();
+  await quota.updateOne(
+    { _id: day },
+    { $setOnInsert: { count: 0, createdAt: new Date().toISOString() } },
+    { upsert: true }
+  );
+  const reservation = await quota.updateOne(
+    { _id: day, count: { $lt: limit } },
+    { $inc: { count: 1 }, $set: { updatedAt: new Date().toISOString(), limit } }
+  );
+  return Number(reservation.modifiedCount || 0) === 1;
+}
+
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/indexing';
 let workerTask: ReturnType<typeof cron.schedule> | null = null;
 let cachedAccessToken = '';
@@ -305,6 +338,25 @@ export async function processGoogleIndexingQueue(): Promise<void> {
         console.warn('[Google Indexing] Queue item was not claimed; it may have been changed by another worker.', JSON.stringify({
           queueId: String(item._id),
           url: safeUrl
+        }));
+        continue;
+      }
+
+      const quotaReserved = await reserveGoogleIndexingDailyQuota(db);
+      if (!quotaReserved) {
+        const nextUtcDay = new Date();
+        nextUtcDay.setUTCHours(24, 0, 0, 0);
+        await collection.updateOne({ _id: item._id, status: 'processing' }, {
+          $set: {
+            status: 'queued',
+            nextAttemptAt: nextUtcDay.toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastError: 'Daily Google Indexing API safety limit reached; deferred until the next UTC day.'
+          }
+        });
+        console.warn('[Google Indexing] Daily shared quota reached; URL deferred until next UTC day.', JSON.stringify({
+          queueId: String(item._id),
+          dailyLimit: getGoogleIndexingDailySubmissionLimit()
         }));
         continue;
       }

@@ -7,9 +7,9 @@ import { seoRouter } from '../routes/seoRoutes';
 
 const future = '2099-12-31';
 const jobs = [
-  { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
-  { id: 'ph-2', slug: 'finance-officer-manila', title: 'Finance Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current finance vacancy with responsibilities and application instructions.', deadlineDate: future },
-  { id: 'ph-3', slug: 'analyst-makati', title: 'Analyst', company: 'Global Aid', city: 'Makati', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current analyst vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-2', slug: 'finance-officer-manila', title: 'Finance Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current finance vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-3', slug: 'analyst-makati', title: 'Analyst', company: 'Global Aid', city: 'Makati', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current analyst vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'pk-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-2', slug: 'teacher-lahore-2', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-3', slug: 'teacher-lahore-3', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
@@ -55,6 +55,9 @@ try {
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/philippines'));
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/pakistan'));
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/india'), 'international country pages are listed when they have enough live jobs');
+  const customInternationalCategory = directoryPayload.categories.find((item: any) => item.href === '/jobs/category/international-humanitarian-operations');
+  assert.ok(customInternationalCategory, 'admin-defined international category is discoverable');
+  assert.doesNotMatch(customInternationalCategory.label, /Pakistan/i, 'custom international categories are not incorrectly forced into Pakistan');
   assert.ok(!directoryPayload.categories.some((item: any) => item.href === '/jobs/category/government'), 'Pakistan-only Government category page excludes foreign government vacancies');
   assert.ok(directoryPayload.cities.some((item: any) => item.href === '/jobs/city/lahore'));
   assert.ok(!directoryPayload.cities.some((item: any) => item.href === '/jobs/city/manila' || item.href === '/jobs/city/amritsar'), 'Pakistan city pages exclude foreign city names');

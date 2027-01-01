@@ -697,6 +697,17 @@ export function filterSupportedCountries(query: string, countries: CountryOption
   const normalizedQuery = String(query || '').trim().normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
   if (!normalizedQuery) return [...countries];
+  const normalize = (value: string) => String(value || '').normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+  // A single typed letter is a prefix search (P shows P-countries first),
+  // avoiding noisy matches such as Japan when the visitor enters "P".
+  if (normalizedQuery.length === 1) {
+    return countries.filter(country =>
+      normalize(country.name).startsWith(normalizedQuery) ||
+      normalize(country.code).startsWith(normalizedQuery) ||
+      normalize(country.region).startsWith(normalizedQuery)
+    );
+  }
   const matches = (value: string) => {
     const normalizedValue = String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');

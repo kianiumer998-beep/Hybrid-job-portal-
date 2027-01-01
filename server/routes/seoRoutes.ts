@@ -963,7 +963,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const categoryLinks = getSeoCategories(jobs).map(category => ({
       label: category.title,
       href: '/jobs/category/' + category.slug,
-      count: jobs.filter(job => matchesSeoCategory(job, category.slug)).length
+      count: jobs.filter(job => matchesSeoLandingCategory(job, category)).length
     })).filter(item => item.count >= 3);
     const cityLinks = getSeoCities(jobs).map(city => ({
       label: 'Jobs in ' + city.name,

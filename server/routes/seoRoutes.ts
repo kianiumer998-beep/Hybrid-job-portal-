@@ -318,6 +318,11 @@ function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+function buildCanonicalJobUrl(baseUrl: string, job: any): string {
+  const identifier = String(job?.slug || job?.id || '').trim();
+  return identifier ? baseUrl.replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
+}
+
 function normalizeSeoCompanySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -625,7 +630,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     // Emit the same validated deadline format used by Google indexing eligibility.
     const normalizedDeadline = normalizeGoogleJobDeadline(job.deadline || job.deadlineDate || job.closingDeadline);
     if (normalizedDeadline) jsonLd.validThrough = normalizedDeadline;
-    jsonLd.url = `${baseUrl}/jobs/${encodeURIComponent(String(job.slug || job.id))}`;
+    jsonLd.url = buildCanonicalJobUrl(baseUrl, job);
 
     // Only emit employmentType if specified
     if (job.jobType) {
@@ -669,7 +674,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       success: true,
       metaTitle,
       metaDescription,
-      canonicalUrl: `${baseUrl}/jobs/${job.slug || job.id}`,
+      canonicalUrl: buildCanonicalJobUrl(baseUrl, job),
       jsonLd: isEligibleGoogleIndexingJob(job) ? jsonLd : null
     });
   } catch (err: any) {
@@ -689,7 +694,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     if (isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
       const preview = buildEarlyAccessDisplayJob(job, pricing?.earlyAccess || {});
       const baseUrl = await resolveRequestBaseUrl(req);
-      const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
+      const canonicalUrl = buildCanonicalJobUrl(baseUrl, job);
       const previewFields = Object.entries(preview).filter(([key, value]) => key !== 'id' && key !== 'earlyAccessEndsAt' && value !== undefined && value !== null && value !== '');
       const previewHtml = previewFields.map(([key, value]) => `<p><strong>${escapeXml(key.replace(/([A-Z])/g, ' $1'))}:</strong> ${escapeXml(String(value))}</p>`).join('');
       const releaseAt = preview.earlyAccessEndsAt ? `<p>Public release: ${escapeXml(new Date(preview.earlyAccessEndsAt).toLocaleString('en-PK'))}</p>` : '';

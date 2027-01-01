@@ -17,6 +17,9 @@ assert.equal(buildGoogleIndexingJobUrl({ id: 'legacy-job-2' }), 'https://jobmark
 assert.equal(buildGoogleIndexingJobUrl({}), '');
 assert.deepEqual(getGoogleJobCountryCodes({ applicantLocationRequirements: [{ '@type': 'Country', name: 'Pakistan' }, { '@type': 'Country', name: 'Philippines' }] }), ['PK', 'PH']);
 assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', applicantCountries: ['PK', 'PH', 'PK'] }), ['PK', 'PH']);
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'PH', region: 'Pakistan' }), ['PH'], 'an explicit country overrides a stale broad region field');
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', region: 'Pakistan', applicantCountries: ['PK', 'PH'] }), ['PK', 'PH'], 'explicit Global does not inherit a stale default Pakistan region when applicant countries are specified');
+assert.deepEqual(getGoogleJobCountryCodes({ country: ' ', region: 'Pakistan' }), ['PK'], 'legacy region fallback remains available when the country field is blank');
 assert.equal(normalizeGoogleJobDeadline('31-12-2099'), '2099-12-31', 'day-month-year deadline is normalized for JobPosting schema');
 assert.equal(normalizeGoogleJobDeadline('31st December 2099'), '2099-12-31', 'ordinal date formats are normalized');
 assert.equal(normalizeGoogleJobDeadline('2099-12-31'), '2099-12-31');

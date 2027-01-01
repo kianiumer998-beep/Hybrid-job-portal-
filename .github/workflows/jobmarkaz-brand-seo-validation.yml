@@ -16,6 +16,10 @@ on:
       - 'server/services/seoAdRenderer.ts'
       - 'server/tests/seo_ad_renderer_tests.ts'
       - 'server/tests/seo_landing_content_tests.ts'
+      - 'server/tests/seo_landing_content_country_tests.ts'
+      - 'server/tests/seo_category_matching_tests.ts'
+      - 'server/tests/country_catalog_tests.ts'
+      - 'server/tests/seo_country_routes_tests.ts'
       - 'server/services/googleIndexingService.ts'
       - 'server/tests/google_indexing_service_tests.ts'
       - 'server/routes/extendedSeoRoutes.ts'
@@ -43,6 +47,7 @@ on:
       - 'server/services/broadcastMessageFormatter.ts'
       - 'server/tests/broadcast_message_formatter_tests.ts'
       - 'src/components/**'
+      - 'src/types/landing.ts'
       - 'src/data/mockAdminSuiteData.ts'
       - 'package.json'
       - 'package-lock.json'
@@ -77,7 +82,13 @@ jobs:
       - name: SEO public visibility regression tests
         run: npx tsx server/tests/seo_public_visibility_tests.ts
       - name: Unique category and city SEO content tests
-        run: npm run test:seo-landing-content
+        run: npm run test:seo-landing-content && npm run test:seo-location-country
+      - name: Global country picker catalog and search tests
+        run: npm run test:country-catalog
+      - name: International country SEO route and sitemap tests
+        run: npm run test:seo-country-routes
+      - name: SEO category matching regression tests
+        run: npm run test:seo-category-matching
       - name: Google Indexing API policy tests
         run: npm run test:google-indexing
       - name: Employer and career guidance route tests

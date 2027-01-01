@@ -609,7 +609,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       '@type': 'JobPosting',
       title: job.title,
       description: job.description || metaDescription,
-      datePosted: (job.datePosted || job.createdAt || job.postedAt) && !Number.isNaN(new Date(job.datePosted || job.createdAt || job.postedAt).getTime()) ? new Date(job.datePosted || job.createdAt || job.postedAt).toISOString().slice(0, 10) : undefined
+      datePosted: job.datePosted && !Number.isNaN(new Date(job.datePosted).getTime()) ? new Date(job.datePosted).toISOString().slice(0, 10) : undefined
     };
 
     // Valid identifier if available
@@ -631,7 +631,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       if (job.jobType === 'Part-time') jsonLd.employmentType = 'PART_TIME';
       else if (job.jobType === 'Contract') jsonLd.employmentType = 'CONTRACTOR';
       else if (job.jobType === 'Internship') jsonLd.employmentType = 'INTERN';
-      else if (job.jobType === 'Full-time' || job.jobType === 'On-site') jsonLd.employmentType = 'FULL_TIME';
+      else if (job.jobType === 'Full-time') jsonLd.employmentType = 'FULL_TIME';
     }
 
     // Emit location data only when the country can be normalized to a recognized ISO 3166-1 alpha-2 code.

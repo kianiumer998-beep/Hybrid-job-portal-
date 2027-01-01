@@ -39,13 +39,26 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
       return rank(a) - rank(b);
     });
     if (!searchQuery.trim()) return orderedCountries;
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLocaleLowerCase();
+    const normalizedQuery = q.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    const matchesLoose = (value: string) => {
+      const normalizedValue = value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!normalizedQuery) return true;
+      if (normalizedValue.includes(normalizedQuery)) return true;
+      // Also allow initials/letters typed with separators, e.g. "P-A-K" for Pakistan.
+      let cursor = 0;
+      for (const character of normalizedValue) {
+        if (character === normalizedQuery[cursor]) cursor += 1;
+        if (cursor === normalizedQuery.length) return true;
+      }
+      return false;
+    };
     return orderedCountries.filter(
       (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.nameUrdu.includes(q) ||
-        c.code.toLowerCase().includes(q) ||
-        c.region.toLowerCase().includes(q)
+        matchesLoose(c.name) ||
+        c.nameUrdu.includes(searchQuery.trim()) ||
+        matchesLoose(c.code) ||
+        matchesLoose(c.region)
     );
   }, [searchQuery]);
 

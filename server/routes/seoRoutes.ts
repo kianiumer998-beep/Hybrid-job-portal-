@@ -462,7 +462,8 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     .map(([slug]) => ({ url: '/employers/' + slug, priority: '0.7', changefreq: 'daily' }));
   const careerGuidePages: SitemapEntry[] = CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }));
   const jobEntries: SitemapEntry[] = seoJobs.map((job: any) => {
-    const modifiedValue = job.updatedAt || job.createdAt || job.scrapedAt;
+    // A scrape timestamp is not evidence that the public job content changed.
+    const modifiedValue = job.updatedAt || job.createdAt;
     const modifiedDate = modifiedValue ? new Date(modifiedValue) : null;
     return {
       url: `/jobs/${encodeURIComponent(String(job.slug || job.id))}`,

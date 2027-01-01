@@ -553,22 +553,27 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const generatedMetaDescription = excerpt ? `${excerpt}... Apply for ${cleanTitle} at ${job.company}.` : `Apply online for ${cleanTitle} at ${job.company} in ${locationStr}.`;
     const metaDescription = String(job.seoDescription || generatedMetaDescription).slice(0, 320);
 
-    // FACTUAL SALARY: Only emit baseSalary if genuine numeric values exist
+    // Only emit salary when both the numeric amount and an explicit, recognized
+    // ISO currency are present. A bare "$" or missing currency is ambiguous and
+    // must not be silently labelled PKR or USD on an international vacancy.
     let baseSalary: any = undefined;
-    if (job.salary && !['salary not disclosed', 'negotiable', 'confidential'].includes(job.salary.toLowerCase().trim())) {
-      const numbers = job.salary.replace(/,/g, '').match(/\d+/g);
-      if (numbers && numbers.length > 0) {
+    const supportedCurrencyCodes = new Set<string>((Intl as any).supportedValuesOf('currency'));
+    if (job.salary && !['salary not disclosed', 'negotiable', 'confidential'].includes(String(job.salary).toLowerCase().trim())) {
+      const numbers = String(job.salary).replace(/,/g, '').match(/\d+/g);
+      const salaryCurrencyToken = String(job.salary).match(/\b[A-Z]{3}\b/i)?.[0] || '';
+      const currency = String(job.currency || salaryCurrencyToken).trim().toUpperCase();
+      if (numbers && numbers.length > 0 && supportedCurrencyCodes.has(currency)) {
         const minVal = parseInt(numbers[0], 10);
         const maxVal = numbers.length > 1 ? parseInt(numbers[1], 10) : minVal;
         if (minVal > 0) {
           baseSalary = {
             '@type': 'MonetaryAmount',
-            currency: job.currency || (job.salary.includes('$') ? 'USD' : 'PKR'),
+            currency,
             value: {
               '@type': 'QuantitativeValue',
               minValue: minVal,
               maxValue: maxVal,
-              unitText: job.salary.toLowerCase().includes('hour') ? 'HOUR' : job.salary.toLowerCase().includes('year') ? 'YEAR' : 'MONTH'
+              unitText: String(job.salary).toLowerCase().includes('hour') ? 'HOUR' : String(job.salary).toLowerCase().includes('year') ? 'YEAR' : 'MONTH'
             }
           };
         }

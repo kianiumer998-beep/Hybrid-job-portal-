@@ -85,7 +85,8 @@ import {
   normalizeFooterAlertsCard,
   LandingDesignSystem,
   CountryOption, 
-  SUPPORTED_COUNTRIES 
+  SUPPORTED_COUNTRIES,
+  getCountrySearchValues
 } from './types/landing';
 import { buildActivatedCommercialCatalog, ActivatedCommercialItem } from './utils/commercialCatalog';
 import { safeLocalStorageSet, safeLocalStorageGet } from './utils/safeStorage';
@@ -3343,8 +3344,10 @@ export default function App() {
           country.code !== 'GL' && (country.name === filters.region || country.region === filters.region)
         );
         const expectedCountryValues = new Set(
-          [filters.region, selectedCountry?.name, selectedCountry?.code === 'GLD' ? 'GL' : selectedCountry?.code, selectedCountry?.region]
-            .filter(Boolean).map(value => String(value).trim().toLowerCase())
+          [
+            filters.region,
+            ...(selectedCountry ? getCountrySearchValues(selectedCountry) : [])
+          ].filter(Boolean).map(value => String(value).trim().toLowerCase())
         );
         const jobCountryValues = [job.country, job.addressCountry, job.region]
           .filter(Boolean).map(value => String(value).trim().toLowerCase());

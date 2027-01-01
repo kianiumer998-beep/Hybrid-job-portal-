@@ -89,7 +89,7 @@ assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, datePosted: '', cre
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, company: '' }), true, 'anonymous employers are represented as confidential in public schema');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, description: '' }), false, 'description is required by the rendered JobPosting schema');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'On-site' }), false, 'a valid job location is required');
-assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), true, 'remote vacancies can use the telecommute schema when applicant country is known');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, city: '', province: '', jobType: 'Remote' }), false, 'a remote job needs explicit applicant-country eligibility, not just the employer work location');
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: '', country: '', addressCountry: '' }).includes('missing_applicant_or_job_country'));
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: 'Atlantis' }).includes('missing_applicant_or_job_country'));
 assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, region: 'XX' }).includes('missing_applicant_or_job_country'));
@@ -97,7 +97,7 @@ assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom'
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'GB' }), true);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false);
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: 'Remote', region: 'Global' }), false, 'global remote roles without a defined applicant country are not marked eligible');
-assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: '', workplaceType: 'Remote' }), true, 'remote classification is consistent when workplaceType carries the remote value');
+assert.equal(isEligibleGoogleIndexingJob({ ...validJob, jobType: '', workplaceType: 'Remote' }), false, 'workplaceType alone does not establish eligible applicant countries');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '2026-12-20T00:00:00.000Z' }), false, 'SSR schema does not invent datePosted from portal createdAt');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, datePosted: '', createdAt: '', postedAt: '2026-12-19T00:00:00.000Z' }), false, 'legacy postedAt is not trusted without a verified source mapping');
 assert.equal(isEligibleGoogleIndexingJob({ ...validJob, region: 'United Kingdom' }), true, 'valid international locations are not blocked by a narrow country allow-list');

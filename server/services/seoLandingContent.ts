@@ -7,12 +7,12 @@ export interface SeoLandingContentInput {
 }
 
 const clean = (value: unknown): string => String(value ?? '')
-  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
-  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
   .replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/gi, ' ')
   .replace(/&amp;/gi, '&')
-  .replace(/\\s+/g, ' ')
+  .replace(/\s+/g, ' ')
   .trim();
 
 function topValues(jobs: any[], getter: (job: any) => unknown, limit = 4): string[] {
@@ -77,7 +77,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const areaText = sentenceList(areas);
   const keyword = clean(input.keyword);
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
-  const keywordCore = keyword.replace(/\\s+in\\s+Pakistan$/i, '').replace(/\\s+jobs?$/i, '').trim() || keyword;
+  const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
   const inferredCountry = inferSeoLocationCountry(jobs);
   const locationCountry = input.kind === 'city'
     ? inferredCountry
@@ -105,7 +105,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');
   } else {
-    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' from JobMarkaz. Listings are included only while they meet the site\\'s public visibility and expiry checks.');
+    paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
     if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
     if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
   }

@@ -306,7 +306,7 @@ function getSeoCategories(jobs: any[]) {
     const title = String(job.jobCategory || '').trim();
     const slug = normalizeSeoCitySlug(title);
     if (title && slug && !categories.has(slug)) {
-      categories.set(slug, { slug, title: title + ' Jobs in Pakistan', description: 'Explore current approved ' + title + ' job opportunities on JobMarkaz.', custom: true });
+      categories.set(slug, { slug, title: title + ' Jobs', description: 'Explore current approved ' + title + ' job opportunities across the locations represented in current JobMarkaz listings.', custom: true });
     }
   }
   return [...categories.values()];

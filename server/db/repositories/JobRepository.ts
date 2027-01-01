@@ -79,11 +79,52 @@ export function getPriorityCountryFilterValues(region: unknown): string[] {
 }
 
 export function matchesPriorityJobCountry(job: any, region: unknown): boolean {
-  const expected = new Set(getPriorityCountryFilterValues(region).map(value => value.toLowerCase()));
+  const rawRegion = String(region ?? '').trim();
+  if (!rawRegion || rawRegion.toLowerCase() === 'all') return true;
+  if (rawRegion.toLowerCase() === 'global') {
+    return String(job?.region ?? '').trim().toLowerCase() === 'global';
+  }
+
+  const expected = new Set(getPriorityCountryFilterValues(rawRegion).map(value => value.toLowerCase()));
   if (!expected.size) return true;
-  return [job?.region, job?.country, job?.addressCountry]
-    .filter(Boolean)
-    .some(value => expected.has(String(value).trim().toLowerCase()));
+
+  // Match only the highest-priority populated location field. The admin-editable
+  // country is authoritative; stale addressCountry/region values are fallbacks,
+  // not additional countries for the same vacancy.
+  const country = String(job?.country ?? '').trim();
+  const addressCountry = String(job?.addressCountry ?? '').trim();
+  const effectiveCountry = country || addressCountry || String(job?.region ?? '').trim();
+  return Boolean(effectiveCountry) && expected.has(effectiveCountry.toLowerCase());
+}
+
+export function buildPriorityCountryMongoClause(region: unknown): any {
+  const rawRegion = String(region ?? '').trim();
+  if (!rawRegion || rawRegion.toLowerCase() === 'all') return null;
+  if (rawRegion.toLowerCase() === 'global') {
+    return { region: { $regex: /^global$/i } };
+  }
+
+  const values = getPriorityCountryFilterValues(rawRegion);
+  if (!values.length) return null;
+  const emptyOrMissing = [null, ''];
+  return {
+    $or: [
+      { country: { $in: values } },
+      {
+        $and: [
+          { country: { $in: emptyOrMissing } },
+          { addressCountry: { $in: values } }
+        ]
+      },
+      {
+        $and: [
+          { country: { $in: emptyOrMissing } },
+          { addressCountry: { $in: emptyOrMissing } },
+          { region: { $in: values } }
+        ]
+      }
+    ]
+  };
 }
 
 function validJobTimestamp(value: any): string | null {

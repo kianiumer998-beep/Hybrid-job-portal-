@@ -60,6 +60,10 @@
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/sitemap.xml"
     },
     {
+      "source": "/sitemap-:page.xml",
+      "destination": "https://hybrid-job-portal.onrender.com/api/seo/sitemap-:page.xml"
+    },
+    {
       "source": "/robots.txt",
       "destination": "https://hybrid-job-portal.onrender.com/api/seo/robots.txt"
     },

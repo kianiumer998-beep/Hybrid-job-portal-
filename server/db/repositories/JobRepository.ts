@@ -16,6 +16,7 @@ import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
 import { DEFAULT_HOMEPAGE_PRIORITY_SLOT_CONFIG } from '../../../src/types/job';
+import { getCountrySearchValues, SUPPORTED_COUNTRIES } from '../../../src/types/landing';
 import { isEarlyAccessJobLocked } from '../../services/earlyAccessPolicy';
 import {
   normalizeExactJobUrl,
@@ -67,13 +68,10 @@ export function getPriorityCountryFilterValues(region: unknown): string[] {
   if (!raw || raw.toLowerCase() === 'all') return [];
   const code = normalizeGoogleCountryCode(raw);
   const displayName = code ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : '';
-  const aliasesByCode: Record<string, string[]> = {
-    AE: ['UAE'],
-    GB: ['UK'],
-    US: ['USA'],
-    SA: ['KSA']
-  };
-  const aliases = code ? aliasesByCode[code] || [] : [];
+  const selectedCountry = code
+    ? SUPPORTED_COUNTRIES.find(country => country.code === code || (country.code === 'GLD' && code === 'GL'))
+    : undefined;
+  const aliases = selectedCountry ? getCountrySearchValues(selectedCountry) : [];
   // Imported feeds may store ISO codes in lowercase; MongoDB equality is
   // case-sensitive, so include both forms rather than missing valid country jobs.
   return [...new Set([raw, raw.toLowerCase(), code, code?.toLowerCase(), displayName, ...aliases, ...aliases.map(alias => alias.toLowerCase())]

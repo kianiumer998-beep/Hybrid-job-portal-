@@ -7,12 +7,18 @@ import {
   getGoogleIndexingDailySubmissionLimit,
   normalizeGoogleCountryCode,
   isRemoteGoogleJob,
-  getGoogleJobCountryCode
+  getGoogleJobCountryCode,
+  normalizeGoogleJobDeadline
 } from '../services/googleIndexingService';
 
 assert.equal(buildGoogleIndexingJobUrl({ id: 'job-1', slug: 'assistant-director-islamabad' }), 'https://jobmarkaz.pk/jobs/assistant-director-islamabad');
 assert.equal(buildGoogleIndexingJobUrl({ id: 'legacy-job-2' }), 'https://jobmarkaz.pk/jobs/legacy-job-2');
 assert.equal(buildGoogleIndexingJobUrl({}), '');
+assert.equal(normalizeGoogleJobDeadline('31-12-2099'), '2099-12-31', 'day-month-year deadline is normalized for JobPosting schema');
+assert.equal(normalizeGoogleJobDeadline('31st December 2099'), '2099-12-31', 'ordinal date formats are normalized');
+assert.equal(normalizeGoogleJobDeadline('2099-12-31'), '2099-12-31');
+assert.equal(normalizeGoogleJobDeadline('31-13-2099'), null, 'invalid calendar dates are not emitted');
+assert.equal(normalizeGoogleJobDeadline('not-a-date'), null);
 const validJob = { id: '1', slug: 'valid-job', status: 'Approved', title: 'Project Officer', company: 'Example Organization', description: 'A current vacancy with responsibilities, eligibility requirements and application instructions.', datePosted: '2026-12-20T00:00:00.000Z', city: 'Islamabad', province: 'ICT', region: 'Pakistan' };
 assert.equal(isEligibleGoogleIndexingJob(validJob), true);
 assert.equal(normalizeGoogleCountryCode('Pakistan'), 'PK');

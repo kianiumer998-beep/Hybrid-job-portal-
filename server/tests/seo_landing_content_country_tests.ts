@@ -109,3 +109,8 @@ const provinceCoverage = buildSeoLandingContent({
 assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Cities represented') && p.includes('Lahore') && p.includes('Rawalpindi')));
 assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Districts recorded')));
 assert.ok(!manila.paragraphs.some(p => p.includes('domicile requirements')));
+
+assert.ok(philippinesCountry.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+assert.ok(!manila.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+const emptyCountry = buildSeoLandingContent({ kind: 'country', title: 'Jobs', description: '', keyword: 'Jobs', jobs: [] });
+assert.ok(!emptyCountry.paragraphs.some(p => p.includes('does not imply visa sponsorship')));

@@ -669,7 +669,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       metaTitle,
       metaDescription,
       canonicalUrl: `${baseUrl}/jobs/${job.slug || job.id}`,
-      jsonLd
+      jsonLd: isEligibleGoogleIndexingJob(job) ? jsonLd : null
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error generating job metadata' });
@@ -713,8 +713,8 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const metaKeywords = Array.isArray(job.seoKeywords)
       ? job.seoKeywords.filter((value: unknown) => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean).slice(0, 20).join(', ')
       : '';
-    // Match the date shown on the public job detail page without inventing a date.
-    const rawPostedDate = job.datePosted || job.createdAt || job.postedAt;
+    // Only the original source posting date qualifies for JobPosting.
+    const rawPostedDate = job.datePosted;
     const parsedPostedDate = rawPostedDate ? new Date(rawPostedDate) : null;
     const postedDate = parsedPostedDate && !Number.isNaN(parsedPostedDate.getTime())
       ? parsedPostedDate.toISOString().slice(0, 10)

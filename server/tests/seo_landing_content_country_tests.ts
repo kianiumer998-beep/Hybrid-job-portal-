@@ -7,7 +7,7 @@ const manilaJobs = [
   { title: 'Programme Associate', company: 'Example International', city: 'Manila', region: 'Philippines', status: 'Approved' }
 ];
 
-assert.equal(inferSeoLocationCountry(manilaJobs), 'philippines');
+assert.equal(inferSeoLocationCountry(manilaJobs), 'Philippines');
 const manila = buildSeoLandingContent({
   kind: 'city',
   title: 'Latest Jobs in Manila',
@@ -15,7 +15,7 @@ const manila = buildSeoLandingContent({
   keyword: 'Manila jobs',
   jobs: manilaJobs
 });
-assert.match(manila.metaDescription, /Manila, philippines/);
+assert.match(manila.metaDescription, /Manila, Philippines/);
 assert.doesNotMatch(manila.metaDescription, /Pakistan/);
 assert.ok(manila.metaDescription.length <= 160);
 assert.ok(manila.paragraphs[0].includes('Manila jobs, philippines'));
@@ -32,7 +32,7 @@ const lahore = buildSeoLandingContent({
   keyword: 'Lahore jobs',
   jobs: pakistanJobs
 });
-assert.match(lahore.metaDescription, /Lahore, pakistan/);
+assert.match(lahore.metaDescription, /Lahore, Pakistan/);
 assert.doesNotMatch(lahore.metaDescription, /undefined|null/);
 
 const mixedCountryJobs = [

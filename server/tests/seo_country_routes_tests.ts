@@ -17,6 +17,8 @@ const jobs = [
   { id: 'ci-2', slug: 'officer-abidjan-2', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
   { id: 'ci-3', slug: 'officer-abidjan-3', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
   { id: 'in-1', slug: 'engineer-amritsar', title: 'Engineer', company: 'India Works', city: 'Amritsar', district: 'Amritsar', province: 'Punjab', country: 'IN', region: 'India', status: 'Approved', description: 'Current engineering vacancy.', deadlineDate: future },
+  { id: 'in-2', slug: 'public-officer-amritsar', title: 'Public Officer', company: 'India Works', city: 'Amritsar', district: 'Amritsar', province: 'Punjab', country: 'IN', region: 'India', jobCategory: 'Government Sector', isGovtJob: true, govtScale: 'BPS-17', status: 'Approved', description: 'Current public sector vacancy.', deadlineDate: future },
+  { id: 'in-3', slug: 'public-analyst-amritsar', title: 'Public Analyst', company: 'India Works', city: 'Amritsar', district: 'Amritsar', province: 'Punjab', country: 'IN', region: 'India', jobCategory: 'Government Sector', isGovtJob: true, govtScale: 'BPS-17', status: 'Approved', description: 'Current public sector vacancy.', deadlineDate: future },
   { id: 'pending-ph', slug: 'pending-ph-role', title: 'Pending role', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', status: 'Pending', description: 'Not public.', deadlineDate: future }
 ];
 
@@ -52,6 +54,8 @@ try {
   assert.equal(directoryResponse.status, 200);
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/philippines'));
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/pakistan'));
+  assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/india'), 'international country pages are listed when they have enough live jobs');
+  assert.ok(!directoryPayload.categories.some((item: any) => item.href === '/jobs/category/government'), 'Pakistan-only Government category page excludes foreign government vacancies');
   assert.ok(directoryPayload.cities.some((item: any) => item.href === '/jobs/city/lahore'));
   assert.ok(!directoryPayload.cities.some((item: any) => item.href === '/jobs/city/manila' || item.href === '/jobs/city/amritsar'), 'Pakistan city pages exclude foreign city names');
   assert.equal(directoryPayload.provinces.find((item: any) => item.href === '/jobs/province/punjab')?.count, 3, 'foreign Punjab jobs are not added to Pakistan province counts');

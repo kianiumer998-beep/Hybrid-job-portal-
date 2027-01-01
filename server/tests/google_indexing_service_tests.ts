@@ -24,6 +24,22 @@ assert.equal(normalizeGoogleJobDeadline('31-13-2099'), null, 'invalid calendar d
 assert.equal(normalizeGoogleJobDeadline('not-a-date'), null);
 const validJob = { id: '1', slug: 'valid-job', status: 'Approved', title: 'Project Officer', company: 'Example Organization', description: 'A current vacancy with responsibilities, eligibility requirements and application instructions.', datePosted: '2026-12-20T00:00:00.000Z', city: 'Islamabad', province: 'ICT', region: 'Pakistan' };
 assert.equal(isEligibleGoogleIndexingJob(validJob), true);
+const multiCountryRemoteJob = {
+  id: 'remote-global-1',
+  slug: 'remote-global-project-officer',
+  status: 'Approved',
+  title: 'Remote Project Officer',
+  company: 'Global Employer',
+  description: 'A remote role open to applicants in Pakistan and the Philippines.',
+  jobType: 'Remote',
+  datePosted: '2026-12-20T00:00:00.000Z',
+  applicantLocationRequirements: [
+    { '@type': 'Country', name: 'Pakistan' },
+    { '@type': 'Country', name: 'Philippines' }
+  ]
+};
+assert.equal(isEligibleGoogleIndexingJob(multiCountryRemoteJob), true, 'remote jobs with multiple valid applicant countries are eligible for Google indexing');
+assert.deepEqual(getGoogleIndexingEligibilityReasons(multiCountryRemoteJob), []);
 assert.equal(normalizeGoogleCountryCode('Pakistan'), 'PK');
 assert.equal(normalizeGoogleCountryCode('pk'), 'PK');
 assert.equal(normalizeGoogleCountryCode('United Kingdom'), 'GB');

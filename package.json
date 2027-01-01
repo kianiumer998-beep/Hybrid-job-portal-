@@ -49,7 +49,8 @@
     "test:seo-province-routes": "tsx server/tests/seo_province_routes_tests.ts",
     "test:seo-interactive-page": "tsx server/tests/seo_interactive_page_tests.ts",
     "test:public-page-navigation": "tsx server/tests/public_page_navigation_tests.ts",
-    "test:google-indexing-alert": "tsx server/tests/google_indexing_batch_alert_tests.ts"
+    "test:google-indexing-alert": "tsx server/tests/google_indexing_batch_alert_tests.ts",
+    "test:seo-category-matching": "tsx server/tests/seo_category_matching_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

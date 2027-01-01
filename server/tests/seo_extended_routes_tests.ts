@@ -43,7 +43,7 @@ try {
   const indexSchema = JSON.parse(indexSchemaMatch[1]);
   const collectionPage = indexSchema['@graph'].find((entry: any) => entry['@type'] === 'CollectionPage');
   const breadcrumb = indexSchema['@graph'].find((entry: any) => entry['@type'] === 'BreadcrumbList');
-  assert.equal(collectionPage.mainEntity.numberOfItems, 6, 'career guidance structured data lists all six visible guide cards');
+  assert.equal(collectionPage.mainEntity.numberOfItems, 8, 'career guidance structured data lists all eight visible guide cards');
   assert.equal(breadcrumb.itemListElement.length, 2, 'career guidance structured data includes its breadcrumb path');
   assert.match(indexHtml, /class="jm-app-header"/, 'career guidance uses the shared app navigation header');
   assert.ok(indexHtml.indexOf('jm-public-top-slot') < indexHtml.indexOf('jm-app-header') && indexHtml.indexOf('jm-app-header') < indexHtml.indexOf('jm-public-content'), 'career guidance renders top placements, shared navigation and page content in the correct order');
@@ -55,6 +55,8 @@ try {
   assert.match(indexHtml, /Explore Job Directory/, 'public menu exposes the job directory destination');
   assert.match(indexHtml, /color:#6ee7b7/, 'career content links use the high-contrast emerald theme');
   assert.match(indexHtml, /how-to-find-jobs-in-pakistan/);
+  assert.ok(indexHtml.includes('international-job-search-checklist'), 'career guidance includes the international job-search guide');
+  assert.ok(indexHtml.includes('remote-job-country-eligibility'), 'career guidance includes the remote country-eligibility guide');
   assert.match(indexHtml, /@media/, 'career guide index includes mobile responsive styling');
   assert.ok(indexHtml.includes('history.scrollRestoration="manual"'), 'career guidance starts at the top after navigation');
 
@@ -81,6 +83,19 @@ try {
   assert.match(guideHtml, /schema.org/);
   assert.match(guideHtml, /rel="canonical"/);
   assert.match(guideHtml, /jobs\/category\/private/);
+
+  const internationalGuideData = await fetch(base + '/career-guide/international-job-search-checklist');
+  const internationalGuidePayload = await internationalGuideData.json() as any;
+  assert.equal(internationalGuideData.status, 200);
+  assert.equal(internationalGuidePayload.guide.slug, 'international-job-search-checklist');
+  assert.ok(internationalGuidePayload.guide.sections.some((section: any) => section.heading === 'Check whether the role accepts applicants in your country'));
+
+  const internationalGuide = await fetch(base + '/public-career-guidance/international-job-search-checklist');
+  const internationalGuideHtml = await internationalGuide.text();
+  assert.equal(internationalGuide.status, 200);
+  assert.match(internationalGuideHtml, /How to Search and Apply for Jobs in Other Countries/);
+  assert.match(internationalGuideHtml, /work authorization/);
+  assert.match(internationalGuideHtml, /official careers website/);
 
   const missingGuide = await fetch(base + '/public-career-guidance/not-a-real-guide');
   assert.equal(missingGuide.status, 404);

@@ -3343,7 +3343,7 @@ export default function App() {
           country.code !== 'GL' && (country.name === filters.region || country.region === filters.region)
         );
         const expectedCountryValues = new Set(
-          [filters.region, selectedCountry?.name, selectedCountry?.code, selectedCountry?.region]
+          [filters.region, selectedCountry?.name, selectedCountry?.code === 'GLD' ? 'GL' : selectedCountry?.code, selectedCountry?.region]
             .filter(Boolean).map(value => String(value).trim().toLowerCase())
         );
         const jobCountryValues = [job.country, job.addressCountry, job.region]

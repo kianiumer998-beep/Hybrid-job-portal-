@@ -644,7 +644,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const baseUrl = await resolveRequestBaseUrl(req);
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region].filter(Boolean).join(', ') || 'Pakistan';
+    const locationStr = [job.city, job.province, job.region || job.country || job.addressCountry].filter(Boolean).join(', ') || 'Location not specified';
     const employerSlug = normalizeSeoCompanySlug(job.company);
     const employerJobs = employerSlug ? (await getPublicSeoJobs()).filter(item => normalizeSeoCompanySlug(item.company) === employerSlug) : [];
     const employerProfileLink = employerSlug && employerJobs.length >= 3 ? `<p><a href="/employers/${escapeXml(employerSlug)}">View ${escapeXml(job.company)} employer profile and current vacancies</a></p>` : '';
@@ -663,9 +663,6 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
       ? parsedPostedDate.toISOString().slice(0, 10)
       : '';
     const rawDeadline = job.deadline || job.deadlineDate || job.closingDeadline;
-    const deadlineDate = rawDeadline && !Number.isNaN(new Date(rawDeadline).getTime())
-      ? new Date(rawDeadline).toISOString().slice(0, 10)
-      : '';
     const jobPosting: Record<string, any> = {
       '@context': 'https://schema.org',
       '@type': 'JobPosting',

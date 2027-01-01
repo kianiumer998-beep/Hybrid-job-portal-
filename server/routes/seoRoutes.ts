@@ -258,7 +258,7 @@ function getSeoDistricts(jobs: any[]) {
 }
 
 function normalizeSeoCountrySlug(value: unknown): string {
-  return String(value || '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+  return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 

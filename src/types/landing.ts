@@ -661,7 +661,7 @@ const POPULAR_COUNTRIES: CountryOption[] = [
   { code: 'US', name: 'United States', nameUrdu: 'امریکا (USA)', flag: '🇺🇸', region: 'US', popular: true },
   { code: 'CA', name: 'Canada', nameUrdu: 'کینیڈا', flag: '🇨🇦', region: 'Canada', popular: true },
   { code: 'AU', name: 'Australia', nameUrdu: 'آسٹریلیا', flag: '🇦🇺', region: 'Australia', popular: true },
-  { code: 'DE', name: 'Germany', nameUrdu: 'جرمنی', flag: '🇩🇪', region: 'Germany', popular: true }
+  { code: 'DE', name: 'Germany', nameUrdu: 'جرمنی', flag: '🇩🇪', region: 'Europe', popular: true }
 ];
 
 const popularCountryCodes = new Set(POPULAR_COUNTRIES.map(country => country.code));

@@ -84,9 +84,11 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const inferredCountry = inferSeoLocationCountry(jobs);
   const locationCountry = input.kind === 'city'
     ? inferredCountry
-    : input.kind === 'district' || input.kind === 'province'
-      ? 'Pakistan'
-      : '';
+    : input.kind === 'district'
+      ? inferredCountry || 'Pakistan'
+      : input.kind === 'province'
+        ? 'Pakistan'
+        : '';
   const countrySuffix = locationCountry ? ', ' + locationCountry : '';
   const metaLead = input.kind === 'city' || input.kind === 'district'
     ? 'Find ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'

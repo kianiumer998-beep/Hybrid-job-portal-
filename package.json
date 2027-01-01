@@ -55,7 +55,8 @@
     "test:seo-sitemap": "tsx server/tests/seo_sitemap_routes_tests.ts",
     "test:seo-public-visibility": "tsx server/tests/seo_public_visibility_tests.ts",
     "test:seo-feed-scope": "tsx server/tests/seo_feed_scope_tests.ts",
-    "test:seo-location-country": "tsx server/tests/seo_landing_content_country_tests.ts"
+    "test:seo-location-country": "tsx server/tests/seo_landing_content_country_tests.ts",
+    "test:country-catalog": "tsx server/tests/country_catalog_tests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

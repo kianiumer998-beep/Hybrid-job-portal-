@@ -17,4 +17,5 @@ assert.ok(filterSupportedCountries('P').some(country => country.code === 'PH'), 
 assert.ok(filterSupportedCountries('uae').some(country => country.code === 'AE'), 'common initials can be searched');
 assert.ok(filterSupportedCountries('greenland').some(country => country.code === 'GLD'), 'Greenland is searchable');
 assert.ok(filterSupportedCountries('Philippines').some(country => country.code === 'PH'));
+assert.ok(filterSupportedCountries('Cote d Ivoire').some(country => country.code === 'CI'), 'accent-insensitive country search works');
 console.log('Full country catalog tests passed.');

@@ -12,6 +12,8 @@ on:
       - 'server/tests/seo_extended_routes_tests.ts'
       - 'server/tests/seo_interactive_page_tests.ts'
       - 'server/tests/public_page_navigation_tests.ts'
+      - 'server/tests/seo_category_matching_tests.ts'
+      - 'src/shared/seoCategoryMatching.ts'
       - 'src/components/PublicSeoLandingPages.tsx'
       - 'src/App.tsx'
       - 'package.json'
@@ -61,3 +63,5 @@ jobs:
         run: npm run test:seo-interactive-page
       - name: Guest page layout, SEO metadata and navigation regression tests
         run: npm run test:public-page-navigation
+      - name: NGO and UN category matching regression tests
+        run: npm run test:seo-category-matching

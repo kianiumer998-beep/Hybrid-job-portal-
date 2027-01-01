@@ -10,6 +10,7 @@ const jobs = [
   { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'ph-2', slug: 'finance-officer-manila', title: 'Finance Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current finance vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'ph-3', slug: 'analyst-makati', title: 'Analyst', company: 'Global Aid', city: 'Makati', country: 'PH', region: 'Philippines', jobCategory: 'International Humanitarian Operations', status: 'Approved', description: 'Current analyst vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-conflict', slug: 'project-officer-manila-conflict', title: 'International Project Officer', company: 'Global Aid', city: 'Manila', province: 'Metro Manila', country: 'PH', addressCountry: 'PK', region: 'Pakistan', status: 'Approved', description: 'International vacancy with an outdated legacy address country.', deadlineDate: future },
   { id: 'pk-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-2', slug: 'teacher-lahore-2', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-3', slug: 'teacher-lahore-3', title: 'Teacher', company: 'Local School', city: 'Lahore', province: 'Punjab', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
@@ -44,6 +45,11 @@ try {
   assert.match(html, /Manila/);
   assert.doesNotMatch(html, /in Philippines, Philippines/);
   assert.doesNotMatch(html, /Pending role/);
+  assert.match(html, /International Project Officer/, 'admin-edited Philippines country takes precedence over stale Pakistan address metadata');
+  const pakistan = await fetch(base + '/public-country/pakistan');
+  const pakistanHtml = await pakistan.text();
+  assert.equal(pakistan.status, 200);
+  assert.doesNotMatch(pakistanHtml, /International Project Officer/, 'stale addressCountry must not leak an international vacancy onto Pakistan country pages');
   assert.match(html, /rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/jobs\/country\/philippines"/);
 
   const unknown = await fetch(base + '/public-country/atlantis');

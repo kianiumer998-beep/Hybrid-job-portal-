@@ -156,17 +156,28 @@ export function buildGoogleIndexingJobUrl(job: any, baseUrl = 'https://jobmarkaz
   return baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier);
 }
 
-function parseIndexingDeadline(value: unknown): number | null {
+export function normalizeGoogleJobDeadline(value: unknown): string | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
   const normalized = raw.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
   const dmy = normalized.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})$/);
   if (dmy) {
-    const date = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59);
-    return Number.isNaN(date.getTime()) ? null : date.getTime();
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return date.toISOString().slice(0, 10);
   }
-  const parsed = new Date(normalized).getTime();
-  return Number.isFinite(parsed) ? parsed : null;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+
+function parseIndexingDeadline(value: unknown): number | null {
+  const normalized = normalizeGoogleJobDeadline(value);
+  if (!normalized) return null;
+  const [year, month, day] = normalized.split('-').map(Number);
+  return Date.UTC(year, month - 1, day, 23, 59, 59);
 }
 
 export function getGoogleIndexingEligibilityReasons(job: any): string[] {

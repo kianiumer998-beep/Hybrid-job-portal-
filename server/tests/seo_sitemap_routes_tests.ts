@@ -21,6 +21,8 @@ app.use('/api/seo', seoRouter);
 const server: Server = createServer(app);
 await new Promise<void>(resolve => server.listen(0, resolve));
 const address = server.address() as { port: number };
+const originalSiteBaseUrl = process.env.SITE_BASE_URL;
+process.env.SITE_BASE_URL = 'http://127.0.0.1:' + address.port;
 const base = 'http://127.0.0.1:' + address.port + '/api/seo';
 
 try {
@@ -53,5 +55,7 @@ try {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   JobRepository.getAll = originalGetAll;
   PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
+  if (originalSiteBaseUrl === undefined) delete process.env.SITE_BASE_URL;
+  else process.env.SITE_BASE_URL = originalSiteBaseUrl;
 }
 console.log('SEO sitemap index and child route tests passed.');

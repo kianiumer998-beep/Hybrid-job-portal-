@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createServer, Server } from 'node:http';
+import { JobRepository } from '../db/repositories/JobRepository';
+import { PricingRepository } from '../db/repositories/PricingRepository';
+import { seoRouter } from '../routes/seoRoutes';
+
+const future = '2099-12-31';
+const jobs = [
+  { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-2', slug: 'finance-officer-manila', title: 'Finance Officer', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current finance vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-3', slug: 'analyst-makati', title: 'Analyst', company: 'Global Aid', city: 'Makati', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current analyst vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'pk-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
+  { id: 'pk-2', slug: 'teacher-lahore-2', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
+  { id: 'pk-3', slug: 'teacher-lahore-3', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
+  { id: 'pending-ph', slug: 'pending-ph-role', title: 'Pending role', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Pending', description: 'Not public.', deadlineDate: future }
+];
+
+const originalGetAll = JobRepository.getAll;
+const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
+const originalBase = process.env.SITE_BASE_URL;
+PricingRepository.getResilientReadOnlyConfig = async () => ({ pricing: { earlyAccess: { enabled: false } }, degraded: false, source: 'authoritative' } as any);
+JobRepository.getAll = async () => ({ jobs, total: jobs.length, page: 1, limit: 1000 } as any);
+
+const app = express();
+app.use('/api/seo', seoRouter);
+const server: Server = createServer(app);
+await new Promise<void>(resolve => server.listen(0, resolve));
+const address = server.address() as { port: number };
+process.env.SITE_BASE_URL = 'http://127.0.0.1:' + address.port;
+const base = 'http://127.0.0.1:' + address.port + '/api/seo';
+
+try {
+  const response = await fetch(base + '/public-country/philippines');
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /Latest Jobs in Philippines/);
+  assert.match(html, /Manila/);
+  assert.doesNotMatch(html, /in Philippines, Philippines/);
+  assert.doesNotMatch(html, /Pending role/);
+  assert.match(html, /rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/jobs\/country\/philippines"/);
+
+  const unknown = await fetch(base + '/public-country/atlantis');
+  assert.equal(unknown.status, 404);
+
+  const sitemap = await fetch(base + '/sitemap.xml');
+  const indexXml = await sitemap.text();
+  const firstChildUrl = indexXml.match(/<loc>(.*?)<\/loc>/)?.[1];
+  assert.ok(firstChildUrl);
+  const child = await fetch(firstChildUrl!);
+  const childXml = await child.text();
+  assert.match(childXml, /\/jobs\/country\/philippines/);
+  assert.match(childXml, /\/jobs\/country\/pakistan/);
+  assert.doesNotMatch(childXml, /\/jobs\/country\/atlantis/);
+} finally {
+  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  JobRepository.getAll = originalGetAll;
+  PricingRepository.getResilientReadOnlyConfig = originalPricingRead;
+  if (originalBase === undefined) delete process.env.SITE_BASE_URL;
+  else process.env.SITE_BASE_URL = originalBase;
+}
+console.log('International country SEO route and sitemap tests passed.');

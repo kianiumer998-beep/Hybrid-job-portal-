@@ -7,7 +7,7 @@ import { SeoRepository } from '../db/repositories/SeoRepository';
 import { AuditRepository } from '../db/repositories/AuditRepository';
 import { requireAdminPermission } from '../auth/authManager';
 import { buildSeoLandingContent } from '../services/seoLandingContent';
-import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, normalizeGoogleCountryCode, normalizeGoogleJobDeadline } from '../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, getGoogleIndexingQueueStatus, retryFailedGoogleIndexingNotifications, getGoogleIndexingEligibilityReasons, isEligibleGoogleIndexingJob, isRemoteGoogleJob, getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleCountryCode, normalizeGoogleJobDeadline } from '../services/googleIndexingService';
 import { CAREER_GUIDES } from '../services/careerGuidanceContent';
 import { PricingRepository } from '../db/repositories/PricingRepository';
 import { buildEarlyAccessDisplayJob, isEarlyAccessJobLocked } from '../services/earlyAccessPolicy';
@@ -240,8 +240,8 @@ async function resolveRequestBaseUrl(req: any): Promise<string> {
 const PAKISTAN_SEO_PROVINCES = new Set(SEO_PROVINCES.map(province => normalizeSeoCitySlug(province.name)));
 
 function isPakistanSeoJob(job: any): boolean {
-  const countryCode = getGoogleJobCountryCode(job);
-  if (countryCode) return countryCode === 'PK';
+  const countryCodes = getGoogleJobCountryCodes(job);
+  if (countryCodes.length) return countryCodes.length === 1 && countryCodes[0] === 'PK';
   // Only use province-only legacy inference when no country/region was supplied.
   // An explicit but unrecognized country/region is ambiguous and must not be
   // silently rewritten as Pakistan.
@@ -280,11 +280,13 @@ function getSeoCountries(jobs: any[]) {
   const countries = new Map<string, { code: string; slug: string; name: string }>();
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   for (const job of jobs || []) {
-    const code = getGoogleJobCountryCode(job) || (isPakistanSeoJob(job) ? 'PK' : '');
-    if (!code) continue;
-    const name = names.of(code) || code;
-    const slug = normalizeSeoCountrySlug(name);
-    if (slug && !countries.has(code)) countries.set(code, { code, slug, name });
+    const codes = getGoogleJobCountryCodes(job);
+    if (!codes.length && isPakistanSeoJob(job)) codes.push('PK');
+    for (const code of codes) {
+      const name = names.of(code) || code;
+      const slug = normalizeSeoCountrySlug(name);
+      if (slug && !countries.has(code)) countries.set(code, { code, slug, name });
+    }
   }
   return [...countries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -420,7 +422,7 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
   // Country landing pages are created only for countries with enough current,
   // approved vacancies to provide useful content; the picker still lists every ISO country.
   const countryPages: SitemapEntry[] = getSeoCountries(seoJobs)
-    .filter(country => seoJobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length >= 3)
+    .filter(country => seoJobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length >= 3)
     .map(country => ({ url: `/jobs/country/${country.slug}`, priority: '0.8', changefreq: 'daily' }));
   const employerGroups = new Map<string, { name: string; count: number }>();
   for (const job of seoJobs) {
@@ -607,7 +609,9 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const metaCountryCode = getGoogleJobCountryCode(job);
     if (isRemoteGoogleJob(job)) {
       jsonLd.jobLocationType = 'TELECOMMUTE';
-      if (metaCountryCode) jsonLd.applicantLocationRequirements = { '@type': 'Country', name: metaCountryCode };
+      const applicantCountryRequirements = getGoogleJobCountryCodes(job).map(code => ({ '@type': 'Country', name: code }));
+      if (applicantCountryRequirements.length === 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements[0];
+      else if (applicantCountryRequirements.length > 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && metaCountryCode) {
       jsonLd.jobLocation = {
         '@type': 'Place',
@@ -706,10 +710,13 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     if (postedDate) jobPosting.datePosted = postedDate;
     if (normalizedDeadline) jobPosting.validThrough = normalizedDeadline;
     const isRemoteJob = isRemoteGoogleJob(job);
-    const countryCode = normalizeGoogleCountryCode(job.country || job.addressCountry || job.region);
+    const applicantCountryCodes = getGoogleJobCountryCodes(job);
+    const countryCode = getGoogleJobCountryCode(job);
     if (isRemoteJob) {
       jobPosting.jobLocationType = 'TELECOMMUTE';
-      if (countryCode) jobPosting.applicantLocationRequirements = { '@type': 'Country', name: countryCode };
+      const applicantCountryRequirements = applicantCountryCodes.map(code => ({ '@type': 'Country', name: code }));
+      if (applicantCountryRequirements.length === 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements[0];
+      else if (applicantCountryRequirements.length > 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && countryCode) {
       jobPosting.jobLocation = {
         '@type': 'Place',
@@ -878,7 +885,7 @@ seoRouter.get('/public-country/:country', async (req, res) => {
     const allJobs = await getPublicSeoJobs();
     const countryConfig = getSeoCountries(allJobs).find(item => item.slug === countrySlug);
     if (!countryConfig) return res.status(404).send('Country not found');
-    const jobs = allJobs.filter(job => countryConfig.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === countryConfig.code);
+    const jobs = allJobs.filter(job => getGoogleJobCountryCodes(job).includes(countryConfig.code) || (countryConfig.code === 'PK' && isPakistanSeoJob(job)));
     if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
     const title = `Latest Jobs in ${countryConfig.name}`;
     const description = `Explore current approved job vacancies in ${countryConfig.name}. Review employer, work location and application details on JobMarkaz.`;
@@ -926,7 +933,7 @@ seoRouter.get('/directory', async (_req, res) => {
     const countries = getSeoCountries(jobs).map(country => ({
       label: country.name,
       href: '/jobs/country/' + country.slug,
-      count: jobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length
+      count: jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employerCounts = new Map<string, { label: string; count: number }>();
     for (const job of jobs) {
@@ -973,7 +980,7 @@ seoRouter.get('/public-discovery', async (req, res) => {
     const countryLinks = getSeoCountries(jobs).map(country => ({
       label: 'Jobs in ' + country.name,
       href: '/jobs/country/' + country.slug,
-      count: jobs.filter(job => country.code === 'PK' ? isPakistanSeoJob(job) : getGoogleJobCountryCode(job) === country.code).length
+      count: jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job))).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);

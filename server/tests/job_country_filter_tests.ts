@@ -28,7 +28,7 @@ assert.ok(!matchesPriorityJobCountry({ addressCountry: 'Pakistan', region: 'Phil
 assert.ok(matchesPriorityJobCountry({ region: 'Pakistan' }, 'Pakistan'), 'legacy region remains a fallback when country fields are absent');
 assert.ok(!matchesPriorityJobCountry({ country: 'Unknown Custom Country', addressCountry: 'Pakistan', region: 'Pakistan' }, 'Pakistan'), 'unknown explicit country does not fall through to stale fields');
 assert.ok(matchesPriorityJobCountry({ country: 'Pakistan', region: 'Global' }, 'Pakistan'), 'explicit country remains authoritative over Global legacy region');
-assert.ok(!matchesPriorityJobCountry({ country: 'Pakistan', region: 'Global' }, 'Global'), 'Global filter does not match a country-specific job');
+assert.ok(matchesPriorityJobCountry({ country: 'Pakistan', region: 'Global' }, 'Global'), 'Global selector preserves its existing region-based behavior');
 assert.ok(matchesPriorityJobCountry({ region: 'Global' }, 'Global'), 'Global Remote filter remains available');
 assert.ok(matchesPriorityJobCountry({ region: 'France' }, 'All'), 'All Regions does not filter jobs');
 

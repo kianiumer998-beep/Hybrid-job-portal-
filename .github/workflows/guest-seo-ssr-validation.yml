@@ -14,6 +14,9 @@ on:
       - 'server/tests/public_page_navigation_tests.ts'
       - 'server/tests/seo_category_matching_tests.ts'
       - 'server/tests/seo_sitemap_routes_tests.ts'
+      - 'server/tests/seo_public_visibility_tests.ts'
+      - 'server/tests/seo_feed_scope_tests.ts'
+      - 'server/tests/smart_job_metadata_tests.ts'
       - 'server/routes/seoRoutes.ts'
       - 'server/services/googleIndexingService.ts'
       - 'server/tests/google_indexing_service_tests.ts'
@@ -73,3 +76,9 @@ jobs:
         run: npm run test:seo-sitemap
       - name: Google Indexing API eligibility and daily quota tests
         run: npm run test:google-indexing
+      - name: Public SEO visibility and approved-job safety tests
+        run: npm run test:seo-public-visibility
+      - name: SEO category and feed-scope tests
+        run: npm run test:seo-feed-scope
+      - name: Smart job SEO metadata tests
+        run: npm run test:smart-job-metadata

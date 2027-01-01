@@ -249,7 +249,8 @@ async function runTests() {
       description: '<p>Looking for a talented Senior Full Stack Engineer in Lahore.</p>',
       status: 'Approved',
       deadline: futureDeadline,
-      createdAt: '2026-01-01T00:00:00.000Z'
+      createdAt: '2026-01-01T00:00:00.000Z',
+      datePosted: '2026-01-01T00:00:00.000Z'
     },
     'job-international-1': {
       id: 'job-international-1',
@@ -265,7 +266,8 @@ async function runTests() {
       status: 'Approved',
       deadline: '31-12-2099',
       deadlineDate: futureDeadline,
-      createdAt: '2026-12-20T00:00:00.000Z'
+      createdAt: '2026-12-20T00:00:00.000Z',
+      datePosted: '2026-12-20T00:00:00.000Z'
     },
     'job-remote-global-1': {
       id: 'job-remote-global-1',
@@ -281,7 +283,8 @@ async function runTests() {
       ],
       status: 'Approved',
       deadlineDate: futureDeadline,
-      createdAt: '2026-12-21T00:00:00.000Z'
+      createdAt: '2026-12-21T00:00:00.000Z',
+      datePosted: '2026-12-21T00:00:00.000Z'
     },
     'job-legacy-1': {
       id: 'job-legacy-1',

@@ -18,7 +18,7 @@ const manila = buildSeoLandingContent({
 assert.match(manila.metaDescription, /Manila, Philippines/);
 assert.doesNotMatch(manila.metaDescription, /Pakistan/);
 assert.ok(manila.metaDescription.length <= 160);
-assert.ok(manila.paragraphs[0].includes('Manila jobs, philippines'));
+assert.ok(manila.paragraphs[0].includes('Manila jobs, Philippines'));
 
 const pakistanJobs = [
   { title: 'Teacher', company: 'Public School', city: 'Lahore', country: 'PK' },
@@ -49,5 +49,14 @@ const mixed = buildSeoLandingContent({
   jobs: mixedCountryJobs
 });
 assert.doesNotMatch(mixed.metaDescription, /, Pakistan on JobMarkaz/);
+
+const overseasDistrict = buildSeoLandingContent({
+  kind: 'district',
+  title: 'Jobs in Makati District',
+  description: 'Current jobs in Makati.',
+  keyword: 'Makati district jobs',
+  jobs: manilaJobs
+});
+assert.match(overseasDistrict.metaDescription, /Makati district, Philippines/);
 
 console.log('SEO location-country description tests passed.');

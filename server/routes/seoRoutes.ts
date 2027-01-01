@@ -257,6 +257,19 @@ function getSeoDistricts(jobs: any[]) {
   return [...districts.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function getSeoCountries(jobs: any[]) {
+  const countries = new Map<string, { code: string; slug: string; name: string }>();
+  const names = new Intl.DisplayNames(['en'], { type: 'region' });
+  for (const job of jobs || []) {
+    const code = getGoogleJobCountryCode(job);
+    if (!code) continue;
+    const name = names.of(code) || code;
+    const slug = normalizeSeoCitySlug(name);
+    if (slug && !countries.has(code)) countries.set(code, { code, slug, name });
+  }
+  return [...countries.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -283,7 +296,7 @@ function departmentsForSeo(jobs: any[]): string {
   return values.length ? '<p style="color:#94a3b8;line-height:1.5;margin-top:6px"><strong style="color:#e2e8f0">Departments in current listings:</strong> ' + values.map(escapeXml).join(', ') + '.</p>' : '';
 }
 
-async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district'): Promise<string> {
+async function renderSeoLandingPage(title: string, description: string, canonicalUrl: string, jobs: any[], headingLabel: string, kind: 'category' | 'city' | 'province' | 'district' | 'country'): Promise<string> {
   const sponsored = await renderSeoSponsoredPlacements('jobs');
   const indexable = jobs.length >= 3;
   const origin = new URL(canonicalUrl).origin;
@@ -380,6 +393,11 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
   const districtPages: SitemapEntry[] = getSeoDistricts(seoJobs)
     .filter(district => seoJobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length >= 3)
     .map(district => ({ url: `/jobs/district/${district.slug}`, priority: '0.8', changefreq: 'daily' }));
+  // Country landing pages are created only for countries with enough current,
+  // approved vacancies to provide useful content; the picker still lists every ISO country.
+  const countryPages: SitemapEntry[] = getSeoCountries(seoJobs)
+    .filter(country => seoJobs.filter(job => getGoogleJobCountryCode(job) === country.code).length >= 3)
+    .map(country => ({ url: `/jobs/country/${country.slug}`, priority: '0.8', changefreq: 'daily' }));
   const employerGroups = new Map<string, { name: string; count: number }>();
   for (const job of seoJobs) {
     const name = String(job.company || '').trim();
@@ -403,7 +421,7 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
       changefreq: 'daily'
     };
   });
-  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
+  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...countryPages, ...employerPages, ...careerGuidePages, ...jobEntries];
   const uniqueEntries = new Map<string, SitemapEntry>();
   for (const entry of combinedEntries) {
     if (!uniqueEntries.has(entry.url)) uniqueEntries.set(entry.url, entry);
@@ -825,6 +843,25 @@ seoRouter.get('/public-district/:district', async (req, res) => {
     return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/district/${districtSlug}`, jobs, `${districtConfig.name} jobs`, 'district'));
   } catch {
     return res.status(500).send('Error rendering district page');
+  }
+});
+
+// International country pages use only the matching ISO country code and active public inventory.
+seoRouter.get('/public-country/:country', async (req, res) => {
+  try {
+    const countrySlug = normalizeSeoCitySlug(req.params.country);
+    const allJobs = await getPublicSeoJobs();
+    const countryConfig = getSeoCountries(allJobs).find(item => item.slug === countrySlug);
+    if (!countryConfig) return res.status(404).send('Country not found');
+    const jobs = allJobs.filter(job => getGoogleJobCountryCode(job) === countryConfig.code);
+    if (jobs.length < 3) res.setHeader('X-Robots-Tag', 'noindex,follow');
+    const title = `Latest Jobs in ${countryConfig.name}`;
+    const description = `Explore current approved job vacancies in ${countryConfig.name}. Review employer, work location and application details on JobMarkaz.`;
+    const baseUrl = await resolveRequestBaseUrl(req);
+    res.header('Content-Type', 'text/html; charset=utf-8');
+    return res.send(await renderSeoLandingPage(title, description, `${baseUrl}/jobs/country/${countrySlug}`, jobs, `${countryConfig.name} jobs`, 'country'));
+  } catch {
+    return res.status(500).send('Error rendering country page');
   }
 });
 

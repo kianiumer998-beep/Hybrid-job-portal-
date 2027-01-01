@@ -475,7 +475,7 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
   const runtimeConfig = getGoogleIndexingRuntimeConfigStatus();
   if (!isMongoConfigured()) return { enabled: configured, configured, ...runtimeConfig, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
   const collection = (await getMongoDb()).collection(COLLECTION);
-  const quotaCollection = (await getMongoDb()).collection(DAILY_QUOTA_COLLECTION);
+  const quotaCollection = (await getMongoDb()).collection<any>(DAILY_QUOTA_COLLECTION);
   const quotaDay = getGoogleQuotaDay();
   const [queued, processingCount, submitted, failed, quotaRecord] = await Promise.all([
     collection.countDocuments({ status: 'queued' }),

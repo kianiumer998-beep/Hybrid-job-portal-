@@ -681,6 +681,10 @@ const allCountryOptions = ISO_COUNTRY_CODES
       region: name
     };
   })
+  // GL is reserved by the existing app for Global / Worldwide. Greenland's
+  // canonical ISO code remains GL in job data and Google validation; GLD is
+  // only this picker option's unique local preference key.
+  .concat([{ code: 'GLD', name: 'Greenland', nameUrdu: 'Greenland', flag: '🇬🇱', region: 'Greenland' }])
   .sort((a, b) => a.name.localeCompare(b.name));
 
 export const SUPPORTED_COUNTRIES: CountryOption[] = [

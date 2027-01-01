@@ -67,7 +67,14 @@ export function getPriorityCountryFilterValues(region: unknown): string[] {
   if (!raw || raw.toLowerCase() === 'all') return [];
   const code = normalizeGoogleCountryCode(raw);
   const displayName = code ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : '';
-  return [...new Set([raw, code, displayName].filter((value): value is string => Boolean(value)))];
+  const aliasesByCode: Record<string, string[]> = {
+    AE: ['UAE'],
+    GB: ['UK'],
+    US: ['USA'],
+    SA: ['KSA']
+  };
+  return [...new Set([raw, code, displayName, ...(code ? aliasesByCode[code] || [] : [])]
+    .filter((value): value is string => Boolean(value)))];
 }
 
 export function matchesPriorityJobCountry(job: any, region: unknown): boolean {

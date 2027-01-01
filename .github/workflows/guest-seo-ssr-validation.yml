@@ -13,6 +13,10 @@ on:
       - 'server/tests/seo_interactive_page_tests.ts'
       - 'server/tests/public_page_navigation_tests.ts'
       - 'server/tests/seo_category_matching_tests.ts'
+      - 'server/tests/seo_sitemap_routes_tests.ts'
+      - 'server/routes/seoRoutes.ts'
+      - 'server/services/googleIndexingService.ts'
+      - 'server/tests/google_indexing_service_tests.ts'
       - 'src/shared/seoCategoryMatching.ts'
       - 'src/components/PublicSeoLandingPages.tsx'
       - 'src/App.tsx'
@@ -65,3 +69,7 @@ jobs:
         run: npm run test:public-page-navigation
       - name: NGO and UN category matching regression tests
         run: npm run test:seo-category-matching
+      - name: Sitemap index and child route regression tests
+        run: npm run test:seo-sitemap
+      - name: Google Indexing API eligibility and daily quota tests
+        run: npm run test:google-indexing

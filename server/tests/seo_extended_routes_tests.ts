@@ -31,12 +31,12 @@ try {
   const indexHtml = await index.text();
   assert.equal(index.status, 200);
   assert.match(indexHtml, /Career Guidance/);
-  assert.match(indexHtml, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/);
+  assert.match(indexHtml, /Career Guidance for Pakistan &amp; Global Job Seekers \| CV, Jobs &amp; Interview Guides/);
   assert.match(indexHtml, /name="description" content="Free career guidance for Pakistan and global job seekers/);
   assert.match(indexHtml, /CollectionPage/);
   assert.match(indexHtml, /og:type/);
   assert.match(indexHtml, /name="twitter:card" content="summary"/, 'career guidance includes a social preview card in initial HTML');
-  assert.match(indexHtml, /Career Guidance in Pakistan \| CV, Jobs &amp; Interview Guides/, 'career guidance exposes its purpose-specific SEO title before JavaScript');
+  assert.match(indexHtml, /Career Guidance for Pakistan &amp; Global Job Seekers \| CV, Jobs &amp; Interview Guides/, 'career guidance exposes its purpose-specific SEO title before JavaScript');
   assert.match(indexHtml, /name="description" content="Free career guidance for Pakistan and global job seekers/, 'career guidance exposes its description before JavaScript');
   const indexSchemaMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(indexSchemaMatch, 'career guidance emits structured data in initial HTML');

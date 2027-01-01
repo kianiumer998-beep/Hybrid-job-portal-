@@ -237,10 +237,9 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // Match the rendered JobPosting requirements; do not relax these checks just to increase submissions.
   const title = String(job.title || '').trim();
   const description = String(job.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  // Keep date selection aligned with the public Job Detail card: datePosted, then
-  // createdAt, then postedAt. createdAt is the portal publication timestamp used
-  // by the UI when an imported/original date is unavailable.
-  const postedValue = job.datePosted || job.createdAt || job.postedAt;
+  // Only the source posting date is valid for Google JobPosting. Portal ingestion
+  // timestamps are not evidence of the original employer publication date.
+  const postedValue = job.datePosted;
   const postedAt = postedValue ? new Date(postedValue).getTime() : NaN;
   const remote = isRemoteGoogleJob(job);
   const location = Boolean(job.city || job.province || job.location || job.addressLocality || job.addressRegion);

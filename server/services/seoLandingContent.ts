@@ -1,4 +1,4 @@
-import { getGoogleJobCountryCode, normalizeGoogleCountryCode } from './googleIndexingService';
+import { getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleCountryCode } from './googleIndexingService';
 
 export interface SeoLandingContentInput {
   kind: 'category' | 'city' | 'province' | 'district' | 'country';
@@ -57,7 +57,9 @@ export function inferSeoLocationCountry(jobs: any[]): string {
   const records = Array.isArray(jobs) ? jobs : [];
   const countries = new Map<string, string>();
   for (const job of records) {
-    const code = getGoogleJobCountryCode(job);
+    const codes = getGoogleJobCountryCodes(job);
+    if (codes.length > 1) return '';
+    const code = codes[0] || getGoogleJobCountryCode(job);
     const label = code ? countryLabel(code) : '';
     if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }

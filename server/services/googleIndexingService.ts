@@ -342,7 +342,21 @@ export async function processGoogleIndexingQueue(): Promise<void> {
         continue;
       }
 
-      const quotaReserved = await reserveGoogleIndexingDailyQuota(db);
+      let quotaReserved = false;
+      try {
+        quotaReserved = await reserveGoogleIndexingDailyQuota(db);
+      } catch (quotaError: any) {
+        await collection.updateOne({ _id: item._id, status: 'processing' }, {
+          $set: {
+            status: 'queued',
+            nextAttemptAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastError: ('Daily quota reservation failed safely: ' + String(quotaError?.message || quotaError)).slice(0, 1000)
+          }
+        });
+        console.warn('[Google Indexing] Shared quota could not be reserved; URL safely deferred:', quotaError?.message || quotaError);
+        continue;
+      }
       if (!quotaReserved) {
         const nextUtcDay = new Date();
         nextUtcDay.setUTCHours(24, 0, 0, 0);

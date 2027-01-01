@@ -98,3 +98,14 @@ const pakistanCategory = buildSeoLandingContent({
 assert.match(pakistanCategory.metaDescription, /in Pakistan on JobMarkaz/);
 
 console.log('SEO location-country description tests passed.');
+
+const provinceCoverage = buildSeoLandingContent({
+  kind: 'province', title: 'Jobs in Punjab', description: 'Punjab jobs',
+  keyword: 'Punjab jobs', jobs: [
+    { title: 'Teacher', company: 'School', city: 'Lahore', district: 'Lahore', country: 'Pakistan' },
+    { title: 'Officer', company: 'Department', city: 'Rawalpindi', district: 'Rawalpindi', country: 'PK' }
+  ]
+});
+assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Cities represented') && p.includes('Lahore') && p.includes('Rawalpindi')));
+assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Districts recorded')));
+assert.ok(!manila.paragraphs.some(p => p.includes('domicile requirements')));

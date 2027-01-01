@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SUPPORTED_COUNTRIES, filterSupportedCountries } from '../../src/types/landing';
+import { SUPPORTED_COUNTRIES, filterSupportedCountries, getCountrySearchValues } from '../../src/types/landing';
 
 const byCode = new Map(SUPPORTED_COUNTRIES.map(country => [country.code, country]));
 assert.equal(SUPPORTED_COUNTRIES.length, 250, 'country picker includes all 249 ISO-listed countries and territories plus Global / Worldwide');
@@ -23,4 +23,7 @@ assert.ok(filterSupportedCountries('USA').some(country => country.code === 'US')
 assert.ok(filterSupportedCountries('greenland').some(country => country.code === 'GLD'), 'Greenland is searchable');
 assert.ok(filterSupportedCountries('Philippines').some(country => country.code === 'PH'));
 assert.ok(filterSupportedCountries('Cote d Ivoire').some(country => country.code === 'CI'), 'accent-insensitive country search works');
+const unitedStates = SUPPORTED_COUNTRIES.find(country => country.code === 'US')!;
+assert.ok(getCountrySearchValues(unitedStates).includes('United States of America'), 'country aliases are shared with filtering');
+assert.ok(getCountrySearchValues(unitedStates).includes('USA'), 'common country aliases are available to server and client filters');
 console.log('Full country catalog tests passed.');

@@ -51,7 +51,7 @@ export const PublicSeoLandingPages: React.FC<{ page: 'directory' | 'career' | 'g
         ? 'Global & Pakistan Job Directory by Country, City & Category | JobMarkaz'
         : 'Career Guidance & Free Guides | JobMarkaz';
       const description = isDirectory
-        ? 'Explore current approved jobs worldwide by country, category, city, district, province and employer. Browse updated vacancy counts on JobMarkaz.'
+        ? 'Explore current approved jobs across countries, including Pakistan, by country, category, city, district, province and employer. Browse updated vacancy counts and discover job listings on JobMarkaz.'
         : 'Read practical Pakistan job-search guides on CV writing, government job applications, NGO and UN careers, interviews and application tracking.';
       let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
       if (!meta) {

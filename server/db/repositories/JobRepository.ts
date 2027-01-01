@@ -73,7 +73,10 @@ export function getPriorityCountryFilterValues(region: unknown): string[] {
     US: ['USA'],
     SA: ['KSA']
   };
-  return [...new Set([raw, code, displayName, ...(code ? aliasesByCode[code] || [] : [])]
+  const aliases = code ? aliasesByCode[code] || [] : [];
+  // Imported feeds may store ISO codes in lowercase; MongoDB equality is
+  // case-sensitive, so include both forms rather than missing valid country jobs.
+  return [...new Set([raw, raw.toLowerCase(), code, code?.toLowerCase(), displayName, ...aliases, ...aliases.map(alias => alias.toLowerCase())]
     .filter((value): value is string => Boolean(value)))];
 }
 

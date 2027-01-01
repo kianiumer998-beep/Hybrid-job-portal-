@@ -249,6 +249,29 @@ function isPakistanSeoJob(job: any): boolean {
   return PAKISTAN_SEO_PROVINCES.has(normalizeSeoCitySlug(job?.province || job?.state));
 }
 
+function getSeoJobLocationLabel(job: any): string {
+  const parts = [job?.city, job?.province].map(value => String(value || '').trim()).filter(Boolean);
+  const countryCodes = getGoogleJobCountryCodes(job);
+  const displayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+  const countries = [...new Set(countryCodes.map(code => displayNames.of(code) || code))];
+  if (countries.length > 1 && isRemoteGoogleJob(job)) {
+    parts.push('Remote (' + countries.join(', ') + ')');
+  } else if (countries.length) {
+    parts.push(countries.join(', '));
+  } else {
+    const fallbackRegion = String(job?.region || '').trim();
+    const fallbackCountry = String(job?.country || job?.addressCountry || '').trim();
+    const fallback = fallbackRegion && !/^(global|worldwide)$/i.test(fallbackRegion)
+      ? fallbackRegion
+      : fallbackCountry && !/^(global|worldwide)$/i.test(fallbackCountry)
+        ? fallbackCountry
+        : '';
+    if (fallback) parts.push(fallback);
+    else if (isRemoteGoogleJob(job)) parts.push('Remote');
+  }
+  return parts.join(', ') || 'Location not specified';
+}
+
 function getSeoCities(jobs: any[]) {
   const cities = new Map<string, { slug: string; name: string }>();
   for (const job of jobs || []) {
@@ -543,7 +566,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
 
     const baseUrl = await resolveRequestBaseUrl(req);
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region || job.country || job.addressCountry].filter(Boolean).join(', ') || 'Location not specified';
+    const locationStr = getSeoJobLocationLabel(job);
     const scaleStr = job.govtScale ? ` (${job.govtScale})` : '';
 
     const generatedMetaTitle = `${job.title}${scaleStr} at ${job.company} - ${locationStr} | Apply Online`;
@@ -678,7 +701,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const baseUrl = await resolveRequestBaseUrl(req);
     const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
-    const locationStr = [job.city, job.province, job.region || job.country || job.addressCountry].filter(Boolean).join(', ') || 'Location not specified';
+    const locationStr = getSeoJobLocationLabel(job);
     const employerSlug = normalizeSeoCompanySlug(job.company);
     const employerJobs = employerSlug ? (await getPublicSeoJobs()).filter(item => normalizeSeoCompanySlug(item.company) === employerSlug) : [];
     const employerProfileLink = employerSlug && employerJobs.length >= 3 ? `<p><a href="/employers/${escapeXml(employerSlug)}">View ${escapeXml(job.company)} employer profile and current vacancies</a></p>` : '';

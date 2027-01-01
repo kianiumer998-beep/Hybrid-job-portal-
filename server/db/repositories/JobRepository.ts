@@ -11,7 +11,7 @@ import {
 } from '../mongodb';
 import { Database } from '../database';
 import { applySmartJobMetadata } from '../../services/smartJobMetadata';
-import { enqueueGoogleIndexingNotification, isEligibleGoogleIndexingJob } from '../../services/googleIndexingService';
+import { enqueueGoogleIndexingNotification, isEligibleGoogleIndexingJob, normalizeGoogleCountryCode } from '../../services/googleIndexingService';
 import { generateJobSlug } from '../../utils/slugify';
 import { JobVisibilityRepository } from './JobVisibilityRepository';
 import { PricingRepository } from './PricingRepository';
@@ -60,6 +60,22 @@ export interface JobFilterOptions {
   visibility?: string;
   moveExpiredJobsToEnd?: boolean;
   earlyAccessPolicy?: { config: any; isPremium: boolean; now?: number };
+}
+
+export function getPriorityCountryFilterValues(region: unknown): string[] {
+  const raw = String(region || '').trim();
+  if (!raw || raw.toLowerCase() === 'all') return [];
+  const code = normalizeGoogleCountryCode(raw);
+  const displayName = code ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : '';
+  return [...new Set([raw, code, displayName].filter((value): value is string => Boolean(value)))];
+}
+
+export function matchesPriorityJobCountry(job: any, region: unknown): boolean {
+  const expected = new Set(getPriorityCountryFilterValues(region).map(value => value.toLowerCase()));
+  if (!expected.size) return true;
+  return [job?.region, job?.country, job?.addressCountry]
+    .filter(Boolean)
+    .some(value => expected.has(String(value).trim().toLowerCase()));
 }
 
 function validJobTimestamp(value: any): string | null {
@@ -912,7 +928,14 @@ export class JobRepository {
       }
 
       if (filter.region && filter.region !== 'All') {
-        andClauses.push({ region: filter.region });
+        const countryValues = getPriorityCountryFilterValues(filter.region);
+        andClauses.push({
+          $or: [
+            { region: { $in: countryValues } },
+            { country: { $in: countryValues } },
+            { addressCountry: { $in: countryValues } }
+          ]
+        });
       }
 
       if (filter.province && filter.province !== 'All') {
@@ -1000,7 +1023,7 @@ export class JobRepository {
         }
 
         if (filter.jobType && filter.jobType !== 'All' && job.jobType !== filter.jobType) return false;
-        if (filter.region && filter.region !== 'All' && job.region !== filter.region) return false;
+        if (filter.region && filter.region !== 'All' && !matchesPriorityJobCountry(job, filter.region)) return false;
         if (filter.province && filter.province !== 'All' && job.province !== filter.province) return false;
         if (filter.city && filter.city !== 'All' && job.city !== filter.city) return false;
         if (filter.district && filter.district !== 'All' && job.district !== filter.district) return false;

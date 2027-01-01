@@ -8,7 +8,8 @@ import { seoRouter } from '../routes/seoRoutes';
 const jobs = [
   { id: 'sitemap-1', slug: 'hr-officer-lahore', title: 'HR Officer', company: 'Example Pakistan Ltd', city: 'Lahore', district: 'Lahore', province: 'Punjab', region: 'Pakistan', status: 'Approved', description: 'Current HR vacancy', deadlineDate: '2099-12-31' },
   { id: 'sitemap-2', slug: 'finance-officer-lahore', title: 'Finance Officer', company: 'Example Pakistan Ltd', city: 'Lahore', district: 'Lahore', province: 'Punjab', region: 'Pakistan', status: 'Approved', description: 'Current finance vacancy', deadlineDate: '2099-12-31' },
-  { id: 'sitemap-3', slug: 'it-officer-lahore', title: 'IT Officer', company: 'Example Pakistan Ltd', city: 'Lahore', district: 'Lahore', province: 'Punjab', region: 'Pakistan', status: 'Approved', description: 'Current IT vacancy', deadlineDate: '2099-12-31' }
+  { id: 'sitemap-3', slug: 'it-officer-lahore', title: 'IT Officer', company: 'Example Pakistan Ltd', city: 'Lahore', district: 'Lahore', province: 'Punjab', region: 'Pakistan', status: 'Approved', description: 'Current IT vacancy', deadlineDate: '2099-12-31' },
+  { id: 'sitemap-4', slug: 'hr-officer-lahore', title: 'Duplicate URL record', company: 'Example Pakistan Ltd', city: 'Lahore', district: 'Lahore', province: 'Punjab', region: 'Pakistan', status: 'Approved', description: 'Duplicate slug fixture', deadlineDate: '2099-12-31' }
 ];
 const originalGetAll = JobRepository.getAll;
 const originalPricingRead = PricingRepository.getResilientReadOnlyConfig;
@@ -41,6 +42,7 @@ try {
   assert.match(childXml, /\/jobs\/city\/lahore/);
   assert.match(childXml, /\/jobs\/province\/punjab/);
   assert.match(childXml, /\/employers\/example-pakistan-ltd/);
+  assert.equal((childXml.match(/\/jobs\/hr-officer-lahore/g) || []).length, 1, 'duplicate job slugs produce only one sitemap URL');
   assert.ok(childXml.includes('\n'), 'child sitemap uses real line breaks');
 
   const missing = await fetch(base + '/sitemap-999.xml');

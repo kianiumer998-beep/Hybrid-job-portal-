@@ -416,7 +416,7 @@ ${entries.map(entry => `  <url>
     ${entry.lastmod ? `<lastmod>${escapeXml(entry.lastmod)}</lastmod>` : ''}
     <changefreq>${entry.changefreq}</changefreq>
     <priority>${entry.priority}</priority>
-  </url>`).join('\\n')}
+  </url>`).join('\n')}
 </urlset>`;
 }
 
@@ -428,7 +428,7 @@ seoRouter.get('/sitemap.xml', async (req, res) => {
     const pageCount = Math.max(1, Math.ceil(entries.length / SITEMAP_URL_LIMIT));
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${Array.from({ length: pageCount }, (_, index) => `  <sitemap><loc>${escapeXml(baseUrl + '/sitemap-' + (index + 1) + '.xml')}</loc></sitemap>`).join('\\n')}
+${Array.from({ length: pageCount }, (_, index) => `  <sitemap><loc>${escapeXml(baseUrl + '/sitemap-' + (index + 1) + '.xml')}</loc></sitemap>`).join('\n')}
 </sitemapindex>`;
     res.header('Content-Type', 'application/xml; charset=utf-8');
     res.send(xml);

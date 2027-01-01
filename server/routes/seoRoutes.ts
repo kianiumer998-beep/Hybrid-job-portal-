@@ -403,7 +403,12 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
       changefreq: 'daily'
     };
   });
-  return [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
+  const combinedEntries = [...staticPages, ...categoryPages, ...cityPages, ...provincePages, ...districtPages, ...employerPages, ...careerGuidePages, ...jobEntries];
+  const uniqueEntries = new Map<string, SitemapEntry>();
+  for (const entry of combinedEntries) {
+    if (!uniqueEntries.has(entry.url)) uniqueEntries.set(entry.url, entry);
+  }
+  return [...uniqueEntries.values()];
 }
 
 const SITEMAP_URL_LIMIT = 45_000;

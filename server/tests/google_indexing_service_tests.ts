@@ -110,3 +110,8 @@ assert.equal(getGoogleIndexingDailySubmissionLimit(0), 180, 'invalid or disabled
 assert.equal(getGoogleIndexingDailySubmissionLimit('not-a-number'), 180);
 
 console.log('Google Indexing API policy tests passed.');
+
+assert.ok(getGoogleIndexingEligibilityReasons({ ...validJob, datePosted: '', createdAt: '2026-12-20', postedAt: '2026-12-20' }).includes('missing_or_invalid_date_posted'), 'portal timestamps are not source dates');
+assert.ok(getGoogleIndexingEligibilityReasons({ ...multiCountryRemoteJob, applicantLocationRequirements: undefined, country: 'PK' }).includes('missing_remote_applicant_countries'));
+assert.ok(getGoogleIndexingEligibilityReasons({ ...multiCountryRemoteJob, description: 'Hybrid remote role with office attendance required.' }).includes('remote_not_confirmed'));
+assert.equal(isRemoteGoogleJob({ jobType: 'Remote', workplaceType: 'Hybrid' }), false);

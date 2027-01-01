@@ -41,6 +41,12 @@ const mixedCountryJobs = [
   { title: 'Remote Designer', company: 'C', city: 'Remote', region: 'Global' }
 ];
 assert.equal(inferSeoLocationCountry(mixedCountryJobs), '');
+
+const multiCountryRemoteJobs = [
+  { title: 'Remote Developer', company: 'Global Employer', city: 'Remote', jobType: 'Remote', applicantLocationRequirements: [{ '@type': 'Country', name: 'Pakistan' }, { '@type': 'Country', name: 'Philippines' }] },
+  { title: 'Remote Analyst', company: 'Global Employer', city: 'Remote', jobType: 'Remote', applicantLocationRequirements: [{ '@type': 'Country', name: 'Pakistan' }, { '@type': 'Country', name: 'Philippines' }] }
+];
+assert.equal(inferSeoLocationCountry(multiCountryRemoteJobs), '', 'a multi-country remote listing does not get a false single-country label');
 const mixed = buildSeoLandingContent({
   kind: 'city',
   title: 'Latest Jobs in Remote',

@@ -138,6 +138,7 @@ export function normalizeGoogleCountryCode(value: unknown): string | null {
 }
 export function isRemoteGoogleJob(job: any): boolean {
   const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());
+  if (types.some(type => /hybrid|on.site|office.based/.test(type))) return false;
   return types.some(type => ['remote', 'fully remote', 'work from home'].includes(type)) ||
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
 }
@@ -249,6 +250,14 @@ export function getGoogleIndexingEligibilityReasons(job: any): string[] {
   // Do not reject a public vacancy solely because the employer name is undisclosed.
   if (!description) reasons.push('missing_description');
   if (!Number.isFinite(postedAt)) reasons.push('missing_or_invalid_date_posted');
+  if (remote) {
+    const descriptionSaysRemote = /\b(remote|work from home|telecommut\w*)\b/i.test(description);
+    const descriptionSaysHybrid = /\b(hybrid|partially remote|occasional(?:ly)? (?:in.the.office|on.site)|office attendance required)\b/i.test(description);
+    const requirements = job.applicantLocationRequirements || job.eligibleCountries || job.applicantCountries || job.allowedCountries;
+    const explicitCountries = getGoogleJobCountryCodes({ applicantLocationRequirements: requirements });
+    if (!descriptionSaysRemote || descriptionSaysHybrid) reasons.push('remote_not_confirmed');
+    if (!explicitCountries.length) reasons.push('missing_remote_applicant_countries');
+  }
   if (!remote && !location) reasons.push('missing_location');
   if (!country) reasons.push('missing_applicant_or_job_country');
   // Accept country names or ISO country codes; schema generation normalizes known names.

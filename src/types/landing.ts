@@ -718,10 +718,18 @@ export function filterSupportedCountries(query: string, countries: CountryOption
     }
     return false;
   };
+  const searchAliases: Record<string, string[]> = {
+    GB: ['UK', 'Britain', 'Great Britain'],
+    US: ['USA', 'United States of America', 'America'],
+    AE: ['UAE'],
+    SA: ['KSA'],
+    TR: ['Turkey', 'Turkiye']
+  };
   return countries.filter(country =>
     matches(country.name) ||
     country.nameUrdu.includes(String(query || '').trim()) ||
     matches(country.code) ||
-    matches(country.region)
+    matches(country.region) ||
+    (searchAliases[country.code] || []).some(matches)
   );
 }

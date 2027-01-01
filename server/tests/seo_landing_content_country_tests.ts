@@ -59,4 +59,33 @@ const overseasDistrict = buildSeoLandingContent({
 });
 assert.match(overseasDistrict.metaDescription, /Makati district, Philippines/);
 
+const philippinesCountry = buildSeoLandingContent({
+  kind: 'country',
+  title: 'Latest Jobs in Philippines',
+  description: 'Current jobs in Philippines.',
+  keyword: 'Philippines jobs',
+  jobs: manilaJobs
+});
+assert.match(philippinesCountry.metaDescription, /in Philippines on JobMarkaz/);
+assert.doesNotMatch(philippinesCountry.metaDescription, /Philippines, Philippines/);
+
+const globalCategory = buildSeoLandingContent({
+  kind: 'category',
+  title: 'United Nations and International Organization Jobs',
+  description: 'International organization jobs.',
+  keyword: 'United Nations jobs',
+  jobs: manilaJobs
+});
+assert.match(globalCategory.metaDescription, /across available locations/);
+assert.doesNotMatch(globalCategory.metaDescription, /in Pakistan/);
+
+const pakistanCategory = buildSeoLandingContent({
+  kind: 'category',
+  title: 'Government Jobs in Pakistan',
+  description: 'Government jobs in Pakistan.',
+  keyword: 'Government Jobs in Pakistan',
+  jobs: pakistanJobs
+});
+assert.match(pakistanCategory.metaDescription, /in Pakistan on JobMarkaz/);
+
 console.log('SEO location-country description tests passed.');

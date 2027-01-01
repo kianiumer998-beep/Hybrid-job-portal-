@@ -14,7 +14,7 @@ assert.ok(SUPPORTED_COUNTRIES.every(country => country.name && country.region &&
 
 assert.ok(filterSupportedCountries('P-A-K').some(country => country.code === 'PK'), 'separated letters can find Pakistan');
 assert.ok(filterSupportedCountries('P').some(country => country.code === 'PH'), 'single-letter search returns matching country names');
-assert.ok(filterSupportedCountries('P').every(country => country.name.toLowerCase().startsWith('p') || country.code.toLowerCase().startsWith('p') || country.region.toLowerCase().startsWith('p')), 'single-letter search prioritizes names beginning with the typed letter');
+assert.ok(filterSupportedCountries('P').every(country => country.name.toLowerCase().startsWith('p') || country.region.toLowerCase().startsWith('p')), 'single-letter search prioritizes names beginning with the typed letter');
 assert.ok(!filterSupportedCountries('P').some(country => country.code === 'JP'), 'single-letter P search does not return Japan just because its name contains p');
 assert.ok(filterSupportedCountries('uae').some(country => country.code === 'AE'), 'common initials can be searched');
 assert.ok(filterSupportedCountries('greenland').some(country => country.code === 'GLD'), 'Greenland is searchable');

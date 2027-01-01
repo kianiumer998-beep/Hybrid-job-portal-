@@ -64,7 +64,7 @@ assert.match(app, /<TopBannerAd[\s\S]*?<Header[\s\S]*?<main className="flex-1">[
 assert.match(publicSeoStyles, /jm-app-header/, 'server-rendered public pages use the shared guest navigation shell');
 assert.match(publicSeoStyles, /jm-public-ticker/, 'server-rendered public pages retain the sponsored scrolling ticker');
 assert.ok(publicSeoStyles.includes('<h3>Jobs by District</h3><a href="/job-discovery#districts">Browse jobs by district'), 'the shared guest header exposes the district directory');
-assert.match(seoRoutes, /Pakistan Job Directory: Jobs by City, District &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
+assert.match(seoRoutes, /Global &amp; Pakistan Job Directory by Country, City &amp; Category/, 'directory page has a Pakistan-focused page title in the initial server HTML');
 assert.match(seoRoutes, /Explore Jobs by Country, Category, City, District &amp; Province/, 'directory H1 clearly describes the page purpose and search topics');
 assert.match(seoRoutes, /job opportunities in Pakistan and overseas/, 'directory introduction accurately covers Pakistan and overseas opportunities');
 const directoryApiStart = seoRoutes.indexOf("seoRouter.get('/directory'");

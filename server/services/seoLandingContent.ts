@@ -1,7 +1,7 @@
 import { getGoogleJobCountryCode, normalizeGoogleCountryCode } from './googleIndexingService';
 
 export interface SeoLandingContentInput {
-  kind: 'category' | 'city' | 'province' | 'district';
+  kind: 'category' | 'city' | 'province' | 'district' | 'country';
   title: string;
   description: string;
   keyword: string;
@@ -95,7 +95,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const pageTitle = (input.title + ' | JobMarkaz').slice(0, 70);
   const keywordCore = keyword.replace(/\s+in\s+Pakistan$/i, '').replace(/\s+jobs?$/i, '').trim() || keyword;
   const inferredCountry = inferSeoLocationCountry(jobs);
-  const locationCountry = input.kind === 'city'
+  const locationCountry = input.kind === 'city' || input.kind === 'country'
     ? inferredCountry
     : input.kind === 'district'
       ? inferredCountry || 'Pakistan'
@@ -105,9 +105,11 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const countrySuffix = locationCountry ? ', ' + locationCountry : '';
   const metaLead = input.kind === 'city' || input.kind === 'district'
     ? 'Find ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'
-    : input.kind === 'province'
-      ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
-      : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
+    : input.kind === 'country'
+      ? 'Browse ' + count + ' current job vacancies in ' + keywordCore + countrySuffix + ' on JobMarkaz.'
+      : input.kind === 'province'
+        ? 'Browse ' + count + ' current job vacancies across ' + keywordCore + ', Pakistan on JobMarkaz.'
+        : 'Explore ' + count + ' current ' + keywordCore.toLowerCase() + ' jobs in Pakistan on JobMarkaz.';
   const roleDetail = roles.length ? ' Roles include ' + roleText + '.' : '';
   const actionDetail = ' Check employer, eligibility and application details.';
   let metaDescription = metaLead + roleDetail + actionDetail;
@@ -118,7 +120,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   }
 
   const paragraphs: string[] = [];
-  if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district') {
+  if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district' || input.kind === 'country') {
     paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + (countrySuffix || '') + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
     if (roles.length) paragraphs.push('Current role examples in ' + keyword + ' include ' + roleText + '. Use the individual vacancy pages to check the employer, job description, eligibility criteria and any stated application deadline.');
     if (employers.length) paragraphs.push('Employers represented in the current ' + keyword + ' listings include ' + employerText + '. This reflects the vacancies currently available on the site, not a ranking or endorsement of employers.');

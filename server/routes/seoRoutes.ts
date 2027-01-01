@@ -257,6 +257,11 @@ function getSeoDistricts(jobs: any[]) {
   return [...districts.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function normalizeSeoCountrySlug(value: unknown): string {
+  return String(value || '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+    .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 function getSeoCountries(jobs: any[]) {
   const countries = new Map<string, { code: string; slug: string; name: string }>();
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -264,7 +269,7 @@ function getSeoCountries(jobs: any[]) {
     const code = getGoogleJobCountryCode(job);
     if (!code) continue;
     const name = names.of(code) || code;
-    const slug = normalizeSeoCitySlug(name);
+    const slug = normalizeSeoCountrySlug(name);
     if (slug && !countries.has(code)) countries.set(code, { code, slug, name });
   }
   return [...countries.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -855,7 +860,7 @@ seoRouter.get('/public-district/:district', async (req, res) => {
 // International country pages use only the matching ISO country code and active public inventory.
 seoRouter.get('/public-country/:country', async (req, res) => {
   try {
-    const countrySlug = normalizeSeoCitySlug(req.params.country);
+    const countrySlug = normalizeSeoCountrySlug(req.params.country);
     const allJobs = await getPublicSeoJobs();
     const countryConfig = getSeoCountries(allJobs).find(item => item.slug === countrySlug);
     if (!countryConfig) return res.status(404).send('Country not found');

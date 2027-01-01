@@ -258,7 +258,7 @@ async function runTests() {
       company: 'Global Development Group',
       city: 'Manila',
       country: 'Philippines',
-      region: 'Philippines',
+      region: 'Pakistan',
       jobType: 'Full-time',
       salary: '1000 - 1200',
       description: '<p>International programme management role based in Manila.</p>',

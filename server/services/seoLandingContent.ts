@@ -1,3 +1,5 @@
+import { getGoogleJobCountryCode, normalizeGoogleCountryCode } from './googleIndexingService';
+
 export interface SeoLandingContentInput {
   kind: 'category' | 'city' | 'province' | 'district';
   title: string;
@@ -38,13 +40,13 @@ function sentenceList(values: string[]): string {
 function countryLabel(value: unknown): string {
   const raw = clean(value);
   if (!raw || /^(global|worldwide|remote|unknown|not specified)$/i.test(raw)) return '';
-  if (/^[a-z]{2}$/i.test(raw)) {
-    try {
-      const display = new Intl.DisplayNames(['en'], { type: 'region' }).of(raw.toUpperCase());
-      if (display && display !== raw.toUpperCase()) return display;
-    } catch { /* Keep the supplied value when locale data is unavailable. */ }
+  const code = normalizeGoogleCountryCode(raw);
+  if (!code) return '';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code;
+  } catch {
+    return code;
   }
-  return raw;
 }
 
 /**
@@ -54,7 +56,8 @@ function countryLabel(value: unknown): string {
 export function inferSeoLocationCountry(jobs: any[]): string {
   const countries = new Map<string, string>();
   for (const job of Array.isArray(jobs) ? jobs : []) {
-    const label = countryLabel(job?.country || job?.addressCountry || job?.region);
+    const code = getGoogleJobCountryCode(job);
+    const label = code ? countryLabel(code) : '';
     if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }
   return countries.size === 1 ? [...countries.values()][0] : '';

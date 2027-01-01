@@ -452,13 +452,30 @@ export async function getGoogleIndexingQueueStatus(): Promise<any> {
   const runtimeConfig = getGoogleIndexingRuntimeConfigStatus();
   if (!isMongoConfigured()) return { enabled: configured, configured, ...runtimeConfig, queued: 0, processing: 0, submitted: 0, failed: 0, databaseAvailable: false };
   const collection = (await getMongoDb()).collection(COLLECTION);
-  const [queued, processingCount, submitted, failed] = await Promise.all([
+  const quotaCollection = (await getMongoDb()).collection(DAILY_QUOTA_COLLECTION);
+  const quotaDay = getUtcQuotaDay();
+  const [queued, processingCount, submitted, failed, quotaRecord] = await Promise.all([
     collection.countDocuments({ status: 'queued' }),
     collection.countDocuments({ status: 'processing' }),
     collection.countDocuments({ status: 'submitted' }),
-    collection.countDocuments({ status: 'failed' })
+    collection.countDocuments({ status: 'failed' }),
+    quotaCollection.findOne({ _id: quotaDay })
   ]);
-  return { enabled: configured, configured, ...runtimeConfig, queued, processing: processingCount, submitted, failed, databaseAvailable: true };
+  const dailyQuotaLimit = getGoogleIndexingDailySubmissionLimit();
+  const dailyQuotaUsed = Math.max(0, Number(quotaRecord?.count || 0));
+  return {
+    enabled: configured,
+    configured,
+    ...runtimeConfig,
+    queued,
+    processing: processingCount,
+    submitted,
+    failed,
+    dailyQuotaUsed,
+    dailyQuotaLimit,
+    dailyQuotaRemaining: Math.max(0, dailyQuotaLimit - dailyQuotaUsed),
+    databaseAvailable: true
+  };
 }
 
 export async function retryFailedGoogleIndexingNotifications(): Promise<number> {

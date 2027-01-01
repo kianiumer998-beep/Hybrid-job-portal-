@@ -20,6 +20,8 @@ const unFixtures = [
 for (const job of unFixtures) assert.equal(matchesSeoCategory(job, 'un'), true, 'UN agency names and acronyms should match the UN category');
 
 assert.equal(matchesSeoCategory({ title: 'Accountant', company: 'Sunrise Traders' }, 'un'), false, 'UN acronym matching must not match inside unrelated words');
+assert.equal(matchesSeoCategory({ title: 'Specialist BPS-17', company: 'Asian Development Bank', jobCategory: 'Development Sector' }, 'government'), false, 'BPS text alone must not classify an international development role as a government vacancy');
+assert.equal(matchesSeoCategory({ title: 'Specialist BPS-17', company: 'Public Department', govtScale: 'BPS-17' }, 'government'), true, 'an explicit government scale field remains authoritative');
 assert.equal(matchesSeoCategory({ title: 'NGO', company: 'Private Company' }, 'ngo'), true, 'standalone NGO wording should match');
 assert.equal(matchesSeoCategory({ title: 'Developer', company: 'Private Company' }, 'ngo'), false);
 console.log('SEO NGO and UN category matching tests passed.');

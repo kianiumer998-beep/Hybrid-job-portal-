@@ -13,6 +13,9 @@ const jobs = [
   { id: 'pk-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-2', slug: 'teacher-lahore-2', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
   { id: 'pk-3', slug: 'teacher-lahore-3', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
+  { id: 'ci-1', slug: 'officer-abidjan-1', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
+  { id: 'ci-2', slug: 'officer-abidjan-2', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
+  { id: 'ci-3', slug: 'officer-abidjan-3', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
   { id: 'pending-ph', slug: 'pending-ph-role', title: 'Pending role', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Pending', description: 'Not public.', deadlineDate: future }
 ];
 

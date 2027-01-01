@@ -127,12 +127,21 @@ export function isRemoteGoogleJob(job: any): boolean {
   return types.some(type => ['remote', 'fully remote', 'work from home'].includes(type)) ||
     String(job?.jobLocationType || '').trim().toUpperCase() === 'TELECOMMUTE';
 }
-export function getGoogleJobCountryCode(job: any): string | null {
-  for (const value of [job?.country, job?.addressCountry, job?.region]) {
-    const code = normalizeGoogleCountryCode(value);
-    if (code) return code;
+export function getGoogleJobCountryCodes(job: any): string[] {
+  const values: unknown[] = [job?.country, job?.addressCountry, job?.region];
+  const requirements = job?.applicantLocationRequirements || job?.eligibleCountries || job?.applicantCountries || job?.allowedCountries;
+  const requirementList = Array.isArray(requirements) ? requirements : requirements ? [requirements] : [];
+  for (const requirement of requirementList) {
+    if (typeof requirement === 'string') values.push(requirement);
+    else if (requirement && typeof requirement === 'object') {
+      values.push((requirement as any).name, (requirement as any).country, (requirement as any).addressCountry);
+    }
   }
-  return null;
+  return [...new Set(values.map(normalizeGoogleCountryCode).filter((code): code is string => Boolean(code)))];
+}
+
+export function getGoogleJobCountryCode(job: any): string | null {
+  return getGoogleJobCountryCodes(job)[0] || null;
 }
 
 

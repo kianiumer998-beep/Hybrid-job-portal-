@@ -970,9 +970,9 @@ seoRouter.get('/public-discovery', async (req, res) => {
       href: '/jobs/country/' + country.slug,
       count: jobs.filter(job => getGoogleJobCountryCode(job) === country.code).length
     })).filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => jobMatchesSeoProvince(job, province)).length }))
+    const provinceLinks = SEO_PROVINCES.map(province => ({ label: 'Jobs in ' + province.name, href: '/jobs/province/' + province.slug, count: jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province)).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
-    const districtLinks = getSeoDistricts(jobs).map(district => ({ label: 'Jobs in ' + district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => normalizeSeoCitySlug(job.district) === district.slug).length }))
+    const districtLinks = getSeoDistricts(jobs).map(district => ({ label: 'Jobs in ' + district.name, href: '/jobs/district/' + district.slug, count: jobs.filter(job => isPakistanSeoJob(job) && normalizeSeoCitySlug(job.district) === district.slug).length }))
       .filter(item => item.count >= 3).sort((a, b) => b.count - a.count);
     const employers = new Map<string, { name: string; count: number }>();
     for (const job of jobs) {

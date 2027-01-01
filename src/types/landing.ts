@@ -704,7 +704,6 @@ export function filterSupportedCountries(query: string, countries: CountryOption
   if (normalizedQuery.length === 1) {
     return countries.filter(country =>
       normalize(country.name).startsWith(normalizedQuery) ||
-      normalize(country.code).startsWith(normalizedQuery) ||
       normalize(country.region).startsWith(normalizedQuery)
     );
   }

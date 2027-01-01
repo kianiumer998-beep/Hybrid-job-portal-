@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Globe, Search, Check, MapPin, Sparkles, X, ChevronRight } from 'lucide-react';
-import { CountryOption, SUPPORTED_COUNTRIES } from '../types/landing';
+import { CountryOption, SUPPORTED_COUNTRIES, filterSupportedCountries } from '../types/landing';
 import { api } from '../services/api';
 
 interface CountrySelectionModalProps {
@@ -38,28 +38,7 @@ export const CountrySelectionModal: React.FC<CountrySelectionModalProps> = ({
       const rank = (country: CountryOption) => country.code === 'GL' ? 0 : country.code === 'PK' ? 1 : 2;
       return rank(a) - rank(b);
     });
-    if (!searchQuery.trim()) return orderedCountries;
-    const q = searchQuery.trim().toLocaleLowerCase();
-    const normalizedQuery = q.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-    const matchesLoose = (value: string) => {
-      const normalizedValue = value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
-      if (!normalizedQuery) return true;
-      if (normalizedValue.includes(normalizedQuery)) return true;
-      // Also allow initials/letters typed with separators, e.g. "P-A-K" for Pakistan.
-      let cursor = 0;
-      for (const character of normalizedValue) {
-        if (character === normalizedQuery[cursor]) cursor += 1;
-        if (cursor === normalizedQuery.length) return true;
-      }
-      return false;
-    };
-    return orderedCountries.filter(
-      (c) =>
-        matchesLoose(c.name) ||
-        c.nameUrdu.includes(searchQuery.trim()) ||
-        matchesLoose(c.code) ||
-        matchesLoose(c.region)
-    );
+    return filterSupportedCountries(searchQuery, orderedCountries);
   }, [searchQuery]);
 
   if (!isOpen) return null;

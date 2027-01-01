@@ -17,6 +17,9 @@ assert.ok(filterSupportedCountries('P').some(country => country.code === 'PH'), 
 assert.ok(filterSupportedCountries('P').every(country => country.name.toLowerCase().startsWith('p') || country.region.toLowerCase().startsWith('p')), 'single-letter search prioritizes names beginning with the typed letter');
 assert.ok(!filterSupportedCountries('P').some(country => country.code === 'JP'), 'single-letter P search does not return Japan just because its name contains p');
 assert.ok(filterSupportedCountries('uae').some(country => country.code === 'AE'), 'common initials can be searched');
+assert.ok(filterSupportedCountries('pak').some(country => country.code === 'PK'), 'Pakistan is found by the PAK prefix');
+assert.ok(filterSupportedCountries('KSA').some(country => country.code === 'SA'), 'Saudi Arabia is found by the KSA alias');
+assert.ok(filterSupportedCountries('USA').some(country => country.code === 'US'), 'United States is found by the USA alias');
 assert.ok(filterSupportedCountries('greenland').some(country => country.code === 'GLD'), 'Greenland is searchable');
 assert.ok(filterSupportedCountries('Philippines').some(country => country.code === 'PH'));
 assert.ok(filterSupportedCountries('Cote d Ivoire').some(country => country.code === 'CI'), 'accent-insensitive country search works');

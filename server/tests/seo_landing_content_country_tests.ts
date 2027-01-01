@@ -8,6 +8,9 @@ const manilaJobs = [
 ];
 
 assert.equal(inferSeoLocationCountry(manilaJobs), 'Philippines');
+assert.equal(inferSeoLocationCountry([
+  { title: 'Analyst', company: 'International Employer', city: 'Manila', country: 'PH', region: 'Pakistan', status: 'Approved' }
+]), 'Philippines', 'explicit job country is not confused by a stale region field');
 const manila = buildSeoLandingContent({
   kind: 'city',
   title: 'Latest Jobs in Manila',

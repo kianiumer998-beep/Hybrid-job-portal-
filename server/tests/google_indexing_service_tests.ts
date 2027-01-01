@@ -18,6 +18,10 @@ assert.equal(buildGoogleIndexingJobUrl({}), '');
 assert.deepEqual(getGoogleJobCountryCodes({ applicantLocationRequirements: [{ '@type': 'Country', name: 'Pakistan' }, { '@type': 'Country', name: 'Philippines' }] }), ['PK', 'PH']);
 assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', applicantCountries: ['PK', 'PH', 'PK'] }), ['PK', 'PH']);
 assert.deepEqual(getGoogleJobCountryCodes({ country: 'PH', region: 'Pakistan' }), ['PH'], 'an explicit country overrides a stale broad region field');
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Philippines', addressCountry: 'PK', region: 'Pakistan' }), ['PH'], 'admin-edited country overrides stale addressCountry and region fields');
+assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', addressCountry: 'PK', region: 'Pakistan', applicantCountries: ['PH', 'IN'] }), ['PH', 'IN'], 'explicit Global uses applicant countries instead of stale Pakistan defaults');
+assert.deepEqual(getGoogleJobCountryCodes({ country: '', addressCountry: 'PK', region: 'Pakistan' }), ['PK'], 'legacy addressCountry remains a fallback when primary country is blank');
+
 assert.deepEqual(getGoogleJobCountryCodes({ country: 'Global', region: 'Pakistan', applicantCountries: ['PK', 'PH'] }), ['PK', 'PH'], 'explicit Global does not inherit a stale default Pakistan region when applicant countries are specified');
 assert.deepEqual(getGoogleJobCountryCodes({ country: ' ', region: 'Pakistan' }), ['PK'], 'legacy region fallback remains available when the country field is blank');
 assert.equal(normalizeGoogleJobDeadline('31-12-2099'), '2099-12-31', 'day-month-year deadline is normalized for JobPosting schema');

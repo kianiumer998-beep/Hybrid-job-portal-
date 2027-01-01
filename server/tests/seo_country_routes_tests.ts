@@ -7,7 +7,7 @@ import { seoRouter } from '../routes/seoRoutes';
 
 const future = '2099-12-31';
 const jobs = [
-  { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
+  { id: 'ph-1', slug: 'project-officer-manila', title: 'Project Officer', company: 'Global Aid', city: 'Manila', district: 'Metro Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current programme vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'ph-2', slug: 'finance-officer-manila', title: 'Finance Officer', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current finance vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'ph-3', slug: 'analyst-makati', title: 'Analyst', company: 'Global Aid', city: 'Makati', country: 'PH', region: 'Philippines', status: 'Approved', description: 'Current analyst vacancy with responsibilities and application instructions.', deadlineDate: future },
   { id: 'pk-1', slug: 'teacher-lahore-1', title: 'Teacher', company: 'Local School', city: 'Lahore', country: 'PK', region: 'Pakistan', status: 'Approved', description: 'Current teaching vacancy.', deadlineDate: future },
@@ -16,6 +16,7 @@ const jobs = [
   { id: 'ci-1', slug: 'officer-abidjan-1', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
   { id: 'ci-2', slug: 'officer-abidjan-2', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
   { id: 'ci-3', slug: 'officer-abidjan-3', title: 'Officer', company: 'West Africa Org', city: 'Abidjan', country: 'CI', region: 'Côte d’Ivoire', status: 'Approved', description: 'Current officer vacancy.', deadlineDate: future },
+  { id: 'in-1', slug: 'engineer-amritsar', title: 'Engineer', company: 'India Works', city: 'Amritsar', district: 'Amritsar', province: 'Punjab', country: 'IN', region: 'India', status: 'Approved', description: 'Current engineering vacancy.', deadlineDate: future },
   { id: 'pending-ph', slug: 'pending-ph-role', title: 'Pending role', company: 'Global Aid', city: 'Manila', country: 'PH', region: 'Philippines', status: 'Pending', description: 'Not public.', deadlineDate: future }
 ];
 
@@ -51,6 +52,9 @@ try {
   assert.equal(directoryResponse.status, 200);
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/philippines'));
   assert.ok(directoryPayload.countries.some((item: any) => item.href === '/jobs/country/pakistan'));
+  assert.ok(directoryPayload.cities.some((item: any) => item.href === '/jobs/city/lahore'));
+  assert.ok(!directoryPayload.cities.some((item: any) => item.href === '/jobs/city/manila' || item.href === '/jobs/city/amritsar'), 'Pakistan city pages exclude foreign city names');
+  assert.ok(!directoryPayload.provinces.some((item: any) => item.href === '/jobs/province/punjab' && item.count === 4), 'foreign Punjab jobs are not added to Pakistan province counts');
 
   const discoveryResponse = await fetch(base + '/public-discovery');
   const discoveryHtml = await discoveryResponse.text();

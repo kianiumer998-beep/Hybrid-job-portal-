@@ -692,3 +692,26 @@ export const SUPPORTED_COUNTRIES: CountryOption[] = [
   ...allCountryOptions.filter(country => !popularCountryCodes.has(country.code)),
   { code: 'GL', name: 'Global / Worldwide', nameUrdu: 'تمام ممالک (گلوبل)', flag: '🌐', region: 'All', popular: true }
 ];
+
+export function filterSupportedCountries(query: string, countries: CountryOption[] = SUPPORTED_COUNTRIES): CountryOption[] {
+  const normalizedQuery = String(query || '').trim().normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!normalizedQuery) return [...countries];
+  const matches = (value: string) => {
+    const normalizedValue = String(value || '').normalize('NFKD')
+      .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalizedValue.includes(normalizedQuery)) return true;
+    let cursor = 0;
+    for (const character of normalizedValue) {
+      if (character === normalizedQuery[cursor]) cursor += 1;
+      if (cursor === normalizedQuery.length) return true;
+    }
+    return false;
+  };
+  return countries.filter(country =>
+    matches(country.name) ||
+    country.nameUrdu.includes(String(query || '').trim()) ||
+    matches(country.code) ||
+    matches(country.region)
+  );
+}

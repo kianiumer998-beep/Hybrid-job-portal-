@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getPriorityCountryFilterValues, matchesPriorityJobCountry } from '../db/repositories/JobRepository';
+import { buildPriorityCountryMongoClause, getPriorityCountryFilterValues, matchesPriorityJobCountry } from '../db/repositories/JobRepository';
 
 assert.ok(getPriorityCountryFilterValues('Germany').includes('DE'));
 assert.ok(matchesPriorityJobCountry({ region: 'Europe', country: 'Germany' }, 'Germany'), 'country selection matches a country field even when region stores a continent');
@@ -31,5 +31,12 @@ assert.ok(matchesPriorityJobCountry({ country: 'Pakistan', region: 'Global' }, '
 assert.ok(!matchesPriorityJobCountry({ country: 'Pakistan', region: 'Global' }, 'Global'), 'Global filter does not match a country-specific job');
 assert.ok(matchesPriorityJobCountry({ region: 'Global' }, 'Global'), 'Global Remote filter remains available');
 assert.ok(matchesPriorityJobCountry({ region: 'France' }, 'All'), 'All Regions does not filter jobs');
+
+const pakistanMongoClause = buildPriorityCountryMongoClause('Pakistan');
+assert.ok(pakistanMongoClause?.$or?.length === 3, 'MongoDB filter has explicit-country, addressCountry-fallback and region-fallback branches');
+assert.ok(pakistanMongoClause.$or[0].country.$in.includes('Pakistan'), 'MongoDB primary branch checks the explicit country field');
+assert.ok(pakistanMongoClause.$or[1].$and[0].country.$in.includes(null), 'MongoDB address fallback requires country to be absent or empty');
+assert.ok(pakistanMongoClause.$or[2].$and[1].addressCountry.$in.includes(null), 'MongoDB region fallback requires both higher-priority fields to be absent or empty');
+assert.ok(buildPriorityCountryMongoClause('Global').region.$regex.test('GLOBAL'), 'MongoDB Global filter checks the Global region explicitly');
 
 console.log('Priority job country filter tests passed.');

@@ -320,7 +320,7 @@ function normalizeSeoCitySlug(value: unknown): string {
 
 function buildCanonicalJobUrl(baseUrl: string, job: any): string {
   const identifier = String(job?.slug || job?.id || '').trim();
-  return identifier ? baseUrl.replace(/\\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
+  return identifier ? baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
 }
 
 function normalizeSeoCompanySlug(value: unknown): string {
@@ -705,7 +705,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     }
 
     const baseUrl = await resolveRequestBaseUrl(req);
-    const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
+    const canonicalUrl = buildCanonicalJobUrl(baseUrl, job);
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
     const locationStr = getSeoJobLocationLabel(job);
     const employerSlug = normalizeSeoCompanySlug(job.company);

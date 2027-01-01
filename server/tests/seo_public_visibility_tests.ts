@@ -260,6 +260,7 @@ async function runTests() {
       country: 'Philippines',
       region: 'Philippines',
       jobType: 'Full-time',
+      salary: '1000 - 1200',
       description: '<p>International programme management role based in Manila.</p>',
       status: 'Approved',
       deadline: '31-12-2099',
@@ -482,6 +483,7 @@ async function runTests() {
       assert.ok(data.canonicalUrl.includes('/jobs/senior-full-stack-engineer-lahore'));
       assert.strictEqual(data.jsonLd['@type'], 'JobPosting');
       assert.strictEqual(data.jsonLd.title, 'Senior Full Stack Engineer');
+      assert.equal(data.jsonLd.baseSalary.currency, 'PKR', 'explicit PKR salary currency is retained');
     });
 
     await runTest('2.1A. International JobPosting uses its real country, URL and normalized deadline', async () => {
@@ -490,6 +492,7 @@ async function runTests() {
       const data = await res.json();
       assert.ok(data.metaTitle.includes('Manila, Philippines'));
       assert.strictEqual(data.jsonLd.jobLocation.address.addressCountry, 'PH');
+      assert.equal(data.jsonLd.baseSalary, undefined, 'salary without a stated currency must not be assigned an invented currency');
       assert.strictEqual(data.jsonLd.validThrough, '2099-12-31');
       assert.ok(data.jsonLd.url.endsWith('/jobs/project-manager-manila'));
       assert.ok(!data.metaTitle.includes('Pakistan'));

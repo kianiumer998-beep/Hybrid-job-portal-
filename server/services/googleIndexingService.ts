@@ -113,6 +113,18 @@ for (const [name, code] of Object.entries({
 })) {
   COUNTRY_NAME_TO_CODE[normalizeCountryName(name)] = code;
 }
+const COUNTRY_CODE_ALIASES: Record<string, string> = {
+  uk: 'GB',
+  usa: 'US',
+  'u s a': 'US',
+  uae: 'AE',
+  'u a e': 'AE',
+  ksa: 'SA',
+  'south korea': 'KR',
+  'north korea': 'KP',
+  'ivory coast': 'CI'
+};
+
 export function normalizeGoogleCountryCode(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!raw || normalizeCountryName(raw) === 'global') return null;
@@ -120,7 +132,8 @@ export function normalizeGoogleCountryCode(value: unknown): string | null {
     const code = raw.toUpperCase();
     if (ISO_COUNTRY_CODES.has(code)) return code;
   }
-  return COUNTRY_NAME_TO_CODE[normalizeCountryName(raw)] || null;
+  const normalized = normalizeCountryName(raw);
+  return COUNTRY_CODE_ALIASES[normalized] || COUNTRY_NAME_TO_CODE[normalized] || null;
 }
 export function isRemoteGoogleJob(job: any): boolean {
   const types = [job?.jobType, job?.workplaceType].map(value => String(value || '').trim().toLowerCase());

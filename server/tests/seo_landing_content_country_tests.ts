@@ -114,3 +114,7 @@ assert.ok(philippinesCountry.paragraphs.some(p => p.includes('does not imply vis
 assert.ok(!manila.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
 const emptyCountry = buildSeoLandingContent({ kind: 'country', title: 'Jobs', description: '', keyword: 'Jobs', jobs: [] });
 assert.ok(!emptyCountry.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Global' }]), '', 'unknown or global records must not inherit a single country');
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, {}]), '', 'missing country must not inherit another record country');
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Pakistan' }]), 'Pakistan');

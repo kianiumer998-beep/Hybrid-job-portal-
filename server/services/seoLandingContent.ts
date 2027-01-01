@@ -54,13 +54,26 @@ function countryLabel(value: unknown): string {
  * international city pages from being incorrectly labelled as Pakistan pages.
  */
 export function inferSeoLocationCountry(jobs: any[]): string {
+  const records = Array.isArray(jobs) ? jobs : [];
   const countries = new Map<string, string>();
-  for (const job of Array.isArray(jobs) ? jobs : []) {
+  for (const job of records) {
     const code = getGoogleJobCountryCode(job);
     const label = code ? countryLabel(code) : '';
     if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }
-  return countries.size === 1 ? [...countries.values()][0] : '';
+  if (countries.size === 1) return [...countries.values()][0];
+  if (countries.size > 1 || !records.length) return '';
+
+  // Older Pakistani listings may not have a country field. Infer Pakistan only
+  // when every supplied province is an unambiguous Pakistan province/territory.
+  const pakistanRegions = new Set([
+    'punjab', 'sindh', 'khyber pakhtunkhwa', 'kpk', 'balochistan',
+    'islamabad capital territory', 'islamabad', 'azad jammu and kashmir',
+    'ajk', 'gilgit-baltistan', 'gilgit baltistan'
+  ]);
+  const provinces = records.map(job => clean(job.province || job.state || job.administrativeArea).toLowerCase());
+  if (provinces.every(Boolean) && provinces.every(province => pakistanRegions.has(province))) return 'Pakistan';
+  return '';
 }
 
 /**

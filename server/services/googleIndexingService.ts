@@ -391,7 +391,7 @@ export async function processGoogleIndexingQueue(): Promise<void> {
             lastError: 'Daily Google Indexing API safety limit reached; deferred until the next Google quota reset.'
           }
         });
-        console.warn('[Google Indexing] Daily shared quota reached; URL deferred until next UTC day.', JSON.stringify({
+        console.warn('[Google Indexing] Daily shared quota reached; URL deferred until the next Google quota reset.', JSON.stringify({
           queueId: String(item._id),
           dailyLimit: getGoogleIndexingDailySubmissionLimit()
         }));

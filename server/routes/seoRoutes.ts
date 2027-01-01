@@ -609,7 +609,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     const metaCountryCode = getGoogleJobCountryCode(job);
     if (isRemoteGoogleJob(job)) {
       jsonLd.jobLocationType = 'TELECOMMUTE';
-      const applicantCountryRequirements = getGoogleJobCountryCodes(job).map(code => ({ '@type': 'Country', name: code }));
+      const applicantCountryRequirements = getGoogleJobCountryCodes(job).map(code => ({ '@type': 'Country', name: new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code }));
       if (applicantCountryRequirements.length === 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements[0];
       else if (applicantCountryRequirements.length > 1) jsonLd.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && metaCountryCode) {
@@ -714,7 +714,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const countryCode = getGoogleJobCountryCode(job);
     if (isRemoteJob) {
       jobPosting.jobLocationType = 'TELECOMMUTE';
-      const applicantCountryRequirements = applicantCountryCodes.map(code => ({ '@type': 'Country', name: code }));
+      const applicantCountryRequirements = applicantCountryCodes.map(code => ({ '@type': 'Country', name: new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code }));
       if (applicantCountryRequirements.length === 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements[0];
       else if (applicantCountryRequirements.length > 1) jobPosting.applicantLocationRequirements = applicantCountryRequirements;
     } else if ((job.city || job.province || job.location) && countryCode) {

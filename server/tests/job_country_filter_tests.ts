@@ -8,6 +8,8 @@ assert.ok(!matchesPriorityJobCountry({ region: 'Europe', country: 'France' }, 'G
 assert.ok(matchesPriorityJobCountry({ region: 'UAE' }, 'United Arab Emirates'), 'UAE alias is matched');
 assert.ok(matchesPriorityJobCountry({ region: 'UK' }, 'United Kingdom'), 'UK alias is matched');
 assert.ok(matchesPriorityJobCountry({ country: 'PK' }, 'Pakistan'), 'Pakistan ISO code is matched');
+assert.ok(getPriorityCountryFilterValues('Germany').includes('de'), 'lowercase ISO code is included for case-sensitive database queries');
+assert.ok(matchesPriorityJobCountry({ country: 'de' }, 'Germany'), 'lowercase ISO country values are matched');
 assert.ok(matchesPriorityJobCountry({ country: 'GL' }, 'Greenland'), 'Greenland ISO code is matched despite the separate Global selector code');
 assert.ok(matchesPriorityJobCountry({ region: 'Global' }, 'Global'), 'Global Remote filter remains available');
 assert.ok(matchesPriorityJobCountry({ region: 'France' }, 'All'), 'All Regions does not filter jobs');

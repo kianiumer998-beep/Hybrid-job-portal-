@@ -118,3 +118,12 @@ assert.ok(!emptyCountry.paragraphs.some(p => p.includes('does not imply visa spo
 assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Global' }]), '', 'unknown or global records must not inherit a single country');
 assert.equal(inferSeoLocationCountry([{ country: 'PK' }, {}]), '', 'missing country must not inherit another record country');
 assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Pakistan' }]), 'Pakistan');
+
+const mixedLocation = buildSeoLandingContent({
+  kind: 'province', title: 'Jobs in Punjab', description: '', keyword: 'Punjab jobs',
+  jobs: [{ title: 'Officer', city: 'Khyber Pakhtunkhwa', province: 'Punjab', country: 'PK' },
+         { title: 'Teacher', city: 'Lahore', province: 'Punjab', country: 'PK' }]
+});
+assert.ok(mixedLocation.paragraphs.some(p => p.includes('Cities represented') && p.includes('Lahore')));
+assert.ok(!mixedLocation.paragraphs.some(p => p.includes('Cities represented') && p.includes('Khyber Pakhtunkhwa')));
+assert.ok(!mixedLocation.paragraphs.some(p => p.includes('Locations represented') && p.includes('Khyber Pakhtunkhwa')));

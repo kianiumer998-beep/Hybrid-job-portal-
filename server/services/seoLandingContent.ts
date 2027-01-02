@@ -1,3 +1,4 @@
+import { getSeoProvince } from './seoProvince';
 import { getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleCountryCode } from './googleIndexingService';
 
 export interface SeoLandingContentInput {
@@ -90,7 +91,9 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const roles = topValues(jobs, job => job.title, 4);
   const employers = topValues(jobs, job => job.company, 4);
   const workTypes = topValues(jobs, job => job.employmentType || job.jobType, 3);
-  const areas = topValues(jobs, job => [job.city, job.province].filter(Boolean).join(', '), 4);
+  // A province stored in the city field is not a city. Do not repeat it as one.
+  const cityValue = (job: any) => getSeoProvince(job.city) ? '' : job.city;
+  const areas = topValues(jobs, job => [cityValue(job), job.province].filter(Boolean).join(', '), 4);
   const roleText = sentenceList(roles);
   const employerText = sentenceList(employers);
   const typeText = sentenceList(workTypes);
@@ -129,7 +132,7 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   }
 
   const pakistanLocation = (input.kind === 'province' || input.kind === 'district' || input.kind === 'city') && inferredCountry === 'Pakistan';
-  const localCities = pakistanLocation ? topValues(jobs, job => job.city, 6).filter(city => !/^(remote|unknown|not specified)$/i.test(city)) : [];
+  const localCities = pakistanLocation ? topValues(jobs, job => cityValue(job), 6).filter(city => !/^(remote|unknown|not specified)$/i.test(city)) : [];
   const localDistricts = pakistanLocation ? topValues(jobs, job => job.district, 6).filter(district => !/^(unknown|not specified)$/i.test(district)) : [];
   const paragraphs: string[] = [];
   if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district' || input.kind === 'country') {

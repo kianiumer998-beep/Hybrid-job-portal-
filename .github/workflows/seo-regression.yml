@@ -1,0 +1,60 @@
+name: SEO regression validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/routes/seoRoutes.ts'
+      - 'server/services/googleIndexingService.ts'
+      - 'server/services/seoLandingContent.ts'
+      - 'server/services/seoProvince.ts'
+      - 'server/tests/**'
+      - 'src/shared/seoCategoryMatching.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/seo-regression.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server/routes/seoRoutes.ts'
+      - 'server/services/googleIndexingService.ts'
+      - 'server/services/seoLandingContent.ts'
+      - 'server/services/seoProvince.ts'
+      - 'server/tests/**'
+      - 'src/shared/seoCategoryMatching.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/seo-regression.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seo-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seo-regression:
+    name: Typecheck, build and SEO tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies (repository has no lockfile)
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: TypeScript validation
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: SEO regression suite
+        run: |
+          npm run test:seo-regression
+          npm run test:seo-provinces
+          npm run test:seo-province-routes
+          npm run test:seo-landing-content
+          npm run test:seo-ad-renderer

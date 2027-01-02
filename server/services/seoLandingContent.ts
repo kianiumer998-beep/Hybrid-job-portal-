@@ -1,3 +1,4 @@
+import { getSeoProvince } from './seoProvince';
 import { getGoogleJobCountryCode, getGoogleJobCountryCodes, normalizeGoogleCountryCode } from './googleIndexingService';
 
 export interface SeoLandingContentInput {
@@ -56,14 +57,16 @@ function countryLabel(value: unknown): string {
 export function inferSeoLocationCountry(jobs: any[]): string {
   const records = Array.isArray(jobs) ? jobs : [];
   const countries = new Map<string, string>();
+  let unknownCountry = false;
   for (const job of records) {
     const codes = getGoogleJobCountryCodes(job);
     if (codes.length > 1) return '';
     const code = codes[0] || getGoogleJobCountryCode(job);
     const label = code ? countryLabel(code) : '';
+    if (!label) unknownCountry = true;
     if (label && !countries.has(label.toLowerCase())) countries.set(label.toLowerCase(), label);
   }
-  if (countries.size === 1) return [...countries.values()][0];
+  if (countries.size === 1) return unknownCountry ? '' : [...countries.values()][0];
   if (countries.size > 1 || !records.length) return '';
 
   // Older Pakistani listings may not have a country field. Infer Pakistan only
@@ -88,7 +91,9 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
   const roles = topValues(jobs, job => job.title, 4);
   const employers = topValues(jobs, job => job.company, 4);
   const workTypes = topValues(jobs, job => job.employmentType || job.jobType, 3);
-  const areas = topValues(jobs, job => [job.city, job.province].filter(Boolean).join(', '), 4);
+  // A province stored in the city field is not a city. Do not repeat it as one.
+  const cityValue = (job: any) => getSeoProvince(job.city) ? '' : job.city;
+  const areas = topValues(jobs, job => [cityValue(job), job.province].filter(Boolean).join(', '), 4);
   const roleText = sentenceList(roles);
   const employerText = sentenceList(employers);
   const typeText = sentenceList(workTypes);
@@ -126,6 +131,9 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
     else if (roleDetail && (metaDescription + roleDetail).length <= 160) metaDescription += roleDetail;
   }
 
+  const pakistanLocation = (input.kind === 'province' || input.kind === 'district' || input.kind === 'city') && inferredCountry === 'Pakistan';
+  const localCities = pakistanLocation ? topValues(jobs, job => cityValue(job), 6).filter(city => !/^(remote|unknown|not specified)$/i.test(city)) : [];
+  const localDistricts = pakistanLocation ? topValues(jobs, job => job.district, 6).filter(district => !/^(unknown|not specified)$/i.test(district)) : [];
   const paragraphs: string[] = [];
   if (input.kind === 'city' || input.kind === 'province' || input.kind === 'district' || input.kind === 'country') {
     paragraphs.push('This page brings together ' + count + ' active, approved job listings associated with ' + keyword + (countrySuffix || '') + '. The vacancies currently shown are drawn from JobMarkaz listings and may change as employers publish, update or close opportunities.');
@@ -139,6 +147,19 @@ export function buildSeoLandingContent(input: SeoLandingContentInput) {
     paragraphs.push('This page collects ' + count + ' active, approved vacancies relevant to ' + keyword + ' in Pakistan from JobMarkaz. Listings are included only while they meet the site\'s public visibility and expiry checks.');
     if (roles.length) paragraphs.push('The current vacancy mix includes roles such as ' + roleText + '. Open each job to review its actual responsibilities, qualifications, location and application instructions.');
     if (employers.length) paragraphs.push('Organizations currently represented include ' + employerText + '. Employer names are taken from the published listings and are not an endorsement.');
+  }
+  if (pakistanLocation && input.kind === 'province' && localCities.length) {
+    paragraphs.push('Cities represented in these current listings include ' + sentenceList(localCities) + '. Open each vacancy to confirm its duty station and domicile requirements.');
+  }
+  if (pakistanLocation && input.kind === 'province' && localDistricts.length) {
+    paragraphs.push('Districts recorded in these listings include ' + sentenceList(localDistricts) + '. District names reflect the current job records, not a guarantee of eligibility.');
+  }
+  if (pakistanLocation) {
+    paragraphs.push('For government vacancies, check the original notice for domicile, quota, age limits, BPS and the closing date. These requirements vary by post; do not assume that every listing is a government job.');
+  }
+  if (input.kind === 'country' && count > 0) {
+    paragraphs.push('Check each vacancy for the stated work location, applicant eligibility, application method and closing date. A country listing does not imply visa sponsorship or permission to work.');
+    if (areas.length) paragraphs.push('The locations shown are taken from current listings; confirm the actual duty station and any remote-work restrictions in the original vacancy notice.');
   }
   if (typeText) paragraphs.push('Work arrangements or employment types currently recorded include ' + typeText + '.');
   if (areaText) paragraphs.push('Locations represented in the current results include ' + areaText + '. Check each vacancy because eligibility and work location can differ by employer.');

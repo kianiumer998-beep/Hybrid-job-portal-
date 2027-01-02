@@ -98,3 +98,32 @@ const pakistanCategory = buildSeoLandingContent({
 assert.match(pakistanCategory.metaDescription, /in Pakistan on JobMarkaz/);
 
 console.log('SEO location-country description tests passed.');
+
+const provinceCoverage = buildSeoLandingContent({
+  kind: 'province', title: 'Jobs in Punjab', description: 'Punjab jobs',
+  keyword: 'Punjab jobs', jobs: [
+    { title: 'Teacher', company: 'School', city: 'Lahore', district: 'Lahore', country: 'Pakistan' },
+    { title: 'Officer', company: 'Department', city: 'Rawalpindi', district: 'Rawalpindi', country: 'PK' }
+  ]
+});
+assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Cities represented') && p.includes('Lahore') && p.includes('Rawalpindi')));
+assert.ok(provinceCoverage.paragraphs.some(p => p.includes('Districts recorded')));
+assert.ok(!manila.paragraphs.some(p => p.includes('domicile requirements')));
+
+assert.ok(philippinesCountry.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+assert.ok(!manila.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+const emptyCountry = buildSeoLandingContent({ kind: 'country', title: 'Jobs', description: '', keyword: 'Jobs', jobs: [] });
+assert.ok(!emptyCountry.paragraphs.some(p => p.includes('does not imply visa sponsorship')));
+
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Global' }]), '', 'unknown or global records must not inherit a single country');
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, {}]), '', 'missing country must not inherit another record country');
+assert.equal(inferSeoLocationCountry([{ country: 'PK' }, { country: 'Pakistan' }]), 'Pakistan');
+
+const mixedLocation = buildSeoLandingContent({
+  kind: 'province', title: 'Jobs in Punjab', description: '', keyword: 'Punjab jobs',
+  jobs: [{ title: 'Officer', city: 'Khyber Pakhtunkhwa', province: 'Punjab', country: 'PK' },
+         { title: 'Teacher', city: 'Lahore', province: 'Punjab', country: 'PK' }]
+});
+assert.ok(mixedLocation.paragraphs.some(p => p.includes('Cities represented') && p.includes('Lahore')));
+assert.ok(!mixedLocation.paragraphs.some(p => p.includes('Cities represented') && p.includes('Khyber Pakhtunkhwa')));
+assert.ok(!mixedLocation.paragraphs.some(p => p.includes('Locations represented') && p.includes('Khyber Pakhtunkhwa')));

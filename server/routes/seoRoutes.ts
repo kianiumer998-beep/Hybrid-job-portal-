@@ -318,6 +318,11 @@ function normalizeSeoCitySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+function buildCanonicalJobUrl(baseUrl: string, job: any): string {
+  const identifier = String(job?.slug || job?.id || '').trim();
+  return identifier ? baseUrl.replace(/\/+$/, '') + '/jobs/' + encodeURIComponent(identifier) : '';
+}
+
 function normalizeSeoCompanySlug(value: unknown): string {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -462,7 +467,8 @@ async function buildPublicSitemapEntries(): Promise<SitemapEntry[]> {
     .map(([slug]) => ({ url: '/employers/' + slug, priority: '0.7', changefreq: 'daily' }));
   const careerGuidePages: SitemapEntry[] = CAREER_GUIDES.map(guide => ({ url: '/career-guidance/' + guide.slug, priority: '0.6', changefreq: 'monthly' }));
   const jobEntries: SitemapEntry[] = seoJobs.map((job: any) => {
-    const modifiedValue = job.updatedAt || job.createdAt || job.scrapedAt;
+    // A scrape timestamp is not evidence that the public job content changed.
+    const modifiedValue = job.updatedAt || job.createdAt;
     const modifiedDate = modifiedValue ? new Date(modifiedValue) : null;
     return {
       url: `/jobs/${encodeURIComponent(String(job.slug || job.id))}`,
@@ -609,7 +615,7 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       '@type': 'JobPosting',
       title: job.title,
       description: job.description || metaDescription,
-      datePosted: (job.datePosted || job.createdAt || job.postedAt) && !Number.isNaN(new Date(job.datePosted || job.createdAt || job.postedAt).getTime()) ? new Date(job.datePosted || job.createdAt || job.postedAt).toISOString().slice(0, 10) : undefined
+      datePosted: job.datePosted && !Number.isNaN(new Date(job.datePosted).getTime()) ? new Date(job.datePosted).toISOString().slice(0, 10) : undefined
     };
 
     // Valid identifier if available
@@ -624,14 +630,14 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
     // Emit the same validated deadline format used by Google indexing eligibility.
     const normalizedDeadline = normalizeGoogleJobDeadline(job.deadline || job.deadlineDate || job.closingDeadline);
     if (normalizedDeadline) jsonLd.validThrough = normalizedDeadline;
-    jsonLd.url = `${baseUrl}/jobs/${encodeURIComponent(String(job.slug || job.id))}`;
+    jsonLd.url = buildCanonicalJobUrl(baseUrl, job);
 
     // Only emit employmentType if specified
     if (job.jobType) {
       if (job.jobType === 'Part-time') jsonLd.employmentType = 'PART_TIME';
       else if (job.jobType === 'Contract') jsonLd.employmentType = 'CONTRACTOR';
       else if (job.jobType === 'Internship') jsonLd.employmentType = 'INTERN';
-      else if (job.jobType === 'Full-time' || job.jobType === 'On-site') jsonLd.employmentType = 'FULL_TIME';
+      else if (job.jobType === 'Full-time') jsonLd.employmentType = 'FULL_TIME';
     }
 
     // Emit location data only when the country can be normalized to a recognized ISO 3166-1 alpha-2 code.
@@ -668,8 +674,8 @@ seoRouter.get('/job-meta/:id', async (req, res) => {
       success: true,
       metaTitle,
       metaDescription,
-      canonicalUrl: `${baseUrl}/jobs/${job.slug || job.id}`,
-      jsonLd
+      canonicalUrl: buildCanonicalJobUrl(baseUrl, job),
+      jsonLd: isEligibleGoogleIndexingJob(job) ? jsonLd : null
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Error generating job metadata' });
@@ -688,7 +694,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     if (isEarlyAccessJobLocked(job, pricing?.earlyAccess)) {
       const preview = buildEarlyAccessDisplayJob(job, pricing?.earlyAccess || {});
       const baseUrl = await resolveRequestBaseUrl(req);
-      const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
+      const canonicalUrl = buildCanonicalJobUrl(baseUrl, job);
       const previewFields = Object.entries(preview).filter(([key, value]) => key !== 'id' && key !== 'earlyAccessEndsAt' && value !== undefined && value !== null && value !== '');
       const previewHtml = previewFields.map(([key, value]) => `<p><strong>${escapeXml(key.replace(/([A-Z])/g, ' $1'))}:</strong> ${escapeXml(String(value))}</p>`).join('');
       const releaseAt = preview.earlyAccessEndsAt ? `<p>Public release: ${escapeXml(new Date(preview.earlyAccessEndsAt).toLocaleString('en-PK'))}</p>` : '';
@@ -699,7 +705,7 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     }
 
     const baseUrl = await resolveRequestBaseUrl(req);
-    const canonicalUrl = `${baseUrl}/jobs/${job.slug || job.id}`;
+    const canonicalUrl = buildCanonicalJobUrl(baseUrl, job);
     const cleanTitle = (job.title || '').replace(/[^\w\s-]/gi, '').trim();
     const locationStr = getSeoJobLocationLabel(job);
     const employerSlug = normalizeSeoCompanySlug(job.company);
@@ -713,8 +719,8 @@ seoRouter.get('/public-job/:idOrSlug', async (req, res) => {
     const metaKeywords = Array.isArray(job.seoKeywords)
       ? job.seoKeywords.filter((value: unknown) => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean).slice(0, 20).join(', ')
       : '';
-    // Match the date shown on the public job detail page without inventing a date.
-    const rawPostedDate = job.datePosted || job.createdAt || job.postedAt;
+    // Only the original source posting date qualifies for JobPosting.
+    const rawPostedDate = job.datePosted;
     const parsedPostedDate = rawPostedDate ? new Date(rawPostedDate) : null;
     const postedDate = parsedPostedDate && !Number.isNaN(parsedPostedDate.getTime())
       ? parsedPostedDate.toISOString().slice(0, 10)
@@ -1136,6 +1142,58 @@ seoRouter.post('/indexing/retry-failed', requireAdminPermission('seo.manage'), a
     res.json({ success: true, retried, message: retried + ' failed Google Indexing notification(s) returned to the queue.' });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Could not retry failed Google Indexing notifications.' });
+  }
+});
+
+// Read-only inventory report. Counts use the same public, approved, non-expired
+// inventory as landing pages; this is not a Google indexing-status report.
+seoRouter.get('/coverage', requireAdminPermission('seo.manage'), async (_req, res) => {
+  try {
+    const jobs = await getPublicSeoJobs();
+    const summarize = (key: (job: any) => string[]) => {
+      const groups = new Map<string, { jobs: number; employers: Set<string> }>();
+      for (const job of jobs) {
+        for (const name of new Set(key(job).filter(Boolean))) {
+          const group = groups.get(name) || { jobs: 0, employers: new Set<string>() };
+          group.jobs++;
+          const employer = normalizeSeoCompanySlug(job.company);
+          if (employer) group.employers.add(employer);
+          groups.set(name, group);
+        }
+      }
+      return [...groups.entries()].map(([name, group]) => ({
+        name, jobs: group.jobs, employers: group.employers.size,
+        meetsLandingJobCount: group.jobs >= 3
+      })).sort((a, b) => b.jobs - a.jobs || a.name.localeCompare(b.name));
+    };
+    const clean = (value: unknown) => String(value || '').trim();
+    const categories = getSeoCategories(jobs).map(category => ({
+      name: category.title,
+      slug: category.slug,
+      jobs: jobs.filter(job => matchesSeoLandingCategory(job, category)).length,
+      employers: new Set(jobs.filter(job => matchesSeoLandingCategory(job, category))
+        .map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size
+    }));
+    res.json({
+      success: true,
+      publicActiveApproved: jobs.length,
+      pakistanCities: summarize(job => isPakistanSeoJob(job) ? [clean(job.city)] : []),
+      pakistanDistricts: summarize(job => isPakistanSeoJob(job) ? [clean(job.district)] : []),
+      pakistanProvinces: SEO_PROVINCES.map(province => {
+        const matches = jobs.filter(job => isPakistanSeoJob(job) && jobMatchesSeoProvince(job, province));
+        return { name: province.name, slug: province.slug, jobs: matches.length,
+          employers: new Set(matches.map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size };
+      }),
+      countries: getSeoCountries(jobs).map(country => {
+        const matches = jobs.filter(job => getGoogleJobCountryCodes(job).includes(country.code) || (country.code === 'PK' && isPakistanSeoJob(job)));
+        return { ...country, jobs: matches.length,
+          employers: new Set(matches.map(job => normalizeSeoCompanySlug(job.company)).filter(Boolean)).size };
+      }),
+      categories,
+      note: 'Counts are inventory only; Google indexing and page quality require separate verification.'
+    });
+  } catch {
+    res.status(500).json({ success: false, message: 'Could not load SEO coverage.' });
   }
 });
 
